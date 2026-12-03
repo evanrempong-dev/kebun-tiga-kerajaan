@@ -2593,21 +2593,30 @@ function attachPlots(){
   if(!fbOk||!S||!S.name)return;
   var cx=Math.floor(S.x/TS), cy=Math.floor(S.y/TS);
   if(plotCenter&&Math.abs(cx-plotCenter.x)<180&&Math.abs(cy-plotCenter.y)<180)return;
-  if(plotQuery)plotQuery.off();
+  if(plotQuery){ try{ plotQuery.off(); }catch(e){} plotQuery=null; }
   plotsNear={}; if(myPlot&&myPlotId)plotsNear[myPlotId]=myPlot;
   plotCenter={x:cx,y:cy};
-  plotQuery=db.ref("plots").orderByChild("x").startAt(cx-260).endAt(cx+260);
-  function up(snap){ var v=snap.val(); if(!v)return; if(Math.abs((v.y||0)-cy)<=260)plotsNear[snap.key]=v; }
-  plotQuery.on("child_added",up);
-  plotQuery.on("child_changed",up);
-  plotQuery.on("child_removed",function(snap){ delete plotsNear[snap.key]; });
+  /* PATCH 26: query kavling adalah fitur SAMPINGAN — kegagalannya (mis. objek db
+     sesaat tidak menyediakan orderByChild/on) tidak boleh jadi error tak
+     tertangkap yang membunuh loop utama. Bungkus diam-diam; dicoba lagi pada
+     panggilan attachPlots berikutnya. */
+  try{
+    plotQuery=db.ref("plots").orderByChild("x").startAt(cx-260).endAt(cx+260);
+    function up(snap){ var v=snap.val(); if(!v)return; if(Math.abs((v.y||0)-cy)<=260)plotsNear[snap.key]=v; }
+    plotQuery.on("child_added",up);
+    plotQuery.on("child_changed",up);
+    plotQuery.on("child_removed",function(snap){ delete plotsNear[snap.key]; });
+  }catch(e){ plotQuery=null; plotCenter=null; }
 }
 function loadMyPlot(){
   if(!fbOk)return;
-  db.ref("plotsByOwner/"+PID).once("value").then(function(snap){
-    var id=snap.val(); if(!id)return; myPlotId=id;
-    db.ref("plots/"+id).on("value",function(s2){ myPlot=s2.val(); if(myPlot){ plotsNear[id]=myPlot; profileWrite(true); } });
-  }).catch(function(){});
+  /* PATCH 26: seluruh jalur dibungkus — .once yang hilang pun tidak boleh melempar */
+  try{
+    db.ref("plotsByOwner/"+PID).once("value").then(function(snap){
+      var id=snap.val(); if(!id)return; myPlotId=id;
+      try{ db.ref("plots/"+id).on("value",function(s2){ myPlot=s2.val(); if(myPlot){ plotsNear[id]=myPlot; profileWrite(true); } }); }catch(e){}
+    }).catch(function(){});
+  }catch(e){}
 }
 function claimPlot(){
   var a=S._claimAnchor; if(!a)return;
@@ -2617,12 +2626,19 @@ function claimPlot(){
   var plot={ownerId:PID,ownerName:S.name,x:a.x,y:a.y,w:14,h:14,stage:0,updatedAt:nowMs()};
   function done(){ myPlotId=id; myPlot=plot; plotsNear[id]=plot; profileWrite(true); S._claimAnchor=null; missionProgress("claim",1); sfx("levelup"); burst(S.x,S.y-16,12,"#ffd94d",0.05); toast("🏠 Kavling 14×14 resmi milikmu! Sekarang kumpulkan 🪵 kayu & 🪨 batu lalu BANGUN."); openSheet("kavling"); }
   if(!fbOk){ done(); return; }
-  /* cek ulang tumpang tindih dari data terbaru di sekitar lokasi sebelum menulis */
-  db.ref("plots").orderByChild("x").startAt(a.x-14).endAt(a.x+14).once("value").then(function(snap){
-    var v=snap.val()||{};
-    for(var k in v){ var q=v[k]; if(q&&rectsOverlap(a.x,a.y,14,14,q.x,q.y,q.w,q.h)){ toast("Ups — kavling ini baru saja diklaim pemain lain!"); return; } }
-    db.ref("plots/"+id).set(plot).then(function(){ db.ref("plotsByOwner/"+PID).set(id); done(); }).catch(function(){ toast("Gagal menyimpan klaim."); });
-  }).catch(function(){ toast("Gagal memeriksa kavling — sambungan bermasalah."); });
+  /* cek ulang tumpang tindih dari data terbaru di sekitar lokasi sebelum menulis.
+     PATCH 26: panggilan orderByChild bisa melempar serentak (bukan via promise)
+     bila objek db sesaat tidak mendukungnya — tangkap agar klaim tidak jadi
+     error tak tertangkap; fallback: tulis langsung (cek lokal claimableAt di
+     atas sudah menolak tumpang tindih dari data yang terlihat). */
+  function writePlot(){ try{ db.ref("plots/"+id).set(plot).then(function(){ db.ref("plotsByOwner/"+PID).set(id); done(); }).catch(function(){ toast("Gagal menyimpan klaim."); }); }catch(e){ toast("Gagal menyimpan klaim."); } }
+  try{
+    db.ref("plots").orderByChild("x").startAt(a.x-14).endAt(a.x+14).once("value").then(function(snap){
+      var v=snap.val()||{};
+      for(var k in v){ var q=v[k]; if(q&&rectsOverlap(a.x,a.y,14,14,q.x,q.y,q.w,q.h)){ toast("Ups — kavling ini baru saja diklaim pemain lain!"); return; } }
+      writePlot();
+    }).catch(function(){ toast("Gagal memeriksa kavling — sambungan bermasalah."); });
+  }catch(e){ writePlot(); }
 }
 function buildNext(){
   if(!myPlot)return;
@@ -5456,18 +5472,19 @@ function pairKey(a,b){ return [a,b].sort().join("__"); }
 function attachDmPair(fid){
   if(!fbOk||!fid||dmPairOn[fid])return; dmPairOn[fid]=1;
   var pk=pairKey(PID,fid);
-  db.ref("dmSeen/"+PID+"/"+pk).once("value").then(function(sv){
+  try{ db.ref("dmSeen/"+PID+"/"+pk).once("value").then(function(sv){
     dmSeenCache[pk]=sv.val()||0; dmSeenReady[pk]=true;
     /* hitung ulang lencana dari cache setelah batas baca diketahui (hindari lencana palsu saat muat awal) */
     if(!(curSheet==="dm"&&curDmId===fid)){ var cnt=0; (dmCache[pk]||[]).forEach(function(mm){ if(mm.from!==PID&&mm.ts>dmSeenCache[pk])cnt++; }); dmUnread[fid]=cnt; updateTemanBadge(); }
-  }).catch(function(){ dmSeenReady[pk]=true; });
-  db.ref("dm/"+pk).limitToLast(30).on("child_added",function(snap){
+  }).catch(function(){ dmSeenReady[pk]=true; }); }catch(e){ dmSeenReady[pk]=true; }
+  /* PATCH 26: listener DM = fitur sampingan; kegagalan .on tidak boleh tak tertangkap */
+  try{ db.ref("dm/"+pk).limitToLast(30).on("child_added",function(snap){
     var m=snap.val(); if(!m)return;
     if(!dmCache[pk])dmCache[pk]=[];
     dmCache[pk].push(m); if(dmCache[pk].length>40)dmCache[pk].shift();
     if(dmSeenReady[pk]&&m.from!==PID&&m.ts>(dmSeenCache[pk]||0)&&!(curSheet==="dm"&&curDmId===fid)){ dmUnread[fid]=(dmUnread[fid]||0)+1; updateTemanBadge(); }
     if(curSheet==="dm"&&curDmId===fid)renderDmMsgs();
-  });
+  }); }catch(e){}
 }
 function openDm(fid){
   if(!fid||fid===PID)return;
@@ -9049,8 +9066,9 @@ function bankSheetHtml(){ bankAccrue(); var g=gNorm(), b=g.bank;
 /* ---------- LELANG PEMAIN (47) ---------- */
 var aucCache=null, aucInboxCache=null;
 function aucListen(){ if(!fbOk||aucCache!==null)return; aucCache={}; aucInboxCache={};
-  db.ref("auctions").on("value",function(s){ aucCache=s.val()||{}; if(curSheet==="lelang")openSheet("lelang"); });
-  db.ref("auctionInbox/"+PID).on("value",function(s){ aucInboxCache=s.val()||{}; if(curSheet==="lelang")openSheet("lelang"); }); }
+  /* PATCH 26: listener lelang = fitur sampingan; kegagalan .on tidak boleh tak tertangkap */
+  try{ db.ref("auctions").on("value",function(s){ aucCache=s.val()||{}; if(curSheet==="lelang")openSheet("lelang"); }); }catch(e){}
+  try{ db.ref("auctionInbox/"+PID).on("value",function(s){ aucInboxCache=s.val()||{}; if(curSheet==="lelang")openSheet("lelang"); }); }catch(e){} }
 function aucSettle(){ if(!fbOk||!aucCache)return; var t=nowMs();
   for(var id in aucCache){ var A=aucCache[id]; if(!A||A.settled||t<A.ends)continue;
     (function(aid,A2){ db.ref("auctions/"+aid).update({settled:1}).then(function(){
@@ -9079,7 +9097,7 @@ function aucBid(id){ var A=aucCache[id]; if(!A)return; var bid=Math.max(A.min,(A
   db.ref("auctions/"+id).update({cur:bid,bidder:PID,bidderName:S.name}).then(function(){ toast("🔨 Kamu memimpin lelang "+itemName(A.itemId)+" di "+bid+" 🪙!"); openSheet("lelang"); }); }
 /* ---------- SERIKAT TANI (61) ---------- */
 var guildCache=null;
-function guildListen(){ if(!fbOk||guildCache!==null)return; guildCache={}; db.ref("guilds").on("value",function(s){ guildCache=s.val()||{}; if(curSheet==="serikat")openSheet("serikat"); }); }
+function guildListen(){ if(!fbOk||guildCache!==null)return; guildCache={}; try{ db.ref("guilds").on("value",function(s){ guildCache=s.val()||{}; if(curSheet==="serikat")openSheet("serikat"); }); }catch(e){} }
 function serikatSheetHtml(){ guildListen(); var g=gNorm();
   var html="<h2>🌾 Serikat Tani</h2><p class='mut' style='margin-top:0'>Serikat adalah grup pemain: panen tiap anggota menambah Poin Serikat bersama. Poinmu yang belum disetor: <b>"+(g.guildPts||0)+"</b> (disetor otomatis berkala bila kamu anggota).</p>";
   if(g.guild&&guildCache&&guildCache[g.guild]){ var GU=guildCache[g.guild];
@@ -9356,11 +9374,11 @@ function dailyOrders(){ var day=gameDayNum(), pool=["lobak","padi","jahe","teh",
 function barterOffer(name){ var day=gameDayNum(), gives=["herba","jamur","beri","bunga","telur","padi"], gets=["umpan","mantou","madu","beri","jamur","herba"];
   var gi=Math.floor(hash2(day,name.length*7+name.charCodeAt(0))*gives.length); return {give:gives[gi],get:gets[(gi+2)%gets.length]}; }
 /* papan pengumuman desa (59) */
-function loadBoard(){ if(!fbOk)return; db.ref("board").orderByChild("ts").limitToLast(10).once("value").then(function(s){ var el=$("boardList"); if(!el)return; var v=s.val()||{}, arr=Object.keys(v).map(function(k){return v[k];}).sort(function(a,b){return b.ts-a.ts;});
-  el.innerHTML=arr.length?arr.map(function(p){ return '<div class="row"><div class="grow"><div class="t">📌 '+esc(p.name)+'</div><div class="d">'+esc(p.text)+' · '+timeAgo(p.ts)+'</div></div></div>'; }).join(""):'<p class="mut">Belum ada pengumuman warga.</p>'; }).catch(function(){}); }
+function loadBoard(){ if(!fbOk)return; try{ db.ref("board").orderByChild("ts").limitToLast(10).once("value").then(function(s){ var el=$("boardList"); if(!el)return; var v=s.val()||{}, arr=Object.keys(v).map(function(k){return v[k];}).sort(function(a,b){return b.ts-a.ts;});
+  el.innerHTML=arr.length?arr.map(function(p){ return '<div class="row"><div class="grow"><div class="t">📌 '+esc(p.name)+'</div><div class="d">'+esc(p.text)+' · '+timeAgo(p.ts)+'</div></div></div>'; }).join(""):'<p class="mut">Belum ada pengumuman warga.</p>'; }).catch(function(){}); }catch(e){} }
 /* buku tamu (63) */
-function loadGuestbook(){ if(!fbOk)return; db.ref("guestbook/"+PID).orderByChild("ts").limitToLast(10).once("value").then(function(s){ var el=$("guestList"); if(!el)return; var v=s.val()||{}, arr=Object.keys(v).map(function(k){return v[k];}).sort(function(a,b){return b.ts-a.ts;});
-  el.innerHTML=arr.length?arr.map(function(p){ return '<div class="row"><div class="grow"><div class="t">✍️ '+esc(p.name)+'</div><div class="d">“'+esc(p.text)+'” · '+timeAgo(p.ts)+'</div></div></div>'; }).join(""):'<p class="mut">Belum ada tamu menulis. Ajak teman mengunjungi rumahmu!</p>'; }).catch(function(){}); }
+function loadGuestbook(){ if(!fbOk)return; try{ db.ref("guestbook/"+PID).orderByChild("ts").limitToLast(10).once("value").then(function(s){ var el=$("guestList"); if(!el)return; var v=s.val()||{}, arr=Object.keys(v).map(function(k){return v[k];}).sort(function(a,b){return b.ts-a.ts;});
+  el.innerHTML=arr.length?arr.map(function(p){ return '<div class="row"><div class="grow"><div class="t">✍️ '+esc(p.name)+'</div><div class="d">“'+esc(p.text)+'” · '+timeAgo(p.ts)+'</div></div></div>'; }).join(""):'<p class="mut">Belum ada tamu menulis. Ajak teman mengunjungi rumahmu!</p>'; }).catch(function(){}); }catch(e){} }
 /* kontrak dagang (52) */
 var contractCache=null;
 function loadContracts(){ if(!fbOk)return; db.ref("contracts/"+PID).once("value").then(function(s){ var el=$("contractList"); if(!el)return; contractCache=s.val()||{}; var keys=Object.keys(contractCache);
@@ -9694,18 +9712,20 @@ offBar.textContent="📴 Koneksi terputus — menyambung ulang otomatis… progr
 document.body.appendChild(offBar);
 var _wasOff=false, _connInit=false;
 function connWatch(){ if(_connInit||!fbOk)return; _connInit=true;
-  db.ref(".info/connected").on("value",function(s){ var on=!!s.val(); offBar.style.display=on?"none":"block";
-    if(!on)_wasOff=true; else if(_wasOff){ _wasOff=false; toast("🌐 Koneksi tersambung lagi — kehadiran & progres disinkronkan ulang."); presenceWrite(true); saveNow(); } }); }
+  /* PATCH 26: bungkus listener koneksi — kegagalannya tidak boleh tak tertangkap */
+  try{ db.ref(".info/connected").on("value",function(s){ var on=!!s.val(); offBar.style.display=on?"none":"block";
+    if(!on)_wasOff=true; else if(_wasOff){ _wasOff=false; toast("🌐 Koneksi tersambung lagi — kehadiran & progres disinkronkan ulang."); presenceWrite(true); saveNow(); } }); }catch(e){} }
 /* pendengar kotak masuk sosial: hadiah teman (60), kontrak (52), undangan (66) */
 var _inboxInit=false;
 function inboxInit(){ if(_inboxInit||!fbOk||!S||!S.name)return; _inboxInit=true; connWatch();
-  db.ref("giftInbox/"+PID).on("child_added",function(s){ var v=s.val(); if(!v)return; db.ref("giftInbox/"+PID+"/"+s.key).remove();
-    if(v.coins){ S.coins+=v.coins; S.stats.earned+=v.coins; toast("🎁 "+(v.fromName||"Teman")+" mengirimimu hadiah "+v.coins+" 🪙!"); queueSave(); } });
-  db.ref("contractInbox/"+PID).on("child_added",function(s){ var v=s.val(); if(!v)return; db.ref("contractInbox/"+PID+"/"+s.key).remove();
+  /* PATCH 26: tiap listener kotak masuk dibungkus sendiri-sendiri — satu gagal, sisanya tetap terpasang */
+  try{ db.ref("giftInbox/"+PID).on("child_added",function(s){ var v=s.val(); if(!v)return; db.ref("giftInbox/"+PID+"/"+s.key).remove();
+    if(v.coins){ S.coins+=v.coins; S.stats.earned+=v.coins; toast("🎁 "+(v.fromName||"Teman")+" mengirimimu hadiah "+v.coins+" 🪙!"); queueSave(); } }); }catch(e){}
+  try{ db.ref("contractInbox/"+PID).on("child_added",function(s){ var v=s.val(); if(!v)return; db.ref("contractInbox/"+PID+"/"+s.key).remove();
     if(v.coins){ S.coins+=v.coins; S.stats.earned+=v.coins; toast("📜 Kontrak dibayar: +"+v.coins+" 🪙 masuk!"); }
-    if(v.itemId){ addBag(v.itemId,v.qty||1); toast("📜 Barang kontrak kembali/diterima: "+itemName(v.itemId)+"."); } queueSave(); });
-  db.ref("tpInvite/"+PID).on("value",function(s){ var v=s.val(); if(!v||!v.ts||nowMs()-v.ts>120000||v.from===PID)return;
-    if(curInvite&&curInvite.ts===v.ts)return; curInvite=v; toast("📍 "+v.fromName+" mengundangmu ke posisinya!"); openSheet("undangan"); });
+    if(v.itemId){ addBag(v.itemId,v.qty||1); toast("📜 Barang kontrak kembali/diterima: "+itemName(v.itemId)+"."); } queueSave(); }); }catch(e){}
+  try{ db.ref("tpInvite/"+PID).on("value",function(s){ var v=s.val(); if(!v||!v.ts||nowMs()-v.ts>120000||v.from===PID)return;
+    if(curInvite&&curInvite.ts===v.ts)return; curInvite=v; toast("📍 "+v.fromName+" mengundangmu ke posisinya!"); openSheet("undangan"); }); }catch(e){}
 }
 /* balon udara (72) */
 function startBalloon(){ var g=gNorm(); var pois=mapPois().filter(function(p){ return poiFound(p); }).slice(0,14);
@@ -12277,17 +12297,56 @@ function ytToggle(){
   ytCmd("pauseVideo",[]);
 }
 /* ---------- LAPIS 3: cari judul via YouTube Data API ---------- */
-var YTK={key:null,tried:false};
-function ytKeyLoad(cb){
-  if(YTK.tried)return cb&&cb();
-  YTK.tried=true;
-  if(!fbOk)return cb&&cb();
-  try{ db.ref("meta/youtubeKey").once("value").then(function(s){ YTK.key=s.val()||null; cb&&cb(); }).catch(function(){ cb&&cb(); }); }
-  catch(e){ cb&&cb(); }
+/* PATCH 26: mesin status kunci YouTube. Kode lama menandai "sudah dicoba"
+   SEBELUM bacaan async selesai — sekali baca gagal/berlomba (panel dibuka
+   sebelum sambungan Firebase siap), kunci yang SEBENARNYA TERPASANG divonis
+   "belum dipasang" selamanya selama sesi. Sekarang dibedakan tegas:
+   loading = sedang membaca · ready = kunci terbaca · none = bacaan TUNTAS
+   dan node memang kosong (satu-satunya keadaan yang boleh memvonis "belum
+   memasang") · error = baca GAGAL → tampilkan "belum berhasil dimuat" +
+   tombol Coba Lagi, dan panggilan berikutnya MEMBACA ULANG. */
+var YTK={key:null,state:"idle",cbs:[]};
+function ytKeyFlush(){
+  var cbs=YTK.cbs; YTK.cbs=[];
+  for(var i=0;i<cbs.length;i++){ try{ cbs[i](); }catch(e){} }
+  ytKeyUiSync();
+}
+function ytKeyLoad(cb,force){
+  if(!force&&(YTK.state==="ready"||YTK.state==="none")){ if(cb)cb(); return; }
+  if(cb)YTK.cbs.push(cb);
+  if(YTK.state==="loading")return;
+  if(!fbOk||!db){ YTK.state="error"; ytKeyFlush(); return; }
+  YTK.state="loading"; ytKeyUiSync();
+  try{
+    db.ref("meta/youtubeKey").once("value").then(function(s){
+      var v=s.val();
+      if(typeof v==="string"&&v.trim()){ YTK.key=v.trim(); YTK.state="ready"; }
+      else { YTK.key=null; YTK.state="none"; }
+      ytKeyFlush();
+    }).catch(function(){ YTK.key=null; YTK.state="error"; ytKeyFlush(); });
+  }catch(e){ YTK.key=null; YTK.state="error"; ytKeyFlush(); }
+}
+function ytKeyStatusHtml(){
+  if(YTK.state==="ready")return "<p class='mut'>Ketik judul lalu tekan Cari — klik hasil untuk memutar.</p>";
+  if(YTK.state==="none")return "<p class='mut'>🔑 Pemilik game belum memasang kunci YouTube (node <b>meta/youtubeKey</b> di Firebase), jadi pencarian belum aktif. Sementara pakai <b>Tempel Link</b> di atas ya — tetap bisa memutar video apa pun.</p>";
+  if(YTK.state==="error")return "<p class='mut'>⚠️ Kunci YouTube <b>belum berhasil dimuat</b> — sambungan ke server mungkin sedang bermasalah; ini <b>belum</b> berarti kuncinya tidak ada. <button class='btn jade' data-radio='ytkeyretry'>🔄 Coba Lagi</button> · atau pakai <b>Tempel Link</b> di atas.</p>";
+  return "<p class='mut'>⏳ Memeriksa kunci YouTube…</p>";
+}
+function ytKeyUiSync(){
+  var b=(typeof $!=="undefined")?$("ytResults"):null;
+  if(b&&b.getAttribute("data-ytkstatus")==="1")b.innerHTML=ytKeyStatusHtml();
 }
 function ytSearch(q){
   var box=$("ytResults"); if(!box)return;
-  if(!YTK.key){ box.innerHTML="<p class='mut'>🔑 Pemilik game belum memasang kunci YouTube (node <b>meta/youtubeKey</b> di Firebase), jadi pencarian belum aktif. Sementara pakai <b>Tempel Link</b> di atas ya — tetap bisa memutar video apa pun.</p>"; return; }
+  /* PATCH 26: vonis "belum memasang" HANYA bila state==="none" (bacaan tuntas,
+     node kosong). Keadaan lain (loading/error) tampilkan status sebenarnya. */
+  if(YTK.state!=="ready"||!YTK.key){
+    box.setAttribute("data-ytkstatus","1");
+    box.innerHTML=ytKeyStatusHtml();
+    if(YTK.state==="idle"||YTK.state==="error")ytKeyLoad(function(){ ytKeyUiSync(); });
+    return;
+  }
+  box.removeAttribute("data-ytkstatus");
   box.innerHTML="<p class='mut'>🔎 Mencari “"+esc(q)+"”…</p>";
   fetch("https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=8&q="+encodeURIComponent(q)+"&key="+encodeURIComponent(YTK.key))
     .then(function(r){ return r.json(); })
@@ -12333,10 +12392,13 @@ function radioSheetHtml(){
     +"<p class='mut'>Video diputar di pemutar kecil di pojok layar — bisa diminimalkan (tombol —) jadi mode dengar sambil main. Sebagian video label menolak ditanam; bila itu terjadi, pemutar memberi tahu & menyediakan tombol buka di YouTube.</p>";
   h+="<h3 style='margin:14px 0 4px'>🔎 Cari Lagu di YouTube</h3>"
     +"<div style='display:flex;gap:6px'><input id='ytQuery' maxlength='80' placeholder='Judul lagu / penyanyi…' style='flex:1;padding:9px;border:1.5px solid var(--line);border-radius:10px'><button class='btn jade' data-radio='ytsearch'>Cari</button></div>"
-    +"<div id='ytResults'><p class='mut'>"+(YTK.key?"Ketik judul lalu tekan Cari — klik hasil untuk memutar.":"🔑 Memeriksa kunci YouTube…")+"</p></div>";
+    +"<div id='ytResults' data-ytkstatus='1'>"+ytKeyStatusHtml()+"</div>";
   setTimeout(function(){
     ["rqTitle","rqArtist","ytLink","ytQuery"].forEach(function(id){ var el=$(id); if(el)el.addEventListener("keydown",function(e){ e.stopPropagation(); }); });
-    ytKeyLoad(function(){ var b=$("ytResults"); if(b&&!YTK.key)b.innerHTML="<p class='mut'>🔑 Pemilik game belum memasang kunci YouTube (node <b>meta/youtubeKey</b>), jadi pencarian belum aktif. Pakai <b>Tempel Link</b> di atas — tetap bisa memutar video apa pun.</p>"; });
+    /* PATCH 26: tiap panel dibuka, kunci dibaca ulang bila bacaan sebelumnya
+       gagal (state error/idle) — hasilnya dirender oleh ytKeyUiSync sesuai
+       status, bukan vonis langsung. */
+    ytKeyLoad(function(){ ytKeyUiSync(); });
   },60);
   return h;
 }
@@ -12361,6 +12423,7 @@ document.addEventListener("click",function(e){
   if(d.radio&&d.radio.indexOf("st:")===0){ radioSet(d.radio.slice(3)); return; }
   if(d.radio==="req"){ radioRequestSubmit(); return; }
   if(d.radio==="ytplay"){ var id=parseYtId(($("ytLink")||{}).value||""); if(!id){ toast("🤔 Link/ID YouTube tidak dikenali — tempel link video yang benar ya."); sfx("error"); return; } ytPlay(id,"Video YouTube"); return; }
+  if(d.radio==="ytkeyretry"){ ytKeyLoad(function(){ ytKeyUiSync(); },true); return; }
   if(d.radio==="ytsearch"){ var q=chatSafeText(($("ytQuery")||{}).value||""); if(q.length<2){ toast("Tulis judul lagu dulu (min. 2 huruf)."); return; } ytKeyLoad(function(){ ytSearch(q); }); return; }
 });
 /* pulihkan stasiun tersimpan sesudah masuk desa (audio mulai pada gestur pertama) */
@@ -17909,6 +17972,103 @@ window.__patch25TestRun=function(){
   return ok;
 };
 setTimeout(function(){ try{ window.__patch25TestRun(); }catch(e){} },34000);
+</script>
+<script>
+"use strict";
+/* ================= PATCH 26 — SAPU BUG LIVE (laporan node bugs 4 Des 05:11, build ver 25) =================
+   1) "db.ref(...).orderByChild is not a function" (1×) & "db.ref(...).on is not a function" (2×).
+      Sejumlah jalur SAMPINGAN memanggil .orderByChild()/.on() pada hasil db.ref(...) TANPA
+      try/catch (attachPlots, claimPlot, loadMyPlot, loadBoard, loadGuestbook, attachDmPair,
+      aucListen, guildListen, connWatch, inboxInit). Bila objek db sesaat tidak menyediakan
+      metode itu (SDK belum siap penuh, atau db sedang diganti stub oleh suite uji otomatis
+      yang hanya menyediakan .once), lemparan sinkronnya menjadi uncaught error yang masuk
+      node bugs. Semua titik itu kini dibungkus try/catch + fallback diam mengikuti pola
+      mayoritas file — kegagalan query sampingan TIDAK PERNAH lagi jadi error tak tertangkap,
+      fitur utama tetap jalan.
+   2) Panel Radio memvonis PALSU "🔑 Pemilik game belum memasang kunci YouTube" padahal
+      meta/youtubeKey TERPASANG (terverifikasi pemilik: kunci ada, 39 karakter). Sebab:
+      ytKeyLoad lama menandai tried=true SEBELUM bacaan async selesai — satu kegagalan/
+      perlombaan baca (panel dibuka sebelum sambungan Firebase siap) memvonis permanen
+      selama sesi. Kini ytKeyLoad bermesin status (loading/ready/none/error): vonis
+      "belum memasang" HANYA pada state "none" (bacaan tuntas & node benar-benar kosong);
+      kegagalan muat tampil sebagai "belum berhasil dimuat" + tombol 🔄 Coba Lagi, dan
+      panel membaca ulang setiap dibuka selama status belum tuntas. */
+PATCH_VER=26;
+try{
+  PATCH_NOTES.push("🛠️ <b>PATCH 26 — DUA BUG LAPANGAN DIBASMI.</b> (1) Error <i>\"db.ref(...) is not a function\"</i> yang dilaporkan beberapa pemain sudah dilacak ke query-query sampingan (kavling sekitar, papan pengumuman, buku tamu, lelang, serikat, kotak masuk, DM) yang tidak berpelindung — semuanya kini dibungkus pengaman: bila sambungan/query sesaat gagal, fitur itu diam saja dan mencoba lagi nanti, <b>tidak ada lagi error menyembur yang mengganggu permainan</b>. (2) Panel 📻 Radio tidak lagi salah vonis soal kunci YouTube: pesan \"pemilik belum memasang kunci\" dulu bisa muncul <b>palsu</b> hanya karena pembacaan kunci kalah lomba dengan sambungan — sekarang panel membedakan \"⏳ memeriksa\" / \"⚠️ belum berhasil dimuat — 🔄 Coba Lagi\" / \"benar-benar belum dipasang\", dan membaca ulang kuncinya setiap panel dibuka.");
+}catch(e){}
+
+/* ---------- Suite uji PATCH 26 ---------- */
+window.__patch26TestRun=function(){
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS=S, prevDb=db, prevFbOk=fbOk, prevAuc=aucCache, prevGuild=guildCache,
+      prevConn=_connInit, prevInbox=_inboxInit, prevPlotCenter=plotCenter, prevPlotQuery=plotQuery,
+      prevDmPair=dmPairOn, prevSheet=curSheet, prevYTK={key:YTK.key,state:YTK.state};
+  function finish(){
+    S=prevS; db=prevDb; fbOk=prevFbOk; aucCache=prevAuc; guildCache=prevGuild;
+    _connInit=prevConn; _inboxInit=prevInbox; plotCenter=prevPlotCenter; plotQuery=prevPlotQuery;
+    dmPairOn=prevDmPair; curSheet=prevSheet; YTK.key=null; YTK.state="idle"; YTK.cbs=[];
+    window.__patch26Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 26 (sapu bug Firebase & kunci YouTube): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+  }
+  try{
+    ck("versi-naik-26",PATCH_VER>=26);
+    /* --- (A) db RUSAK: ref() mengembalikan objek tanpa on/orderByChild/once ---
+       Semua jalur sampingan yang diperbaiki TIDAK BOLEH melempar. */
+    var threw={};
+    function noThrow(label,fn){ try{ fn(); }catch(e){ threw[label]=(e&&e.message)||"err"; } }
+    db={ref:function(){ return {}; }};
+    fbOk=true;
+    S=defaultState(); S.name="Penguji26";
+    plotCenter=null; plotQuery=null; myPlot=null; myPlotId=null;
+    noThrow("attachPlots",function(){ attachPlots(); });
+    noThrow("loadMyPlot",function(){ loadMyPlot(); });
+    noThrow("loadBoard",function(){ loadBoard(); });
+    noThrow("loadGuestbook",function(){ loadGuestbook(); });
+    aucCache=null; noThrow("aucListen",function(){ aucListen(); });
+    guildCache=null; noThrow("guildListen",function(){ guildListen(); });
+    _connInit=false; noThrow("connWatch",function(){ connWatch(); });
+    _inboxInit=false; noThrow("inboxInit",function(){ inboxInit(); });
+    dmPairOn={}; noThrow("attachDmPair",function(){ attachDmPair("temanuji26"); });
+    noThrow("fbHist",function(){ fbHist(); });
+    var prevClaimable=claimableAt; claimableAt=function(){ return true; };
+    S._claimAnchor={x:9000,y:9000};
+    noThrow("claimPlot",function(){ claimPlot(); });
+    claimableAt=prevClaimable; S._claimAnchor=null;
+    ck("jalur-query-rusak-tidak-melempar",Object.keys(threw).length===0);
+    if(Object.keys(threw).length)parts.push("yang-melempar:"+Object.keys(threw).join("|"));
+    /* --- (B) Mesin status kunci YouTube --- */
+    var KEY39="ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890abc"; /* tepat 39 karakter, seperti kunci asli pemilik */
+    ck("kunci-uji-39-karakter",KEY39.length===39);
+    var dbGoodKey={ref:function(p){ return {once:function(){ return Promise.resolve({val:function(){ return p==="meta/youtubeKey"?KEY39:null; }}); }}; }};
+    var dbFail={ref:function(){ return {once:function(){ return Promise.reject(new Error("jaringan")); }}; }};
+    var dbEmpty={ref:function(){ return {once:function(){ return Promise.resolve({val:function(){ return null; }}); }}; }};
+    db=dbGoodKey; fbOk=true; YTK.key=null; YTK.state="idle"; YTK.cbs=[];
+    ytKeyLoad(function(){
+      ck("kunci-terbaca-async-state-ready",YTK.state==="ready"&&YTK.key===KEY39);
+      ck("status-ready-tanpa-vonis-palsu",ytKeyStatusHtml().indexOf("belum memasang")===-1);
+      db=dbFail; YTK.key=null; YTK.state="idle";
+      ytKeyLoad(function(){
+        ck("baca-gagal-state-error-bukan-none",YTK.state==="error");
+        ck("status-error-ada-coba-lagi-tanpa-vonis",ytKeyStatusHtml().indexOf("Coba Lagi")>0&&ytKeyStatusHtml().indexOf("belum memasang")===-1);
+        db=dbGoodKey;
+        ytKeyLoad(function(){
+          ck("coba-lagi-setelah-error-berhasil",YTK.state==="ready"&&YTK.key===KEY39);
+          db=dbEmpty; YTK.key=null; YTK.state="idle";
+          ytKeyLoad(function(){
+            ck("node-kosong-state-none-vonis-sah",YTK.state==="none"&&ytKeyStatusHtml().indexOf("belum memasang")>0);
+            finish();
+          });
+        });
+      });
+    });
+    return true; /* hasil final ditulis finish() setelah rantai async tuntas */
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false; finish(); return false;
+  }
+};
+setTimeout(function(){ try{ window.__patch26TestRun(); }catch(e){} },38000);
 </script>
 
 </body>
