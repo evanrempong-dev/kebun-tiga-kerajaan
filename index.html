@@ -15820,5 +15820,212 @@ window.__maafTestRun=function(){
 setTimeout(function(){ try{ window.__maafTestRun(); }catch(e){} },31000);
 setTimeout(function(){ try{ window.__maafTestRun(); }catch(e){} },52000);
 </script>
+<script>
+"use strict";
+/* ================= GELOMBANG MODE HP RINGAN + PERISAI GRADIEN (PATCH 17) =================
+   Dua laporan lapangan yang dijawab gelombang ini:
+   (A) CRASH "Failed to execute 'createRadialGradient' … non-finite" (node bugs:
+       InspectorGame 3 Des 19:04 & Maharaja 3 Des 20:00). Akarnya: nilai NaN bisa
+       lahir dari fase gait / posisi entitas (terutama pemain remote dari data
+       Firebase) lalu merambat ke argumen gradien — contoh nyata di drawChar:
+       shR=Math.max(9,14-bobWalk*1.2) menjadi NaN bila bobWalk NaN, dan
+       Math.max TIDAK menyaring NaN. Sekitar ±40 situs createRadialGradient /
+       createLinearGradient di seluruh game memakai pola yang sama (radius dari
+       pulsa waktu, flicker, posisi entitas). Obat akar: PERISAI di prototype
+       CanvasRenderingContext2D yang membersihkan SEMUA argumen gradien
+       (koordinat non-finite → 0; radius non-finite/negatif → nilai aman ≥ 0)
+       sebelum menyentuh API asli — satu titik menjaga semua situs, termasuk
+       yang ditambah gelombang mendatang. addColorStop ikut dijaga (offset
+       non-finite melempar error yang sama kelasnya).
+   (B) LAG & FREEZE PARAH di HP (laporan pemilik berulang): selama ini resolusi
+       kanvas mulai di DPR s/d 2 pada TIGA kanvas layar-penuh dan watchdog baru
+       menurunkan kualitas SETELAH FPS jatuh (dan memulihkannya lagi → osilasi).
+       Kini perangkat lemah terdeteksi SEJAK AWAL dan langsung masuk MODE HP
+       RINGAN: resolusi kanvas dikunci 1×, kualitas visual hemat dipaksa,
+       lapisan FX (detail mikro per petak) dimatikan, partikel dipangkas
+       (burst ¼, debu langkah ⅓, update efek ½ laju), dan tulis presence
+       non-darurat dijarangkan (450 mnt). Pengawas berkala memastikan watchdog
+       lama tidak diam-diam menaikkan lagi resolusi di perangkat ringan.
+       Pemain bisa menyalakan/mematikan sendiri lewat Setelan → Mode HP Ringan
+       (pilihan tersimpan per perangkat); PC & HP kuat tetap visual penuh. */
+(function(){
+  /* ---------- A) PERISAI GRADIEN ---------- */
+  function _fin(v,d){ v=+v; return Number.isFinite(v)?v:d; }
+  function _rad(v,d){ v=+v; return (Number.isFinite(v)&&v>=0)?v:d; }
+  try{
+    var proto=window.CanvasRenderingContext2D?CanvasRenderingContext2D.prototype:null;
+    if(proto&&!proto.__gradGuarded){
+      var _crg=proto.createRadialGradient, _clg=proto.createLinearGradient;
+      proto.createRadialGradient=function(x0,y0,r0,x1,y1,r1){
+        return _crg.call(this,_fin(x0,0),_fin(y0,0),_rad(r0,0),_fin(x1,0),_fin(y1,0),_rad(r1,1));
+      };
+      proto.createLinearGradient=function(x0,y0,x1,y1){
+        return _clg.call(this,_fin(x0,0),_fin(y0,0),_fin(x1,0),_fin(y1,0));
+      };
+      proto.__gradGuarded=true;
+      window.__gradGuard=true;
+    }
+    var gproto=window.CanvasGradient?CanvasGradient.prototype:null;
+    if(gproto&&!gproto.__gradGuarded){
+      var _acs=gproto.addColorStop;
+      gproto.addColorStop=function(off,col){ return _acs.call(this,_fin(off,0),col); };
+      gproto.__gradGuarded=true;
+    }
+  }catch(e){}
+  /* ---------- B) MODE HP RINGAN ---------- */
+  var liteUser=null;
+  try{ var sv=localStorage.getItem("k3ko_lite"); if(sv==="1")liteUser=true; else if(sv==="0")liteUser=false; }catch(e){}
+  function detectLite(){
+    if(liteUser!==null)return liteUser;
+    var coarse=false; try{ coarse=!!(window.matchMedia&&matchMedia("(pointer:coarse)").matches); }catch(e){}
+    var touch=("ontouchstart" in window)||(navigator.maxTouchPoints||0)>0;
+    if(!(coarse||touch))return false; /* desktop/PC: visual penuh, tak berubah */
+    var cores=navigator.hardwareConcurrency||8, mem=navigator.deviceMemory||8, dpr=window.devicePixelRatio||1;
+    var sw=9999; try{ sw=Math.min(screen.width||9999,screen.height||9999); }catch(e){}
+    return mem<=4||cores<=4||dpr>=3||sw<=380;
+  }
+  var LITE=detectLite();
+  window.__liteMode=function(){ return LITE; };
+  function applyLite(){
+    try{
+      var fx=document.getElementById("fxCv");
+      if(LITE){
+        window.__perfDprCap=1;
+        if(typeof VISQ!=="undefined")VISQ=0;
+        if(fx)fx.style.display="none";
+      } else {
+        window.__perfDprCap=2;
+        try{ if(typeof VISQ!=="undefined")VISQ=(localStorage.getItem("k3ko_quality")==="0"?0:1); }catch(e){}
+        if(fx)fx.style.display=(window.__perf&&window.__perf.level>=3)?"none":"";
+      }
+      if(typeof resize==="function")resize();
+    }catch(e){}
+  }
+  /* pengawas: watchdog FPS lama memulihkan DPR/VISQ dari preferensi saat FPS
+     membaik — di perangkat ringan pemulihan itu justru mengembalikan lag.
+     Tegaskan lagi kunci ringan tiap 2,5 dtk (resize hanya saat cap berubah). */
+  setInterval(function(){
+    if(!LITE)return;
+    try{
+      if(window.__perfDprCap!==1){ window.__perfDprCap=1; if(typeof resize==="function")resize(); }
+      if(typeof VISQ!=="undefined"&&VISQ!==0)VISQ=0;
+      var fx=document.getElementById("fxCv"); if(fx&&fx.style.display!=="none")fx.style.display="none";
+    }catch(e){}
+  },2500);
+  /* partikel dipangkas khusus mode ringan (pembungkus membaca LITE secara
+     dinamis — menyalakan/mematikan mode langsung terasa tanpa muat ulang) */
+  try{
+    var _burstL=burst;
+    burst=function(x,y,n,col,grav){
+      if(LITE)n=Math.max(1,Math.ceil(n/4));
+      _burstL(x,y,n,col,grav);
+      if(LITE&&typeof parts!=="undefined"&&parts.length>70)parts.splice(0,parts.length-70);
+    };
+  }catch(e){}
+  try{
+    var _dustL=stepDust, _dustN=0;
+    stepDust=function(x,y,n){ if(LITE){ _dustN++; if(_dustN%3!==0)return; } _dustL(x,y,n); };
+  }catch(e){}
+  try{
+    var _fxuL=updateFx, _fxuAcc=0, _fxuSkip=false;
+    updateFx=function(dt,t){
+      if(LITE){ _fxuAcc+=dt; _fxuSkip=!_fxuSkip; if(_fxuSkip)return; var d2=_fxuAcc; _fxuAcc=0; _fxuL(d2,t); return; }
+      _fxuL(dt,t);
+    };
+  }catch(e){}
+  /* presence non-darurat dijarangkan: panggilan dari loop utama (tiap 160 mdt)
+     cukup diteruskan maks ±2×/detik di mode ringan; panggilan paksa (chat,
+     teleport, ganti baju) tetap seketika. */
+  try{
+    var _pwL=presenceWrite, _pwLast=0;
+    presenceWrite=function(force){
+      if(!LITE){ _pwL(force); return; }
+      var nw=Date.now();
+      if(!force&&nw-_pwLast<450)return;
+      _pwLast=nw; _pwL(force);
+    };
+  }catch(e){}
+  /* sakelar Mode HP Ringan di panel Setelan (pola kartu sisipan yang sama
+     dengan Paket Maaf) + delegasi kliknya */
+  try{
+    var _osLite=openSheet;
+    openSheet=function(kind){
+      _osLite(kind);
+      try{
+        if(kind!=="setel")return;
+        var B=document.getElementById("sheetBody"); if(!B||B.querySelector("[data-lite-row]"))return;
+        var row=document.createElement("div");
+        row.className="row"; row.setAttribute("data-lite-row","1");
+        row.innerHTML='<div class="grow"><div class="t">📱 Mode HP Ringan</div><div class="d">'+(LITE?"✅ Aktif — resolusi kanvas dikunci rendah, lapisan efek & partikel dikurangi, sinkron presence dijarangkan. Dunianya sama persis; yang dikurangi hanya efek demi kelancaran.":"Game terasa lag / nge-freeze di HP-mu? Aktifkan: resolusi kanvas diturunkan & efek dikurangi demi permainan lancar.")+'</div></div><button class="btn" data-lite="1">'+(LITE?"Matikan":"Aktifkan")+'</button>';
+        if(B.children.length>1)B.insertBefore(row,B.children[1]); else B.appendChild(row);
+      }catch(e){}
+    };
+  }catch(e){}
+  document.addEventListener("click",function(e){
+    var t=e.target&&e.target.closest?e.target.closest("[data-lite]"):null;
+    if(!t)return;
+    e.preventDefault();
+    LITE=!LITE; liteUser=LITE;
+    try{ localStorage.setItem("k3ko_lite",LITE?"1":"0"); }catch(e){}
+    applyLite();
+    try{ toast(LITE?"📱 Mode HP Ringan AKTIF — semoga mainnya lancar sekarang!":"📱 Mode HP Ringan dimatikan — visual penuh dipulihkan."); }catch(e){}
+    try{ openSheet("setel"); }catch(e){}
+  },false);
+  applyLite();
+  var _liteIv=setInterval(function(){ if(typeof started!=="undefined"&&started){ applyLite(); clearInterval(_liteIv); } },1200);
+  try{
+    PATCH_VER=17;
+    PATCH_NOTES.push("⚡ <b>MODE HP RINGAN + ANTI-CRASH!</b> Buat yang kemarin masih <b>lag & nge-freeze parah</b>: HP kelas ringan kini <b>terdeteksi sejak awal</b> dan langsung masuk mode ringan — resolusi kanvas diturunkan, efek & partikel dipangkas, sinkron dijarangkan — jadi lancar dari detik pertama, bukan menunggu panas dulu. Bisa diatur manual di <b>Setelan → 📱 Mode HP Ringan</b>. Sekalian diperbaiki <b>crash gradien</b> yang menimpa beberapa pemain (layar error saat efek cahaya/aura muncul): semua efek cahaya kini dipasangi perisai anti-crash. PC & HP kuat tetap tampil visual penuh seperti biasa.");
+  }catch(e){}
+  /* ---------- UJI REGRESI: PERISAI GRADIEN & MODE RINGAN ---------- */
+  window.__gradTestRun=function(){
+    var parts=[],ok=true;
+    function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+    try{
+      var c=document.createElement("canvas"); c.width=8; c.height=8; var g2=c.getContext("2d");
+      var bad=[0,NaN,Infinity,-Infinity,-5,undefined,null,"x"];
+      var threw=false, gradOk=true;
+      bad.forEach(function(v){
+        try{ var gr=g2.createRadialGradient(v,v,v,v,v,v); if(!gr||typeof gr.addColorStop!=="function")gradOk=false; }catch(e){ threw=true; }
+        try{ var gl=g2.createLinearGradient(v,v,v,v); if(!gl||typeof gl.addColorStop!=="function")gradOk=false; }catch(e){ threw=true; }
+      });
+      ck("gradien-nilai-ekstrem-tidak-crash",!threw&&gradOk);
+      /* pola persis biang crash lapangan: radius pulsa dari waktu yang NaN */
+      var pulse=30*(0.85+Math.sin(NaN/160+3)*0.15);
+      var threw2=false; try{ g2.createRadialGradient(10,10,2,10,10,pulse); }catch(e){ threw2=true; }
+      ck("radius-pulsa-nan-aman",!threw2&&!Number.isFinite(pulse));
+      var threw3=false; try{ var g3=g2.createRadialGradient(4,4,1,4,4,50); g3.addColorStop(NaN,"#fff"); }catch(e){ threw3=true; }
+      ck("addcolorstop-nan-aman",!threw3);
+      ck("perisai-terpasang",window.__gradGuard===true);
+      var gr2=g2.createRadialGradient(4,4,1,4,4,50); gr2.addColorStop(0,"rgba(255,190,80,.5)"); gr2.addColorStop(1,"rgba(255,190,80,0)"); g2.fillStyle=gr2; g2.fillRect(0,0,8,8);
+      ck("gradien-normal-tetap-jalan",true);
+    }catch(e){ ok=false; parts.push("error:"+e.message); }
+    window.__gradTest={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji perisai gradien: "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  };
+  window.__liteTestRun=function(){
+    var parts=[],ok=true;
+    function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+    try{
+      ck("deteksi-mode-ringan-boolean",typeof LITE==="boolean"&&typeof window.__liteMode==="function"&&window.__liteMode()===LITE);
+      if(LITE){
+        ck("dpr-dikunci-1",window.__perfDprCap===1);
+        ck("visq-hemat",typeof VISQ==="undefined"||VISQ===0);
+        var fx=document.getElementById("fxCv"); ck("lapisan-fx-mati",!fx||fx.style.display==="none");
+      } else {
+        ck("mode-penuh-dpr-2",window.__perfDprCap===2);
+      }
+      ck("pembungkus-partikel-aktif",typeof burst==="function"&&typeof stepDust==="function"&&typeof updateFx==="function");
+      ck("sakelar-setelan-siap",typeof openSheet==="function");
+    }catch(e){ ok=false; parts.push("error:"+e.message); }
+    window.__liteTest={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji mode HP ringan: "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  };
+  setTimeout(function(){ try{ window.__gradTestRun(); window.__liteTestRun(); }catch(e){} },9000);
+  setTimeout(function(){ try{ window.__gradTestRun(); window.__liteTestRun(); }catch(e){} },24000);
+})();
+</script>
 </body>
 </html>
