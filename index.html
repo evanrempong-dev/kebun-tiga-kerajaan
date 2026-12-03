@@ -16136,5 +16136,667 @@ window.__kavlingFixTestRun=function(){
 setTimeout(function(){ try{ window.__kavlingFixTestRun(); }catch(e){} },12000);
 setTimeout(function(){ try{ window.__kavlingFixTestRun(); }catch(e){} },27000);
 </script>
+<script>
+"use strict";
+/* ================= PATCH 20 — BUNDEL LAPORAN PEMAIN (perintah langsung pemilik) =================
+   8 butir dalam satu gelombang:
+   (1) SAVE MANUAL + PELINDUNG ANTI-TIMPA: autosave berkala DIMATIKAN. Penulisan
+       snapshot PENUH ke server kini HANYA terjadi lewat tombol "💾 Simpan" di HUD
+       (selalu terlihat) — semua jalur tulis lama (queueSave, autosave 10 dtk,
+       durableSave, simpan darurat pagehide/visibilitychange, keepalive REST)
+       kini hanya menandai "belum disimpan". Sebelum menulis, tombol Simpan
+       MEMERIKSA save server: bila progres server JAUH lebih tinggi dari sesi
+       ini (kasus nyata: pemain level 7 → error masuk → sesi level 1 → autosave
+       lama menimpa), penulisan DITOLAK dan progres server dimuat ulang ke layar.
+       Keluar akun tetap menyimpan otomatis (momen kritis yang aman).
+   (2) BUG TOMBOL BANGUN: panel Kavling merakit seluruh HTML dulu baru tampil —
+       satu error di seksi Ternak/Industri membunuh seluruh panel (tombol Bangun
+       terasa "tidak memunculkan apa-apa"). Kini tiap seksi dijaga sendiri-sendiri,
+       data kavling dinormalkan sebelum panel dibuka (stage dipaksa angka, tas
+       dipastikan objek), dan bila panel tetap gagal, tampil panel bangun
+       DARURAT berisi tombol Bangun/Klaim — UI bangun tidak boleh hilang lagi.
+   (3) REFRESH KELEMPAR KE UJUNG DUNIA: akar = save yang tertulis saat pemain di
+       interior/dungeon tanpa posisi pintu menyimpan koordinat interior mentah;
+       saat dimuat ulang koordinat itu dibaca sebagai koordinat dunia (sering di
+       sudut/ujung peta). Kini: (a) posisi dunia ditulis ringan (update x/y/dir
+       SAJA — tak menyentuh progres) tiap ±3 dtk saat bergerak & saat pagehide;
+       (b) posisi yang dimuat DIVALIDASI: non-finite / di luar peta / di air /
+       di petak padat → dipindah ke titik aman Penginapan (atau rumah sendiri).
+   (4) EXP DIPERBESAR: kebutuhan naik level kini xpNeedFor(L)=150·L^1,8+50L
+       (L1: 200 · L10: ±9.960 · L29: ±65.000 — total ke Lv.30 ±16× kurva lama).
+       Level pemain yang sudah ada TIDAK diturunkan.
+   (5) BANGUNAN BARU di kavling: 🏘️ RUMAH KOS (sewa pasif dari penghuni NPC)
+       & 🌊 EMPANG IKAN (tebar benih ikan kecil → panen ikan berkala), mengikuti
+       pola bangun bertahap & biaya material yang sudah ada. State di S.g100.
+   (6) PRESTISE RILIS: di Lv.30+ pemain bisa Prestise dari panel Profil — level
+       kembali ke 1, dapat ⭐ Bintang Prestise: EXP +10%/bintang, energi maks
+       +10/bintang, serangan dungeon +2/bintang, gelar "⭐ Pewaris Prestise"
+       terlihat pemain lain (presence & papan peringkat membaca gelar).
+   (7) KULTIVASI DIPERSULIT BESAR-BESARAN: kebutuhan Qi antar-alam dinaikkan
+       ±23× (total ke Kaisar Surgawi 206.600 Qi) dan terobosan TIDAK lagi
+       otomatis — wajib BAHAN GERBANG langka per alam (Pil Qi → Pil Persik
+       Abadi → Kristal dungeon → Koi Naga Mitos → Permata Monster boss L67+).
+       Alam pemain yang sudah tinggi TIDAK diturunkan.
+   (8) PAGODA LATIHAN: konsekuensi kalah ditegaskan di UI — kalah TIDAK
+       pingsan, TIDAK turun level/lantai, TANPA hukuman; hadiah gelombang yang
+       sudah diraih tetap milik pemain & boleh LANGSUNG mengulang.
+   Perisai gradien (ver 17) & perbaikan panel kavling (PATCH 19) TIDAK diubah. */
+PATCH_VER=20;
+try{
+  PATCH_NOTES.push("💾 <b>SAVE SEKARANG MANUAL — progresmu tidak akan tertimpa lagi!</b> Ada keluhan nyata: pemain sudah Level 7, error saat masuk, karakternya kembali Level 1, lalu autosave lama menimpa save Level 7 itu. Sekarang: <b>autosave berkala DIMATIKAN</b>. Simpan progresmu lewat tombol <b>💾 Simpan</b> di kanan atas layar — ada penanda <b>\"● Belum disimpan\"</b> (merah) dan <b>\"✔ Tersimpan jam …\"</b> supaya kamu selalu tahu keadaan savemu. Plus <b>PELINDUNG ANTI-TIMPA</b>: bila progres di server jauh lebih tinggi dari sesi yang sedang berjalan, tombol Simpan MENOLAK menimpa & memuat ulang progres servermu. Posisi karakter tetap dicatat otomatis (ringan, tanpa menyentuh progres) — refresh tidak akan melemparmu ke ujung dunia lagi; posisi simpanan yang tidak wajar otomatis dipindah ke Penginapan.");
+  PATCH_NOTES.push("🔨 <b>TOMBOL BANGUN DIPERBAIKI + BANGUNAN BARU: KOS & EMPANG!</b> Panel bangun yang kadang tidak memunculkan apa-apa sudah diperbaiki di akarnya (satu seksi panel yang error tidak lagi membunuh seluruh panel; ada panel bangun darurat sebagai jaring pengaman). Dan kini kavlingmu bisa dibangun lebih dari rumah: <b>🏘️ Rumah Kos</b> — penghuni NPC membayar sewa 120 🪙 tiap ±10 menit (tahap rumah 3+, 🪵30 🪨18 🪙800) & <b>🌊 Empang Ikan</b> — tebar 3 benih Ikan Mas Kecil, panen 4–7 ikan sesudah ±10 menit (tahap 2+, 🪵12 🪨20 🪙400). Buka panel 🏠 Kavling untuk membangunnya.");
+  PATCH_NOTES.push("⭐ <b>EXP DIPERBESAR & FITUR PRESTISE RILIS!</b> Kebutuhan EXP naik level kini JAUH lebih besar (kurva baru — total menuju Lv.30 sekitar 16× lipat dari sebelumnya; level yang sudah kamu capai TIDAK diturunkan). Capai <b>Lv.30</b> untuk membuka <b>PRESTISE</b> di panel Profil: level kembali ke 1 dengan imbalan ⭐ Bintang Prestise — tiap bintang: <b>EXP +10%, energi maks +10, serangan dungeon +2</b>, berlaku PERMANEN, plus gelar ⭐ Pewaris Prestise yang terlihat semua pemain. Makin tinggi level saat prestise, makin banyak bintang yang didapat.");
+  PATCH_NOTES.push("🧘 <b>KULTIVASI DIPERSULIT BESAR-BESARAN!</b> Keluhan diterima: ada yang mencapai alam puncak hanya dengan meditasi beberapa menit. Sekarang kebutuhan Qi antar-alam naik ±23× lipat (total ke Kaisar Surgawi: 206.600 Qi) DAN terobosan <b>tidak lagi otomatis</b>: tiap naik ke alam BERBEDA wajib <b>bahan gerbang langka</b> yang ikut terkonsumsi — Pil Qi, Pil Persik Abadi, Kristal dungeon, Koi Naga Dongting (ikan Mitos!), sampai Permata Monster dari boss dungeon lantai 67+. Syarat lengkap tampil jelas di panel 🧘 Jalur Kultivasi. Alam yang sudah kamu capai TIDAK diturunkan.");
+  PATCH_NOTES.push("🗼 <b>PAGODA LATIHAN — ATURAN KALAH DIPERJELAS!</b> Supaya tidak bingung lagi: kalah di Pagoda Latihan itu <b>TIDAK pingsan</b>, <b>TIDAK turun level/lantai</b>, dan <b>TANPA hukuman apa pun</b> — bukan mundur paksa. Hadiah gelombang yang sudah kamu menangkan tetap milikmu, nyawamu di dunia nyata tidak berkurang, dan kamu boleh <b>langsung mencoba lagi</b> dari gelombang 1. Latihan memang untuk gagal-gagal dulu!");
+}catch(e){}
+
+/* ================= (1) SAVE MANUAL + PELINDUNG ANTI-TIMPA ================= */
+var SAVE20={armedUntil:0,busy:false,dirty:false,lastAt:0};
+function score20(o){ if(!o||typeof o!=="object")return -1; var b=(typeof fixProgScore==="function")?fixProgScore(o):((o.level||1)*1000+(o.xp||0)); return b+(((o.g100||{}).prest)||0)*50000; }
+var _saveNow20=saveNow;
+saveNow=function(){
+  if(Date.now()<SAVE20.armedUntil){ _saveNow20(); return; }
+  if(started&&S&&S.name){ SAVE20.dirty=true; saveBtn20Update(); }
+};
+/* keepalive REST lama (rsm) menulis snapshot PENUH langsung via fetch PUT —
+   lewati gerbangnya agar tidak ada lagi penulisan penuh di luar tombol Simpan.
+   Posisi tetap dijaga penulis posisi ringan di butir (3). */
+try{ rsmGuardPassed=function(){ return false; }; }catch(e){}
+/* keluar akun = momen kritis yang aman: tetap simpan otomatis (dengan pelindung) */
+try{
+  var _logout20=gameLogout;
+  gameLogout=function(){ SAVE20.armedUntil=Date.now()+5000; try{ _logout20(); }catch(e){} };
+}catch(e){}
+function saveBtn20Update(){
+  var el=document.getElementById("saveState20"); if(!el)return;
+  if(SAVE20.busy){ el.textContent="⏳ Menyimpan…"; el.style.color="#8a6d1a"; return; }
+  if(SAVE20.dirty){ el.textContent="● Belum disimpan"; el.style.color="#b3372a"; return; }
+  if(SAVE20.lastAt){ el.textContent="✔ Tersimpan "+new Date(SAVE20.lastAt).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"}); el.style.color="#2e7d32"; return; }
+  el.textContent="💾 Simpan manual"; el.style.color="";
+}
+function manualSave20(){
+  if(!started||!S||!S.name){ toast("Masuk desa dulu — tombol Simpan aktif sesudah karaktermu tampil."); return; }
+  if(SAVE20.busy)return;
+  if(!fbOk){ toast("📴 Server desa belum tersambung — progres belum bisa disimpan. Cek sambungan internetmu."); return; }
+  SAVE20.busy=true; saveBtn20Update();
+  var done=function(okSaved,msg){
+    SAVE20.busy=false;
+    if(okSaved){ SAVE20.dirty=false; SAVE20.lastAt=Date.now(); }
+    saveBtn20Update();
+    if(msg)toast(msg);
+  };
+  /* PATCH 21 — FAIL-CLOSED: pemeriksaan save server adalah SYARAT menulis.
+     Bila pembacaan server GAGAL atau TIMEOUT (10 dtk), penulisan DITOLAK
+     total: TIDAK ada arming SAVE20.armedUntil, TIDAK ada _saveNow20, dirty
+     tetap menyala & tombol Simpan tetap bisa dicoba ulang. (Kode PATCH 20
+     semula FAIL-OPEN di cabang .catch: tetap menulis tanpa pemeriksaan —
+     persis skenario save Level 7 tertimpa sesi Level 1 saat koneksi rusak.) */
+  var settled21=false;
+  var failClosed21=function(){
+    if(settled21)return; settled21=true;
+    done(false,"🛡️ SIMPANAN DITAHAN: server desa belum bisa diperiksa (sambungan bermasalah/lambat), jadi progresmu TIDAK ditulis dulu — menulis tanpa pemeriksaan bisa menimpa progres yang lebih tinggi. Progres sesi ini tetap aman di layar; tekan 💾 Simpan lagi saat koneksimu normal.");
+  };
+  var timer21=setTimeout(failClosed21,10000);
+  db.ref("saves/"+PID).once("value").then(function(snap){
+    if(settled21)return; settled21=true; clearTimeout(timer21);
+    var v=snap.val();
+    if(v&&v.name){
+      var cs=score20(S), ss=score20(v);
+      if(ss>cs+800&&(v.level||1)>(S.level||1)||ss>cs+2500){
+        try{ fixAdoptServer(v); }catch(e){}
+        done(false,"🛡️ PELINDUNG SAVE AKTIF: progres di server (Level "+(v.level||1)+") jauh lebih tinggi dari sesi ini (Level "+(S.level||1)+") — penulisan DITOLAK agar tidak tertimpa, dan progres server sudah dimuat ulang ke layarmu. Progres aslimu AMAN.");
+        return;
+      }
+    }
+    SAVE20.armedUntil=Date.now()+4500;
+    try{ _saveNow20(); }catch(e){}
+    try{ sfx("coin"); }catch(e){}
+    done(true,"💾 Tersimpan! Progresmu aman di server (Level "+(S.level||1)+").");
+  }).catch(function(){ clearTimeout(timer21); failClosed21(); });
+}
+/* tombol Simpan + indikator di HUD kanan atas — selalu terjangkau */
+(function(){
+  var hr=document.getElementById("hudRight"); if(!hr)return;
+  var b=document.createElement("button");
+  b.id="saveBtn20"; b.type="button"; b.className="hudbox";
+  b.style.cssText="cursor:pointer;font-weight:900;font-size:12.5px;padding:3px 10px;border:2px solid #7a5a21;background:#ffe9a8;color:#5a3d05;border-radius:10px";
+  b.textContent="💾 Simpan";
+  b.addEventListener("click",function(){ manualSave20(); });
+  hr.appendChild(b);
+  var st=document.createElement("div");
+  st.id="saveState20"; st.className="hudbox";
+  st.style.cssText="font-size:10px;padding:2px 8px;font-weight:800;text-align:center";
+  st.textContent="💾 Simpan manual";
+  hr.appendChild(st);
+})();
+setInterval(function(){ saveBtn20Update(); },5000);
+
+/* ================= (3) POSISI: PENULIS RINGAN + VALIDASI MUAT ================= */
+function posRep20(){
+  /* Di interior/dungeon TANPA posisi pintu yang diketahui → null (JANGAN tulis
+     koordinat interior mentah sebagai koordinat dunia — itulah akar bug
+     "refresh melempar ke ujung dunia"). Posisi dunia terakhir dibiarkan utuh. */
+  if(S.inDun)return {x:GATE.x*TS+20,y:GATE.y*TS+20};
+  if(S.inHome)return S._homeDoorPx?{x:Math.round(S._homeDoorPx.x),y:Math.round(S._homeDoorPx.y)}:null;
+  if(S.inAula)return S._aulaDoorPx?{x:Math.round(S._aulaDoorPx.x),y:Math.round(S._aulaDoorPx.y)}:null;
+  if(S.inScene)return S._sceneDoorPx?{x:Math.round(S._sceneDoorPx.x),y:Math.round(S._sceneDoorPx.y)}:null;
+  return {x:Math.round(S.x||0),y:Math.round(S.y||0)};
+}
+function posValid20(x,y){
+  if(!isFinite(x)||!isFinite(y))return false;
+  var tx=Math.floor(x/TS), ty=Math.floor(y/TS);
+  if(tx<0||ty<0||tx>=TW||ty>=TH)return false;
+  try{ return !isSolid(tx,ty); }catch(e){ return false; } /* logika tabrakan game sendiri: air/bangunan/pohon/bongkahan = tidak sah untuk berdiri */
+}
+var POS20={x:null,y:null};
+function posFix20(){
+  if(!S||!S.name)return;
+  if(S.inDun||S.inHome||S.inScene||S.inAula||S.sleeping||S.flying)return; /* koordinat interior/dungeon = ruang terpisah; terbang di atas air itu sah */
+  if(posValid20(S.x,S.y))return;
+  var hx=(SX-15)*TS+20, hy=(SY-9)*TS;
+  if(typeof myPlot!=="undefined"&&myPlot&&myPlot.stage>=3){ try{ var hr=plotHouseRect(myPlot); hx=(hr.x+Math.floor(hr.w/2))*TS+20; hy=(hr.y+hr.h)*TS+16; }catch(e){} }
+  S.x=hx; S.y=hy; POS20.x=null;
+  try{ CAM.x=S.x; CAM.y=S.y; }catch(e){}
+  toast("🧭 Posisi simpananmu tidak wajar (kemungkinan sisa koordinat interior dari sesi lama) — kamu dipindahkan ke titik aman di Penginapan Desa, bukan ke ujung dunia.",4600);
+}
+setInterval(function(){
+  if(!started||!S||!S.name)return;
+  posFix20();
+  if(!fbOk)return;
+  var p=posRep20();
+  if(!p)return;
+  if(POS20.x===p.x&&POS20.y===p.y)return;
+  POS20.x=p.x; POS20.y=p.y;
+  try{ db.ref("saves/"+PID).update({x:p.x,y:p.y,dir:S.dir||"down"}); }catch(e){}
+},3000);
+window.addEventListener("pagehide",function(){
+  if(!started||!S||!S.name||!fbOk)return;
+  try{ var p=posRep20(); if(!p)return;
+    fetch(firebaseConfig.databaseURL+"/saves/"+encodeURIComponent(PID)+".json",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({x:p.x,y:p.y,dir:S.dir||"down"}),keepalive:true}).catch(function(){});
+  }catch(e){}
+});
+/* validasi juga menempel di denyut normalisasi & jalur adopsi server */
+try{
+  var _pktNorm20=pktNorm;
+  pktNorm=function(){ _pktNorm20(); try{ posFix20(); }catch(e){} try{ bangunNorm20(); }catch(e){} };
+}catch(e){}
+try{
+  var _adopt20=fixAdoptServer;
+  fixAdoptServer=function(v){ _adopt20(v); try{ posFix20(); }catch(e){} };
+}catch(e){}
+
+/* ================= (2) BANGUN: NORMALISASI + SEKSI TERJAGA + PANEL DARURAT ================= */
+function bangunNorm20(){
+  if(!S)return;
+  if(!S.bag||typeof S.bag!=="object")S.bag={};
+  if(typeof myPlot!=="undefined"&&myPlot){
+    var stg=parseInt(myPlot.stage,10); if(!isFinite(stg))stg=0;
+    myPlot.stage=Math.max(0,Math.min(6,stg));
+    if(!isFinite(+myPlot.x))myPlot.x=0; if(!isFinite(+myPlot.y))myPlot.y=0;
+  }
+}
+try{
+  var _lvHtml20=livestockPanelHtml;
+  livestockPanelHtml=function(){ try{ return _lvHtml20(); }catch(e){ return "<h3>🐾 Ternak & Kandang</h3><p class='mut'>Seksi ternak gagal dimuat dari data simpananmu — seksi lain panel ini tetap bisa dipakai. Coba tutup & buka lagi panelnya.</p>"; } };
+}catch(e){}
+try{
+  var _indHtml20=industryPanelHtml;
+  industryPanelHtml=function(){ try{ return _indHtml20(); }catch(e){ return "<h3>🏭 Industri Desa</h3><p class='mut'>Seksi industri gagal dimuat dari data simpananmu — seksi lain panel ini tetap bisa dipakai.</p>"; } };
+}catch(e){}
+function kavlingFallbackHtml20(){
+  var h="<h2>🏠 Kavling & Rumahku</h2>";
+  h+='<p class="mut">Panel lengkap gagal dirender dari data simpananmu, jadi panel bangun DARURAT ini yang tampil — tombol bangunmu tidak boleh hilang.</p>';
+  if(typeof myPlot!=="undefined"&&myPlot){
+    var st=myPlot.stage||0, c=(typeof STAGES!=="undefined")?STAGES[st+1]:null;
+    h+='<div class="row"><div class="grow"><div class="t">Kavling '+esc(S.name)+'</div><div class="d">Tahap '+st+'/6'+(c?(" · Berikutnya: "+c.name+" (🪵 "+c.kayu+" · 🪨 "+c.batu+") · Punya: 🪵 "+(S.bag.kayu||0)+" · 🪨 "+(S.bag.batu||0)):" · Rumah sudah maksimal")+'</div></div>'+(c?'<button class="btn jade" data-build="1">🔨 Bangun</button>':"")+"</div>";
+  } else if(S._claimAnchor){
+    h+='<button class="btn jade" data-claim="1" style="width:100%;font-size:15px;padding:11px">🏠 Klaim Kavling Ini</button>';
+  } else {
+    h+='<p class="mut">Kamu belum punya kavling — klaim tanah kosong 14×14 di padang rumput terbuka, lalu bangun rumahmu bertahap di sini.</p>';
+  }
+  return h;
+}
+var _openSheet20=openSheet;
+openSheet=function(kind){
+  if(kind==="kavling"){ try{ bangunNorm20(); if(typeof kavlingDataNorm==="function")kavlingDataNorm(); }catch(e){} }
+  var threw=false;
+  try{ _openSheet20(kind); }catch(err){ threw=true; try{ if(window.console)console.warn("[Kebun] openSheet('"+kind+"') gagal:",err); }catch(e){} }
+  if(threw){
+    curSheet=kind;
+    var B=$("sheetBody");
+    if(B){ B.innerHTML=(kind==="kavling")?kavlingFallbackHtml20():"<h2>Panel gagal dibuka</h2><p class='mut'>Ada data simpanan yang tidak wajar — panel ini ditahan demi keamanan progresmu. Tutup & coba lagi; bila berlanjut, laporkan lewat menu Kritik & Saran.</p>"; }
+    var sh=$("sheet"); if(sh)sh.classList.add("open");
+    return;
+  }
+  /* sisipan PATCH 20 pada panel yang berhasil dibuka */
+  try{
+    var B2=$("sheetBody");
+    if(kind==="kavling"&&B2&&typeof myPlot!=="undefined"&&myPlot&&B2.innerHTML.indexOf("kosEmpang20")<0){
+      B2.innerHTML+='<div id="kosEmpang20">'+kosEmpangHtml20()+"</div>";
+    }
+    if(kind==="profil"&&B2&&B2.innerHTML.indexOf("prestige20")<0){
+      B2.innerHTML+='<div id="prestige20">'+prestigeHtml20()+"</div>";
+    }
+  }catch(e){}
+};
+
+/* ================= (5) BANGUNAN BARU: RUMAH KOS & EMPANG ================= */
+var KOS20={cost:{kayu:30,batu:18,coins:800},rent:120,period:600000,minStage:3};
+var EMPANG20={cost:{kayu:12,batu:20,coins:400},growMs:600000,minStage:2,seedId:"ikan0",seedN:3};
+function kosRentDue20(){
+  var g=fixG(); if(!g.kos||!g.kos.built)return 0;
+  var periods=Math.floor((Date.now()-(g.kos.last||g.kos.built))/KOS20.period);
+  if(periods<0)periods=0; if(periods>72)periods=72; /* menumpuk maks 12 jam */
+  return periods*KOS20.rent;
+}
+function kosEmpangHtml20(){
+  if(typeof myPlot==="undefined"||!myPlot)return "";
+  var g=fixG(), h="<h3>🏘️ Bangunan Tambahan — Kos & Empang</h3>";
+  /* RUMAH KOS */
+  if(!g.kos||!g.kos.built){
+    var canK=myPlot.stage>=KOS20.minStage&&(S.bag.kayu||0)>=KOS20.cost.kayu&&(S.bag.batu||0)>=KOS20.cost.batu&&S.coins>=KOS20.cost.coins;
+    h+='<div class="row"><div class="grow"><div class="t">🏘️ Rumah Kos</div><div class="d">Penghuni NPC menyewa kamar di kavlingmu: sewa <b>'+KOS20.rent+' 🪙 tiap ±10 menit</b> (menumpuk maks 12 jam, ambil kapan pun di panel ini). Syarat: rumah tahap '+KOS20.minStage+'+ (tahapmu: '+myPlot.stage+'). Bangun: 🪵 '+KOS20.cost.kayu+' · 🪨 '+KOS20.cost.batu+' · 🪙 '+KOS20.cost.coins+'</div></div><button class="btn jade" data-kosbuild20="1"'+(canK?"":" disabled")+'>🔨 Bangun Kos</button></div>';
+  } else {
+    var due=kosRentDue20();
+    h+='<div class="row"><div class="grow"><div class="t">🏘️ Rumah Kos — berjalan</div><div class="d">Penghuni membayar sewa '+KOS20.rent+' 🪙 tiap ±10 menit. Sewa yang siap diambil: <b>'+due+' 🪙</b></div></div>'+(due>0?'<button class="btn jade" data-kosrent20="1">💰 Ambil Sewa '+due+' 🪙</button>':'<span class="mut">Belum ada sewa baru</span>')+"</div>";
+  }
+  /* EMPANG */
+  if(!g.empang||!g.empang.built){
+    var canE=myPlot.stage>=EMPANG20.minStage&&(S.bag.kayu||0)>=EMPANG20.cost.kayu&&(S.bag.batu||0)>=EMPANG20.cost.batu&&S.coins>=EMPANG20.cost.coins;
+    h+='<div class="row"><div class="grow"><div class="t">🌊 Empang Ikan</div><div class="d">Kolam ternak ikan di kavlingmu: tebar <b>'+EMPANG20.seedN+' benih Ikan Mas Kecil</b>, sesudah ±10 menit panen <b>4–7 ikan</b> (kadang Lele / Gurame ikut terbawa arus). Syarat: rumah tahap '+EMPANG20.minStage+'+ (tahapmu: '+myPlot.stage+'). Bangun: 🪵 '+EMPANG20.cost.kayu+' · 🪨 '+EMPANG20.cost.batu+' · 🪙 '+EMPANG20.cost.coins+'</div></div><button class="btn jade" data-empangbuild20="1"'+(canE?"":" disabled")+'>🔨 Bangun Empang</button></div>';
+  } else if(!g.empang.stockT){
+    var hasSeed=(S.bag[EMPANG20.seedId]||0)>=EMPANG20.seedN;
+    h+='<div class="row"><div class="grow"><div class="t">🌊 Empang Ikan — kosong</div><div class="d">Tebar benih untuk mulai: '+EMPANG20.seedN+' × 🐟 Ikan Mas Kecil (di tasmu: '+(S.bag[EMPANG20.seedId]||0)+'). Ikan kecil hasil mancing jangan dijual semua — sebagian jadi benih empang!</div></div><button class="btn jade" data-empangstock20="1"'+(hasSeed?"":" disabled")+'>🐟 Tebar Benih</button></div>';
+  } else {
+    var readyAt=g.empang.stockT+EMPANG20.growMs, sisa=readyAt-Date.now();
+    if(sisa<=0) h+='<div class="row"><div class="grow"><div class="t">🌊 Empang Ikan — SIAP PANEN</div><div class="d">Ikan-ikanmu sudah besar & berenang ramai di empang.</div></div><button class="btn jade" data-empangharvest20="1">🎣 Panen Empang</button></div>';
+    else h+='<div class="row"><div class="grow"><div class="t">🌊 Empang Ikan — benih tumbuh</div><div class="d">Siap panen ±'+Math.ceil(sisa/60000)+' menit lagi. Datang lagi nanti ya.</div></div></div>';
+  }
+  return h;
+}
+function kosBuild20(){
+  var g=fixG(); if(g.kos&&g.kos.built)return;
+  if(!myPlot||myPlot.stage<KOS20.minStage){ toast("🏘️ Rumah Kos butuh rumah tahap "+KOS20.minStage+"+ dulu."); sfx("error"); return; }
+  if((S.bag.kayu||0)<KOS20.cost.kayu||(S.bag.batu||0)<KOS20.cost.batu||S.coins<KOS20.cost.coins){ toast("Bahan/koin kurang untuk Rumah Kos (🪵"+KOS20.cost.kayu+" 🪨"+KOS20.cost.batu+" 🪙"+KOS20.cost.coins+")."); sfx("error"); return; }
+  addBag("kayu",-KOS20.cost.kayu); addBag("batu",-KOS20.cost.batu); S.coins-=KOS20.cost.coins;
+  g.kos={built:Date.now(),last:Date.now()};
+  sfx("forge"); burst(S.x,S.y-16,12,"#e9b949",0.05); gainXp(20);
+  toast("🏘️ Rumah Kos berdiri! Penghuni NPC pertama sudah mengetuk pintu — sewa "+KOS20.rent+" 🪙 mengalir tiap ±10 menit.");
+  queueSave(); openSheet("kavling");
+}
+function kosRentClaim20(){
+  var g=fixG(); if(!g.kos||!g.kos.built)return;
+  var periods=Math.floor((Date.now()-(g.kos.last||g.kos.built))/KOS20.period);
+  if(periods<=0){ toast("Belum ada sewa baru — penghuni membayar tiap ±10 menit."); return; }
+  if(periods>72)periods=72;
+  var due=periods*KOS20.rent;
+  g.kos.last=(g.kos.last||g.kos.built)+periods*KOS20.period;
+  S.coins+=due; S.stats.earned+=due; sfx("coin"); addFloat(S.x,S.y-54,"+"+due+" 🪙 sewa kos","#ffd94d");
+  toast("💰 Sewa kos diterima: +"+due+" 🪙 dari para penghuni!");
+  queueSave(); openSheet("kavling");
+}
+function empangBuild20(){
+  var g=fixG(); if(g.empang&&g.empang.built)return;
+  if(!myPlot||myPlot.stage<EMPANG20.minStage){ toast("🌊 Empang butuh rumah tahap "+EMPANG20.minStage+"+ dulu."); sfx("error"); return; }
+  if((S.bag.kayu||0)<EMPANG20.cost.kayu||(S.bag.batu||0)<EMPANG20.cost.batu||S.coins<EMPANG20.cost.coins){ toast("Bahan/koin kurang untuk Empang (🪵"+EMPANG20.cost.kayu+" 🪨"+EMPANG20.cost.batu+" 🪙"+EMPANG20.cost.coins+")."); sfx("error"); return; }
+  addBag("kayu",-EMPANG20.cost.kayu); addBag("batu",-EMPANG20.cost.batu); S.coins-=EMPANG20.cost.coins;
+  g.empang={built:Date.now(),stockT:0};
+  sfx("forge"); burst(S.x,S.y-16,12,"#4db2ff",0.05); gainXp(15);
+  toast("🌊 Empang selesai digali & dialiri air! Tebar benih Ikan Mas Kecil dari panel Kavling.");
+  queueSave(); openSheet("kavling");
+}
+function empangStock20(){
+  var g=fixG(); if(!g.empang||!g.empang.built||g.empang.stockT)return;
+  if((S.bag[EMPANG20.seedId]||0)<EMPANG20.seedN){ toast("Benih kurang: butuh "+EMPANG20.seedN+" Ikan Mas Kecil — mancing dulu di sungai/danau."); sfx("error"); return; }
+  addBag(EMPANG20.seedId,-EMPANG20.seedN);
+  g.empang.stockT=Date.now();
+  sfx("pop"); toast("🐟 Benih ditebar! Ikan-ikan kecil berenang masuk empang — panen ±10 menit lagi.");
+  queueSave(); openSheet("kavling");
+}
+function empangHarvest20(){
+  var g=fixG(); if(!g.empang||!g.empang.built||!g.empang.stockT)return;
+  if(Date.now()<g.empang.stockT+EMPANG20.growMs){ toast("Ikan masih kecil — sabar, empang butuh ±10 menit."); return; }
+  var n=4+Math.floor(Math.random()*4), got={};
+  for(var i=0;i<n;i++){ var roll=Math.random(), id=roll<0.62?"ikan0":(roll<0.88?"ikan1":"ikan2"); got[id]=(got[id]||0)+1; }
+  for(var gid in got){ addBag(gid,got[gid]); if(S.stats)S.stats.fish=(S.stats.fish||0)+got[gid]; }
+  g.empang.stockT=0;
+  sfx("splash"); gainXp(10);
+  toast("🎣 Panen empang: "+Object.keys(got).map(function(k){ return itemName(k)+" ×"+got[k]; }).join(" · ")+"!");
+  queueSave(); openSheet("kavling");
+}
+
+/* ================= (4) EXP DIPERBESAR + (6) PRESTISE ================= */
+function xpNeedFor(lv){ lv=Math.max(1,Math.floor(+lv)||1); return Math.round(150*Math.pow(lv,1.8))+50*lv; }
+function prestStars20(){ var g=S&&S.g100; return (g&&g.prest)||0; }
+function prestExpMult20(){ return 1+0.10*prestStars20(); }
+var _me20=maxEnergy;
+maxEnergy=function(){ return _me20()+prestStars20()*10; };
+var _atk20=atkDmg;
+atkDmg=function(){ return _atk20()+prestStars20()*2; };
+gainXp=function(n){
+  if(!S)return;
+  if(typeof buffActive==="function"&&buffActive("exp"))n=Math.round(n*1.05);
+  n=Math.max(1,Math.round(n*prestExpMult20()));
+  S.xp+=n; addFloat(S.x,S.y-54,"+"+n+" EXP","#8fce6a");
+  var lv0=S.level, leveled=false;
+  while(S.xp>=xpNeedFor(S.level)){ S.xp-=xpNeedFor(S.level); S.level++; leveled=true; toast("⭐ Naik ke Level "+S.level+"!"); }
+  if(leveled){
+    sfx("levelup"); vibrate(45); burst(S.x,S.y-16,14,"#ffd94d",0.05); profileWrite(true);
+    var gained=S.level-lv0, g=fixG();
+    g.enBonus=(g.enBonus||0)+5*gained;
+    S.energy=maxEnergy();
+    toast("⚡ Bonus naik level: Energi maksimum +"+(5*gained)+" (sekarang "+maxEnergy()+") dan energimu TERISI PENUH!",4200);
+    queueSave();
+  }
+  checkTitles();
+};
+var PRESTIGE_MIN_LV=30;
+function prestigeHtml20(){
+  var stars=prestStars20(), lv=S.level||1;
+  var h="<h3>⭐ Prestise — Lahir Kembali sebagai Legenda</h3>";
+  h+='<div class="row"><div class="grow"><div class="t">Bintang Prestise milikmu: ⭐ ×'+stars+'</div><div class="d">Bonus PERMANEN yang sedang aktif: EXP +'+(stars*10)+'% · Energi maks +'+(stars*10)+' · Serangan dungeon +'+(stars*2)+'<br>Gelar ⭐ Pewaris Prestise tampil di namamu & terlihat pemain lain.</div></div></div>';
+  if(lv>=PRESTIGE_MIN_LV){
+    var gain=1+Math.floor((lv-PRESTIGE_MIN_LV)/10);
+    h+='<div class="row"><div class="grow"><div class="t">Kamu Lv.'+lv+' — SIAP PRESTISE</div><div class="d">Level kembali ke <b>1</b> & EXP ke 0 (koin, tas, rumah, kultivasi, cerita & semua barangmu <b>TIDAK</b> ikut reset). Imbalan: <b>⭐ ×'+gain+' Bintang Prestise</b> baru.</div></div><button class="btn jade" data-prestige20="1">⭐ Prestise Sekarang</button></div>';
+  } else {
+    h+='<p class="mut">Prestise terbuka di <b>Level '+PRESTIGE_MIN_LV+'</b> — kamu Lv.'+lv+', butuh '+(PRESTIGE_MIN_LV-lv)+' level lagi. Makin tinggi level saat prestise, makin banyak bintang: +1 bintang tiap 10 level di atas '+PRESTIGE_MIN_LV+'.</p>';
+  }
+  return h;
+}
+function doPrestige20(btn){
+  if(!S)return;
+  if((S.level||1)<PRESTIGE_MIN_LV){ toast("⭐ Prestise terbuka di Level "+PRESTIGE_MIN_LV+". Levelmu sekarang "+(S.level||1)+"."); sfx("error"); return; }
+  if(!btn.dataset.arm){ btn.dataset.arm="1"; btn.textContent="Yakin? Level → 1, bintang permanen didapat — klik lagi"; return; }
+  var g=fixG(), gain=1+Math.floor(((S.level||1)-PRESTIGE_MIN_LV)/10);
+  g.prest=(g.prest||0)+gain;
+  S.level=1; S.xp=0; S.energy=maxEnergy();
+  S._prestTitle=true; S.title="⭐ Pewaris Prestise";
+  try{ checkTitles(); }catch(e){}
+  S.title="⭐ Pewaris Prestise";
+  try{ announceWorld("⭐ "+S.name+" melakukan PRESTISE! Lahir kembali dari Lv. tinggi dengan ⭐ ×"+g.prest+" Bintang Prestise — gelar Pewaris Prestise kini menyertai namanya."); }catch(e){}
+  try{ profileWrite(true); presenceWrite(true); }catch(e){}
+  sfx("levelup"); vibrate(80); burst(S.x,S.y-20,30,"#ffd94d",0.03);
+  toast("⭐ PRESTISE! Kamu lahir kembali di Level 1 dengan +"+gain+" ⭐ Bintang Prestise (total ⭐ ×"+g.prest+"). Bonus permanenmu naik — tekan 💾 Simpan agar tercatat!",5600);
+  queueSave(); openSheet("profil");
+}
+/* gelar prestise diakui sistem gelar & tidak ditimpa checkTitles */
+try{
+  var _ct20=checkTitles;
+  checkTitles=function(){
+    _ct20();
+    if(S&&prestStars20()>0){
+      if(S._unlocked&&S._unlocked.indexOf("⭐ Pewaris Prestise")<0)S._unlocked.push("⭐ Pewaris Prestise");
+      if(S._prestTitle)S.title="⭐ Pewaris Prestise";
+    }
+  };
+}catch(e){}
+document.addEventListener("click",function(e){
+  var b=e.target&&e.target.closest?e.target.closest("[data-title]"):null;
+  if(b&&S)S._prestTitle=(b.dataset.title==="⭐ Pewaris Prestise");
+},true);
+
+/* ================= (7) KULTIVASI: QI RAKSASA + GERBANG BAHAN ================= */
+var REALM_REQ20=[0,400,1200,3000,7000,15000,30000,55000,95000];
+try{ for(var ri20=0;ri20<REALMS.length&&ri20<REALM_REQ20.length;ri20++)REALMS[ri20].req=REALM_REQ20[ri20]; }catch(e){}
+var BT_MATS20=[null,
+  {id:"pilqi",n:1,src:"ramu di Tungku Pil (🌿 Herba ×2 + 🍄 Jamur)"},
+  {id:"pilpersik",n:1,src:"ramu di Tungku Pil (🍑 Persik Abadi + 🌿 Herba + 🍯 Madu)"},
+  {id:"kristal",n:2,src:"drop monster/boss Gua Bawah Tanah lantai 21+"},
+  {id:"ikan5",n:1,src:"ikan MITOS — mancing di Danau Dongting, sangat langka"},
+  {id:"permatam",n:1,src:"drop boss Gua Bawah Tanah lantai 67+"},
+  {id:"permatam",n:2,src:"drop boss Gua Bawah Tanah lantai 67+"},
+  {id:"permatam",n:3,src:"drop boss Gua Bawah Tanah lantai 67+"},
+  {id:"permatam",n:5,src:"drop boss Gua Bawah Tanah lantai 67+"}
+];
+cultGainQi=function(n){
+  if(!S||!S.cult||n<=0)return;
+  S.cult.qi=(S.cult.qi||0)+n; S.cult.medTotal=(S.cult.medTotal||0)+n;
+  var r=S.cult.realm||0;
+  if(r<8&&S.cult.qi>=REALMS[r+1].req&&!S.cult._bt20){
+    S.cult._bt20=1;
+    try{ sfx("levelup"); }catch(e){}
+    toast("🌟 Qi-mu mencapai syarat "+REALMS[r+1].name+"! Terobosan kini MANUAL & butuh bahan gerbang — buka panel 🧘 Jalur Kultivasi untuk melihat & memakainya.",5400);
+  }
+};
+function cultBreakthrough20(){
+  if(!S||!S.cult)return;
+  var r=S.cult.realm||0;
+  if(r>=8){ toast("👑 Kamu sudah di puncak Kaisar Surgawi — tidak ada alam di atasnya."); return; }
+  var need=REALMS[r+1].req;
+  if((S.cult.qi||0)<need){ toast("🧘 Qi belum cukup: "+Math.floor(S.cult.qi||0)+" / "+need+" menuju "+REALMS[r+1].name+". Meditasi lagi di tempat sakral!"); sfx("error"); return; }
+  var m=BT_MATS20[r+1], have=(S.bag&&S.bag[m.id])||0;
+  if(have<m.n){ toast("🧪 Bahan gerbang kurang: butuh "+itemName(m.id)+" ×"+m.n+" ("+m.src+") — di tasmu "+have+"."); sfx("error"); return; }
+  addBag(m.id,-m.n);
+  S.cult.qi-=need; S.cult.realm=r+1; S.cult._bt20=0;
+  onRealmUp(r+1);
+  queueSave();
+  if(curSheet==="kultivasi")openSheet("kultivasi");
+}
+try{
+  var _dhSheet20=donghuaSheetHtml;
+  donghuaSheetHtml=function(kind){
+    var h=_dhSheet20(kind);
+    if(kind==="kultivasi"&&h){
+      var r=cultRealm(), block="";
+      if(r<8){
+        var need=REALMS[r+1].req, qi=Math.floor(S.cult.qi||0), m=BT_MATS20[r+1], have=(S.bag&&S.bag[m.id])||0, qiOk=qi>=need, matOk=have>=m.n;
+        block="<h3>⚡ Terobosan Alam — Wajib Bahan Gerbang</h3>"
+          +'<div class="row"><div class="grow"><div class="t">Menuju '+REALMS[r+1].name+'</div><div class="d">Syarat Qi: <b>'+qi+" / "+need+"</b> "+(qiOk?"✅":"⏳ masih kurang "+(need-qi))+"<br>Bahan gerbang: <b>"+esc(itemName(m.id))+" ×"+m.n+"</b> — "+m.src+" · di tasmu: "+have+" "+(matOk?"✅":"❌ belum punya")+"<br>Terobosan TIDAK otomatis lagi: Qi penuh saja tidak cukup — bahan gerbang ikut <b>terkonsumsi</b> saat kamu menembus alam.</div></div>"
+          +'<button class="btn jade" data-bt20="1"'+((qiOk&&matOk)?"":" disabled")+">⚡ Terobosan</button></div>"
+          +((qiOk&&matOk)?"":'<p class="mut">Tombol Terobosan aktif begitu Qi mencapai '+need+" dan bahan gerbang lengkap.</p>");
+      } else {
+        block="<h3>👑 Puncak Kaisar Surgawi</h3><p class='mut'>Sembilan alam, sembilan gerbang bahan — semuanya sudah kau lewati. Kamu berdiri di puncak tangga kultivasi negeri ini.</p>";
+      }
+      var anchor="<h3>✨ Berkah Alam Ini</h3>";
+      if(h.indexOf(anchor)>=0)h=h.replace(anchor,block+anchor); else h+=block;
+    }
+    return h;
+  };
+}catch(e){}
+
+/* ================= (8) PAGODA LATIHAN: KONSEKUENSI KALAH JELAS ================= */
+try{
+  var _fsh20=fightSheetHtml;
+  fightSheetHtml=function(mode){
+    var h=_fsh20(mode);
+    if(mode==="pagoda"){
+      h=h.replace("Mundur kapan pun tanpa hukuman — nyawa panel ini terpisah dari nyawa dungeon.",
+        "<b>Aturan aman Pagoda Latihan:</b> kalah di sini <b>TIDAK pingsan</b>, <b>TIDAK turun level/lantai</b>, <b>TIDAK ada hukuman apa pun</b> — nyawa pagoda terpisah dari nyawamu di dunia. Hadiah gelombang yang sudah kamu menangkan tetap milikmu, dan sesudah tumbang kamu boleh <b>langsung mencoba lagi</b> dari gelombang 1. Mundur pun bebas kapan pun.");
+    }
+    if(mode==="bossrush"){
+      h=h.replace("Tumbang = lari selesai; hadiah tiap boss yang jatuh.",
+        "Tumbang = lari selesai — <b>tanpa pingsan & tanpa hukuman lain</b>; hadiah tiap boss yang sudah jatuh tetap milikmu, dan kamu boleh langsung mengulang lari baru.");
+    }
+    return h;
+  };
+  var _fa20=fightAttack;
+  fightAttack=function(mode){
+    _fa20(mode);
+    try{
+      var g=gNorm(), F=g&&g.fight;
+      if(F&&F.over&&F.php<=0&&typeof F.log==="string"&&F.log.indexOf("Tanpa pingsan")<0){
+        F.log+=" 🛡️ Tenang — ini arena latihan: kamu TIDAK pingsan, tidak turun lantai, dan boleh langsung mengulang dari awal.";
+        openSheet(mode);
+      }
+    }catch(e){}
+  };
+}catch(e){}
+try{
+  if(typeof SYS_GUIDE!=="undefined")SYS_GUIDE.forEach(function(en){
+    if(en.t&&en.t.indexOf("Pagoda Latihan")>=0)en.how="Latihan gelombang monster & Boss Rush (boss L10–L99 berurutan) dari panel Profil / Kultivasi. KONSEKUENSI KALAH — ditegaskan pemilik: kalah di pagoda latihan TIDAK pingsan, TIDAK turun level/lantai, TANPA hukuman apa pun; nyawa pagoda terpisah dari nyawa dungeon & nyawa dunia. Hadiah tiap gelombang/boss yang sudah diraih tetap milikmu, dan kamu boleh LANGSUNG mengulang dari awal kapan pun. Mundur di tengah jalan juga bebas.";
+  });
+  SYS_GUIDE.push(
+    {c:"sistem",i:"💾",t:"Save Manual & Pelindung Anti-Timpa",how:"Sejak PATCH 20 progres TIDAK lagi tersimpan otomatis. Tekan tombol 💾 Simpan di kanan atas layar untuk menyimpan; penanda di bawahnya menunjukkan '● Belum disimpan' atau '✔ Tersimpan jam …'. Posisi karakter tetap dicatat otomatis (ringan) agar refresh tidak melemparmu. PELINDUNG: bila progres server jauh lebih tinggi dari sesi berjalan (mis. sesi ke-reset karena error), tombol Simpan menolak menimpa & memuat ulang progres server. Keluar akun tetap menyimpan otomatis.",why:"Satu save bagus yang tertimpa sesi kosong adalah kehilangan terbesar pemain — sekarang mustahil."},
+    {c:"sistem",i:"⭐",t:"Prestise — Lahir Kembali Lv.30+",how:"Di panel Profil, pemain Lv.30+ bisa Prestise: level kembali ke 1 & EXP ke 0 (koin, tas, rumah, kultivasi & cerita TIDAK reset), imbalan ⭐ Bintang Prestise permanen: EXP +10%/bintang, energi maks +10/bintang, serangan dungeon +2/bintang, gelar ⭐ Pewaris Prestise terlihat pemain lain. +1 bintang tiap 10 level di atas 30 saat prestise.",why:"Jalur hormat untuk pemain yang sudah menamatkan kurva level biasa."},
+    {c:"sistem",i:"🧘",t:"Terobosan Kultivasi & Bahan Gerbang",how:"Kebutuhan Qi antar-alam kini ±23× lipat (total 206.600 Qi ke Kaisar Surgawi) dan terobosan MANUAL dari panel Jalur Kultivasi, wajib bahan gerbang yang terkonsumsi: →Pengumpulan Qi: Pil Qi ×1 · →Pembentukan Fondasi: Pil Persik Abadi ×1 · →Inti Emas: Kristal ×2 (dungeon L21+) · →Jiwa Nascent: Koi Naga Dongting ×1 (ikan Mitos) · →Transformasi Roh: Permata Monster ×1 · →Mahayana: ×2 · →Kesengsaraan Surgawi: ×3 · →Kaisar Surgawi: ×5 (Permata Monster dari boss dungeon L67+).",why:"Alam tinggi kini benar-benar pencapaian, bukan hasil meditasi beberapa menit."},
+    {c:"fitur",i:"🏘️",t:"Rumah Kos & Empang di Kavling",how:"Dari panel 🏠 Kavling (seksi Bangunan Tambahan): RUMAH KOS (tahap rumah 3+, 🪵30 🪨18 🪙800) membayar sewa pasif 120 🪙 tiap ±10 menit dari penghuni NPC — ambil sewanya di panel yang sama. EMPANG IKAN (tahap 2+, 🪵12 🪨20 🪙400): tebar 3 benih Ikan Mas Kecil, panen 4–7 ikan sesudah ±10 menit.",why:"Kavling bukan cuma rumah — kini tanahmu bekerja menghasilkan untukmu."}
+  );
+}catch(e){}
+
+/* kabel tombol-tombol PATCH 20 di panel */
+$("sheetBody").addEventListener("click",function(e){
+  var b=e.target.closest("button"); if(!b||!S)return;
+  if(b.dataset.bt20!==undefined){ cultBreakthrough20(); return; }
+  if(b.dataset.prestige20!==undefined){ doPrestige20(b); return; }
+  if(b.dataset.kosbuild20!==undefined){ kosBuild20(); return; }
+  if(b.dataset.kosrent20!==undefined){ kosRentClaim20(); return; }
+  if(b.dataset.empangbuild20!==undefined){ empangBuild20(); return; }
+  if(b.dataset.empangstock20!==undefined){ empangStock20(); return; }
+  if(b.dataset.empangharvest20!==undefined){ empangHarvest20(); return; }
+});
+
+/* ---------- UJI REGRESI PATCH 20 ---------- */
+window.__patch20TestRun=function(){
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS=S, prevPlot=myPlot, prevPlotId=myPlotId, prevSheet=curSheet, prevStarted=started;
+  var _awT=announceWorld, _pwT=profileWrite, _prT=presenceWrite;
+  announceWorld=function(){}; profileWrite=function(){}; presenceWrite=function(){}; /* uji tidak boleh menulis apa pun ke desa sungguhan */
+  try{
+    S=defaultState(); S.name="Penguji20"; S.x=(SX-15)*TS+20; S.y=(SY-9)*TS; S.coins=5000; S.bag={kayu:99,batu:99,pilqi:1};
+    myPlot={ownerId:PID,ownerName:S.name,x:20000,y:30000,w:14,h:14,stage:"4",updatedAt:nowMs()}; myPlotId="p_"+PID;
+    /* (4) kurva EXP baru jauh lebih curam & monoton */
+    ck("exp-kurva-curam",xpNeedFor(1)===200&&xpNeedFor(10)>9000&&xpNeedFor(29)>60000&&xpNeedFor(20)>xpNeedFor(10)&&xpNeedFor(10)>xpNeedFor(5));
+    S.level=1; S.xp=0; gainXp(199); var lvAfter199=S.level; gainXp(1);
+    ck("exp-199-belum-naik-200-naik",lvAfter199===1&&S.level===2);
+    /* (7) kultivasi: req raksasa + gerbang bahan bekerja dua arah */
+    var totReq=0; for(var qi2i=1;qi2i<REALMS.length;qi2i++)totReq+=REALMS[qi2i].req;
+    ck("qi-total-raksasa",totReq>=200000&&REALMS[8].req===95000);
+    S.cult={qi:400,realm:0,medTotal:400}; S.bag={};
+    cultBreakthrough20();
+    ck("terobosan-ditolak-tanpa-bahan",S.cult.realm===0&&S.cult.qi===400);
+    S.bag={pilqi:1}; cultBreakthrough20();
+    ck("terobosan-lolos-dengan-bahan",S.cult.realm===1&&S.cult.qi===0&&!S.bag.pilqi);
+    S.cult={qi:999999,realm:0,medTotal:0}; S.bag={pilqi:1}; cultGainQi(1);
+    ck("qi-tidak-otomatis-naik-alam",S.cult.realm===0);
+    var kh=donghuaSheetHtml("kultivasi");
+    ck("panel-kultivasi-tampil-gerbang",kh.indexOf("Bahan Gerbang")>=0&&kh.indexOf("Pil Qi")>=0);
+    /* (1) save manual: gerbang menahan tulis & skor pelindung benar */
+    started=true; SAVE20.dirty=false; SAVE20.armedUntil=0;
+    saveNow();
+    ck("save-tanpa-tombol-hanya-menandai",SAVE20.dirty===true);
+    var srvSim={level:7,xp:120,storyIdx:3,stats:{harvest:50,fish:10,wood:20},dun:{maxFloor:5},cult:{realm:2},coins:900,g100:{}};
+    var locSim={level:1,xp:0,storyIdx:0,stats:{},dun:{maxFloor:1},cult:{realm:0},coins:0,g100:{}};
+    ck("skor-server-lv7-di-atas-sesi-lv1",score20(srvSim)>score20(locSim)+800&&(srvSim.level)>(locSim.level));
+    ck("tombol-simpan-ada-di-hud",!!document.getElementById("saveBtn20")&&!!document.getElementById("saveState20"));
+    /* (3) posisi: validator menolak yang tidak wajar, menerima titik aman */
+    ck("posisi-nan-ditolak",posValid20(NaN,100)===false&&posValid20(-40,100)===false&&posValid20(TW*TS+80,100)===false);
+    ck("posisi-penginapan-diterima",posValid20((SX-15)*TS+20,(SY-9)*TS)===true);
+    var plotSaveT=myPlot; myPlot=null; /* tanpa rumah: titik aman = penginapan */
+    S.x=-400; S.y=12345; posFix20();
+    ck("posisi-rusak-dipindah-ke-aman",S.x===(SX-15)*TS+20&&S.y===(SY-9)*TS);
+    myPlot=plotSaveT;
+    /* (2) panel bangun kebuka dari state rusak (stage string, ind hilang, pets objek) */
+    S.ind={giling:{built:5,ready:1}}; S.pets={"0":{t:"ayam",seed:7,born:1,fedUntil:0,prodT:1,pending:0}};
+    var threw=false; try{ openSheet("kavling"); }catch(e){ threw=true; }
+    var B=$("sheetBody");
+    ck("panel-bangun-kebuka-state-rusak",!threw&&$("sheet").classList.contains("open")&&B.innerHTML.indexOf("Bangun")>=0);
+    ck("stage-string-dinormalkan",myPlot.stage===4);
+    ck("seksi-kos-empang-tampil",B.innerHTML.indexOf("Rumah Kos")>=0&&B.innerHTML.indexOf("Empang")>=0);
+    /* (5) kos: bangun → sewa menumpuk → ambil */
+    S.coins=5000; S.bag={kayu:99,batu:99}; var g=fixG(); delete g.kos; delete g.empang;
+    kosBuild20();
+    ck("kos-terbangun",!!(g.kos&&g.kos.built)&&S.coins===5000-KOS20.cost.coins);
+    g.kos.last=Date.now()-61*60000;
+    ck("sewa-kos-menumpuk",kosRentDue20()===6*KOS20.rent);
+    var coinsBefore=S.coins; kosRentClaim20();
+    ck("sewa-kos-terambil",S.coins===coinsBefore+6*KOS20.rent&&kosRentDue20()===0);
+    empangBuild20(); S.bag.ikan0=3; empangStock20();
+    ck("empang-tertebar",!!(g.empang&&g.empang.stockT)&&!S.bag.ikan0);
+    g.empang.stockT=Date.now()-EMPANG20.growMs-1000; var fishBefore=(S.bag.ikan0||0)+(S.bag.ikan1||0)+(S.bag.ikan2||0);
+    empangHarvest20();
+    var fishAfter=(S.bag.ikan0||0)+(S.bag.ikan1||0)+(S.bag.ikan2||0);
+    ck("empang-panen-4-7-ikan",fishAfter-fishBefore>=4&&fishAfter-fishBefore<=7&&!g.empang.stockT);
+    /* (6) prestise: terkunci di bawah 30, jalan di 30, bonus aktif */
+    S.level=29; var btnP=document.createElement("button");
+    doPrestige20(btnP);
+    ck("prestise-terkunci-lv29",S.level===29&&!prestStars20());
+    S.level=30; btnP.dataset.arm="1"; doPrestige20(btnP);
+    ck("prestise-jalan-lv30",S.level===1&&prestStars20()===1&&S.title==="⭐ Pewaris Prestise");
+    ck("bonus-prestise-aktif",prestExpMult20()>1.09&&maxEnergy()>100);
+    /* (8) pagoda: teks konsekuensi jelas */
+    var ph=fightSheetHtml("pagoda");
+    ck("pagoda-teks-aman-jelas",ph.indexOf("TIDAK pingsan")>=0&&ph.indexOf("langsung mencoba lagi")>=0);
+    ck("versi-naik-20",PATCH_VER>=20); /* >=20: PATCH 21 menaikkan versi lagi tanpa mengubah hasil PATCH 20 */
+  }catch(e){ ok=false; parts.push("error:"+e.message); }
+  S=prevS; myPlot=prevPlot; myPlotId=prevPlotId; curSheet=prevSheet; started=prevStarted;
+  announceWorld=_awT; profileWrite=_pwT; presenceWrite=_prT;
+  try{ $("sheet").classList.remove("open"); }catch(e){}
+  window.__patch20Test={ok:ok,parts:parts,ts:Date.now()};
+  if(window.console)console.log("[Kebun] Uji PATCH 20: "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+  return ok;
+};
+setTimeout(function(){ try{ window.__patch20TestRun(); }catch(e){} },14000);
+setTimeout(function(){ try{ window.__patch20TestRun(); }catch(e){} },29000);
+</script>
+<script>
+"use strict";
+/* ================= PATCH 21 — PELINDUNG SIMPAN FAIL-CLOSED =================
+   Temuan audit internal atas PATCH 20: pelindung anti-timpa pada tombol
+   💾 Simpan manual masih FAIL-OPEN. Di manualSave20, bila pembacaan save
+   server GAGAL/lambat (cabang .catch sesudah db.ref("saves/"+PID)
+   .once("value")), kode lama justru meng-arm SAVE20.armedUntil & memanggil
+   _saveNow20() TANPA pemeriksaan skor, dengan pesan "pemeriksaan server
+   terlewati". Itu persis skenario keluhan awal (error saat masuk + koneksi
+   bermasalah): save Level 7 masih bisa tertimpa sesi Level 1.
+   PERBAIKAN (diterapkan langsung di manualSave20 pada blok PATCH 20):
+   FAIL-CLOSED — pemeriksaan server gagal ATAU timeout 10 detik → penulisan
+   DITOLAK total (tidak ada arming, tidak ada penulisan apa pun), pemain
+   diberi pesan jelas bahwa simpanan DITAHAN & silakan tekan Simpan lagi
+   saat koneksi normal; tombol tetap bebas dicoba ulang (busy dilepas,
+   penanda "● Belum disimpan" tetap menyala).
+   Semua hasil PATCH 20 lain (kurva EXP, gerbang bahan kultivasi, kos/empang,
+   prestise, pagoda, posisi aman, panel bangun) TIDAK diubah. */
+PATCH_VER=21;
+try{
+  PATCH_NOTES.push("🛡️ <b>PELINDUNG SIMPAN DIPERKETAT — GAGAL PERIKSA = TIDAK MENULIS!</b> Perbaikan lanjutan tombol 💾 Simpan: sebelumnya, bila pemeriksaan save di server gagal karena sambungan lambat/bermasalah, game tetap menyimpan <b>tanpa pemeriksaan</b> — celah yang bisa menimpa progres tinggi dengan sesi yang sedang error. Sekarang TIDAK lagi: bila server belum bisa diperiksa, simpanan <b>DITAHAN</b> (tidak ada satu pun yang ditulis ke server), kamu diberi tahu alasannya di layar, dan kamu cukup menekan 💾 Simpan lagi saat koneksimu normal. Progresmu jauh lebih aman dari tertimpa.");
+}catch(e){}
+/* ---------- UJI REGRESI: SIMPAN DITOLAK SAAT PEMBACAAN SERVER GAGAL ---------- */
+window.__patch21TestRun=function(){
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS=S, prevStarted=started, prevFbOk=fbOk, prevDb=db, prevSaveNow=_saveNow20;
+  var prevArmed=SAVE20.armedUntil, prevBusy=SAVE20.busy, prevDirty=SAVE20.dirty, prevLastAt=SAVE20.lastAt;
+  var writes21=0;
+  var finish21=function(){
+    S=prevS; started=prevStarted; fbOk=prevFbOk; db=prevDb; _saveNow20=prevSaveNow;
+    SAVE20.armedUntil=prevArmed; SAVE20.busy=prevBusy; SAVE20.dirty=prevDirty; SAVE20.lastAt=prevLastAt;
+    try{ saveBtn20Update(); }catch(e){}
+    window.__patch21Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 21 (simpan fail-closed): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  };
+  try{
+    S=defaultState(); S.name="Penguji21"; S.level=1; S.xp=0;
+    started=true; fbOk=true;
+    _saveNow20=function(){ writes21++; }; /* penulisan save dihitung, tidak pernah menyentuh server */
+    SAVE20.armedUntil=0; SAVE20.busy=false; SAVE20.dirty=true; SAVE20.lastAt=0;
+    /* FASE A: pembacaan save server GAGAL (promise reject) → TIDAK boleh ada penulisan sama sekali */
+    db={ref:function(){ return {once:function(){ return Promise.reject(new Error("simulasi: pembacaan save server gagal")); }}; }};
+    manualSave20();
+    setTimeout(function(){
+      try{
+        ck("gagal-baca-nol-penulisan",writes21===0);
+        ck("gagal-baca-tidak-arm",SAVE20.armedUntil===0);
+        ck("gagal-baca-dirty-tetap-menyala",SAVE20.dirty===true&&SAVE20.lastAt===0);
+        ck("gagal-baca-tombol-bebas-coba-lagi",SAVE20.busy===false);
+        /* FASE B (kontrol positif): pembacaan server BERHASIL & save server kosong → penulisan tetap jalan seperti biasa */
+        db={ref:function(){ return {once:function(){ return Promise.resolve({val:function(){ return null; }}); }}; }};
+        manualSave20();
+        setTimeout(function(){
+          try{
+            ck("baca-ok-penulisan-jalan",writes21===1);
+            ck("baca-ok-dirty-bersih",SAVE20.dirty===false&&SAVE20.lastAt>0);
+            ck("versi-naik-21",PATCH_VER===21);
+          }catch(e){ ok=false; parts.push("errorB:"+e.message); }
+          finish21();
+        },400);
+      }catch(e){ ok=false; parts.push("errorA:"+e.message); finish21(); }
+    },400);
+  }catch(e){ ok=false; parts.push("error:"+e.message); finish21(); }
+};
+setTimeout(function(){ try{ window.__patch21TestRun(); }catch(e){} },16000);
+setTimeout(function(){ try{ window.__patch21TestRun(); }catch(e){} },31000);
+</script>
 </body>
 </html>
