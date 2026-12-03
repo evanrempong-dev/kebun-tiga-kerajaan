@@ -1,0 +1,29 @@
+name: APK v1.3 rename
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  rename:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Rename kebun-tiga-kerajaan-v13.apk to kebun-tiga-kerajaan.apk
+        run: |
+          test -f kebun-tiga-kerajaan-v13.apk || { echo "kebun-tiga-kerajaan-v13.apk not found"; exit 1; }
+          rm -f kebun-tiga-kerajaan.apk
+          git mv kebun-tiga-kerajaan-v13.apk kebun-tiga-kerajaan.apk
+          git status --short
+          git config user.name "evanrempong-dev"
+          git config user.email "evanrempong-dev@users.noreply.github.com"
+          git add -A
+          git commit -m "APK v1.3: arahkan ke domain resmi www.thedynastyadventure.web.id"
+          git push origin main
