@@ -18071,5 +18071,879 @@ window.__patch26TestRun=function(){
 setTimeout(function(){ try{ window.__patch26TestRun(); }catch(e){} },38000);
 </script>
 
+<script>
+"use strict";
+/* ================= PATCH 27 — GELOMBANG NIKAH 💍 =================
+   A) NIKAH DENGAN NPC (gaya Harvest Moon): 8 warga kandidat romantis memakai
+      sistem hati yang sudah ada. Event Hati khusus per NPC terbuka di 30 & 60
+      poin; lamaran memakai 💍 Cincin Giok pada ≥80 poin (≥100 pasti diterima,
+      cincin hanya terpakai bila diterima). Lamaran diterima = BERTUNANGAN;
+      status MENIKAH resmi sesudah UPACARA di Aula Besar (pengumuman chat desa
+      lewat announceWorld). Pasangan NPC tinggal di rumah pemain (tampil di
+      interior), memberi masakan harian + berkah energi pagi.
+   B) NIKAH ANTAR PEMAIN: lamaran berkotak masuk Firebase (node marryBox,
+      pola marketInbox/friends) + catatan publik marriages/{pairKey} (pola
+      profiles). Terima → bertunangan; salah satu pihak menggelar upacara di
+      Aula Besar → menikah untuk keduanya. Buff pasangan: +10% EXP & regen
+      energi saat pasangan online bersama. Cerai: satu pihak cukup, berbayar
+      (NPC 500 🪙 · pemain 1.000 🪙) + masa tunggu lamar ulang 1 hari game.
+   Anti-penyalahgunaan: satu pasangan pada satu waktu, yang sudah berpasangan
+   tidak bisa dilamar, lamaran keluar satu per satu + jeda 60 detik, hadiah
+   harian sekali per hari, cincin mahal (2.500 🪙 / tempa dari emas+permata).
+   Node baru: marryBox/{pid} · marriages/{pairKey} — rules ditambah di bawah. */
+PATCH_VER=27;
+try{
+  PATCH_NOTES.push("💍 <b>GELOMBANG NIKAH TELAH TIBA!</b> Cinta akhirnya bersemi di negeri Tiga Kerajaan! <b>💘 Nikah dengan warga desa</b>: 8 warga kini bisa didekati secara romantis — kumpulkan poin hati lewat hadiah seperti biasa; di <b>30 & 60 poin</b> terbuka <b>Event Hati</b> khusus tiap warga, dan di <b>80+ poin</b> kamu bisa melamar dengan <b>💍 Cincin Giok</b> (beli 2.500 🪙 atau tempa dari Emas Puncak + Permata Monster di panel Pernikahan). Diterima = bertunangan; gelar <b>upacara di 🏛️ Aula Besar</b> untuk resmi menikah — pasangan NPC-mu lalu <b>pindah ke rumahmu</b>, menyiapkan masakan tiap hari & memberimu berkah energi tiap pagi. <b>💌 Nikah antar pemain</b>: lamar pemain lain dari 🪪 Kartu Warganya (pakai Cincin Giok yang sama) — lamaran masuk ke kotak masuk pasangannya; sesudah diterima, salah satu menggelar upacara di Aula Besar dan pengumuman berkumandang ke seluruh desa! Pasangan yang online bersama mendapat <b>+10% EXP & energi lebih cepat pulih</b>, dan ada hadiah pasangan harian. Ada juga <b>👰 Pakaian Pengantin Merah</b> baru di Toko Pakaian untuk hari besarmu. Status pasangan tampil di Kartu Warga & profil publik. Berpisah pun bisa (panel Pernikahan → Cerai, berbayar + masa tunggu) — tapi pikir baik-baik ya.");
+}catch(e){}
+
+/* ---------- (0) ITEM CINCIN GIOK + PAKAIAN PENGANTIN ---------- */
+var _itemName27=itemName;
+itemName=function(id){ if(id==="cincingiok")return "💍 Cincin Giok"; return _itemName27(id); };
+var _priceOf27=priceOf;
+priceOf=function(id){ if(id==="cincingiok")return 400; return _priceOf27(id); };
+try{
+  OUTFITS.push({id:"pengantin",name:"Pakaian Pengantin Merah",icon:"👰",price:1500});
+  WARD_COL.pengantin="#b3372a";
+}catch(e){}
+try{
+  RTDB_RULES=RTDB_RULES.replace('    "dmSeen":','    "marryBox": { "$pid": { ".read": true, ".write": true } },\n    "marriages": { ".read": true, "$pair": { ".write": true } },\n    "dmSeen":');
+}catch(e){}
+try{
+  SYS_GUIDE.push({icon:"💍",title:"Pernikahan — NPC & Antar Pemain",where:"Panel 💍 Pernikahan (dari menu Misi), panel warga kandidat saat Bicara, dan 🪪 Kartu Warga pemain lain.",how:"NPC: beri hadiah ke warga kandidat (Sun Shangxiang, Hua Tuo, Zhou Yu, Zhuge Liang, Liu Bei, Guan Yu, Xiahou Dun, Huang Zhong) sampai hatinya tumbuh — Event Hati khusus terbuka di 30 & 60 poin. Di 80+ poin, lamar dengan 💍 Cincin Giok (beli 2.500 🪙 / tempa: 1 Emas Puncak + 1 Permata Monster + 500 🪙, di panel Pernikahan); 100+ poin = pasti diterima, cincin hanya terpakai bila diterima. ANTAR PEMAIN: buka Kartu Warga pemain lain → 💍 Lamar (cincin terpakai saat lamaran terkirim, kembali bila ditolak). Diterima = BERTUNANGAN. UPACARA: salah satu pihak pergi ke Aula Besar, dekati altar tengah & tekan 💒 Gelar Upacara (atau tombol di panel Pernikahan saat berada di Aula) → resmi MENIKAH + pengumuman desa. MANFAAT: pasangan NPC tinggal di rumahmu & memberi masakan harian + berkah energi pagi; pasangan pemain memberi +10% EXP & regen energi saat online bersama + hadiah harian. CERAI: panel Pernikahan (NPC 500 🪙 · pemain 1.000 🪙, satu pihak cukup) + masa tunggu 1 hari game sebelum melamar lagi.",req:"Satu pasangan pada satu waktu; yang sudah berpasangan tidak bisa dilamar; hadiah harian 1× sehari.",goto:"misi"});
+}catch(e){}
+
+/* ---------- (1) STATE PERNIKAHAN ---------- */
+function marryDef27(){ return {status:"single",kind:"",name:"",pid:"",since:0,giftDay:"",events:{},divorceAt:0,pendingOut:"",pendingTs:0,lastPropTs:0}; }
+var _ds27=defaultState;
+defaultState=function(){ var s=_ds27(); s.marry=marryDef27(); return s; };
+function M27(){ if(!S.marry||typeof S.marry!=="object")S.marry=marryDef27(); var m=S.marry; if(!m.events||typeof m.events!=="object")m.events={}; if(m.status!=="engaged"&&m.status!=="married")m.status="single"; return m; }
+var _snap27=snapshot;
+snapshot=function(){ var s=_snap27(); try{ s.marry=M27(); }catch(e){} return s; };
+function marryCooldownLeft27(){ var m=M27(); if(!m.divorceAt)return 0; return Math.max(0,(m.divorceAt+6*3600*1000)-nowMs()); } /* masa tunggu = 1 hari game (6 jam nyata) */
+
+/* ---------- (2) KANDIDAT NPC & EVENT HATI ---------- */
+var ROMANCE27=["Sun Shangxiang","Hua Tuo","Zhou Yu","Zhuge Liang","Liu Bei","Guan Yu","Xiahou Dun","Huang Zhong"];
+function isCandidate27(name){ return ROMANCE27.indexOf(name)>=0; }
+function heartPts27(name){ return (S.hearts&&S.hearts[name])||0; }
+var HEART_EV27={
+"Sun Shangxiang":[
+ {at:30,t:"Pembeli Terakhir",lines:["Kios hampir tutup ketika Sun Shangxiang menahan langkahmu. “Kau selalu datang, selalu membeli tanpa menawar kejam. Pedagang seperti aku hafal wajah yang baik.”","Ia menyerahkan sebungkus mantou hangat. “Yang ini bukan dagangan. Ini… terima kasih. Besok mampir lagi ya — bukan sebagai pembeli pun tidak apa.”"]},
+ {at:60,t:"Buket di Atas Timbangan",lines:["Di atas timbangan kios tergeletak buket bunga — bukan untuk dijual. “Seseorang mengajariku bahwa tidak semua yang berharga harus ditimbang,” kata Sun Shangxiang, pipinya merona.","“Sejak kau sering datang, kios ini terasa kurang sepi. Kalau suatu hari kau datang bukan untuk membeli apa-apa… aku akan tetap menyambutmu.”"]}],
+"Hua Tuo":[
+ {at:30,t:"Pasien yang Bandel",lines:["“Duduk. Tanganmu lecet lagi,” tegur Hua Tuo sambil mengoleskan salep herba. “Petani lain datang hanya saat sakit. Kau datang bahkan untuk mengantarkan herba yang tidak kuminta.”","“Merawat desa ini sendirian kadang sepi, Nak. Kehadiranmu… obat yang tidak bisa kuramu sendiri.”"]},
+ {at:60,t:"Resep yang Tak Tertulis",lines:["Hua Tuo menunjukkan buku resepnya — semua halaman penuh, kecuali satu yang kosong. “Halaman terakhir kusimpan untuk resep terpenting: cara menjaga hati orang yang paling sering mengetuk pintuku.”","Ia menatapmu lama. “Kurasa aku sudah menemukan bahan utamanya.”"]}],
+"Zhou Yu":[
+ {at:30,t:"Peta yang Dilipat Dua",lines:["Di dermaga Jianye, Zhou Yu melipat peta armadanya menjadi dua dan menyerahkan separuh padamu. “Separuh perairan barat. Laksamana tidak membagi peta pada sembarang orang.”","“Angin sungai selalu berubah. Tapi entah kenapa, sejak kau sering singgah, arah pulangku jadi lebih pasti.”"]},
+ {at:60,t:"Lagu di Buritan",lines:["Malam itu Zhou Yu memainkan kecapi di buritan kapal — lagu yang, kata awaknya, hanya dimainkan sekali dalam setahun. “Untuk orang yang membuatku ingin lebih sering berlabuh,” katanya pelan.","“Laut mengajarkanku strategi. Kau mengajarkanku alasan untuk kembali.”"]}],
+"Zhuge Liang":[
+ {at:30,t:"Kipas yang Berhenti",lines:["Kipas bulu Zhuge Liang terkenal tak pernah berhenti bergerak — kecuali sore itu, saat kau mengantarkan teh. “Perhitunganku meleset hari ini,” katanya tersenyum. “Aku tidak meramal kau akan datang. Dan aku… senang meleset.”","“Dari semua variabel di negeri ini, kaulah satu-satunya yang tidak ingin kuredakan menjadi angka.”"]},
+ {at:60,t:"Bintang di Luar Ramalan",lines:["Di teras, Zhuge Liang menunjuk langit. “Semua bintang bisa kubaca, kecuali satu yang baru muncul belakangan ini — ia mengubah seluruh peta ramalanku.”","Ia menoleh padamu. “Bintang itu tidak ada di langit, Nak. Ia berdiri di sebelahku.”"]}],
+"Liu Bei":[
+ {at:30,t:"Sandal Jerami",lines:["Liu Bei menunjukkan sepasang sandal jerami buatannya. “Dulu aku menenun sandal untuk hidup. Sekarang aku menenun untuk mengingat dari mana aku berasal.”","Ia mengulurkan sandal kedua. “Ukuran kakimu. Desa ini makmur karena tangan banyak orang — tapi ada satu tangan yang paling ingin kugenggam saat lelah.”"]},
+ {at:60,t:"Di Bawah Pohon Desa",lines:["“Orang bilang aku memikirkan rakyat siang dan malam,” kata Liu Bei di bawah pohon desa. “Mereka tidak tahu, belakangan ini ada satu wajah yang ikut muncul di sela-sela pikiran itu.”","“Benevolence — kebajikan — dimulai dari berani jujur pada hati sendiri. Dan hatiku, Nak, sudah lama memilih.”"]}],
+"Guan Yu":[
+ {at:30,t:"Golok yang Disarungkan",lines:["Guan Yu jarang menyarungkan goloknya di hadapan orang. Sore itu ia melakukannya saat kau datang membawa bekal. “Di depanmu, aku tidak merasa perlu berjaga,” katanya singkat.","“Kesetiaan itu bukan kata-kata. Ia dibuktikan musim demi musim. Kau… sudah membuktikannya.”"]},
+ {at:60,t:"Janggut dan Janji",lines:["“Aku pernah bersumpah pada saudara-saudaraku di kebun persik,” kata Guan Yu, suaranya lebih lembut dari biasanya. “Sumpah kedua dalam hidupku tidak akan kalah berat.”","Ia menatap lurus ke matamu. “Bila hari itu tiba, aku ingin kau yang mendengarnya pertama kali.”"]}],
+"Xiahou Dun":[
+ {at:30,t:"Penjaga yang Melunak",lines:["Prajurit Luoyang berbisik heran: Xiahou Dun yang galak itu menyisihkan jatah makan siangnya untuk seorang petani pengelana. “Diam. Ini urusan logistik,” bentaknya — telinganya merah.","“Kau melewati gerbangku lebih sering dari pedagang mana pun. Gerbang ini… mulai menunggumu. Penjaganya juga.”"]},
+ {at:60,t:"Satu Mata, Satu Arah",lines:["“Orang menatap mataku yang hilang dan melihat kekurangan,” kata Xiahou Dun. “Kau menatapku seperti aku utuh. Itu lebih tajam dari pedang mana pun.”","“Aku menjaga kota ini dengan satu mata. Tapi arah hatiku tidak pernah goyah: ia menunjuk ke orang yang sama setiap hari.”"]}],
+"Huang Zhong":[
+ {at:30,t:"Anak Panah Terakhir",lines:["Di dermaga, Huang Zhong memberimu anak panah berbulu merah. “Panah ini tidak untuk dilepas. Ini tanda: pemanah tua ini percaya pada orang yang berdiri di sebelahnya.”","“Tangan tuaku masih kuat menarik busur. Ternyata hatiku yang lebih dulu bergetar.”"]},
+ {at:60,t:"Senja di Dermaga",lines:["“Aku menghabiskan hidup mengejar ikan terbesar dan senja terindah,” kata Huang Zhong memandang sungai. “Baru kusadari, senja terindah adalah yang ditonton berdua.”","Ia tertawa kecil. “Jangan bilang siapa-siapa bahwa nelayan tua ini bisa berkata begitu.”"]}]
+};
+function heartEventState27(name){
+  var evs=HEART_EV27[name]||[], m=M27(), pts=heartPts27(name), out=[];
+  evs.forEach(function(ev,i){ out.push({idx:i,at:ev.at,t:ev.t,lines:ev.lines,unlocked:pts>=ev.at,seen:!!m.events[name+":"+i]}); });
+  return out;
+}
+
+/* ---------- (3) LAMARAN & PERNIKAHAN NPC ---------- */
+function buyRing27(){
+  if(S.coins<2500){ toast("💍 Cincin Giok harganya 2.500 🪙 — koinmu kurang. Menabung dulu ya!"); sfx("error"); return; }
+  S.coins-=2500; addBag("cincingiok",1); sfx("coin");
+  toast("💍 Cincin Giok terbeli! Pakai dari panel warga kandidat (hati ≥80) atau Kartu Warga pemain lain.");
+  queueSave(); refreshHud(); openSheet("nikah");
+}
+function forgeRing27(){
+  if((S.bag.emas||0)<1||(S.bag.permatam||0)<1){ toast("🔨 Bahan tempa kurang: butuh 1 🌟 Emas Puncak & 1 💎 Permata Monster (dari dungeon)."); sfx("error"); return; }
+  if(S.coins<500){ toast("🔨 Biaya tempa 500 🪙 — koinmu kurang."); sfx("error"); return; }
+  addBag("emas",-1); addBag("permatam",-1); S.coins-=500; addBag("cincingiok",1); sfx("levelup");
+  toast("💍 Zhang Fei menempa Cincin Giok untukmu! “Dipakai buat melamar, jangan buat ganjal pintu!” katanya.");
+  queueSave(); refreshHud(); openSheet("nikah");
+}
+function proposeNpc27(name){
+  var m=M27();
+  if(m.status!=="single"){ toast("💍 Kamu sudah "+(m.status==="married"?"menikah":"bertunangan")+" dengan "+m.name+" — satu pasangan pada satu waktu."); sfx("error"); return false; }
+  if(marryCooldownLeft27()>0){ toast("⏳ Kamu masih dalam masa tunggu sesudah berpisah — lamaran baru bisa diajukan lagi nanti."); sfx("error"); return false; }
+  if(!isCandidate27(name)){ toast(name+" tidak termasuk warga yang bisa dilamar."); return false; }
+  var pts=heartPts27(name);
+  if(pts<80){ toast("💘 Hati "+name+" belum cukup dalam ("+pts+"/100 poin). Beri hadiah kesukaannya sampai 80+ poin untuk melamar."); sfx("error"); return false; }
+  if((S.bag.cincingiok||0)<1){ toast("💍 Kamu butuh Cincin Giok untuk melamar! Beli/tempa di panel 💍 Pernikahan (menu Misi)."); sfx("error"); openSheet("nikah"); return false; }
+  var accepted=pts>=100||Math.random()<0.5;
+  if(!accepted){
+    toast("💔 "+name+" tersenyum lembut: “Hatiku belum sepenuhnya mantap… beri aku sedikit waktu lagi.” (Cincin TIDAK terpakai — coba lagi di 100 poin untuk kepastian.)",4600);
+    sfx("error"); return false;
+  }
+  addBag("cincingiok",-1);
+  m.status="engaged"; m.kind="npc"; m.name=name; m.pid=""; m.since=nowMs();
+  sfx("levelup"); burst(S.x,S.y-20,16,"#ff9db0",0.05);
+  toast("💍💖 "+name+" MENERIMA lamaranmu! Kalian resmi BERTUNANGAN. Gelar upacara pernikahan di 🏛️ Aula Besar untuk meresmikannya!",5200);
+  queueSave(); profileWrite(true);
+  if(curSheet==="npc")openSheet("npc"); else openSheet("nikah");
+  return true;
+}
+
+/* ---------- (4) UPACARA & CERAI ---------- */
+function celebrateWedding27(){
+  var m=M27();
+  if(m.status!=="engaged"){ toast("💍 Kamu belum bertunangan — tidak ada upacara yang bisa digelar."); sfx("error"); return false; }
+  if(!S.inAula){ toast("🏛️ Upacara pernikahan hanya bisa digelar di Aula Besar Tiga Faksi (selatan Plaza Desa Awal). Pergi ke sana dulu ya!"); sfx("error"); return false; }
+  m.status="married"; m.since=nowMs();
+  if(m.kind==="player"&&fbOk&&m.pid){
+    try{ db.ref("marriages/"+pairKey(PID,m.pid)).update({status:"married",wedTs:nowMs()}); }catch(e){}
+    try{ db.ref("marryBox/"+m.pid).push({type:"rayakan",from:PID,fromName:S.name,ts:nowMs()}); }catch(e){}
+  }
+  try{ announceWorld("💒 "+S.name+" dan "+m.name+" resmi MENIKAH di Aula Besar Tiga Faksi! Seluruh desa mengucapkan selamat menempuh hidup baru! 🎉"); }catch(e){}
+  sfx("levelup"); vibrate(60);
+  burst(S.x,S.y-24,20,"#ff9db0",0.05); burst(S.x,S.y-24,14,"#ffd94d",0.04);
+  if(S.wardOwned&&S.wardOwned.pengantin){ S.ward.outfit="pengantin"; syncLegacyHat(); presenceWrite(true); }
+  toast("💒 SAH! Kamu dan "+m.name+" resmi menikah! "+(m.kind==="npc"?(m.name+" kini tinggal di rumahmu."):("Pengumuman pernikahan berkumandang ke seluruh desa!")),5200);
+  queueSave(); profileWrite(true); openSheet("nikah");
+  return true;
+}
+var divorceArm27=false;
+function divorce27(){
+  var m=M27();
+  if(m.status==="single"){ toast("Kamu tidak sedang punya pasangan."); return false; }
+  var cost=m.status==="engaged"?0:(m.kind==="player"?1000:500);
+  if(S.coins<cost){ toast("💔 Biaya administrasi cerai "+cost+" 🪙 — koinmu kurang."); sfx("error"); return false; }
+  var exName=m.name, exPid=m.pid, exKind=m.kind;
+  S.coins-=cost;
+  if(exKind==="player"&&fbOk&&exPid){
+    try{ db.ref("marriages/"+pairKey(PID,exPid)).remove(); }catch(e){}
+    try{ db.ref("marryBox/"+exPid).push({type:"cerai",from:PID,fromName:S.name,ts:nowMs()}); }catch(e){}
+  }
+  S.marry=marryDef27(); S.marry.divorceAt=nowMs(); divorceArm27=false;
+  toast("💔 Kamu dan "+exName+" resmi berpisah. Status & semua buff pasangan lepas. Masa tunggu 1 hari game sebelum bisa melamar lagi.",4600);
+  sfx("error"); queueSave(); profileWrite(true); refreshHud(); openSheet("nikah");
+  return true;
+}
+
+/* ---------- (5) LAMARAN ANTAR PEMAIN (Firebase: marryBox + marriages) ---------- */
+var marryBoxCache27={}, marriagesCache27={}, marryInit27=false, marriagesLoaded27=false;
+function marryAttach27(){
+  if(marryInit27||!fbOk)return; marryInit27=true;
+  try{ db.ref("marryBox/"+PID).on("value",function(snap){ marryBoxCache27=snap.val()||{}; marryProcessBox27(); if(curSheet==="nikah")openSheet("nikah"); }); }catch(e){}
+  try{ db.ref("marriages").on("value",function(snap){ marriagesCache27=snap.val()||{}; marriagesLoaded27=true; marryReconcile27(); }); }catch(e){}
+}
+function marryPendingCount27(){ var n=0; for(var k in marryBoxCache27){ var e=marryBoxCache27[k]; if(e&&e.type==="lamaran")n++; } return n; }
+function marryRemoveBox27(key){ try{ db.ref("marryBox/"+PID+"/"+key).remove(); }catch(e){} delete marryBoxCache27[key]; }
+function marryProcessBox27(){
+  if(!S||!S.name)return;
+  var m=M27();
+  for(var key in marryBoxCache27){
+    var e=marryBoxCache27[key]; if(!e||!e.type)continue;
+    if(e.type==="lamaran")continue; /* lamaran menunggu jawaban pemain di panel */
+    if(e.type==="ditolak"&&m.pendingOut&&e.from===m.pendingOut){
+      addBag("cincingiok",1); m.pendingOut=""; m.pendingTs=0;
+      toast("💔 "+(e.fromName||"Dia")+" menolak lamaranmu dengan sopan. 💍 Cincin Giok kembali ke tasmu.",4400);
+      marryRemoveBox27(key); queueSave();
+    } else if(e.type==="diterima"&&m.pendingOut&&e.from===m.pendingOut&&m.status==="single"){
+      m.status="engaged"; m.kind="player"; m.pid=e.from; m.name=e.fromName||"Pasangan"; m.since=nowMs(); m.pendingOut=""; m.pendingTs=0;
+      sfx("levelup"); toast("💍💖 "+m.name+" MENERIMA lamaranmu! Kalian BERTUNANGAN — gelar upacara di 🏛️ Aula Besar untuk meresmikannya!",5200);
+      marryRemoveBox27(key); queueSave(); profileWrite(true);
+    } else if(e.type==="rayakan"&&m.kind==="player"&&e.from===m.pid&&m.status==="engaged"){
+      m.status="married"; m.since=nowMs(); sfx("levelup");
+      toast("💒 "+(e.fromName||"Pasanganmu")+" telah menggelar upacara di Aula Besar — kalian resmi MENIKAH! 🎉",5200);
+      marryRemoveBox27(key); queueSave(); profileWrite(true);
+    } else if(e.type==="cerai"&&m.kind==="player"&&e.from===m.pid&&m.status!=="single"){
+      var exN=m.name; S.marry=marryDef27(); S.marry.divorceAt=nowMs();
+      toast("💔 "+(e.fromName||exN)+" mengakhiri pernikahan kalian. Status pasanganmu kini lepas.",4600);
+      marryRemoveBox27(key); queueSave(); profileWrite(true);
+    } else if(e.type==="diterima"||e.type==="ditolak"||e.type==="rayakan"||e.type==="cerai"){
+      marryRemoveBox27(key); /* pemberitahuan basi/duplikat — bersihkan */
+    }
+  }
+}
+function marryReconcile27(){
+  if(!S||!S.name||!marriagesLoaded27)return;
+  var m=M27(), rec=null, pk=null;
+  for(var k in marriagesCache27){ var r=marriagesCache27[k]; if(r&&(r.a===PID||r.b===PID)){ rec=r; pk=k; break; } }
+  if(rec){
+    var opid=rec.a===PID?rec.b:rec.a, oname=rec.a===PID?rec.bName:rec.aName;
+    if(m.kind!=="player"||m.pid!==opid||m.status!==rec.status){
+      m.kind="player"; m.pid=opid; m.name=oname||"Pasangan"; m.status=rec.status==="married"?"married":"engaged"; m.since=rec.ts||nowMs(); m.pendingOut=""; m.pendingTs=0;
+      queueSave(); profileWrite(true);
+    }
+  } else if(m.kind==="player"&&(m.status==="engaged"||m.status==="married")&&(nowMs()-(m.since||0)>15000)){
+    /* catatan server hilang = pasangan menceraikan dari pihaknya */
+    S.marry=marryDef27(); S.marry.divorceAt=nowMs();
+    toast("💔 Pernikahanmu telah berakhir (pasanganmu mengakhirinya dari pihaknya).",4200);
+    queueSave(); profileWrite(true);
+  }
+}
+function proposePlayer27(fid){
+  var m=M27();
+  if(!fid||fid===PID)return false;
+  if(!fbOk){ toast("Mode offline — lamaran antar pemain butuh sambungan desa."); return false; }
+  if(m.status!=="single"){ toast("💍 Kamu sudah "+(m.status==="married"?"menikah":"bertunangan")+" — satu pasangan pada satu waktu."); sfx("error"); return false; }
+  if(marryCooldownLeft27()>0){ toast("⏳ Masa tunggu sesudah berpisah belum selesai — belum bisa melamar lagi."); sfx("error"); return false; }
+  if(m.pendingOut&&nowMs()-(m.pendingTs||0)<24*3600*1000){ toast("💌 Lamaranmu ke pemain lain masih menunggu jawaban (kadaluwarsa 24 jam)."); sfx("error"); return false; }
+  if(nowMs()-(m.lastPropTs||0)<60000){ toast("⏳ Pelan-pelan — lamaran berikutnya bisa dikirim 1 menit lagi (anti-spam)."); sfx("error"); return false; }
+  var pr=profilesCache[fid]||{};
+  if(pr.marryStatus){ toast("💍 "+(pr.name||"Pemain ini")+" sudah "+(pr.marryStatus==="married"?"menikah":"bertunangan")+" — tidak bisa dilamar."); sfx("error"); return false; }
+  if((S.bag.cincingiok||0)<1){ toast("💍 Kamu butuh Cincin Giok untuk melamar! Beli/tempa di panel 💍 Pernikahan (menu Misi)."); sfx("error"); openSheet("nikah"); return false; }
+  addBag("cincingiok",-1);
+  m.pendingOut=fid; m.pendingTs=nowMs(); m.lastPropTs=nowMs();
+  try{ db.ref("marryBox/"+fid).push({type:"lamaran",from:PID,fromName:S.name,ts:nowMs()}); }catch(e){}
+  sfx("pop");
+  toast("💌 Lamaran terkirim ke "+(pr.name||"pemain itu")+"! Cincin Giokmu menyertainya — kembali utuh bila ditolak. Jawaban muncul di panel 💍 Pernikahan.",4400);
+  queueSave(); openSheet("nikah");
+  return true;
+}
+function answerProposal27(key,accept){
+  var e=marryBoxCache27[key]; if(!e||e.type!=="lamaran")return;
+  var m=M27();
+  if(accept){
+    if(m.status!=="single"){ toast("💍 Kamu sudah punya pasangan — lamaran ini tidak bisa diterima."); marryRemoveBox27(key); return; }
+    if(marryCooldownLeft27()>0){ toast("⏳ Kamu masih dalam masa tunggu sesudah berpisah."); return; }
+    var pr=profilesCache[e.from]||{};
+    if(pr.marryStatus){ toast("💍 Pelamar ini ternyata sudah berpasangan — lamaran gugur."); marryRemoveBox27(key); return; }
+    try{ db.ref("marriages/"+pairKey(PID,e.from)).set({a:PID,b:e.from,aName:S.name,bName:e.fromName||"Petani",status:"engaged",ts:nowMs()}); }catch(e){}
+    try{ db.ref("marryBox/"+e.from).push({type:"diterima",from:PID,fromName:S.name,ts:nowMs()}); }catch(e){}
+    marryRemoveBox27(key);
+    m.status="engaged"; m.kind="player"; m.pid=e.from; m.name=e.fromName||"Pasangan"; m.since=nowMs();
+    sfx("levelup");
+    toast("💍💖 Kamu menerima lamaran "+m.name+"! Kalian BERTUNANGAN — salah satu menggelar upacara di 🏛️ Aula Besar untuk meresmikannya!",5200);
+  } else {
+    try{ db.ref("marryBox/"+e.from).push({type:"ditolak",from:PID,fromName:S.name,ts:nowMs()}); }catch(e){}
+    marryRemoveBox27(key);
+    toast("💌 Lamaran ditolak dengan sopan. Cincin Giok pelamar akan kembali padanya.");
+  }
+  queueSave(); profileWrite(true); openSheet("nikah");
+}
+
+/* ---------- (6) MANFAAT PASANGAN ---------- */
+var SPOUSE_DISH27=["m_supsayur","m_ikanbakar","m_tehherbal","m_buburlabu","m_rotimadu","m_labukeju","keju","m_supikan"];
+function spouseGift27(manual){
+  var m=M27();
+  if(m.status!=="married"){ if(manual)toast("Hadiah pasangan tersedia sesudah resmi menikah."); return false; }
+  var today=new Date().toDateString();
+  if(m.giftDay===today){ if(manual)toast("🎁 Hadiah pasangan hari ini sudah diambil — besok ada lagi!"); return false; }
+  m.giftDay=today;
+  if(m.kind==="npc"){
+    var d=SPOUSE_DISH27[ri(0,SPOUSE_DISH27.length-1)];
+    addBag(d,1); sfx("pop");
+    toast("🍲 "+m.name+" menyiapkan "+itemName(d)+" untukmu! (+1 di tas — masakan pasangan, dibuat dengan cinta)",4200);
+  } else {
+    S.coins+=120; S.energy=Math.min(maxEnergy(),(S.energy||0)+10); sfx("coin");
+    toast("💌 Bekal dari "+m.name+": +120 🪙 & +10 energi. Saling menjaga, meski berjauhan.",4200);
+  }
+  queueSave(); refreshHud(); return true;
+}
+function spouseOnline27(){ var m=M27(); return m.status==="married"&&m.kind==="player"&&m.pid&&typeof remotes!=="undefined"&&!!remotes[m.pid]; }
+var _gainXp27=gainXp;
+gainXp=function(n){ if(spouseOnline27())n=Math.round(n*1.10); _gainXp27(n); }; /* +10% EXP saat pasangan online bersama */
+var _enterHome27=enterHomeOwn;
+enterHomeOwn=function(){ _enterHome27(); if(S.inHome){ var m=M27(); if(m.status==="married"&&m.kind==="npc")spouseGift27(false); } };
+var _prevSleep27=false;
+setInterval(function(){
+  try{
+    if(typeof started!=="undefined"&&started&&fbOk)marryAttach27();
+    if(!S||!S.name)return;
+    var m=M27();
+    if(_prevSleep27&&!S.sleeping&&m.status==="married"){
+      S.energy=Math.min(maxEnergy(),(S.energy||0)+20);
+      toast("☀️ Berkah pagi dari "+m.name+": +20 energi. Hari yang indah untuk berdua!",3600);
+      queueSave();
+    }
+    _prevSleep27=!!S.sleeping;
+    if(spouseOnline27()&&!S.sleeping){ S.energy=Math.min(maxEnergy(),(S.energy||0)+0.7); } /* regen pasangan: ±2/menit saat online bersama */
+  }catch(e){}
+},30000);
+
+/* ---------- (7) PASANGAN DI PROFIL PUBLIK & INTERIOR RUMAH ---------- */
+var _pwT27=0;
+var _profileWrite27=profileWrite;
+profileWrite=function(force){
+  _profileWrite27(force);
+  if(!fbOk||!S||!S.name)return;
+  var t=nowMs(); if(!force&&t-_pwT27<20000)return; _pwT27=t;
+  try{ var m=M27(); db.ref("profiles/"+PID).update({marryStatus:m.status==="single"?"":m.status,spouseName:m.status==="single"?"":(m.name||""),spouseKind:m.status==="single"?"":(m.kind||"")}); }catch(e){}
+};
+var _drawHome27=drawHomeInterior;
+drawHomeInterior=function(){
+  _drawHome27();
+  try{
+    if(typeof HOME==="undefined"||!HOME||HOME.visit)return;
+    var m=M27(); if(m.status!=="married"||m.kind!=="npc")return;
+    var npc=null; for(var i=0;i<NPCS.length;i++)if(NPCS[i].name===m.name){ npc=NPCS[i]; break; }
+    if(!npc)return;
+    var rw=HOME.w*TS, rh=HOME.h*TS;
+    var camX=rw<=VWv?(rw-VWv)/2:clamp(CAM.x-VWv/2,0,rw-VWv);
+    var camY=rh<=VHv?(rh-VHv)/2:clamp(CAM.y-VHv/2,0,rh-VHv);
+    var sxp=(Math.min(2,Math.max(1,HOME.w-3)))*TS+20, syp=2*TS+20+Math.sin(nowMs()/600)*1.5;
+    ctx.save(); ctx.translate(sxp-camX,syp+14-camY); ctx.scale(1.16,1.16);
+    drawChar(0,0,"down",npc,{shirt:npc.shirt,faction:"Shu",hat:false,hair:"#222",outfit:npc.name==="Zhuge Liang"?"sutra":(npc.name==="Liu Bei"?"jubah":"petani"),hatId:npc.name==="Bibi Lan"?"jerami":"none",acc:"none"});
+    ctx.restore();
+    drawNameTag(sxp-camX,syp-40-camY,"💍 "+npc.name,"pasanganmu","",999999);
+  }catch(e){}
+};
+/* altar pernikahan di Aula Besar: hadap ke atas ke arah altar tengah (petak y=2, x 9–13) */
+var _aulaAct27=currentActionAula;
+currentActionAula=function(){
+  var a=_aulaAct27(); if(a)return a;
+  var gx=Math.floor(S.x/TS), gy=Math.floor((S.y+6)/TS);
+  var fx=gx, fy=gy-1;
+  if(S.dir==="up"&&fy===2&&fx>=9&&fx<=13)
+    return {id:"altarNikah",label:"💒 Altar Pernikahan",hint:"Gelar upacara pernikahan di Aula Besar",fn:function(){ openSheet("nikah"); }};
+  return null;
+};
+
+/* ---------- (8) PANEL PERNIKAHAN ---------- */
+function nikahSheetHtml27(){
+  var m=M27(), h="<h2>💍 Pernikahan & Cinta</h2>";
+  var rings=(S.bag&&S.bag.cincingiok)||0;
+  if(m.status==="married"){
+    h+='<div class="row"><div class="grow"><div class="t">💒 Menikah dengan '+esc(m.name)+'</div><div class="d">'+(m.kind==="npc"?"Pasangan warga desa — tinggal di rumahmu, menyiapkan masakan harian & berkah energi pagi.":"Pasangan pemain — +10% EXP & regen energi saat online bersama, hadiah harian, dan saling kunjung rumah prioritas.")+'<br>Sejak '+new Date(m.since||nowMs()).toLocaleDateString("id-ID")+'</div></div></div>';
+    h+='<button class="btn jade" data-mgift27="1" style="width:100%;padding:11px;margin-bottom:8px">🎁 Ambil Hadiah Pasangan Hari Ini</button>';
+  } else if(m.status==="engaged"){
+    h+='<div class="row"><div class="grow"><div class="t">💍 Bertunangan dengan '+esc(m.name)+'</div><div class="d">Satu langkah lagi! Gelar upacara di 🏛️ <b>Aula Besar Tiga Faksi</b> (selatan Plaza Desa Awal) — dekati altar tengah di dalam aula, atau tekan tombol di bawah saat kamu sudah berada di dalam Aula.</div></div></div>';
+    h+='<button class="btn jade" data-celebrate27="1" style="width:100%;padding:11px;margin-bottom:8px"'+(S.inAula?"":" disabled")+'>💒 Gelar Upacara di Aula Besar'+(S.inAula?"":" (kamu belum di Aula)")+'</button>';
+  } else {
+    h+='<p class="mut">Kamu masih sendiri. Cinta bisa datang dari dua arah: <b>warga desa</b> (dekati dengan hadiah sampai hatinya penuh) atau <b>pemain lain</b> (lamar dari Kartu Warganya). Satu pasangan pada satu waktu.</p>';
+    if(m.pendingOut){
+      var pn=(profilesCache[m.pendingOut]||{}).name||"pemain itu";
+      h+='<div class="row"><div class="grow"><div class="t">💌 Lamaran terkirim ke '+esc(pn)+'</div><div class="d">Menunggu jawaban (kadaluwarsa 24 jam). Cincin Giok kembali utuh bila ditolak.</div></div></div>';
+    }
+    if(marryCooldownLeft27()>0)h+='<p class="mut">⏳ Masa tunggu sesudah berpisah masih berjalan — lamaran baru bisa diajukan lagi nanti.</p>';
+  }
+  /* kotak masuk lamaran */
+  var props=[];
+  for(var key in marryBoxCache27){ var e=marryBoxCache27[key]; if(e&&e.type==="lamaran")props.push({key:key,e:e}); }
+  if(props.length){
+    h+="<h3>💌 Kotak Masuk Lamaran ("+props.length+")</h3>";
+    props.forEach(function(p){
+      h+='<div class="row"><div class="grow"><div class="t">💍 '+esc(p.e.fromName||"Seseorang")+' melamarmu!</div><div class="d">Dikirim '+timeAgo(p.e.ts||nowMs())+'. Menerima = bertunangan; upacara di Aula Besar meresmikannya.</div></div></div>';
+      h+='<div style="display:flex;gap:6px;margin:-2px 0 10px"><button class="btn jade" data-mans27="'+p.key+':1">💖 Terima</button><button class="btn" data-mans27="'+p.key+':0">Tolak Sopan</button></div>';
+    });
+  }
+  /* cincin */
+  h+="<h3>💍 Cincin Giok — Sarana Lamaran</h3>";
+  h+='<div class="row"><div class="grow"><div class="t">💍 Cincin Giok</div><div class="d">Kamu punya: <b>'+rings+'</b> · Dipakai untuk melamar (terpakai hanya bila lamaran diterima / terkirim ke pemain). Jual kembali hanya 400 🪙 — ini cincin keseriusan, bukan dagangan.</div></div></div>';
+  h+='<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px"><button class="btn jade" data-buyring27="1">Beli 2.500 🪙</button><button class="btn" data-forgering27="1">🔨 Tempa: 1 🌟 Emas + 1 💎 Permata Monster + 500 🪙</button></div>';
+  h+='<p class="mut">👰 Jangan lupa: <b>Pakaian Pengantin Merah</b> (1.500 🪙) dijual di Toko Pakaian — dipakai otomatis saat upacara bila sudah kamu beli.</p>';
+  /* kandidat NPC */
+  h+="<h3>💘 Kandidat Warga Desa</h3>";
+  ROMANCE27.forEach(function(nm){
+    var pts=heartPts27(nm), evs=heartEventState27(nm);
+    var evTxt=evs.map(function(ev){ return (ev.seen?"✓":(ev.unlocked?"💘 BARU":"🔒"))+" Event "+(ev.idx+1)+" ("+ev.at+" poin)"; }).join(" · ");
+    var mine=(m.kind==="npc"&&m.name===nm&&(m.status==="engaged"||m.status==="married"));
+    h+='<div class="row"><div class="grow"><div class="t">'+esc(nm)+' ❤️ Lv.'+heartLv(pts)+' ('+pts+'/100)</div><div class="d">'+evTxt+(mine?("<br>💍 Status: "+(m.status==="married"?"PASANGANMU":"tunanganmu")):"")+'</div></div>'+(mine?"":(pts>=80&&m.status==="single"?'<button class="btn jade" data-propose-npc27="'+esc(nm)+'">💍 Lamar</button>':""))+"</div>";
+  });
+  h+='<p class="mut">Bicara & beri hadiah kesukaan warga untuk menaikkan hati (💖 +6 · 👍 +3). Lamaran NPC bisa diajukan juga langsung dari panel Bicara warga. Di 100 poin lamaran pasti diterima; 80–99 poin berpeluang ditolak sopan (cincin tidak hangus).</p>';
+  /* cerai */
+  if(m.status!=="single"){
+    h+="<h3>💔 Berpisah</h3>";
+    if(!divorceArm27){
+      h+='<p class="mut">Cerai melepaskan status, buff & semua ikatan pasangan'+(m.status==="engaged"?". Membatalkan tunangan GRATIS.":(". Biaya: "+(m.kind==="player"?"1.000":"500")+" 🪙 · masa tunggu 1 hari game sebelum melamar lagi."))+'</p><button class="btn" data-divorce27="1">💔 '+(m.status==="engaged"?"Batalkan Tunangan":"Cerai dari "+esc(m.name))+'</button>';
+    } else {
+      h+='<p class="mut"><b>Yakin?</b> Keputusan ini tidak bisa dibatalkan dari panel ini.</p><div style="display:flex;gap:6px"><button class="btn jade" data-divorce-yes27="1">Ya, Berpisah</button><button class="btn" data-divorce-no27="1">Batal</button></div>';
+    }
+  }
+  return h;
+}
+var _esh27=extraSheetHtml;
+extraSheetHtml=function(kind){ if(kind==="nikah")return nikahSheetHtml27(); return _esh27(kind); };
+
+/* ---------- (9) SISIPAN PANEL: NPC · WARGA · PROFIL · MISI · TEMAN ---------- */
+var heartShow27=null;
+function npcRomanceHtml27(){
+  if(!curNpc||!isCandidate27(curNpc.name))return "";
+  var nm=curNpc.name, m=M27(), pts=heartPts27(nm);
+  var h="<h3>💘 Romansa — "+esc(nm)+"</h3>";
+  if(m.kind==="npc"&&m.name===nm&&m.status==="married")h+='<p class="mut">💒 Ini pasanganmu! Ia kini tinggal di rumahmu — masakan hangat menunggumu di sana tiap hari.</p>';
+  else if(m.kind==="npc"&&m.name===nm&&m.status==="engaged")h+='<p class="mut">💍 Kalian bertunangan! Gelar upacara di 🏛️ Aula Besar untuk meresmikannya (panel 💍 Pernikahan dari menu Misi).</p>';
+  else if(m.status!=="single")h+='<p class="mut">💍 Kamu sudah '+(m.status==="married"?"menikah":"bertunangan")+' dengan '+esc(m.name)+' — hatimu sudah terisi.</p>';
+  else{
+    h+='<p class="mut">Status hati: <b>'+pts+'/100 poin</b> (Lv.'+heartLv(pts)+'). Event Hati di 30 & 60 poin · Lamaran di 80+ poin dengan 💍 Cincin Giok (100 poin = pasti diterima).</p>';
+    if(pts>=80)h+='<button class="btn jade" data-propose-npc27="'+esc(nm)+'" style="width:100%;padding:11px">💍 Lamar '+esc(nm)+' dengan Cincin Giok</button>';
+  }
+  heartEventState27(nm).forEach(function(ev){
+    if(ev.seen){ h+='<div class="row"><div class="grow"><div class="t">💘 Event Hati: '+esc(ev.t)+'</div><div class="d">✓ Sudah dijalani — kenangan manis tersimpan.</div></div></div>'; }
+    else if(ev.unlocked){ h+='<div class="row"><div class="grow"><div class="t">💘 Event Hati Baru: '+esc(ev.t)+'</div><div class="d">Momen khusus terbuka di '+ev.at+' poin hati!</div></div><button class="btn jade" data-hevent27="'+esc(nm)+":"+ev.idx+'">▶ Jalani Event</button></div>'; }
+  });
+  if(heartShow27&&heartShow27.name===nm){
+    var ev2=(HEART_EV27[nm]||[])[heartShow27.idx];
+    if(ev2){
+      h+='<div class="row" style="background:rgba(255,157,176,.12)"><div class="grow"><div class="t">💘 '+esc(ev2.t)+'</div>'+ev2.lines.map(function(L){ return '<div class="d" style="font-size:13.5px;color:var(--ink);margin-top:4px">'+esc(L)+"</div>"; }).join("")+'</div></div>';
+      h+='<button class="btn jade" data-hevent-done27="'+esc(nm)+":"+heartShow27.idx+'" style="width:100%;padding:10px">💖 Simpan Kenangan Ini (+10 EXP)</button>';
+    }
+  }
+  return h;
+}
+function marryDecor27(kind){
+  var B=$("sheetBody"); if(!B)return;
+  if(kind==="npc"){
+    var hh=npcRomanceHtml27(); if(hh)B.insertAdjacentHTML("beforeend",hh);
+  } else if(kind==="warga"){
+    var wid=curWargaId; if(!wid||wid===PID)return;
+    var pr=profilesCache[wid]||{}, rm=remotes[wid]||{}, m=M27();
+    var h2="<h3>💍 Status Hati</h3>";
+    if(pr.spouseName||pr.marryStatus){
+      h2+='<div class="row"><div class="grow"><div class="t">💒 '+(pr.marryStatus==="married"?"Menikah":"Bertunangan")+' dengan '+esc(pr.spouseName||"pasangannya")+'</div><div class="d">Hati pemain ini sudah terisi — tidak bisa dilamar.</div></div></div>';
+    } else if(m.status!=="single"){
+      h2+='<p class="mut">💍 Kamu sudah '+(m.status==="married"?"menikah":"bertunangan")+' dengan '+esc(m.name)+'.</p>';
+    } else if(m.pendingOut){
+      h2+='<p class="mut">💌 Kamu sedang menunggu jawaban lamaran dari pemain lain.</p>';
+    } else {
+      h2+='<div class="row"><div class="grow"><div class="t">💍 Lamar '+(esc(pr.name||rm.name||"Pemain ini"))+'?</div><div class="d">Memakai 1 💍 Cincin Giok (kamu punya '+((S.bag&&S.bag.cincingiok)||0)+'). Terkirim ke kotak masuknya; cincin kembali bila ditolak.</div></div><button class="btn jade" data-mpropose27="'+wid+'">💍 Lamar</button></div>';
+    }
+    B.insertAdjacentHTML("beforeend",h2);
+  } else if(kind==="profil"){
+    var m2=M27();
+    var h3="<h3>💍 Pernikahan</h3>";
+    if(m2.status==="single")h3+='<p class="mut">Belum berpasangan. Buka panel 💍 Pernikahan untuk jalan menuju pelaminan — dengan warga desa atau pemain lain.</p>';
+    else h3+='<div class="row"><div class="grow"><div class="t">'+(m2.status==="married"?"💒 Menikah":"💍 Bertunangan")+' dengan '+esc(m2.name)+'</div><div class="d">'+(m2.kind==="npc"?"Pasangan warga desa":"Pasangan pemain")+' · sejak '+new Date(m2.since||nowMs()).toLocaleDateString("id-ID")+'</div></div></div>';
+    h3+='<button class="btn jade" data-open27="nikah" style="width:100%;padding:10px">💍 Buka Panel Pernikahan'+(marryPendingCount27()>0?' <span style="background:var(--red);color:#fff;border-radius:8px;padding:0 7px">'+marryPendingCount27()+" lamaran masuk</span>":"")+'</button>';
+    B.insertAdjacentHTML("beforeend",h3);
+  } else if(kind==="misi"){
+    B.insertAdjacentHTML("beforeend",'<h3>💍 Pernikahan & Cinta</h3><button class="btn jade" data-open27="nikah" style="width:100%;padding:11px">💍 Panel Pernikahan'+(marryPendingCount27()>0?' — '+marryPendingCount27()+" lamaran masuk!":"")+'</button><p class="mut">Nikahi warga desa (hati penuh + Cincin Giok + upacara di Aula Besar) atau lamar pemain lain dari Kartu Warganya.</p>');
+  } else if(kind==="teman"){
+    var m3=M27();
+    if(m3.kind==="player"&&(m3.status==="married"||m3.status==="engaged")&&m3.pid){
+      B.insertAdjacentHTML("afterbegin",'<div class="row"><div class="grow"><div class="t">💍 '+esc(m3.name)+' — pasanganmu</div><div class="d">'+(m3.status==="married"?"Menikah":"Bertunangan")+' · '+(remotes[m3.pid]?"🟢 Online — buff pasangan aktif (+10% EXP)":"⚪ Offline")+'</div></div></div><div style="display:flex;gap:6px;flex-wrap:wrap;margin:-2px 0 10px"><button class="btn jade" data-visit="'+m3.pid+'">🏠 Kunjungi Rumah Pasangan</button><button class="btn" data-opendm="'+m3.pid+'">💬 Pesan</button><button class="btn" data-warga="'+m3.pid+'">🪪 Kartu</button></div>');
+    }
+  }
+}
+var _openSheet27=openSheet;
+openSheet=function(kind){ _openSheet27(kind); try{ marryDecor27(kind); }catch(e){} };
+
+/* ---------- (10) HANDLER TOMBOL PANEL NIKAH ---------- */
+$("sheetBody").addEventListener("click",function(e){
+  var b=e.target.closest("button"); if(!b)return;
+  try{
+    if(b.dataset.proposeNpc27){ proposeNpc27(b.dataset.proposeNpc27); return; }
+    if(b.dataset.hevent27){ var hp=b.dataset.hevent27.split(":"); heartShow27={name:hp[0],idx:+hp[1]}; sfx("pop"); openSheet("npc"); return; }
+    if(b.dataset.heventDone27){ var hd=b.dataset.heventDone27.split(":"); var mm=M27(); mm.events[hd[0]+":"+hd[1]]=1; heartShow27=null; gainXp(10); sfx("levelup"); toast("💖 Kenangan hati tersimpan. (+10 EXP)"); queueSave(); openSheet("npc"); return; }
+    if(b.dataset.buyring27){ buyRing27(); return; }
+    if(b.dataset.forgering27){ forgeRing27(); return; }
+    if(b.dataset.celebrate27){ celebrateWedding27(); return; }
+    if(b.dataset.mgift27){ spouseGift27(true); if(curSheet==="nikah")openSheet("nikah"); return; }
+    if(b.dataset.mans27){ var ma=b.dataset.mans27.split(":"); answerProposal27(ma[0],ma[1]==="1"); return; }
+    if(b.dataset.mpropose27){ proposePlayer27(b.dataset.mpropose27); return; }
+    if(b.dataset.divorce27){ divorceArm27=true; openSheet("nikah"); return; }
+    if(b.dataset.divorceYes27){ divorce27(); return; }
+    if(b.dataset.divorceNo27){ divorceArm27=false; openSheet("nikah"); return; }
+    if(b.dataset.open27){ openSheet(b.dataset.open27); return; }
+  }catch(err){}
+});
+</script>
+<script>
+"use strict";
+/* ---------- Suite uji PATCH 27 — Gelombang Nikah ---------- */
+window.__patch27TestRun=function(){
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS=S, prevDb=db, prevFbOk=fbOk, prevProf=profilesCache, prevRem=remotes;
+  function finish(){
+    S=prevS; db=prevDb; fbOk=prevFbOk; profilesCache=prevProf; remotes=prevRem;
+    window.__patch27Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 27 (Gelombang Nikah): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+  }
+  /* stub Firebase dalam-memori: set/update/push/remove/once/on/transaction */
+  function makeStub27(){
+    var store={};
+    function node(path){ var cur=store; path.split("/").forEach(function(p){ if(cur[p]===undefined)cur[p]={}; cur=cur[p]; }); return cur; }
+    function parentOf(path){ var a=path.split("/"), last=a.pop(); var cur=store; a.forEach(function(p){ if(cur[p]===undefined)cur[p]={}; cur=cur[p]; }); return {o:cur,k:last}; }
+    function snapOf(v){ return {val:function(){ return v===undefined?null:JSON.parse(JSON.stringify(v)); }}; }
+    function ref(path){
+      return {
+        set:function(v){ var p=parentOf(path); p.o[p.k]=JSON.parse(JSON.stringify(v)); return Promise.resolve(); },
+        update:function(v){ var n=node(path); for(var k in v)n[k]=v[k]; return Promise.resolve(); },
+        push:function(v){ var n=node(path); var key="k"+Math.random().toString(36).slice(2,10); n[key]=JSON.parse(JSON.stringify(v)); return Promise.resolve({key:key}); },
+        remove:function(){ var p=parentOf(path); delete p.o[p.k]; return Promise.resolve(); },
+        once:function(){ return Promise.resolve(snapOf(node(path))); },
+        on:function(ev,cb){ cb(snapOf(node(path))); },
+        transaction:function(fn){ var p=parentOf(path); var cur=p.o[p.k]===undefined?null:JSON.parse(JSON.stringify(p.o[p.k])); var nxt=fn(cur); if(nxt===undefined)return Promise.resolve({committed:false,snapshot:snapOf(cur)}); p.o[p.k]=nxt; return Promise.resolve({committed:true,snapshot:snapOf(nxt)}); }
+      };
+    }
+    return {ref:ref,store:store};
+  }
+  try{
+    ck("versi-naik-27",PATCH_VER>=27);
+    ck("delapan-kandidat-npc-valid",ROMANCE27.length===8&&ROMANCE27.every(function(nm){ return NPCS.some(function(n){ return n.name===nm; }); }));
+    ck("tiap-kandidat-punya-2-event-hati",ROMANCE27.every(function(nm){ var e=HEART_EV27[nm]; return e&&e.length>=2&&e[0].at===30&&e[1].at===60&&e[0].lines.length>=2&&e[1].lines.length>=2; }));
+    ck("cincin-giok-terdaftar",itemName("cincingiok").indexOf("Cincin Giok")>0&&priceOf("cincingiok")===400);
+    ck("pakaian-pengantin-terdaftar",!!wardDef("outfit","pengantin")&&wardDef("outfit","pengantin").price===1500);
+    ck("rules-muat-node-nikah",RTDB_RULES.indexOf('"marryBox"')>0&&RTDB_RULES.indexOf('"marriages"')>0);
+    /* --- alur NPC: tolak di bawah ambang → terima di hati penuh --- */
+    fbOk=false; db={ref:function(){ return {push:function(){},update:function(){},set:function(){},remove:function(){}}; }};
+    S=defaultState(); S.name="Penguji27"; S.coins=10000; S.bag={cincingiok:1};
+    ck("state-nikah-bawaan-lajang",!!S.marry&&S.marry.status==="single");
+    S.hearts={"Sun Shangxiang":50};
+    ck("lamar-npc-ditolak-hati-kurang",proposeNpc27("Sun Shangxiang")===false&&M27().status==="single");
+    ck("cincin-utuh-sesudah-tolak-ambang",(S.bag.cincingiok||0)===1);
+    S.hearts={"Sun Shangxiang":120};
+    ck("lamar-npc-diterima-hati-penuh",proposeNpc27("Sun Shangxiang")===true&&M27().status==="engaged"&&M27().kind==="npc");
+    ck("cincin-terpakai-bila-diterima",(S.bag.cincingiok||0)===0);
+    ck("upacara-di-luar-aula-ditolak",celebrateWedding27()===false&&M27().status==="engaged");
+    S.inAula=true;
+    ck("upacara-di-aula-sah",celebrateWedding27()===true&&M27().status==="married");
+    var dishN27=0; SPOUSE_DISH27.forEach(function(d){ dishN27+=S.bag[d]||0; });
+    ck("hadiah-pasangan-npc-sekali-sehari",spouseGift27(false)===true&&spouseGift27(false)===false&&dishN27===0&&(SPOUSE_DISH27.some(function(d){ return (S.bag[d]||0)===1; })));
+    ck("nikah-lagi-diblokir-saat-menikah",proposeNpc27("Hua Tuo")===false&&M27().name==="Sun Shangxiang");
+    /* --- cerai NPC bersih + masa tunggu --- */
+    ck("cerai-npc-bersih-berbayar",divorce27()===true&&M27().status==="single"&&M27().name===""&&S.coins===9500);
+    ck("masa-tunggu-lamar-aktif",marryCooldownLeft27()>0&&proposeNpc27("Sun Shangxiang")===false);
+    M27().divorceAt=0;
+    /* --- alur antar pemain dengan stub server --- */
+    var stub=makeStub27(); db=stub; fbOk=true;
+    S=defaultState(); S.name="Penguji27"; S.coins=10000; S.bag={cincingiok:2}; S.hearts={};
+    profilesCache={"pemain_b":{name:"Bunga",marryStatus:"married",spouseName:"Orang Lain"}};
+    ck("pemain-menikah-tidak-bisa-dilamar",proposePlayer27("pemain_b")===false&&(S.bag.cincingiok||0)===2&&!M27().pendingOut);
+    profilesCache={"pemain_b":{name:"Bunga",marryStatus:""}};
+    M27().lastPropTs=0;
+    ck("lamar-pemain-terkirim-cincin-terpakai",proposePlayer27("pemain_b")===true&&M27().pendingOut==="pemain_b"&&(S.bag.cincingiok||0)===1);
+    var boxB=stub.store.marryBox&&stub.store.marryBox.pemain_b, boxKeys=boxB?Object.keys(boxB):[];
+    ck("lamaran-mendarat-di-kotak-masuk-lawan",boxKeys.length===1&&boxB[boxKeys[0]].type==="lamaran"&&boxB[boxKeys[0]].from===PID);
+    /* pihak lawan menerima: catatan marriages dibuat, reconcile memasangkan si pelamar */
+    stub.store.marriages={}; stub.store.marriages[pairKey(PID,"pemain_b")]={a:"pemain_b",b:PID,aName:"Bunga",bName:"Penguji27",status:"engaged",ts:nowMs()};
+    marriagesCache27=stub.store.marriages; marriagesLoaded27=true; marryReconcile27();
+    ck("terima-lamaran-status-kedua-pihak",M27().status==="engaged"&&M27().kind==="player"&&M27().pid==="pemain_b"&&!M27().pendingOut);
+    /* upacara pihak lawan tercatat → status menikah via reconcile */
+    stub.store.marriages[pairKey(PID,"pemain_b")].status="married"; marryReconcile27();
+    ck("reconcile-naik-status-menikah",M27().status==="married");
+    /* buff pasangan online: +10% EXP */
+    remotes={"pemain_b":{name:"Bunga"}}; S.level=5; S.xp=0;
+    gainXp(100);
+    ck("buff-exp-pasangan-online-10persen",S.xp===110);
+    remotes={};
+    /* cerai pemain: bersih dua arah */
+    ck("cerai-pemain-bersih",divorce27()===true&&M27().status==="single"&&!stub.store.marriages[pairKey(PID,"pemain_b")]&&S.coins===9000);
+    ck("cerai-masa-tunggu-terpasang",M27().divorceAt>0&&marryCooldownLeft27()>0);
+    finish(); return true;
+  }catch(e){ parts.push("error:"+(e&&e.message)); ok=false; finish(); return false; }
+};
+setTimeout(function(){ try{ window.__patch27TestRun(); }catch(e){} },42000);
+</script>
+
+<script>
+"use strict";
+/* ================= PATCH 28 — SISTEM KODE REFERRAL 🎁 =================
+   Mengejar target 100 pemain: tiap pemain punya KODE REFERRAL unik & stabil
+   (turunan hash dari ID pemain, pola KB-XXXXX, mudah dibaca & diucapkan).
+   - Kode tampil di Profil & panel Referral, lengkap dengan tombol Bagikan
+     (tautan WhatsApp berisi alamat resmi game + ?ref=KODE), jumlah teman
+     terajak & total hadiah diterima.
+   - Pemain BARU memasang kode dari: kolom "Kode Referral (opsional)" di layar
+     masuk (di samping kolom daftar nama pengguna & Google), ATAU otomatis
+     dari parameter tautan ?ref=KODE. Kode tercatat SEKALI (di save + node
+     referrals), tidak bisa diganti, tidak bisa memakai kode sendiri, dan
+     hanya bisa dipasang oleh pemilik AKUN (a_/g_) — tamu harus daftar dulu.
+   - HADIAH DUA ARAH berbasis MILESTONE (anti akun-alt): yang diajak menerima
+     bonus awal saat memasang kode (+300 🪙 + benih). Pengajak menerima
+     hadiah HANYA saat yang diajak mencapai Level 3 (500 🪙 + 2 Umpan
+     Premium) dan hadiah kedua saat rumah pertamanya berdiri (1.000 🪙 +
+     1 Fragmen Bintang). Klaim dijaga transaksi server di node
+     referrals/by/{pengajak}/{diajak} — tidak bisa dobel.
+   Node baru: referrals/codes/{kode} · referrals/by/{pid}/{iid}. */
+PATCH_VER=28;
+try{
+  PATCH_NOTES.push("🎁 <b>AJAK TEMAN, PANEN HADIAH!</b> Sekarang tiap pemain punya <b>Kode Referral</b> unik (pola <b>KB-XXXXX</b>) — lihat di panel Profil atau menu 🎁 Referral, lalu bagikan ke WhatsApp: teman yang membuka tautanmu otomatis tercatat sebagai ajakanmu! <b>Teman yang kamu ajak</b> langsung menerima bonus awal <b>+300 🪙 & benih</b> saat mendaftar memakai kodemu. <b>Kamu</b> menerima hadiah saat temanmu benar-benar betah: <b>+500 🪙 & 2 Umpan Premium</b> begitu ia mencapai <b>Level 3</b>, dan <b>+1.000 🪙 & 1 Fragmen Bintang</b> saat <b>rumah pertamanya</b> berdiri. Hadiah tercatat di server — tidak bisa diklaim dobel, dan akun-akun kosong tidak menghasilkan apa-apa: yang dihitung hanya teman yang benar-benar main. Ada papan <b>🏆 Pengajak Terajin</b> juga — siapa yang paling banyak membawa warga baru ke desa?");
+}catch(e){}
+try{
+  RTDB_RULES=RTDB_RULES.replace('    "marryBox":','    "referrals": { ".read": true, "codes": { "$code": { ".write": true } }, "by": { "$pid": { ".read": true, "$iid": { ".write": true } } } },\n    "marryBox":');
+}catch(e){}
+try{
+  SYS_GUIDE.push({icon:"🎁",title:"Kode Referral — Ajak Teman, Panen Hadiah",where:"Panel 🎁 Referral (dari menu Misi / Profil); kodemu juga tampil di Profil.",how:"Bagikan tautan referralmu (tombol Bagikan WhatsApp di panel Referral) — alamat resmi game + kodemu (KB-XXXXX). Teman BARU yang mendaftar (nama pengguna / Google) memakai kodemu — dari kolom Kode Referral di layar masuk, atau otomatis dari tautan ?ref= — langsung menerima +300 🪙 & benih awal. KAMU menerima +500 🪙 & 2 Umpan Premium saat ia mencapai Level 3, dan +1.000 🪙 & 1 Fragmen Bintang saat rumah pertamanya berdiri (tahap rumah ≥1). Panel Referral menampilkan daftar teman terajak + status milestone mereka, total hadiahmu, dan papan Pengajak Terajin.",req:"Kode hanya bisa dipasang SEKALI oleh pemilik akun (tamu harus daftar dulu), tidak bisa diganti & tidak bisa memakai kode sendiri. Klaim hadiah dijaga server — sekali per milestone.",goto:"misi"});
+}catch(e){}
+
+/* ---------- (1) KODE & STATE ---------- */
+function refCodeFor28(pid){
+  var s=String(pid||"guest"), h=2166136261>>>0;
+  for(var i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,16777619)>>>0; }
+  var CH="ABCDEFGHJKMNPQRSTUVWXYZ23456789", out="", x=h;
+  for(var j=0;j<5;j++){ out+=CH[x%CH.length]; x=(Math.floor(x/CH.length)+((h>>>(j*3))&0xffff))>>>0; }
+  return "KB-"+out;
+}
+function myRefCode28(){ return refCodeFor28(typeof PID!=="undefined"?PID:""); }
+function isAccount28(){ return typeof PID==="string"&&(PID.indexOf("a_")===0||PID.indexOf("g_")===0); }
+var _ds28=defaultState;
+defaultState=function(){ var s=_ds28(); s.refBy=""; s.refByName=""; s.refEarned=0; return s; };
+var _snap28=snapshot;
+snapshot=function(){ var s=_snap28(); try{ s.refBy=S.refBy||""; s.refByName=S.refByName||""; s.refEarned=S.refEarned||0; }catch(e){} return s; };
+function refValidate28(code){
+  code=String(code||"").trim().toUpperCase();
+  if(!/^KB-[A-Z0-9]{5}$/.test(code))return "Format kode salah — polanya KB-XXXXX (5 huruf/angka).";
+  if(S&&S.refBy)return "Kamu sudah memasang kode referral ("+S.refBy+") — kode tercatat sekali dan tidak bisa diganti.";
+  if(code===myRefCode28())return "Itu kodemu SENDIRI — kode referral tidak bisa dipakai untuk diri sendiri.";
+  if(!isAccount28())return "Tamu belum bisa ikut referral — daftar akun dulu (nama pengguna / Google) agar hadiahmu aman tercatat.";
+  return null;
+}
+
+/* ---------- (2) TANGKAP KODE: ?ref= / kolom layar masuk / panel ---------- */
+var refPending28="", refAttachBusy28=false, refInit28=false, refByCache28={}, refClaimBusy28={};
+try{
+  var q28=new URLSearchParams(location.search); refPending28=(q28.get("ref")||"").toUpperCase();
+}catch(e){}
+try{
+  if(!refPending28)refPending28=localStorage.getItem("k3ko_refpending")||"";
+  if(refPending28)localStorage.setItem("k3ko_refpending",refPending28);
+}catch(e){}
+function refSetPending28(code){ refPending28=String(code||"").trim().toUpperCase(); try{ if(refPending28)localStorage.setItem("k3ko_refpending",refPending28); else localStorage.removeItem("k3ko_refpending"); }catch(e){} }
+setTimeout(function(){
+  try{
+    var anchor=$("inName"); if(!anchor||$("inRef"))return;
+    var inp=document.createElement("input");
+    inp.id="inRef"; inp.type="text"; inp.maxLength=9; inp.placeholder="Kode Referral (opsional), mis. KB-XXXXX"; inp.autocomplete="off";
+    inp.style.cssText=anchor.style.cssText||""; inp.className=anchor.className||"";
+    if(refPending28)inp.value=refPending28;
+    inp.addEventListener("change",function(){ refSetPending28(inp.value); });
+    inp.addEventListener("blur",function(){ refSetPending28(inp.value); });
+    anchor.parentNode.insertBefore(inp,anchor.nextSibling);
+  }catch(e){}
+},1500);
+function refTryAttach28(){
+  if(refAttachBusy28||!fbOk||!S||!S.name||S.refBy)return;
+  var code=(refPending28||"").trim().toUpperCase(); if(!code)return;
+  var err=refValidate28(code);
+  if(err){ if(isAccount28()){ toast("🎁 "+err); refSetPending28(""); } return; }
+  refAttachBusy28=true;
+  try{
+    db.ref("referrals/codes/"+code).once("value").then(function(sv){
+      refAttachBusy28=false;
+      var v=sv.val();
+      if(!v||!v.pid){ toast("🎁 Kode referral "+code+" tidak ditemukan — periksa lagi penulisannya ya."); refSetPending28(""); return; }
+      if(v.pid===PID){ toast("🎁 Itu kodemu sendiri — tidak bisa dipakai untuk diri sendiri."); refSetPending28(""); return; }
+      S.refBy=code; S.refByName=v.name||"";
+      try{ db.ref("referrals/by/"+v.pid+"/"+PID).set({code:code,name:S.name,ts:nowMs(),m1:false,m2:false}); }catch(e){}
+      S.coins+=300;
+      if(!S.seeds)S.seeds={}; S.seeds.lobak=(S.seeds.lobak||0)+3; S.seeds.padi=(S.seeds.padi||0)+3;
+      if(!S.stats)S.stats={}; 
+      sfx("levelup");
+      toast("🎁 Kode referral "+code+" dari "+(v.name||"temanmu")+" terpasang! Bonus awal: +300 🪙 + 3 benih lobak & 3 benih padi. Selamat datang di desa!",5200);
+      refSetPending28(""); queueSave(); refreshHud();
+    }).catch(function(){ refAttachBusy28=false; });
+  }catch(e){ refAttachBusy28=false; }
+}
+function refInit28fn(){
+  if(refInit28||!fbOk||!S||!S.name)return; refInit28=true;
+  try{ db.ref("referrals/codes/"+myRefCode28()).update({pid:PID,name:S.name,ts:nowMs()}); }catch(e){}
+  try{ db.ref("referrals/by/"+PID).on("value",function(snap){ refByCache28=snap.val()||{}; refEvalMilestones28(); if(curSheet==="referral")openSheet("referral"); }); }catch(e){}
+}
+setInterval(function(){ try{ if(typeof started!=="undefined"&&started){ refInit28fn(); refTryAttach28(); } }catch(e){} },4000);
+setInterval(function(){ try{ refEvalMilestones28(); }catch(e){} },25000);
+
+/* ---------- (3) MILESTONE & KLAIM (transaksi server — anti dobel) ---------- */
+function refMilestoneState28(rec,pr){
+  pr=pr||{};
+  return {m1:!!(rec&&rec.m1),m2:!!(rec&&rec.m2),lv:pr.level||1,stage:pr.houseStage||0,hasPlot:!!pr.hasPlot,
+    m1Ready:!!(rec&&!rec.m1&&(pr.level||1)>=3), m2Ready:!!(rec&&rec.m1&&!rec.m2&&!!pr.hasPlot&&(pr.houseStage||0)>=1)};
+}
+function refEvalMilestones28(){
+  if(!fbOk||!S||!S.name||!isAccount28())return;
+  for(var iid in refByCache28){
+    var rec=refByCache28[iid]; if(!rec)continue;
+    var st=refMilestoneState28(rec,profilesCache[iid]||{});
+    if(st.m1Ready)refClaim28(iid,"m1");
+    else if(st.m2Ready)refClaim28(iid,"m2");
+  }
+}
+function refClaim28(iid,field){
+  var bk=iid+":"+field; if(refClaimBusy28[bk])return; refClaimBusy28[bk]=true;
+  var path="referrals/by/"+PID+"/"+iid;
+  function done(){ refClaimBusy28[bk]=false; }
+  try{
+    var r=db.ref(path);
+    if(r&&typeof r.transaction==="function"){
+      r.transaction(function(cur){
+        if(!cur||cur[field])return undefined; /* sudah terklaim / catatan hilang → batalkan transaksi, jangan kredit */
+        cur[field]=true; cur[field+"At"]=nowMs(); cur[field+"By"]=PID; return cur;
+      }).then(function(res){
+        done();
+        if(res&&res.committed&&res.snapshot&&res.snapshot.val()&&res.snapshot.val()[field+"By"]===PID)refCredit28(field,iid);
+      }).catch(done);
+    } else if(r&&typeof r.once==="function"){
+      r.once("value").then(function(sv){
+        var cur=sv.val(); done();
+        if(cur&&!cur[field]){ var u={}; u[field]=true; u[field+"At"]=nowMs(); u[field+"By"]=PID; try{ r.update(u); }catch(e){} refCredit28(field,iid); }
+      }).catch(done);
+    } else done();
+  }catch(e){ done(); }
+}
+function refCredit28(field,iid){
+  if(refByCache28[iid])refByCache28[iid][field]=true; /* cache lokal ikut tertandai — evaluasi berikutnya tidak mencoba lagi */
+  var nm=(refByCache28[iid]&&refByCache28[iid].name)||(profilesCache[iid]||{}).name||"Temanmu";
+  if(field==="m1"){
+    S.coins+=500; addBag("umpanPro",2); S.refEarned=(S.refEarned||0)+500;
+    toast("🎁 Referral: "+nm+" mencapai Level 3! Hadiahmu: +500 🪙 + 2 🪱 Umpan Premium.",4800);
+  } else {
+    S.coins+=1000; addBag("fragmen",1); S.refEarned=(S.refEarned||0)+1000;
+    toast("🎁 Referral: rumah pertama "+nm+" berdiri! Hadiahmu: +1.000 🪙 + 1 🌠 Fragmen Bintang.",4800);
+  }
+  sfx("coin"); queueSave(); refreshHud();
+  if(curSheet==="referral")openSheet("referral");
+}
+
+/* ---------- (4) PANEL REFERRAL ---------- */
+function refShareUrl28(){ return "https://www.thedynastyadventure.web.id/?ref="+myRefCode28(); }
+function refWaLink28(){
+  var txt="🌾 Main *Kebun Tiga Kerajaan* bareng aku! Bertani, mancing, kultivasi & bangun rumah di negeri Tiga Kerajaan — gratis, langsung di browser.\nDaftar pakai kode referralku *"+myRefCode28()+"* biar kamu dapat bonus awal +300 🪙 & benih: "+refShareUrl28();
+  return "https://wa.me/?text="+encodeURIComponent(txt);
+}
+function referralSheetHtml28(){
+  var code=myRefCode28(), h="<h2>🎁 Referral — Ajak Teman, Panen Hadiah</h2>";
+  var ids=Object.keys(refByCache28), earned=S.refEarned||0;
+  h+='<div class="row"><div class="grow"><div class="t">Kode Referralmu</div><div class="d" style="font-size:20px;letter-spacing:2px;color:var(--ink)"><b>'+code+'</b></div><div class="d">👥 Teman berhasil diajak: <b>'+ids.length+'</b> · 🎁 Total hadiah diterima: <b>'+earned+' 🪙</b> (+ item)</div></div></div>';
+  h+='<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px"><a class="btn jade" style="text-decoration:none;text-align:center;flex:1;padding:11px" href="'+refWaLink28()+'" target="_blank" rel="noopener">📲 Bagikan via WhatsApp</a><button class="btn" data-open28="profil">🪪 Lihat di Profil</button></div>';
+  h+='<p class="mut">Tautanmu: <b>'+refShareUrl28()+'</b> — teman yang membuka tautan ini & mendaftar, kodenya terpasang otomatis.</p>';
+  if(!isAccount28())h+='<p class="mut">⚠️ Kamu masih bermain sebagai <b>Tamu</b>. Kode tetap bisa dibagikan, TAPI hadiah milestone hanya terkredit untuk pemilik akun — daftar dulu (nama pengguna / Google) agar ajakanmu tidak sia-sia!</p>';
+  if(S.refBy)h+='<div class="row"><div class="grow"><div class="t">🤝 Kamu diajak oleh</div><div class="d">Kode '+esc(S.refBy)+(S.refByName?(" — "+esc(S.refByName)):"")+' · bonus awal sudah kamu terima saat memasangnya.</div></div></div>';
+  else h+='<div class="row"><div class="grow"><div class="t">Punya kode dari teman?</div><div class="d">Pemain baru bisa memasang SATU kode (sekali, tidak bisa diganti) — dari kolom Kode Referral di layar masuk, tautan ?ref=, atau tempel di sini:</div></div></div><div style="display:flex;gap:6px;margin-bottom:8px"><input id="refIn28" type="text" maxlength="9" placeholder="KB-XXXXX" style="flex:1;padding:10px;border-radius:9px;border:2px solid var(--wood);font-size:15px;text-transform:uppercase"><button class="btn jade" data-refattach28="1">Pasang Kode</button></div>';
+  h+="<h3>👥 Teman yang Kamu Ajak</h3>";
+  if(!ids.length)h+='<p class="mut">Belum ada — bagikan tautanmu dan saksikan desa ini ramai! Hadiahmu: teman capai <b>Level 3</b> → +500 🪙 & 2 Umpan Premium · <b>rumah pertamanya berdiri</b> → +1.000 🪙 & 1 Fragmen Bintang.</p>';
+  ids.forEach(function(iid){
+    var rec=refByCache28[iid]||{}, pr=profilesCache[iid]||{}, st=refMilestoneState28(rec,pr);
+    var nm=pr.name||rec.name||"Petani";
+    h+='<div class="row"><div class="grow"><div class="t">'+esc(nm)+' · Lv.'+st.lv+'</div><div class="d">'+(st.m1?"✅ Level 3 tercapai (+500 🪙 terklaim)":"⏳ Level 3: "+st.lv+"/3")+" · "+(st.m2?"✅ Rumah pertama berdiri (+1.000 🪙 terklaim)":("⏳ Rumah pertama: "+(st.hasPlot?("tahap "+st.stage+"/1"):"belum punya kavling")))+'</div></div><button class="btn" data-warga="'+iid+'">🪪 Kartu</button></div>';
+  });
+  h+="<h3>🏆 Pengajak Terajin</h3><div id='refTop28'><p class='mut'>Memuat papan…</p></div>";
+  h+='<p class="mut">Aturan adil: hadiah hanya lahir dari teman yang benar-benar main (milestone Level 3 & rumah pertama) dan tercatat di server — akun kosong & klaim dobel tidak menghasilkan apa-apa.</p>';
+  return h;
+}
+function refLoadTop28(){
+  var el=$("refTop28"); if(!el||!fbOk)return;
+  try{
+    db.ref("referrals/by").once("value").then(function(sv){
+      var all=sv.val()||{}, rows=[];
+      for(var pid in all){ var n=Object.keys(all[pid]||{}).length; if(n>0)rows.push({pid:pid,n:n,name:(profilesCache[pid]||{}).name||"Petani"}); }
+      rows.sort(function(a,b){ return b.n-a.n; }); rows=rows.slice(0,5);
+      var el2=$("refTop28"); if(!el2)return;
+      if(!rows.length){ el2.innerHTML='<p class="mut">Belum ada pengajak tercatat — jadilah yang pertama! 🏆</p>'; return; }
+      el2.innerHTML=rows.map(function(r,i){ return '<div class="row"><div class="grow"><div class="t">'+(i+1)+". "+esc(r.name)+(r.pid===PID?" (kamu)":"")+'</div><div class="d">'+r.n+' teman terajak</div></div></div>'; }).join("");
+    }).catch(function(){ var el3=$("refTop28"); if(el3)el3.innerHTML='<p class="mut">Papan belum bisa dimuat — coba buka lagi panel ini.</p>'; });
+  }catch(e){}
+}
+var _esh28=extraSheetHtml;
+extraSheetHtml=function(kind){ if(kind==="referral")return referralSheetHtml28(); return _esh28(kind); };
+var _openSheet28=openSheet;
+openSheet=function(kind){
+  _openSheet28(kind);
+  try{
+    if(kind==="referral")refLoadTop28();
+    if(kind==="profil"){
+      var B=$("sheetBody"); if(!B)return;
+      var ids=Object.keys(refByCache28);
+      var h="<h3>🎁 Referral</h3><div class='row'><div class='grow'><div class='t'>Kode kamu: <b>"+myRefCode28()+"</b></div><div class='d'>👥 "+ids.length+" teman terajak · 🎁 "+(S.refEarned||0)+" 🪙 hadiah diterima"+(S.refBy?(" · 🤝 Diajak lewat kode "+esc(S.refBy)):"")+"</div></div></div>";
+      h+='<div style="display:flex;gap:6px;flex-wrap:wrap"><a class="btn jade" style="text-decoration:none;text-align:center;flex:1;padding:10px" href="'+refWaLink28()+'" target="_blank" rel="noopener">📲 Bagikan (WhatsApp)</a><button class="btn" data-open28="referral">🎁 Panel Referral</button></div>';
+      B.insertAdjacentHTML("beforeend",h);
+    }
+    if(kind==="misi"){
+      var B2=$("sheetBody"); if(!B2)return;
+      B2.insertAdjacentHTML("beforeend",'<h3>🎁 Referral</h3><button class="btn jade" data-open28="referral" style="width:100%;padding:11px">🎁 Panel Referral — kode kamu: '+myRefCode28()+'</button><p class="mut">Ajak teman dengan kodemu: ia dapat bonus awal, kamu panen hadiah saat ia Level 3 & membangun rumah pertama.</p>');
+    }
+  }catch(e){}
+};
+$("sheetBody").addEventListener("click",function(e){
+  var b=e.target.closest("button"); if(!b)return;
+  try{
+    if(b.dataset.open28){ openSheet(b.dataset.open28); return; }
+    if(b.dataset.refattach28){
+      var inp=$("refIn28"); if(!inp)return;
+      var code=(inp.value||"").trim().toUpperCase();
+      var err=refValidate28(code);
+      if(err){ toast("🎁 "+err); sfx("error"); return; }
+      refSetPending28(code); refTryAttach28();
+      return;
+    }
+  }catch(err){}
+});
+</script>
+<script>
+"use strict";
+/* ---------- Suite uji PATCH 28 — Sistem Kode Referral ---------- */
+window.__patch28TestRun=function(){
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS=S, prevDb=db, prevFbOk=fbOk, prevProf=profilesCache, prevPID=PID, prevPend=refPending28;
+  function finish(){
+    S=prevS; db=prevDb; fbOk=prevFbOk; profilesCache=prevProf; PID=prevPID; refPending28=prevPend; refByCache28={}; refAttachBusy28=false;
+    window.__patch28Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 28 (Referral): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+  }
+  function makeStub28(){
+    var store={};
+    function node(path){ var cur=store; path.split("/").forEach(function(p){ if(cur[p]===undefined)cur[p]={}; cur=cur[p]; }); return cur; }
+    function parentOf(path){ var a=path.split("/"), last=a.pop(); var cur=store; a.forEach(function(p){ if(cur[p]===undefined)cur[p]={}; cur=cur[p]; }); return {o:cur,k:last}; }
+    function snapOf(v){ return {val:function(){ return v===undefined||v===null?null:JSON.parse(JSON.stringify(v)); }}; }
+    function ref(path){
+      return {
+        set:function(v){ var p=parentOf(path); p.o[p.k]=JSON.parse(JSON.stringify(v)); return Promise.resolve(); },
+        update:function(v){ var n=node(path); for(var k in v)n[k]=v[k]; return Promise.resolve(); },
+        push:function(v){ var n=node(path); var key="k"+Math.random().toString(36).slice(2,10); n[key]=JSON.parse(JSON.stringify(v)); return Promise.resolve({key:key}); },
+        remove:function(){ var p=parentOf(path); delete p.o[p.k]; return Promise.resolve(); },
+        once:function(){ var p=parentOf(path); return Promise.resolve(snapOf(p.o[p.k])); },
+        on:function(ev,cb){ var p=parentOf(path); cb(snapOf(p.o[p.k])); },
+        transaction:function(fn){ var p=parentOf(path); var cur=p.o[p.k]===undefined?null:JSON.parse(JSON.stringify(p.o[p.k])); var nxt=fn(cur); if(nxt===undefined)return Promise.resolve({committed:false,snapshot:snapOf(cur)}); p.o[p.k]=nxt; return Promise.resolve({committed:true,snapshot:snapOf(nxt)}); }
+      };
+    }
+    return {ref:ref,store:store};
+  }
+  try{
+    ck("versi-naik-28",PATCH_VER>=28);
+    var c1=refCodeFor28("a_pemain_satu"), c2=refCodeFor28("a_pemain_satu"), c3=refCodeFor28("g_pemain_dua");
+    ck("kode-stabil-dan-berpola",c1===c2&&/^KB-[A-Z0-9]{5}$/.test(c1)&&/^KB-[A-Z0-9]{5}$/.test(c3));
+    ck("kode-unik-antar-pemain",c1!==c3&&refCodeFor28("a_x1")!==refCodeFor28("a_x2"));
+    ck("rules-muat-node-referral",RTDB_RULES.indexOf('"referrals"')>0);
+    var stub=makeStub28(); db=stub; fbOk=true;
+    PID="a_saya"; S=defaultState(); S.name="Penguji28"; S.coins=1000; S.seeds={lobak:0,padi:0};
+    ck("kode-sendiri-ditolak",refValidate28(myRefCode28())!==null&&refValidate28(myRefCode28()).indexOf("SENDIRI")>0);
+    ck("format-salah-ditolak",refValidate28("HALO")!==null);
+    /* pasang kode teman: bonus awal terkredit + tercatat di server */
+    var codeT=refCodeFor28("a_teman");
+    stub.store.referrals={codes:{}}; stub.store.referrals.codes[codeT]={pid:"a_teman",name:"Teman Baik",ts:1};
+    refPending28=codeT; refAttachBusy28=false; refTryAttach28();
+    setTimeout(function(){
+      try{
+        ck("daftar-pakai-kode-tercatat",S.refBy===codeT&&S.refByName==="Teman Baik");
+        ck("bonus-awal-diajak-terkredit",S.coins===1300&&(S.seeds.lobak||0)>=3&&(S.seeds.padi||0)>=3);
+        var recT=stub.store.referrals.by&&stub.store.referrals.by.a_teman&&stub.store.referrals.by.a_teman.a_saya;
+        ck("relasi-referral-tersimpan-server",!!recT&&recT.m1===false&&recT.m2===false);
+        ck("kode-tidak-bisa-diganti",refValidate28(refCodeFor28("a_lain"))!==null);
+        /* milestone pengajak: klaim sekali saja */
+        PID="a_teman"; S=defaultState(); S.name="Teman Baik"; S.coins=0; S.bag={};
+        refByCache28={a_saya:{code:codeT,name:"Penguji28",ts:1,m1:false,m2:false}};
+        profilesCache={a_saya:{name:"Penguji28",level:3,hasPlot:false,houseStage:0}};
+        refClaimBusy28={}; refEvalMilestones28();
+        setTimeout(function(){
+          try{
+            ck("milestone-lv3-hadiah-terkredit-sekali",S.coins===500&&(S.bag.umpanPro||0)===2&&(S.refEarned||0)===500);
+            var recT2=stub.store.referrals.by.a_teman.a_saya;
+            ck("milestone-tertandai-di-server",!!recT2&&recT2.m1===true);
+            refEvalMilestones28();
+            setTimeout(function(){
+              try{
+                ck("klaim-ulang-ditolak",S.coins===500&&(S.bag.umpanPro||0)===2);
+                profilesCache={a_saya:{name:"Penguji28",level:5,hasPlot:true,houseStage:1}};
+                refEvalMilestones28();
+                setTimeout(function(){
+                  try{
+                    ck("milestone-rumah-hadiah-kedua-sekali",S.coins===1500&&(S.bag.fragmen||0)===1&&stub.store.referrals.by.a_teman.a_saya.m2===true);
+                    finish();
+                  }catch(e2){ parts.push("error3:"+(e2&&e2.message)); ok=false; finish(); }
+                },60);
+              }catch(e2){ parts.push("error2:"+(e2&&e2.message)); ok=false; finish(); }
+            },60);
+          }catch(e2){ parts.push("error1:"+(e2&&e2.message)); ok=false; finish(); }
+        },60);
+      }catch(e1){ parts.push("error0:"+(e1&&e1.message)); ok=false; finish(); }
+    },80);
+    return true;
+  }catch(e){ parts.push("error:"+(e&&e.message)); ok=false; finish(); return false; }
+};
+setTimeout(function(){ try{ window.__patch28TestRun(); }catch(e){} },46000);
+</script>
+
 </body>
 </html>
