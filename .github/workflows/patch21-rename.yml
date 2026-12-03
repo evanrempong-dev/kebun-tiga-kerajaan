@@ -1,0 +1,24 @@
+name: PATCH 21 rename
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  rename:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Replace index.html with patch21-upload.html
+        run: |
+          test -f patch21-upload.html || { echo "patch21-upload.html not found"; exit 1; }
+          test -f index.html || { echo "index.html not found"; exit 1; }
+          rm index.html
+          git mv patch21-upload.html index.html
+          git config user.name "evanrempong-dev"
+          git config user.email "evanrempong-dev@users.noreply.github.com"
+          git add -A
+          git commit -m "PATCH 21: save manual + anti-timpa fail-closed, bangun/kos/empang, prestise, kultivasi sulit, fix posisi refresh"
+          git push
