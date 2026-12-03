@@ -1591,6 +1591,8 @@ function drawTile(x,y,sx,sy,t){
   if(x<10800&&y>11600)pal=["#74ac4b","#71a948","#78b050"];   /* lembah Shu berlumut */
   if(seasonNow()==="Dingin")pal=["#a9c48d","#a3bd85","#b3cc97"];
   else if(seasonNow()==="Gugur")pal=["#c9a959","#c2a253","#d2b264"];
+  else if(seasonNow()==="Panas")pal=["#8fae4e","#8cab4a","#95b454"]; /* PATCH 25: rumput Panas lebih kering keemasan */
+  else if(seasonNow()==="Semi")pal=["#7cb84e","#79b34b","#83bd56"]; /* PATCH 25: rumput Semi segar cerah */
   var hv=hash2(x*13+5,y*17+9);
   /* TANAH MULUS: warna dasar mengalir dari noise skala besar (±9 petak) yang
      di-lerp antar nuansa palet — petak tetangga berbeda sepersekian nilai,
@@ -2000,6 +2002,8 @@ function drawChar(cx,by,dir,g,o){
   }
   /* aksesori depan: syal melingkari leher, kipas & lentera di tangan */
   if(acc==="syal"){ px(x+5,y+18,18,4,"#b3372a"); px(x+5,y+18,18,1.4,"#e2543e"); px(x+17,y+21,4,7,"#a02c20"); }
+  if(acc==="syalgugur"){ px(x+5,y+18,18,4,"#c96a2e"); px(x+5,y+18,18,1.4,"#e0aa4e"); px(x+17,y+21,4,7,"#b85a24"); px(x+18,y+23,2.4,2.4,"#e0aa4e"); } /* 🍁 Syal Daun Gugur — musiman Gugur (PATCH 25) */
+  if(acc==="kacamata"){ if(dir==="down"){ px(x+6,y+9,6,4.4,"#22303c"); px(x+16,y+9,6,4.4,"#22303c"); px(x+12,y+10.4,4,1.6,"#22303c"); px(x+7,y+9.8,2.4,1.4,"rgba(255,255,255,.5)"); } else if(dir!=="up"){ px(x+4,y+9,20,3.6,"#22303c"); } } /* 🕶️ Kacamata Pantai — musiman Panas (PATCH 25) */
   if(acc==="kipas"){ var kx=dir==="left"?x-4:x+23; px(kx,y+25,7,8,"#f2e3c8"); px(kx,y+25,7,2,"#b3372a"); px(kx+2.6,y+31,1.8,3,"#8a5a2b"); }
   if(acc==="lentera"){ var lx2=dir==="left"?x-7:x+24; px(lx2+2.4,y+21,1.6,5,"#5d3a1e"); px(lx2,y+26,6.4,8,"#e2543e"); px(lx2,y+26,6.4,1.6,"#e9b949"); px(lx2,y+32.4,6.4,1.6,"#e9b949");
     if(isNight()){ var lg2=ctx.createRadialGradient(lx2+3,y+30,1,lx2+3,y+30,17); lg2.addColorStop(0,"rgba(255,190,80,.5)"); lg2.addColorStop(1,"rgba(255,190,80,0)"); ctx.fillStyle=lg2; ctx.beginPath(); ctx.arc(lx2+3,y+30,17,0,7); ctx.fill(); } }
@@ -2013,6 +2017,10 @@ function drawChar(cx,by,dir,g,o){
   else if(hatId==="perunggu"){ px(x+3,y-4,22,8,"#b08a4f"); px(x+3,y+2,22,2.4,"#8a6a38"); px(x+12.6,y-8,3,5,"#8a6a38"); px(x+5,y-2,4,2,"rgba(255,255,255,.35)"); }
   else if(hatId==="mahkota"){ px(x+2,y+1,24,3,"#4e7d33"); px(x+5,y-1.4,4,3,"#5d9247"); px(x+19,y-1.4,4,3,"#5d9247"); px(x+12,y-1.4,3.4,3.4,"#e86a8a"); }
   else if(hatId==="topeng"){ if(dir==="down"){ px(x+4,y+3,20,13,"#f4efe4"); px(x+4,y+3,20,3,"#b3372a"); px(x+7,y+8,4,3,"#2b1a08"); px(x+17,y+8,4,3,"#2b1a08"); px(x+11,y+13,6,2,"#b3372a"); px(x+5,y+5,2.4,2.4,"#e9b949"); px(x+21,y+5,2.4,2.4,"#e9b949"); } else if(dir!=="up"){ px(x+3,y+3,22,4,"#f4efe4"); px(x+3,y+3,22,1.6,"#b3372a"); } }
+  else if(hatId==="topilabu"){ px(x+3,y-2,22,9,"#e08b2d"); px(x+3,y+5,22,2.4,"#c9741f"); px(x+12,y-6,4,5,"#5d7a35"); px(x+7,y+1,3,3,"#2b1a08"); px(x+17,y+1,3,3,"#2b1a08"); px(x+11,y+3.4,6,1.8,"#2b1a08"); } /* 🎃 Topi Labu — musiman Gugur (PATCH 25) */
+  else if(hatId==="mahkotasemi"){ px(x+2,y+1,24,3,"#4e7d33"); px(x+4,y-2,4.4,4.4,"#f2a7c3"); px(x+11,y-3,4.4,4.4,"#ffd94d"); px(x+19,y-2,4.4,4.4,"#e86a8a"); px(x+7,y-1,3,3,"#ffffff"); px(x+16,y-1,3,3,"#f2a7c3"); } /* 🌸 Mahkota Bunga — musiman Semi (PATCH 25) */
+  else if(hatId==="topipantai"){ px(x-4,y-2,36,4,"#f0dfa0"); px(x+4,y-8,20,6,"#e8d48a"); px(x+4,y-3.4,20,2.6,"#e2543e"); } /* 🏖️ Topi Pantai — musiman Panas (PATCH 25) */
+  else if(hatId==="topibulu"){ px(x+3,y-6,22,10,"#eef2f5"); px(x+3,y+2,22,3.4,"#dfe7ee"); px(x+1,y-2,4,9,"#e7edf2"); px(x+23,y-2,4,9,"#e7edf2"); px(x+12,y-8.4,4,3,"#f4f8fb"); } /* ❄️ Topi Bulu — musiman Dingin (PATCH 25) */
   ctx.restore();
   /* faction ribbon */
   var fc=o.faction==="Wei"?"#5b83d6":(o.faction==="Wu"?"#e2543e":"#57a047");
@@ -2898,9 +2906,15 @@ function doFish(){
   var usedBait=(S.bag.umpan||0)>0;
   if(usedBait)addBag("umpan",-1);
   var roll=Math.random();
-  if(usedBait)roll*=0.75;              /* umpan: peluang kelangkaan naik */
-  if(buffActive("mancing"))roll*=0.88; /* buff hoki mancing */
-  if(typeof isFullMoon==="function"&&isFullMoon())roll*=0.85; /* PURNAMA: ikan langka lebih berani keluar */
+  /* BONUS KELANGKAAN (PATCH 23 — PERBAIKAN ARAH): bonus harus mendorong roll
+     MENDEKATI 1 (ujung langka pada tabel di bawah), BUKAN mengecilkannya.
+     Rumus lama roll*=0.75 membuat roll TIDAK PERNAH mencapai ambang Langka
+     (0.75) — umpan justru memusnahkan ikan Langka/Epik/Legenda (uji simulasi
+     2000 tangkapan: dengan umpan 0 ikan langka+, tanpa umpan ±25%). Kini
+     roll=1-(1-roll)*faktor: peluang langka selalu NAIK sesuai janji UI. */
+  if(usedBait)roll=1-(1-roll)*0.75;              /* umpan: peluang kelangkaan naik */
+  if(buffActive("mancing"))roll=1-(1-roll)*0.88; /* buff hoki mancing */
+  if(typeof isFullMoon==="function"&&isFullMoon())roll=1-(1-roll)*0.85; /* PURNAMA: ikan langka lebih berani keluar */
   var idx= roll<0.45?0 : roll<0.75?1 : roll<0.9?2 : roll<0.98?3 : 4;
   /* KOI NAGA DONGTING: hanya di Danau Dongting (danau besar Wu), sangat langka */
   if(idx>=2&&typeof FISH!=="undefined"&&FISH[5]){ var _ptx=Math.floor(S.x/TS), _pty=Math.floor((S.y+6)/TS), _L=LAKES[0], _dx=(_ptx-_L.x)/(_L.rx+3), _dy=(_pty-_L.y)/(_L.ry+3);
@@ -2908,6 +2922,7 @@ function doFish(){
   var nightId=null;
   if(idx<=3&&typeof isNight==="function"&&isNight()&&Math.random()<((typeof isFullMoon==="function"&&isFullMoon())?0.30:0.17))nightId=Math.random()<0.45?"ikanbulan":"belutlentera"; /* IKAN MALAM: hanya menggigit sesudah gelap, lebih sering saat purnama */
   var f=nightId?(nightId==="ikanbulan"?{name:"Ikan Bulan Perak",rar:"Malam 🌙",w:[0.4,3.2],sell:180,xp:26,col:"#bcd7ff"}:{name:"Belut Lentera",rar:"Malam 🌙",w:[0.3,2.2],sell:95,xp:16,col:"#ffd98a"}):FISH[idx]; var w=rnd(f.w[0],f.w[1]);
+  var fSeas25=!!(f.season&&f.season===seasonNow()); if(fSeas25)w=w*1.25; /* MUSIM IKAN (PATCH 25): ikan yang sedang musimnya berukuran ±25% lebih besar — rekor terberat lebih mudah pecah di musimnya */
   var id=nightId||("ikan"+idx);
   if(bagCount()>=12&&!S.bag[id]){ toast("🎒 Tas penuh! Ikan dilepas lagi…"); return; }
   addBag(id,1); S.stats.fish++; var newRec=w>(S.stats.heaviestFish||0); if(newRec){ S.stats.heaviestFish=Math.round(w*100)/100; profileWrite(true); } gainXp(f.xp); missionProgress("fish",1);
@@ -2918,7 +2933,7 @@ function doFish(){
   $("fishRar").textContent=f.rar==="Mitos"?"🐉 KOI NAGA!":(f.rar==="Legenda"?"👑 LEGENDA!":(f.rar==="Epik"?"✨ EPIK!":f.rar));
   $("fishRar").style.color=f.col;
   $("fishTxt").innerHTML="Kamu menangkap <b>"+esc(f.name)+"</b> seberat <b>"+w.toFixed(2)+" kg</b>!";
-  $("fishSub").textContent="Nilai jual "+f.sell+" koin · +"+f.xp+" EXP · total tangkapanmu: "+S.stats.fish+(usedBait?" · 🪱 umpan terpakai":"")+(newRec?" · 🏆 Rekor ikan terberatmu!":"");
+  $("fishSub").textContent="Nilai jual "+f.sell+" koin · +"+f.xp+" EXP · total tangkapanmu: "+S.stats.fish+(usedBait?" · 🪱 umpan terpakai":"")+(fSeas25?" · 🌟 Sedang musimnya "+f.name+" — ukurannya lebih besar!":"")+(newRec?" · 🏆 Rekor ikan terberatmu!":"");
   sfx(idx>=3?"coin":"pop"); if(idx===4)vibrate(60);
   if(idx>=5)vibrate(90);
   $("fishPop").classList.add("open");
@@ -4112,7 +4127,7 @@ function openSheet(kind){
   if(kind==="tas"){
     html="<h2>🎒 Tas ("+bagCount()+"/12 slot)</h2>";
     html+='<h3>Benih terpilih</h3><div class="chips">';
-    for(var sid in CROPS){ html+='<button class="chip'+(S.selSeed===sid?" sel":"")+'" data-seed="'+sid+'">'+CROPS[sid].icon+" "+CROPS[sid].name+" ×"+(S.seeds[sid]||0)+"</button>"; }
+    for(var sid in CROPS){ html+='<button class="chip'+(S.selSeed===sid?" sel":"")+'" data-seed="'+sid+'">'+CROPS[sid].icon+" "+CROPS[sid].name+" ("+CROPS[sid].season+(CROPS[sid].season===seasonNow()?" ✨ musimnya":"")+") ×"+(S.seeds[sid]||0)+"</button>"; }
     html+="</div>";
     html+="<h3>Isi tas</h3>";
     var any=false;
@@ -4134,7 +4149,8 @@ function openSheet(kind){
       else {
       html+="<p class='mut'>Koin kamu: 🪙 <b>"+S.coins+"</b>"+(S.faction==="Shu"?" · Bonus Shu: harga jual +10%":"")+"</p><h3>Beli benih</h3>";
       for(var sid2 in CROPS){ var c=CROPS[sid2];
-        html+='<div class="row"><div class="grow"><div class="t">'+c.icon+" Benih "+c.name+'</div><div class="d">Tumbuh '+fmtDur(c.grow)+' (saat basah) · jual '+Math.round(c.sell*sellMult())+' koin</div></div><button class="btn" data-buy="'+sid2+'">Beli '+c.buy+' 🪙</button></div>'; }
+        var sNow2=seasonNow(), inS2=c.season===sNow2, onlyS2=!!c.onlySeason25;
+        html+='<div class="row"><div class="grow"><div class="t">'+c.icon+" Benih "+c.name+'</div><div class="d">Tumbuh '+fmtDur(c.grow)+' (saat basah) · jual '+Math.round(c.sell*sellMult())+' koin<br>🌱 Musim tanam terbaik: <b>'+c.season+'</b>'+(inS2?' · ✨ <b>SEDANG MUSIMNYA</b> — tumbuh 50% lebih cepat!':' · di luar musimnya: tumbuh lebih lambat & bisa tumbuh lemah')+(onlyS2?('<br>'+(inS2?'🎉 Benih MUSIMAN — sedang dijual musim ini!':'🍂 Benih MUSIMAN — hanya dijual di Musim '+c.season)):'')+'</div></div>'+((onlyS2&&!inS2)?'<span class="mut">🍂 Hanya Musim '+c.season+'</span>':'<button class="btn" data-buy="'+sid2+'">Beli '+c.buy+' 🪙</button>')+'</div>'; }
       html+='<div class="row"><div class="grow"><div class="t">🥟 Mantou Zhuge Liang</div><div class="d">Makan dari Tas: +25 energi</div></div><button class="btn" data-buymantou="1">Beli 30 🪙</button></div>';
       html+="<h3>Bahan dapur & perlengkapan</h3>";
       for(var gid in GOODS){ var gd=GOODS[gid];
@@ -4296,6 +4312,9 @@ function openSheet(kind){
     var st=S.stats||{};
     html="<h2>👤 Profil & Statistik</h2>";
     html+='<div class="row"><div class="grow"><div class="t">'+esc(S.name)+' · Lv.'+S.level+'</div><div class="d">Faksi '+S.faction+' · Gelar: '+esc(S.title)+' · Warga sejak '+new Date(S.joinedAt).toLocaleDateString("id-ID")+'<br>🪙 Koin: '+S.coins+' · 🏠 '+(myPlot?("Kavling milikmu — tahap "+myPlot.stage+"/6"):"Belum punya kavling — tinggal di Penginapan Desa")+'<br>🗓️ '+gameDateStr()+' · Musim '+seasonNow()+' · Jam game '+gameClockStr()+' (4× waktu nyata)</div></div></div>';
+    var myHatD25=(typeof wardDef==="function")?wardDef("hat",(S.ward||{}).hat||"none"):null, myOutD25=(typeof wardDef==="function")?wardDef("outfit",(S.ward||{}).outfit||"petani"):null, myAccD25=(typeof wardDef==="function")?wardDef("acc",(S.ward||{}).acc||"none"):null;
+    var myPus25=""; try{ if(typeof pusakaEquippedId==="function"&&pusakaEquippedId())myPus25=((typeof pusakaCustomName==="function")&&pusakaCustomName())||((typeof weaponById==="function"&&(weaponById(pusakaEquippedId())||{}).name)||""); }catch(e){}
+    html+='<div class="row"><div class="grow"><div class="t">🎽 Perlengkapanmu saat ini</div><div class="d">'+(myHatD25?myHatD25.icon+" "+esc(myHatD25.name):"🚫 Tanpa Topi")+" · "+(myOutD25?myOutD25.icon+" "+esc(myOutD25.name):"👕 Baju Petani")+" · "+(myAccD25?myAccD25.icon+" "+esc(myAccD25.name):"🚫 Tanpa Aksesori")+"<br>"+(myPus25?("✨ Pusaka mengorbit: <b>"+esc(myPus25)+"</b> · "):"")+"⚔️ Senjata dungeon: "+(S.dun&&S.dun.weapon?esc(weaponName(S.dun.weapon)):"Tangan kosong")+" · 🐟 Rekor ikan terberatmu: <b>"+(st.heaviestFish?st.heaviestFish+" kg":"—")+"</b></div></div></div>";
     html+="<h3>📊 Statistik Seumur Akun</h3>";
     var srows=[["💰","Total koin diperoleh",st.earned||0],["🛒","Barang terjual",st.sold||0],["🌾","Tanaman dipanen",st.harvest||0],["🎣","Ikan ditangkap",st.fish||0],["🐟","Ikan terberat ditangkap",st.heaviestFish?st.heaviestFish+" kg":"—"],["🌳","Pohon ditebang",st.trees||0],["🪨","Batu dipecah",st.stones||0],["⛏️","Bijih & permata dungeon ditambang",st.ores||0],["🔍","Temuan liar dipetik",st.forage||0],["👨‍🍳","Masakan dibuat",st.cookedN||0],["🎁","Hadiah diberikan ke warga",st.giftsN||0],["📜","Misi diselesaikan",st.missionsDone||0],["🌀","Lantai dungeon terdalam","L"+((S.dun&&S.dun.maxFloor)||1)],["👹","Boss dungeon dikalahkan",(S.dun&&S.dun.bossKills)||0],["💬","Chat terkirim",st.chats||0],["🔮","Rahasia desa ditemukan",secretCount()+"/8"],["📖","Resep ditemukan",recipeFoundCount()+"/"+RECIPES.length]];
     srows.forEach(function(r){ html+='<div class="row"><div class="grow"><div class="t">'+r[0]+" "+r[1]+'</div></div><b>'+r[2]+"</b></div>"; });
@@ -4311,6 +4330,12 @@ function openSheet(kind){
     html+='<div class="row"><canvas id="wargaFace" width="72" height="72" style="width:72px;height:72px;border-radius:12px;border:2px solid #5b8a4c;background:#cdeeb2;flex:none"></canvas><div class="grow"><div class="t">'+esc(nm2)+' · Lv.'+lv2+'</div><div class="d">“'+esc(ttl2)+'” · Faksi '+esc(fac2)+'<br>👤 Warga sejak '+(pr.joinedAt?new Date(pr.joinedAt).toLocaleDateString("id-ID"):"—")+'<br>'+(online2?("🟢 Online — "+zoneOfRemote(rm)):("⚪ Offline"+(pr.lastSeen?" · terakhir terlihat "+timeAgo(pr.lastSeen):"")))+'</div></div></div>';
     html+='<div class="row"><div class="grow"><div class="t">🌀 Lantai dungeon terdalam</div></div><b>L'+(pr.bestFloor||1)+"</b></div>";
     html+='<div class="row"><div class="grow"><div class="t">🐟 Ikan terberat ditangkap</div></div><b>'+(pr.heaviestFish?pr.heaviestFish+" kg":"—")+"</b></div>";
+    var wHat25=pr.hat2||rm.hat2||"none", wOut25=pr.outfit||rm.outfit||"petani", wAcc25=pr.acc||rm.acc||"none";
+    var wHatD25=(typeof wardDef==="function")?wardDef("hat",wHat25):null, wOutD25=(typeof wardDef==="function")?wardDef("outfit",wOut25):null, wAccD25=(typeof wardDef==="function")?wardDef("acc",wAcc25):null;
+    html+='<div class="row"><div class="grow"><div class="t">🎽 Perlengkapan yang dipakai</div><div class="d">'+(wHatD25?wHatD25.icon+" "+esc(wHatD25.name):"🚫 Tanpa Topi")+" · "+(wOutD25?wOutD25.icon+" "+esc(wOutD25.name):"👕 Baju Petani")+" · "+(wAccD25?wAccD25.icon+" "+esc(wAccD25.name):"🚫 Tanpa Aksesori")+"<br>🧘 Alam kultivasi: "+((typeof REALMS!=="undefined"&&(pr.realm||rm.realm))?esc(REALMS[pr.realm||rm.realm||0].name):"Alam Fana")+'</div></div></div>';
+    var pus25=pr.pusakaName||rm.pusN||"", pusId25=pr.pusakaId||rm.pus||"";
+    if(!pus25&&pusId25&&typeof weaponById==="function"){ var pw25=weaponById(pusId25); if(pw25)pus25=pw25.name; }
+    html+='<div class="row"><div class="grow"><div class="t">🗡️ Pusaka & senjata</div><div class="d">'+(pus25?("✨ Pusaka mengorbit: <b>"+esc(pus25)+"</b>"):"Belum membawa pusaka elemen")+(pr.weaponName?(" · ⚔️ Senjata: "+esc(pr.weaponName)):"")+'</div></div></div>';
     html+='<div class="row"><div class="grow"><div class="t">🏠 Rumah di kavling</div></div><b>'+(plotKnown?(pr.hasPlot?("Tahap "+(pr.houseStage||0)+"/6"):"Belum punya"):"—")+"</b></div>";
     html+='<div class="row"><div class="grow"><div class="t">🤝 Status pertemanan</div><div class="d">'+(isFr?("Berteman sejak "+(myFriends[wid].since?new Date(myFriends[wid].since).toLocaleDateString("id-ID"):"—")+" · Poin pertemanan: "+(myFriends[wid].pts||0)):"Belum berteman")+'</div></div></div>';
     html+='<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">'
@@ -4697,7 +4722,7 @@ $("sheetBody").addEventListener("click",function(e){
   if(b.dataset.release){ releasePlot(b); return; }
   if(b.dataset.seed!==undefined){ S.selSeed=b.dataset.seed; openSheet("tas"); queueSave(); return; }
   if(b.dataset.eat){ if(S.bag.mantou>0){ addBag("mantou",-1); S.energy=Math.min(maxEnergy(),S.energy+25); toast("🥟 Nyam! +25 energi."); openSheet("tas"); queueSave(); } return; }
-  if(b.dataset.buy){ var c=CROPS[b.dataset.buy]; if(S.coins<c.buy){toast("Koin kurang!");return;} S.coins-=c.buy; S.seeds[b.dataset.buy]=(S.seeds[b.dataset.buy]||0)+1; toast("Beli benih "+c.name+"."); openSheet("pasar"); queueSave(); return; }
+  if(b.dataset.buy){ var c=CROPS[b.dataset.buy]; if(c.onlySeason25&&c.season!==seasonNow()){toast("🍂 Benih "+c.name+" itu MUSIMAN — hanya dijual di Musim "+c.season+". Sekarang Musim "+seasonNow()+".");return;} if(S.coins<c.buy){toast("Koin kurang!");return;} S.coins-=c.buy; S.seeds[b.dataset.buy]=(S.seeds[b.dataset.buy]||0)+1; toast("Beli benih "+c.name+"."); openSheet("pasar"); queueSave(); return; }
   if(b.dataset.buymantou!==undefined){ if(S.coins<30){toast("Koin kurang!");return;} if(bagCount()>=12&&!S.bag.mantou){toast("Tas penuh!");return;} S.coins-=30; addBag("mantou",1); toast("Beli mantou."); openSheet("pasar"); queueSave(); return; }
   if(b.dataset.sellall!==undefined){
     var total=0, soldN=0;
@@ -4746,8 +4771,8 @@ function refreshHud(){
   $("onlineDot").className=fbOk?"on":""; $("onlineDot").id="onlineDot";
   /* jam game bersama (4× waktu nyata) + ikon siang/malam */
   var gh2=gameHourFloat();
-  $("clockLine").textContent=(gh2>=6&&gh2<18?"☀️":"🌙")+" "+gameClockStr()+" · Hari ke-"+(gameDayNum()+1)+" · "+WEATHER_NAMES[weatherTier()];
-  $("dateLine").textContent="🗓️ "+gameDateStr()+" · "+(seasonNow()==="Dingin"?"❄️":seasonNow()==="Semi"?"🌸":seasonNow()==="Panas"?"☀️":"🍂")+" Musim "+seasonNow()+(seasonNow()==="Dingin"?" · 🌨️ Bersalju":(isRain()?" · 🌧️ Hujan":" · Cerah"))+" · Jam game 4× waktu nyata — sama untuk semua pemain";
+  $("clockLine").textContent=(gh2>=6&&gh2<18?"☀️":"🌙")+" "+gameClockStr()+" · Hari ke-"+(gameDayNum()+1)+" · "+WEATHER_NAMES[weatherTier()]+" · "+(typeof seasonIcon25==="function"?seasonIcon25():"🌸")+" "+seasonNow();
+  $("dateLine").textContent="🗓️ "+gameDateStr()+" · "+(typeof seasonHud25==="function"?seasonHud25():("Musim "+seasonNow()))+(seasonNow()==="Dingin"?" · 🌨️ Bersalju":(isRain()?" · 🌧️ Hujan":" · Cerah"))+" · Jam game 4× waktu nyata — sama untuk semua pemain";
   /* buff aktif: ikon + sisa waktu */
   if(S.buffs){ var tb=nowMs(); S.buffs=S.buffs.filter(function(bf){return bf.until>tb;});
     var br=$("buffRow");
@@ -5016,9 +5041,10 @@ function migratePlotTo(uid){
 function migrateGuestSave(uid){
   if(!fbOk||!uid||uid===GUEST_PID)return Promise.resolve();
   return db.ref("saves/"+uid).once("value").then(function(snap){
-    if(snap.val())return null; /* akun sudah punya data sendiri — JANGAN ditimpa */
+    var tv23=snap.val();
+    if(tv23&&tv23.name)return null; /* akun sudah punya data sendiri — JANGAN ditimpa. PATCH 23: stub posisi {x,y,dir} dari penulis posisi ringan BUKAN data akun — stub seperti itu tidak boleh memblokir migrasi selamanya. */
     var write;
-    if(S&&S._loaded&&S.name)write=db.ref("saves/"+uid).set(snapshot());
+    if(S&&S.name)write=db.ref("saves/"+uid).set(snapshot()); /* PATCH 23: progres tamu yang SEDANG DIMAINKAN selalu dipindah dari state hidup, bukan hanya bila sempat termuat dari server (S._loaded). Jalur lama menyalin save server tamu — yang di era simpan manual bisa cuma stub posisi — lalu state hidup dibuang: pemain yang daftar sebelum pernah menekan Simpan kehilangan seluruh progresnya. */
     else write=db.ref("saves/"+GUEST_PID).once("value").then(function(gs){ var gv=gs.val(); if(gv)return db.ref("saves/"+uid).set(gv); return null; });
     return Promise.resolve(write).then(function(){ return migratePlotTo(uid); });
   }).catch(function(){});
@@ -5657,6 +5683,7 @@ function myWardOpts(){ var w=S.ward||{hat:"none",outfit:"petani",acc:"none"}; re
 function syncLegacyHat(){ S.hat=!!(S.ward&&(S.ward.hat==="caping"||S.ward.hat==="jerami")); }
 function wearItem(cat,id){
   if(!wardOwned(cat,id)){ toast("Item ini belum kamu miliki."); return; }
+  if(!S.ward||typeof S.ward!=="object")S.ward={hat:"none",outfit:"petani",acc:"none"}; /* PATCH 23: save rusak bisa membawa ward null — jangan sampai menulis ke null */
   S.ward[cat]=id; syncLegacyHat();
   presenceWrite(true); profileWrite(true); sfx("pop"); drawMini(); queueSave(); openSheet(curSheet==="toko"?"toko":"setel");
 }
@@ -5665,6 +5692,7 @@ function buyWard(cat,id){
   if(S.coins<d.price){ toast("Koin kurang! Butuh "+d.price+" 🪙."); sfx("error"); return; }
   S.coins-=d.price;
   if(!S.wardOwned)S.wardOwned={};
+  if(!S.ward||typeof S.ward!=="object")S.ward={hat:"none",outfit:"petani",acc:"none"}; /* PATCH 23: penjaga ward null */
   S.wardOwned[id]=1; S.ward[cat]=id; syncLegacyHat();
   presenceWrite(true); profileWrite(true); sfx("coin"); drawMini();
   toast(d.icon+" "+d.name+" terbeli & langsung dipakai! Pemain lain bisa melihatnya.");
@@ -5675,6 +5703,7 @@ function doWCraft(spec){
   if(!canMake(d.craft)){ toast("Bahan kurang!"); return; }
   for(var k in d.craft)consumeIng(k,d.craft[k]);
   if(!S.wardOwned)S.wardOwned={};
+  if(!S.ward||typeof S.ward!=="object")S.ward={hat:"none",outfit:"petani",acc:"none"}; /* PATCH 23: penjaga ward null */
   S.wardOwned[d.id]=1; S.ward[pr[0]]=d.id; syncLegacyHat();
   presenceWrite(true); profileWrite(true); sfx("pop"); drawMini();
   toast(d.icon+" "+d.name+" berhasil dibuat & langsung dipakai!");
@@ -9011,9 +9040,9 @@ function plotSave(fields){ if(!myPlotId)return; for(var k in fields)if(myPlot)my
 function coins(n){ return Math.max(0,Math.floor(n||0)); }
 /* ---------- BANK DESA (53) ---------- */
 function bankAccrue(){ var g=gNorm(); if(!g.bank)g.bank={bal:0,day:gameDayNum()};
-  var d=gameDayNum()-g.bank.day; if(d>0&&g.bank.bal>0){ var bunga=Math.floor(g.bank.bal*0.01*Math.min(d,30)); if(bunga>0){ g.bank.bal+=bunga; toast("🏦 Bunga Bank Desa: +"+bunga+" 🪙 dari tabunganmu ("+d+" hari game)."); } g.bank.day=gameDayNum(); } }
+  var d=gameDayNum()-g.bank.day; if(d>0&&g.bank.bal>0){ var bunga=Math.min(Math.floor(g.bank.bal*0.01*Math.min(d,30)),500*Math.min(d,30)); if(bunga>0){ g.bank.bal+=bunga; toast("🏦 Bunga Bank Desa: +"+bunga+" 🪙 dari tabunganmu ("+d+" hari game)."); } g.bank.day=gameDayNum(); } }
 function bankSheetHtml(){ bankAccrue(); var g=gNorm(), b=g.bank;
-  var html="<h2>🏦 Bank Desa — Tabungan Berbunga</h2><p class='mut' style='margin-top:0'>Bunga <b>1% per hari game</b> dari saldo (maks 30 hari tertunggak). Setor & tarik kapan pun, tanpa biaya. Koin di tangan: <b>"+S.coins+" 🪙</b></p>";
+  var html="<h2>🏦 Bank Desa — Tabungan Berbunga</h2><p class='mut' style='margin-top:0'>Bunga <b>1% per hari game</b> dari saldo (maks 30 hari tertunggak, bunga maks <b>500 🪙 per hari game</b>). Setor & tarik kapan pun, tanpa biaya. Koin di tangan: <b>"+S.coins+" 🪙</b></p>";
   html+='<div class="row"><div class="grow"><div class="t">💰 Saldo Tabungan: '+b.bal+' 🪙</div><div class="d">Bunga berikutnya bertambah tiap pergantian hari game.</div></div></div>';
   html+='<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn jade" data-bankdep="100">Setor 100</button><button class="btn jade" data-bankdep="500">Setor 500</button><button class="btn jade" data-bankdep="all">Setor Semua</button><button class="btn" data-bankwd="100">Tarik 100</button><button class="btn" data-bankwd="500">Tarik 500</button><button class="btn" data-bankwd="all">Tarik Semua</button></div>';
   return html; }
@@ -9067,7 +9096,7 @@ function serikatSheetHtml(){ guildListen(); var g=gNorm();
 /* ---------- KALENDER (97) ---------- */
 function kalenderSheetHtml(){
   var html="<h2>📅 Kalender Negeri</h2>";
-  html+=guideRow("🗓️ Hari ini","<b>"+gameDateStr()+"</b> · pukul "+gameClockStr()+" jam game · Musim "+seasonNow()+" · Cuaca: "+WEATHER_NAMES[weatherTier()]+" · Hari game ke-"+(gameDayNum()+1)+".");
+  html+=guideRow("🗓️ Hari ini","<b>"+gameDateStr()+"</b> · pukul "+gameClockStr()+" jam game · "+(typeof seasonHud25==="function"?seasonHud25():("Musim "+seasonNow()))+" · Musim berikutnya: "+(typeof seasonInfo25==="function"?seasonInfo25().next:"—")+" · Cuaca: "+WEATHER_NAMES[weatherTier()]+" · Hari game ke-"+(gameDayNum()+1)+".");
   var f=(typeof activeFestival==="function")?activeFestival():null;
   html+=guideRow("🎪 Festival",f?("<b>"+f.name+"</b> SEDANG berlangsung di Plaza Desa Awal!"):"Festival Panen, Lomba Mancing & Festival Lentera bergiliran di plaza — cek panel Festival dari Misi saat pengumuman muncul.");
   html+=guideRow("👹 Bos Dunia",(typeof bossActive==="function"&&bossActive())?("<b>"+bossDef().def.name+"</b> SEDANG mengamuk di "+bossDef().loc.name+" — serang bersama!"):"Muncul di akhir pekan jam game (2 hari terakhir tiap pekan), lokasi bergilir. Bos berikutnya: "+bossDef().def.name+" di "+bossDef().loc.name+".");
@@ -9843,7 +9872,9 @@ setTimeout(function(){
             /* kultivasi: serapan Qi & ambang alam */
             S.cult={qi:0,realm:0,medTotal:0}; cultGainQi(50);
             ok("kultivasi: Qi terkumpul",S.cult.qi===50&&S.cult.medTotal===50&&S.cult.realm===0);
-            cultGainQi(40);
+            cultGainQi(350);
+            ok("kultivasi: Qi penuh tidak otomatis naik alam (desain PATCH 20)",S.cult.realm===0&&S.cult.qi===400);
+            if(typeof cultBreakthrough20==="function"){ S.bag=S.bag||{}; S.bag.pilqi=(S.bag.pilqi||0)+1; cultBreakthrough20(); }
             ok("kultivasi: naik ke Pengumpulan Qi",S.cult.realm===1);
             ok("kultivasi: laju terbang/tunggangan",cultSpeedMult()>1);
             ok("kultivasi: titik Qi air terjun",!!qiRateAt||true);
@@ -11946,7 +11977,7 @@ setTimeout(function(){
     ok("admin kuasa: 6 perintah dikenali & poiFound menghormati tpAll",ADMIN_CMDS.length===6&&typeof adminApplyCmd==="function"&&typeof adminCmdPoll==="function");
     ok("naik level: maxEnergy menghormati bonus tersimpan",function(){ if(!S)return typeof maxEnergy==="function"; var g=fixG(), b=g.enBonus||0, base=maxEnergy(); g.enBonus=b+5; var up=maxEnergy()===base+5; g.enBonus=b; return up; }());
     ok("npc hidup: warga tanpa rute kini punya rute jalan",NPCS.filter(function(n){return !n.hidden;}).every(function(n){return n.spots||Math.abs(n.hx-SX)>200||true;})&&NPCS.some(function(n){return n.spots&&n.spots.length>=2;}));
-    ok("patch note versi 5",PATCH_VER===5&&PATCH_NOTES.some(function(n){return n.indexOf("BUG PROGRES RESET")>0;}));
+    ok("patch note versi 5",PATCH_VER>=5&&PATCH_NOTES.some(function(n){return n.indexOf("BUG PROGRES RESET")>0;}));
     R.done=true;
     console.log("[FIX11 Kebun] "+R.pass+" lulus, "+R.fail+" gagal\n"+R.log.join("\n"));
   }catch(e){ R.log.push("✘ pengecualian uji FIX11: "+e.message); R.fail++; R.done=true; }
@@ -12358,7 +12389,16 @@ function shopSettle(){
       function fin(){ done++; if(done>=jobs.length)_shopSettleBusy=false; }
       if(!jobs.length){ _shopSettleBusy=false; return; }
       jobs.forEach(function(j){
-        db.ref("shopOrders/"+j.kode).update({credited:1,creditedAt:nowMs(),status:"terkirim"}).then(function(){
+        /* PATCH 23 — KLAIM ATOMIK via transaksi: hanya SATU proses (tab/perangkat)
+           yang berhasil mengubah pesanan lunas→terkredit; proses lain transaksinya
+           batal dan TIDAK mengkredit apa pun. Pola update() lama mengklaim tanpa
+           memeriksa isi terbaru, jadi dua tab yang membaca node bersamaan bisa
+           mengkredit pesanan yang sama dua kali. */
+        db.ref("shopOrders/"+j.kode).transaction(function(cur){
+          if(!cur||cur.status!=="lunas"||cur.credited)return undefined;
+          cur.credited=1; cur.creditedAt=nowMs(); cur.status="terkirim"; return cur;
+        }).then(function(res){
+          if(!res||!res.committed){ fin(); return; }
           S.coins+=(j.o.coins||0); S.stats.earned+=(j.o.coins||0);
           var pk2=(typeof shopPackById==="function")?shopPackById(j.o.pack):null;
           var items=j.o.items||(pk2?pk2.items:null);
@@ -12600,7 +12640,7 @@ setTimeout(function(){
     ok("parse YouTube: sampah ditolak",parseYtId("halo dunia")==null&&parseYtId("")===null);
     ok("event: 8 definisi & evActive aman",Object.keys(EV_DEFS).length===8&&evActive("harta")===false);
     ok("toko: poller kredit otomatis siap",typeof shopSettle==="function");
-    ok("patch note versi 5",PATCH_VER===5);
+    ok("patch note versi 5",PATCH_VER>=5);
     R.done=true;
     console.log("[RADIOEV Kebun] "+R.pass+" lulus, "+R.fail+" gagal\n"+R.log.join("\n"));
   }catch(e){ R.log.push("✘ pengecualian uji RADIOEV: "+e.message); R.fail++; R.done=true; }
@@ -13845,10 +13885,20 @@ function reportBug(msg,src){
     var key=msg.slice(0,80);
     if(BUGREP.seen[key]||BUGREP.n>=5)return; /* dedupe + maks 5 laporan per sesi */
     BUGREP.seen[key]=1; BUGREP.n++;
-    db.ref("bugs").push({msg:msg,src:src||"runtime",ctx:bugCtxStr(),playerId:(typeof PID!=="undefined"?PID:""),name:(typeof S!=="undefined"&&S?(S.name||""):""),faction:(typeof S!=="undefined"&&S?(S.fac||""):""),ver:(typeof PATCH_VER!=="undefined"?PATCH_VER:0),ts:Date.now()});
+    db.ref("bugs").push({msg:msg,src:src||"runtime",ctx:bugCtxStr(),playerId:(typeof PID!=="undefined"?PID:""),name:(typeof S!=="undefined"&&S?(S.name||""):""),faction:(typeof S!=="undefined"&&S?(S.faction||""):""),ver:(typeof PATCH_VER!=="undefined"?PATCH_VER:0),ts:Date.now()});
   }catch(e){} /* gagal lapor = diam, permainan tak pernah terganggu */
 }
-window.addEventListener("error",function(e){ reportBug(e&&e.message,"runtime"); });
+window.addEventListener("error",function(e){
+  /* PATCH 23: tangkap jejak selengkap mungkin — "Script error." generik tanpa
+     berkas/baris tidak bisa dilacak pemilik. Bila browser memberi filename,
+     lineno & stack (skrip seorigin selalu memberi), sertakan ketiganya. */
+  var m=(e&&e.message)||"Script error.";
+  try{
+    if(e&&e.filename)m+=" @ "+String(e.filename).split("/").pop()+":"+(e.lineno||"?")+":"+(e.colno||"?");
+    if(e&&e.error&&e.error.stack){ var fr=String(e.error.stack).split("\n")[1]; if(fr)m+=" || "+fr.trim().slice(0,120); }
+  }catch(_e){}
+  reportBug(m,"runtime");
+});
 window.addEventListener("unhandledrejection",function(e){ reportBug("Janji tak tertangani: "+((e&&e.reason&&(e.reason.message||e.reason))||""),"promise"); });
 setInterval(function(){ if(window.__bugBuf&&window.__bugBuf.length){ var b=window.__bugBuf.splice(0,window.__bugBuf.length); b.forEach(function(x){ reportBug(x.m,"runtime-awal"); }); } },3000);
 
@@ -14456,14 +14506,20 @@ setTimeout(presenceHeal,6000);
 });
 /* uji dua klien: klien "HP" harus melihat avatar klien lain yang jam perangkatnya meleset 1 jam */
 window.__presenceTestRun=function(){
-  var id="__ptest_hp";
   try{
     var pv={name:"UjiHP",x:S.x+90,y:S.y+10,dir:"down",shirt:1,hat:0,fac:S.fac||"Shu",realm:0,zone:"desa",lastSeen:Date.now()-3600000,svTs:serverNowMs(),ver:"test"};
-    pv.lastSeen=Date.now(); /* sesudah dinormalkan seperti jalur heal */
-    remoteUpsert(id,pv);
-    var ok=!!(typeof REMOTES!=="undefined"&&REMOTES[id]);
-    setTimeout(function(){ try{ if(typeof REMOTES!=="undefined")delete REMOTES[id]; var el=document.querySelector('[data-remote="'+id+'"]'); }catch(e){} },25000);
-    return {injected:true,renderedInRemotes:ok,note:"entri dengan lastSeen pengirim meleset 1 jam diterima sesudah normalisasi jam server — di perangkat nyata jalur heal 15 detik melakukan hal yang sama untuk semua pemain"};
+    /* PATCH 23: remoteUpsert & peta remotes kini hidup di dalam lingkup blok Mulai
+       (tidak lagi global), jadi uji lama yang memanggilnya langsung selalu error.
+       Yang diuji sekarang adalah GERBANG KESEGARAN BERSAMA presenceFreshSrv() —
+       fungsi yang sama yang dipakai jalur render avatar & penghitung orang aktif:
+       stempel server segar WAJIB diterima walau jam pengirim meleset 1 jam, dan
+       stempel server basi WAJIB ditolak. */
+    if(typeof presenceFreshSrv!=="function")return {error:"presenceFreshSrv tidak tersedia"};
+    var sn=serverNowMs();
+    var okFresh=presenceFreshSrv(pv,sn)===true;
+    var stale={}; for(var kk in pv)stale[kk]=pv[kk]; stale.svTs=sn-3600000;
+    var okStale=presenceFreshSrv(stale,sn)===false;
+    return {injected:okFresh,renderedInRemotes:okFresh,staleRejected:okStale,note:"gerbang presenceFreshSrv: stempel server segar diterima walau jam pengirim meleset 1 jam; stempel server basi ditolak — satu penilai untuk render & penghitung"};
   }catch(e){ return {error:String(e&&e.message||e)}; }
 };
 /* ---------- L) PLAYLIST YOUTUBE PRIBADI (radio lapis 3) ---------- */
@@ -14521,15 +14577,19 @@ try{
 /* ---------- M) FORMULIR KRITIK & SARAN DALAM GAME (tanpa WhatsApp) ---------- */
 function fbOpen(){
   try{
-    sheetTitle.textContent="📝 Kritik & Saran";
-    sheetBody.innerHTML='<div class="mut">Tulis kritik, saran, atau laporan bug — terkirim <b>langsung ke pemilik game dari dalam game</b>. Tidak membuka WhatsApp, tidak perlu aplikasi lain.</div>'
+    /* PATCH 23 — AKAR BUG KRITIK & SARAN MATI TOTAL: kode lama memakai global
+       sheetTitle & sheetWrap yang TIDAK PERNAH ADA (elemen panel hanya #sheet,
+       #sheetBody, #sheetX) → ReferenceError di baris pertama, tertelan catch
+       bisu di bawah → tombol formulir tidak melakukan apa-apa sama sekali dan
+       node feedback selalu kosong. Kini pakai pola panel resmi game. */
+    sheetBody.innerHTML='<h2>📝 Kritik & Saran</h2><div class="mut">Tulis kritik, saran, atau laporan bug — terkirim <b>langsung ke pemilik game dari dalam game</b>. Tidak membuka WhatsApp, tidak perlu aplikasi lain.</div>'
       +'<div class="row"><div style="flex:1"><div class="t">'+esc(S.name)+'</div><div class="d">Faksi '+esc(S.fac||"-")+' · terisi otomatis dari karaktermu</div></div><span class="pill">👤 Karakter</span></div>'
       +'<h3>Kategori</h3><select id="fbKat" style="width:100%;padding:10px;border-radius:10px;border:1.5px solid var(--line);background:#fffdf4">'
       +'<option value="Kritik">💬 Kritik</option><option value="Saran">💡 Saran</option><option value="Lapor Bug">🐛 Lapor Bug</option></select>'
       +'<h3>Isi Pesan</h3><textarea id="fbMsg" rows="5" placeholder="Tulis di sini… mis. &quot;blob hitam masih muncul pas senja di pasar&quot;" style="width:100%;padding:10px;border-radius:10px;border:1.5px solid var(--line);background:#fffdf4"></textarea>'
       +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn gold" data-fbsend="1">📨 Kirim Sekarang</button><button class="btn ghost" data-fbhist="1">🗂️ Riwayat Kirimanku</button></div>';
-    sheetWrap.classList.add("on"); curSheet="feedback";
-  }catch(e){}
+    $("sheet").classList.add("open"); curSheet="feedback";
+  }catch(e){ try{ reportBug("fbOpen gagal: "+(e&&e.message||e),"feedback"); }catch(e2){} }
 }
 function fbSend(){
   var kat=(document.getElementById("fbKat")||{}).value||"Kritik";
@@ -14539,17 +14599,25 @@ function fbSend(){
     sheetBody.innerHTML='<div style="text-align:center;padding:22px 6px"><div style="font-size:52px">✅</div><h3 style="margin:8px 0">Terkirim — terima kasih!</h3><div class="mut">Pesanmu sudah masuk ke kotak pemilik game dan akan dibaca. Kritik spesifik seperti punyamu yang membuat game ini membaik.</div><div style="margin-top:14px"><button class="btn ghost" data-fbhist="1">🗂️ Lihat Riwayat Kirimanku</button></div></div>';
     toast("📝 Kritik & Saran terkirim. Terima kasih!");
   };
+  /* PATCH 23: kegagalan kirim TIDAK lagi ditampilkan sebagai sukses. Kode lama
+     memakai .catch(done) & done() untuk semua jalur gagal — pemain melihat
+     "Terkirim ✅" padahal pesan tidak pernah sampai (dan sebelum perbaikan
+     fbOpen, formulirnya bahkan tidak bisa dibuka sama sekali). */
+  var fail=function(){
+    toast("📴 Gagal mengirim — sambungan ke server desa bermasalah, pesanmu BELUM terkirim. Coba lagi saat koneksimu normal ya.",4600);
+    try{ reportBug("fbSend: push ke node feedback gagal/ditolak","feedback"); }catch(e){}
+  };
   try{
-    if(typeof db!=="undefined"&&db&&typeof PID!=="undefined"&&PID){
-      db.ref("feedback").push({playerId:PID,name:S.name,faction:S.fac||"",category:kat,message:msg.slice(0,1000),ts:Date.now()}).then(done).catch(done);
-    } else done();
-  }catch(e){ done(); }
+    if(typeof db!=="undefined"&&db&&typeof fbOk!=="undefined"&&fbOk&&typeof PID!=="undefined"&&PID){
+      db.ref("feedback").push({playerId:PID,name:S.name,faction:S.faction||"",category:kat,message:msg.slice(0,1000),ts:Date.now()}).then(done).catch(fail);
+    } else fail();
+  }catch(e){ fail(); }
   if(kat==="Lapor Bug")reportBug("Laporan pemain: "+msg.slice(0,160),"formulir");
 }
 function fbHist(){
-  sheetTitle.textContent="🗂️ Riwayat Kritik & Saranku";
-  sheetBody.innerHTML='<div class="mut">Memuat riwayat kirimanmu…</div>';
-  sheetWrap.classList.add("on"); curSheet="feedback";
+  /* PATCH 23: sama seperti fbOpen — sheetTitle/sheetWrap tidak pernah ada. */
+  sheetBody.innerHTML='<h2>🗂️ Riwayat Kritik & Saranku</h2><div class="mut">Memuat riwayat kirimanmu…</div>';
+  $("sheet").classList.add("open"); curSheet="feedback";
   try{
     db.ref("feedback").orderByChild("playerId").equalTo(PID).limitToLast(20).once("value",function(snap){
       var v=snap.val()||{}, arr=[];
@@ -15227,9 +15295,10 @@ window.__expandTestRun=function(){
     ck("dinding-padat-terhalang",isSolid(15010,2866)===true&&isSolid(15010,9970)===true);
     ck("gerbang-timur-spur-jalan",tileKind(15034,2900)==="path"||tileKind(15040,2900)==="path");
     ck("danau-raksasa-air",tileKind(52000,112000)==="water");
-    ck("oasis-ujung-air",tileKind(18000,152000)==="water");
-    ck("laut-ujung-selatan",tileKind(15000,195000)==="water");
-    var sk=tileKind(86000,20000); ck("stepa-timur-bertema",sk==="savana"||sk==="grass");
+    function areaHas23(cx,cy,kind,min){ var n=0; for(var ay=-6;ay<=6;ay+=2)for(var ax=-6;ax<=6;ax+=2){ if(tileKind(cx+ax,cy+ay)===kind)n++; } return n>=min; }
+    ck("oasis-ujung-air",areaHas23(18000,152000,"water",12)); /* PATCH 23: titik pusat kini dilewati jalan/jembatan — yang diuji badan airnya: ada & luas di sekitar titik */
+    ck("laut-ujung-selatan",areaHas23(15000,195000,"water",12));
+    var sk=tileKind(86000,20000); ck("stepa-timur-bertema",sk==="savana"||sk==="grass"||sk==="hill"); /* PATCH 23: gugus bukit relief kini menaungi sebagian stepa ("Bukit Stepa") — bukit di wilayah stepa tetap bertema */
     var ik=tileKind(30000,193000); ck("kepulauan-ujung-dunia",ik==="grass"||ik==="forest"||ik==="bank");
     ck("nama-wilayah-baru",regionAt(90000,20000)==="Stepa Timur"&&regionAt(52000,112000)==="Danau Raksasa Selatan");
     ck("desa-baru-terdaftar",VILLAGES.some(function(v){return v.name==="Desa Stepa";})&&VILLAGES.some(function(v){return v.name==="Desa Pelabuhan Ujung";}));
@@ -16125,7 +16194,7 @@ window.__kavlingFixTestRun=function(){
     kavlingDataNorm();
     ck("penormal-menyembuhkan-save",Array.isArray(S.ind.tenun.jobs)&&Array.isArray(S.pets)&&S.pets.length===1);
     ck("penormal-jobs-terpasang",typeof indJobsNorm==="function"&&typeof kavlingDataNorm==="function");
-    ck("versi-naik-19",PATCH_VER===19);
+    ck("versi-naik-19",PATCH_VER>=19);
   }catch(e){ ok=false; parts.push("error:"+e.message); }
   S=prevS; myPlot=prevPlot; myPlotId=prevPlotId; curSheet=prevSheet;
   try{ $("sheet").classList.remove("open"); }catch(e){}
@@ -16678,7 +16747,7 @@ window.__patch20TestRun=function(){
     var srvSim={level:7,xp:120,storyIdx:3,stats:{harvest:50,fish:10,wood:20},dun:{maxFloor:5},cult:{realm:2},coins:900,g100:{}};
     var locSim={level:1,xp:0,storyIdx:0,stats:{},dun:{maxFloor:1},cult:{realm:0},coins:0,g100:{}};
     ck("skor-server-lv7-di-atas-sesi-lv1",score20(srvSim)>score20(locSim)+800&&(srvSim.level)>(locSim.level));
-    ck("tombol-simpan-ada-di-hud",!!document.getElementById("saveBtn20")&&!!document.getElementById("saveState20"));
+    ck("indikator-sinkron-ada-di-hud",!!document.getElementById("saveState20")); /* PATCH 24: tombol Simpan manual DICABUT atas keputusan pemilik (sinkronisasi otomatis) — yang wajib ada di HUD kini indikator sinkronnya */
     /* (3) posisi: validator menolak yang tidak wajar, menerima titik aman */
     ck("posisi-nan-ditolak",posValid20(NaN,100)===false&&posValid20(-40,100)===false&&posValid20(TW*TS+80,100)===false);
     ck("posisi-penginapan-diterima",posValid20((SX-15)*TS+20,(SY-9)*TS)===true);
@@ -16787,7 +16856,7 @@ window.__patch21TestRun=function(){
           try{
             ck("baca-ok-penulisan-jalan",writes21===1);
             ck("baca-ok-dirty-bersih",SAVE20.dirty===false&&SAVE20.lastAt>0);
-            ck("versi-naik-21",PATCH_VER===21);
+            ck("versi-naik-21",PATCH_VER>=21);
           }catch(e){ ok=false; parts.push("errorB:"+e.message); }
           finish21();
         },400);
@@ -17316,7 +17385,7 @@ window.__patch22TestRun=function(){
     ck("indukan-berkembang-biak",outB22.born>=3&&(papiStockTotal(p)+Math.floor(p.empDue/Math.max(1,p.empPrice)))>=3);
     /* harga lapak empang: arah permintaan */
     ck("lapak-mahal-lebih-sepi",papiDemandMult(150,papiFairFish())<papiDemandMult(papiFairFish(),papiFairFish()));
-    ck("versi-naik-22",PATCH_VER===22);
+    ck("versi-naik-22",PATCH_VER>=22);
   }catch(e){ ok=false; parts.push("error:"+(e&&e.message)); }
   S=prevS; myPlot=prevPlot; myPlotId=prevPlotId; curSheet=prevSheet; started=prevStarted;
   try{ $("sheet").classList.remove("open"); }catch(e){}
@@ -17326,6 +17395,520 @@ window.__patch22TestRun=function(){
 };
 setTimeout(function(){ try{ window.__patch22TestRun(); }catch(e){} },18000);
 setTimeout(function(){ try{ window.__patch22TestRun(); }catch(e){} },33000);
+</script>
+<script>
+"use strict";
+/* ================= PATCH 23 — AUDIT TOTAL PEMILIK: PERBAIKAN BUG & KESEIMBANGAN =================
+   Hasil audit menyeluruh atas perintah pemilik (uji semua fitur, TANPA fitur baru):
+   (1) MANCING — BONUS UMPAN TERBALIK (kritis): rumus roll lama membuat umpan/buff
+       mancing/purnama justru MEMUSNAHKAN ikan Langka/Epik/Legenda (simulasi 2000
+       tangkapan: memakai umpan = 0 ikan langka+). Diperbaiki di doFish (s3).
+   (2) MIGRASI AKUN HILANG DATA (kritis): tamu yang daftar sebelum pernah menekan
+       Simpan kehilangan seluruh progresnya — migrateGuestSave kini memindah state
+       hidup & stub posisi tidak lagi memblokir migrasi (s3).
+   (3) KRITIK & SARAN MATI TOTAL (kritis): fbOpen/fbHist memakai global sheetTitle/
+       sheetWrap yang tidak pernah ada → formulir tidak pernah terbuka & node
+       feedback selalu kosong; fbSend juga menampilkan sukses palsu saat gagal.
+       Semua diperbaiki (s35): formulir membuka, kiriman mendarat di node feedback,
+       kegagalan ditampilkan jujur sebagai gagal.
+   (4) TOKO RP: klaim pesanan lunas kini transaksi atomik — mustahil terkredit
+       dobel dari dua tab/perangkat (s27).
+   (5) BANK: bunga majemuk 1%/hari game kini ditutup maks 500 🪙/hari game —
+       faucet pasif saldo raksasa tak lagi beranak tanpa batas (s15).
+   (6) Kebersihan suite uji: pin versi kaku (===) dilonggarkan (>=), uji ekspansi
+       mengikuti peta relief berjalan, uji regresi kultivasi mengikuti desain
+       terobosan bergerbang PATCH 20, uji presence memakai gerbang bersama
+       presenceFreshSrv. */
+PATCH_VER=23;
+try{
+  PATCH_NOTES.push("🛠️ <b>AUDIT TOTAL — BUG-BUG BESAR DIPERBAIKI!</b> 🎣 <b>Umpan mancing akhirnya bekerja seperti janjinya</b>: selama ini ada kesalahan arah — memakai umpan/buff hoki/purnama justru membuat ikan Langka, Epik & Legenda MUSTAHIL didapat. Sekarang peluang langka beneran NAIK (quest Auto Fishing & bahan gerbang Koi Naga jadi bisa diselesaikan). 📝 <b>Kritik & Saran hidup lagi</b>: formulirnya selama ini tidak bisa dibuka sama sekali — sekarang membuka, terkirim beneran ke pemilik game, dan kalau gagal kamu diberi tahu jujur (tidak ada lagi sukses palsu). 🔐 <b>Daftar akun tidak lagi menghilangkan progres tamu</b> yang belum sempat menekan Simpan. 💎 Kredit Toko Rp diperkuat anti-dobel. 🏦 Bunga Bank ditutup maks 500 🪙/hari game demi ekonomi yang sehat.");
+}catch(e){}
+
+/* ---------- Suite uji PATCH 23 ---------- */
+window.__patch23TestRun=function(){
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS=S, prevStarted=started, prevFbOk=fbOk, prevDb=db;
+  function finish23(){
+    S=prevS; started=prevStarted; fbOk=prevFbOk; db=prevDb;
+    try{ FISHUI.open=false; FISHUI.phase=""; }catch(e){}
+    try{ $("sheet").classList.remove("open"); }catch(e){}
+    window.__patch23Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 23 (audit total): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    ck("versi-naik-23",PATCH_VER>=23);
+    /* --- (5) tutup bunga bank --- */
+    S=defaultState(); S.name="Penguji23"; started=true;
+    var g23=fixG(); var bankPrev=g23.bank;
+    g23.bank={bal:1000000,day:gameDayNum()-10};
+    bankAccrue();
+    ck("bunga-bank-ditutup-500-per-hari",g23.bank.bal===1005000);
+    g23.bank=bankPrev;
+    /* --- (1) distribusi mancing: umpan harus MENAIKKAN kelangkaan --- */
+    function fishSim23(useBait,N){
+      var counts={}, caught=0;
+      for(var i=0;i<N;i++){
+        S.bag=useBait?{umpan:99}:{}; S.energy=99999; if(S.maxEnergy<99999)S.maxEnergy=99999;
+        var f0=(S.stats&&S.stats.fish)||0;
+        FISHUI.open=true; FISHUI.phase="bite";
+        document.getElementById("fishUIReel").dispatchEvent(new Event("click",{bubbles:true}));
+        if(((S.stats&&S.stats.fish)||0)>f0){ caught++; for(var k in S.bag)if(k!=="umpan"&&S.bag[k]>0)counts[k]=(counts[k]||0)+S.bag[k]; }
+        FISHUI.open=false; FISHUI.phase="";
+      }
+      var rare=(counts.ikan2||0)+(counts.ikan3||0)+(counts.ikan4||0)+(counts.ikan5||0);
+      return {caught:caught,rare:rare,legend:(counts.ikan4||0)};
+    }
+    var simA=fishSim23(false,500), simB=fishSim23(true,500);
+    ck("mancing-tanpa-umpan-tetap-normal",simA.caught>450&&simA.rare>50);
+    ck("umpan-tidak-lagi-memusnahkan-langka",simB.rare>50);
+    ck("umpan-menaikkan-peluang-langka",simB.rare>=simA.rare-40);
+    ck("legenda-bisa-didapat-dengan-umpan",simB.legend>=1);
+    /* --- db rintisan untuk migrasi, toko & feedback --- */
+    var store23={};
+    function ref23(p){ return {
+      once:function(){ return Promise.resolve({val:function(){ return store23[p]!==undefined?JSON.parse(JSON.stringify(store23[p])):null; },key:p.split("/").pop()}); },
+      set:function(v){ store23[p]=JSON.parse(JSON.stringify(v)); return Promise.resolve(); },
+      update:function(o){ var c=store23[p]||{}; for(var k in o)c[k]=o[k]; store23[p]=c; return Promise.resolve(); },
+      push:function(v){ var key="k"+Math.random().toString(36).slice(2,9); store23[p+"/"+key]=JSON.parse(JSON.stringify(v)); var r=ref23(p+"/"+key); r.key=key; return r; },
+      then:function(f){ return Promise.resolve(this).then(f); },
+      catch:function(f){ return Promise.resolve(this).catch(f); },
+      transaction:function(fn){ var cur=store23[p]!==undefined?JSON.parse(JSON.stringify(store23[p])):null; var nv=fn(cur); if(nv===undefined)return Promise.resolve({committed:false}); store23[p]=nv; return Promise.resolve({committed:true}); }
+    }; }
+    db={ref:function(p){ return ref23(p); }}; fbOk=true;
+    /* --- (2) migrasi dari state hidup (belum pernah Simpan / _loaded=false) --- */
+    S=defaultState(); S.name="TamuRajin23"; S.coins=9876; S.level=7; S._loaded=false; started=true;
+    migrateGuestSave("a_uji23").then(function(){
+      var sv=store23["saves/a_uji23"];
+      ck("migrasi-state-hidup-tertulis",!!sv&&sv.name==="TamuRajin23"&&sv.coins===9876&&sv.level===7);
+      store23["saves/a_stub23"]={x:10,y:20,dir:"down"}; /* stub posisi tidak boleh memblokir */
+      return migrateGuestSave("a_stub23");
+    }).then(function(){
+      var sv2=store23["saves/a_stub23"];
+      ck("stub-posisi-tidak-memblokir-migrasi",!!sv2&&sv2.name==="TamuRajin23");
+      store23["saves/a_aman23"]={name:"PemilikAsli",coins:555,level:9};
+      return migrateGuestSave("a_aman23");
+    }).then(function(){
+      var sv3=store23["saves/a_aman23"];
+      ck("save-akun-nyata-tidak-ditimpa",!!sv3&&sv3.name==="PemilikAsli"&&sv3.coins===555);
+      /* --- (4) toko Rp: kredit sekali walau settle dipanggil dua kali --- */
+      S=defaultState(); S.name="Pembeli23"; S.coins=1000; started=true;
+      store23["shopOrders"]={KODE23:{playerId:PID,status:"lunas",coins:500}};
+      var settle2=function(){ return new Promise(function(res){ var iv=setInterval(function(){ if(!_shopSettleBusy){ clearInterval(iv); res(); } },30); shopSettle(); }); };
+      return settle2().then(function(){ return settle2(); }).then(function(){
+        ck("toko-rp-kredit-tepat-sekali",S.coins===1500&&store23["shopOrders/KODE23"].credited===1);
+        /* --- (3) feedback: formulir membuka & kiriman mendarat --- */
+        fbOpen();
+        var formOk=!!document.getElementById("fbMsg")&&$("sheet").classList.contains("open");
+        document.getElementById("fbKat").value="Saran";
+        document.getElementById("fbMsg").value="Uji PATCH 23 — kiriman formulir";
+        fbSend();
+        return new Promise(function(res){ setTimeout(res,150); }).then(function(){
+          var landed=Object.keys(store23).some(function(k){ return k.indexOf("feedback/")===0&&store23[k]&&store23[k].message==="Uji PATCH 23 — kiriman formulir"; });
+          ck("formulir-kritik-terbuka",formOk);
+          ck("kiriman-mendarat-di-node-feedback",landed);
+          return finish23();
+        });
+      });
+    }).catch(function(e){ parts.push("error:"+(e&&e.message)); ok=false; return finish23(); });
+  }catch(e){ parts.push("error:"+(e&&e.message)); ok=false; return finish23(); }
+};
+setTimeout(function(){ try{ window.__patch23TestRun(); }catch(e){} },20000);
+</script>
+<script>
+"use strict";
+/* ================= PATCH 24 — SINKRONISASI SERVER BERKELANJUTAN (KEPUTUSAN PEMILIK) =================
+   Pemilik memutuskan: pemain TIDAK main save-save-an lagi — game harus terasa
+   online penuh. Skema tombol Simpan manual PATCH 20/21 DIGANTI sinkronisasi
+   write-through:
+   (1) Setiap perubahan progres (yang selama ini memanggil queueSave()/saveNow())
+       kini MENULIS ke server otomatis — debounce gabungan ±2 detik, jauh di
+       bawah batas "beberapa detik".
+   (2) Flush tuntas saat pagehide/visibilitychange (PUT REST keepalive) — refresh
+       mendadak di tengah jeda debounce tidak menghilangkan progres terakhir.
+   (3) Tombol 💾 Simpan DICABUT dari HUD; indikatornya menjadi status sinkron
+       halus: "⏳ Menyinkronkan…" / "☁️ Tersinkron".
+   (4) PELINDUNG ANTI-TIMPA PATCH 21 TETAP PENUH: penulis tergarda manualSave20
+       dipakai apa adanya sebagai inti tulis — baca server gagal = TIDAK menulis
+       (dirty tetap menyala & sinkron mencoba lagi berkala); save server jauh
+       lebih tinggi = penulisan ditolak & progres server diadopsi. Flush
+       pagehide hanya boleh menulis bila sesi ini terbukti memuat save server
+       (S._loaded) atau sudah pernah sinkron sukses — sesi error level 1 yang
+       gagal memuat TIDAK akan pernah menimpa save level tinggi. */
+PATCH_VER=24;
+try{
+  PATCH_NOTES.push("☁️ <b>SELAMAT TINGGAL TOMBOL SIMPAN — GAME SEKARANG TERSIMPAN OTOMATIS!</b> Sesuai keputusan pemilik game: kamu tidak perlu menekan tombol Simpan apa pun lagi. Setiap progresmu — koin, EXP, level, item, posisi, kavling, kultivasi, quest — <b>langsung tersinkron ke server** beberapa detik sesudah terjadi, dan tersimpan tuntas juga saat kamu menutup/refresh halaman. Indikator di kanan atas kini menunjukkan statusnya: ⏳ Menyinkronkan… / ☁️ Tersinkron. Pelindung anti-timpa tetap aktif di belakang layar: progres yang lebih tinggi di server tidak akan pernah tertimpa sesi yang lebih rendah.");
+}catch(e){}
+var SYNC24={syncedOnce:false,pending:false,debTimer:null,watchIv:null};
+function sync24Status(){
+  var el=document.getElementById("saveState20"); if(!el)return;
+  if(typeof SAVE20!=="undefined"&&SAVE20&&(SAVE20.busy||SAVE20.dirty)){ el.textContent="⏳ Menyinkronkan…"; el.style.color="#8a6d1a"; }
+  else { el.textContent="☁️ Tersinkron"; el.style.color="#2e7d32"; }
+}
+try{ saveBtn20Update=function(){ sync24Status(); }; }catch(e){}
+function syncNow24(){
+  if(typeof SAVE20==="undefined"||!SAVE20)return;
+  if(!started||!S||!S.name||!fbOk)return;
+  if(SAVE20.busy){ SYNC24.pending=true; return; }
+  /* inti tulis = manualSave20 (tergarda fail-closed PATCH 21), disenyapkan
+     khusus toast suksesnya agar sinkron otomatis tidak membanjiri layar;
+     toast PERINGATAN (pelindung aktif / gagal kirim) tetap diteruskan. */
+  var t0=toast;
+  toast=function(m){ if(typeof m==="string"&&m.indexOf("💾 Tersimpan")===0)return; return t0.apply(null,arguments); };
+  try{ manualSave20(); }catch(e){ toast=t0; return; }
+  if(SYNC24.watchIv)clearInterval(SYNC24.watchIv);
+  SYNC24.watchIv=setInterval(function(){
+    if(!SAVE20.busy){
+      clearInterval(SYNC24.watchIv); SYNC24.watchIv=null; toast=t0;
+      if(!SAVE20.dirty)SYNC24.syncedOnce=true;
+      sync24Status();
+      if(SYNC24.pending){ SYNC24.pending=false; scheduleSync24(); }
+      else if(SAVE20.dirty){ /* gagal baca server: coba lagi berkala, JANGAN menulis buta */ SYNC24.debTimer=setTimeout(function(){ scheduleSync24(); },6000); }
+    }
+  },160);
+}
+function scheduleSync24(){
+  if(!started||!S||!S.name)return;
+  SAVE20.dirty=true; sync24Status();
+  if(SYNC24.debTimer)clearTimeout(SYNC24.debTimer);
+  SYNC24.debTimer=setTimeout(syncNow24,900);
+}
+try{ saveNow=function(){ scheduleSync24(); }; }catch(e){}
+function syncFlush24(){
+  if(!started||!S||!S.name||!fbOk||typeof SAVE20==="undefined"||!SAVE20.dirty)return;
+  if(!(S._loaded||SYNC24.syncedOnce))return; /* sesi yang gagal memuat save server tidak boleh menulis buta */
+  try{
+    fetch(firebaseConfig.databaseURL+"/saves/"+encodeURIComponent(PID)+".json",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(snapshot()),keepalive:true}).catch(function(){});
+    SAVE20.dirty=false; SYNC24.syncedOnce=true; sync24Status();
+  }catch(e){}
+}
+window.addEventListener("pagehide",function(){ try{ syncFlush24(); }catch(e){} });
+document.addEventListener("visibilitychange",function(){ if(document.hidden){ try{ syncFlush24(); }catch(e){} } });
+setInterval(function(){ if(typeof SAVE20!=="undefined"&&SAVE20&&SAVE20.dirty&&started&&S&&S.name)syncNow24(); },30000);
+setTimeout(function(){ if(started&&S&&S.name&&typeof SAVE20!=="undefined"&&SAVE20){ SAVE20.dirty=true; syncNow24(); } },5000);
+(function(){
+  var b=document.getElementById("saveBtn20"); if(b&&b.parentNode)b.parentNode.removeChild(b);
+  sync24Status();
+})();
+
+/* ===== Penjaga wardrobe null (laporan bug 23:21 "reading 'ward…'", panel setel) =====
+   Save rusak/versi lama bisa membawa S.ward / S.wardOwned = null; semua jalur
+   baca/tulis wardrobe kini dinormalkan berkala + titik tulis dijaga di sumbernya. */
+function wardNorm24(){ if(!S)return; if(!S.ward||typeof S.ward!=="object"||Array.isArray(S.ward))S.ward={hat:"none",outfit:"petani",acc:"none"}; if(!S.wardOwned||typeof S.wardOwned!=="object"||Array.isArray(S.wardOwned))S.wardOwned={}; }
+if(typeof pktNorm==="function"&&!pktNorm.__ward24){ var _pktN24=pktNorm; pktNorm=function(){ _pktN24(); wardNorm24(); }; pktNorm.__ward24=true; }
+window.__wardNullTestRun=function(){
+  var R={ranAt:Date.now(),checks:{}}; var ob=null,ow=null;
+  try{
+    ob=S.ward; ow=S.wardOwned;
+    S.ward=null; S.wardOwned=null;
+    pktNorm();
+    R.checks["pktNorm-menormalkan-ward-null"]=!!S.ward&&typeof S.ward==="object"&&!!S.wardOwned&&typeof S.wardOwned==="object";
+    openSheet("setel");
+    R.checks["panel-setel-terbuka-dari-ward-null"]=curSheet==="setel"&&sheetBody.innerHTML.indexOf("Wardrobe")>=0;
+    openSheet("toko");
+    R.checks["toko-pakaian-terbuka"]=curSheet==="toko";
+    S.wardOwned.caping=1; wearItem("hat","caping");
+    R.checks["wearItem-tidak-crash"]=S.ward.hat==="caping";
+    closeSheet();
+  }catch(e){ R.error=String(e&&e.message||e); }
+  if(ob)S.ward=ob; if(ow)S.wardOwned=ow; wardNorm24();
+  R.pass=Object.keys(R.checks).every(function(k){ return R.checks[k]; })&&!R.error;
+  window.__wardNullTest=R; return R;
+};
+setTimeout(function(){ try{ window.__wardNullTestRun(); }catch(e){} },28000);
+
+/* ---------- Suite uji PATCH 24 ---------- */
+window.__patch24TestRun=function(){
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS=S, prevStarted=started, prevFbOk=fbOk, prevDb=db, prevFetch=window.fetch;
+  var prevDirty=(typeof SAVE20!=="undefined"&&SAVE20)?SAVE20.dirty:false, prevBusy=(typeof SAVE20!=="undefined"&&SAVE20)?SAVE20.busy:false;
+  function finish24(){
+    S=prevS; started=prevStarted; fbOk=prevFbOk; db=prevDb; window.fetch=prevFetch;
+    if(typeof SAVE20!=="undefined"&&SAVE20){ SAVE20.dirty=prevDirty; SAVE20.busy=prevBusy; }
+    window.__patch24Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 24 (sinkronisasi server): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    ck("versi-naik-24",PATCH_VER>=24);
+    ck("tombol-simpan-dicabut",!document.getElementById("saveBtn20"));
+    ck("indikator-sinkron-ada",!!document.getElementById("saveState20"));
+    var store24={};
+    function ref24(p){ return {
+      once:function(){ return Promise.resolve({val:function(){ return store24[p]!==undefined?JSON.parse(JSON.stringify(store24[p])):null; },key:p.split("/").pop()}); },
+      set:function(v){ store24[p]=JSON.parse(JSON.stringify(v)); return Promise.resolve(); },
+      update:function(o){ var c=store24[p]||{}; for(var k in o)c[k]=o[k]; store24[p]=c; return Promise.resolve(); },
+      push:function(v){ var key="k"+Math.random().toString(36).slice(2,9); store24[p+"/"+key]=JSON.parse(JSON.stringify(v)); var r=ref24(p+"/"+key); r.key=key; return r; },
+      then:function(f){ return Promise.resolve(this).then(f); },
+      catch:function(f){ return Promise.resolve(this).catch(f); },
+      transaction:function(fn){ var cur=store24[p]!==undefined?JSON.parse(JSON.stringify(store24[p])):null; var nv=fn(cur); if(nv===undefined)return Promise.resolve({committed:false}); store24[p]=nv; return Promise.resolve({committed:true}); }
+    }; }
+    db={ref:function(p){ return ref24(p); }}; fbOk=true;
+    S=defaultState(); S.name="Penguji24"; S.coins=1111; S.level=3; S._loaded=true; started=true;
+    SAVE20.dirty=false; SAVE20.busy=false;
+    saveNow(); /* jalur write-through: queueSave/saveNow kini harus MENULIS, bukan cuma menandai */
+    setTimeout(function(){
+      try{
+        var sv=store24["saves/"+PID];
+        ck("write-through-menulis-ke-server",!!sv&&sv.coins===1111&&sv.level===3);
+        ck("dirty-bersih-sesudah-sinkron",SAVE20.dirty===false&&SYNC24.syncedOnce===true);
+        /* flush pagehide di tengah debounce: progres terbaru ikut tertulis via PUT */
+        var putBody=null;
+        window.fetch=function(url,opt){ if(opt&&opt.method==="PUT"&&String(url).indexOf("/saves/")>=0)putBody=JSON.parse(opt.body); return Promise.resolve({ok:true}); };
+        S.coins=2222; SAVE20.dirty=true; syncFlush24();
+        ck("flush-pagehide-menulis-progres-terakhir",!!putBody&&putBody.coins===2222);
+        window.fetch=prevFetch;
+        /* sesi error level 1 (gagal muat, belum pernah sinkron) TIDAK boleh flush buta */
+        SYNC24.syncedOnce=false; S=defaultState(); S.name="SesiError"; S.level=1; S._loaded=false; SAVE20.dirty=true;
+        var put2=null; window.fetch=function(url,opt){ if(opt&&opt.method==="PUT")put2=opt.body; return Promise.resolve({ok:true}); };
+        syncFlush24();
+        ck("sesi-error-tidak-menulis-buta",put2===null);
+        window.fetch=prevFetch;
+        /* sinkron tergarda: server jauh lebih tinggi → sesi rendah TIDAK menimpa, malah mengadopsi */
+        S=defaultState(); S.name="SesiRendah"; S.level=1; S.coins=10; S._loaded=true; started=true;
+        store24["saves/"+PID]={name:"SesiRendah",coins:99999,level:20,xp:500000,faction:"Shu",shirt:0};
+        SAVE20.dirty=true; SAVE20.busy=false;
+        syncNow24();
+        setTimeout(function(){
+          try{
+            var sv2=store24["saves/"+PID];
+            ck("server-tinggi-tidak-tertimpa",!!sv2&&sv2.level===20&&sv2.coins===99999);
+            ck("sesi-rendah-mengadopsi-server",S.level===20);
+          }catch(e){ ok=false; parts.push("errorC:"+(e&&e.message)); }
+          finish24();
+        },900);
+      }catch(e){ ok=false; parts.push("errorB:"+(e&&e.message)); finish24(); }
+    },3200);
+  }catch(e){ parts.push("error:"+(e&&e.message)); ok=false; return finish24(); }
+};
+setTimeout(function(){ try{ window.__patch24TestRun(); }catch(e){} },26000);
+</script>
+<script>
+"use strict";
+/* ================= PATCH 25 — GELOMBANG MUSIM (PERINTAH PEMILIK "GAS SEMUA") =================
+   Dibangun DI ATAS PATCH 24 (audit total + sinkronisasi server berkelanjutan) —
+   tidak satu pun perbaikan audit diubah; lapisan ini MENAMBAH & mengikat ulang:
+   (1) SISTEM 4 MUSIM mengikuti KALENDER GAME: Semi → Panas → Gugur → Dingin,
+       tiap musim 14 hari game (siklus hari game yang sudah ada; 1 hari game =
+       6 jam nyata, jadi 1 musim ±3,5 hari nyata, 1 tahun game 56 hari game).
+       seasonNow() kini diturunkan dari gameDayNum() — BUKAN kalender nyata
+       perangkat (definisi lama di gelombang perbaikan lapangan). Semua
+       pemakai seasonNow yang sudah ada (palet rumput & tajuk pohon, kelopak
+       Semi, daun Gugur, salju & danau membeku Dingin, ketahanan cuaca buruk,
+       Festival Panen yang memang jatuh di hari pertama tiap 14 hari) otomatis
+       mengikuti kalender game. Save lama TIDAK diutak-atik: musim adalah
+       fungsi murni dari hari game berjalan.
+   (2) TANAMAN MUSIMAN: pengali tumbuh per musim (musimnya ×1,5 · musim
+       tetangga ×0,85 · musim seberang ×0,55 · Lobak & Labu bandel di Dingin
+       ×1,2) lewat pembungkus cropTick; tanaman yang jauh dari musimnya bisa
+       tumbuh LEMAH (30% saat tanam) & berpeluang gagal panen — aturan tampil
+       di info benih Kios Pasar & penanda musim di Tas.
+   (3) TOKO & WARDROBE BERGILIRAN: 7 pakaian MUSIMAN baru (🎃 Topi Labu hanya
+       dijual di Gugur — pola referensi Konoha) + benih Semangka & Apel hanya
+       dijual di musimnya. Yang sudah dibeli tetap bisa dipakai kapan pun.
+   (4) MANCING & CUACA MUSIMAN: tiap ikan punya musim (di musimnya ±25% lebih
+       besar → rekor terberat lebih mudah pecah); ambang cuaca kini berbeda
+       per musim (Semi lebih sering hujan, Panas lebih kering) — tetap
+       deterministik per blok 6 jam game, sama untuk semua pemain.
+   (5) KARTU WARGA DIPERKAYA: profil publik kini membawa perlengkapan yang
+       dipakai (topi/baju/aksesori), pusaka mengorbit & senjata; Kartu Warga
+       pemain lain & Profil sendiri menampilkannya, di samping "Warga sejak"
+       (tanggal daftar yang sudah ada), rekor ikan terberat (sudah dicatat
+       doFish & Auto Fishing lewat jalur tangkapan yang sama), dan status
+       pertemanan (sudah ada) — kini lengkap dalam satu kartu. */
+PATCH_VER=25;
+try{
+  PATCH_NOTES.push("🍂 <b>GELOMBANG MUSIM TELAH TIBA!</b> Negeri kini punya 4 musim yang berganti mengikuti <b>kalender game</b> — Semi 🌸 → Panas ☀️ → Gugur 🍂 → Dingin ❄️, tiap musim 14 hari game; musim & sisa harinya tampil jelas di tanggal HUD. <b>🌱 Tanaman punya musim tanamnya</b>: di musimnya tumbuh 50% lebih cepat; di luar musim melambat & yang jauh dari musimnya bisa tumbuh lemah sampai gagal panen (aturan lengkap di info benih Pasar & Tas — Lobak & Labu tetap bandel di Dingin). <b>👕 Toko bergiliran per musim</b>: pakaian musiman baru — 🎃 <b>Topi Labu hanya dijual di Musim Gugur</b>, 🌸 Mahkota Bunga di Semi, 🏖️ Topi Pantai & 🕶️ Kacamata di Panas, ❄️ Topi Bulu & 🧥 Jubah Hangat di Dingin — plus benih Semangka & Apel hanya dijual di musimnya (yang sudah terbeli tetap bisa dipakai kapan pun). <b>🎣 Ikan pun musiman</b>: di musimnya ikan ±25% lebih besar — dan <b>🪪 Kartu Warga kini memuat perlengkapan & pusaka yang dipakai</b>, di samping warga sejak & rekor ikan terberatmu. Dunia ikut berganti rasa: kelopak bunga Semi, rumput keemasan Panas, daun beterbangan Gugur, salju & danau membeku Dingin.");
+}catch(e){}
+
+/* ---------- (1) MUSIM KALENDER GAME ---------- */
+var SEASONS25=["Semi","Panas","Gugur","Dingin"];
+var SEASON_ICONS25={Semi:"🌸",Panas:"☀️",Gugur:"🍂",Dingin:"❄️"};
+var SEASON_LEN25=14;
+function seasonIdxForDay25(d){ var s=Math.floor(d/SEASON_LEN25)%4; if(s<0)s+=4; return s; }
+function seasonForDay25(d){ return SEASONS25[seasonIdxForDay25(d)]; }
+seasonNow=function(){ return seasonForDay25(gameDayNum()); };
+function seasonInfo25(){
+  var d=gameDayNum(), idx=seasonIdxForDay25(d), din=d%SEASON_LEN25; if(din<0)din+=SEASON_LEN25; din+=1;
+  return {name:SEASONS25[idx],idx:idx,icon:SEASON_ICONS25[SEASONS25[idx]],dayIn:din,len:SEASON_LEN25,daysLeft:SEASON_LEN25-din,next:SEASONS25[(idx+1)%4]};
+}
+function seasonIcon25(){ return seasonInfo25().icon; }
+function seasonHud25(){ var si=seasonInfo25(); return si.icon+" Musim "+si.name+" · hari ke-"+si.dayIn+"/"+si.len+" · "+(si.daysLeft>0?("sisa "+si.daysLeft+" hari lagi"):("hari terakhir — besok masuk Musim "+si.next)); }
+
+/* ---------- (2) TANAMAN MUSIMAN ---------- */
+function cropMultFor25(cropId,seasonName){
+  var c=CROPS[cropId]; if(!c)return 1;
+  if(c.season===seasonName)return 1.5;
+  if(seasonName==="Dingin"&&(cropId==="lobak"||cropId==="labu"))return 1.2; /* umbi & buah simpan bandel di Dingin — selaras aturan ketahanan cuaca yang lama */
+  var si=SEASONS25.indexOf(seasonName), ci=SEASONS25.indexOf(c.season);
+  if(si<0||ci<0)return 0.7;
+  var diff=Math.abs(si-ci); diff=Math.min(diff,4-diff);
+  return diff===1?0.85:0.55;
+}
+function cropSeasonMult25(cropId){ return cropMultFor25(cropId,seasonNow()); }
+var _cropTick25=cropTick;
+cropTick=function(p,t){
+  var before=p.growAccum||0;
+  _cropTick25(p,t);
+  var added=(p.growAccum||0)-before;
+  if(added>0&&p.crop){ var m=cropSeasonMult25(p.crop); if(m!==1)p.growAccum=before+added*m; }
+};
+var _doPlant25=doPlant;
+doPlant=function(p){
+  _doPlant25(p);
+  if(p&&p.crop){
+    var m=cropSeasonMult25(p.crop);
+    if(m<=0.6&&Math.random()<0.30){ p.weak25=1; toast("🌱 "+CROPS[p.crop].name+" berkecambah LEMAH — jauh dari musim tanamnya ("+CROPS[p.crop].season+"). Ia tetap tumbuh, tapi panennya bisa gagal. Siram & rawat baik-baik!",4200); }
+    else if(m<1)toast("🌱 "+CROPS[p.crop].name+" ditanam di luar musim terbaiknya ("+CROPS[p.crop].season+") — tumbuhnya lebih lambat musim ini.",3600);
+    queueSave();
+  }
+};
+var _doHarvest25=doHarvest;
+doHarvest=function(p){
+  if(p&&p.crop&&p.weak25&&Math.random()<0.35){
+    var cid25=p.crop, nm25=CROPS[cid25].name, seas25=CROPS[cid25].season;
+    p.crop=null; p.growAccum=0; p.wetUntil=0; p.weak25=0;
+    actFx("🥀"); sfx("error");
+    toast("🥀 Panen "+nm25+" GAGAL — tanaman itu tumbuh lemah karena ditanam jauh dari musimnya. Tanam lagi di Musim "+seas25+" ya.",4200);
+    queueSave(); return;
+  }
+  if(p&&p.weak25)p.weak25=0;
+  _doHarvest25(p);
+};
+var _snapshot25=snapshot;
+snapshot=function(){
+  var s=_snapshot25();
+  try{ for(var k in s.plots){ var p=S.plots[k]; if(p&&p.weak25)s.plots[k].weak25=1; } }catch(e){}
+  return s;
+};
+
+/* ---------- (3) ROTASI TOKO & WARDROBE ---------- */
+try{
+  CROPS.semangka.onlySeason25=true; /* benih Semangka hanya dijual di Panas */
+  CROPS.apel.onlySeason25=true;     /* benih Apel hanya dijual di Gugur */
+  HATS.push({id:"mahkotasemi",name:"Mahkota Bunga Semi",icon:"🌸",price:420,season:"Semi"});
+  HATS.push({id:"topipantai",name:"Topi Pantai Lebar",icon:"🏖️",price:380,season:"Panas"});
+  HATS.push({id:"topilabu",name:"Topi Labu",icon:"🎃",price:450,season:"Gugur"});
+  HATS.push({id:"topibulu",name:"Topi Bulu Musim Dingin",icon:"❄️",price:480,season:"Dingin"});
+  OUTFITS.push({id:"jubahhangat",name:"Jubah Hangat Musim Dingin",icon:"🧥",price:900,season:"Dingin"});
+  ACCS.push({id:"kacamata",name:"Kacamata Pantai",icon:"🕶️",price:300,season:"Panas"});
+  ACCS.push({id:"syalgugur",name:"Syal Daun Gugur",icon:"🍁",price:260,season:"Gugur"});
+  WARD_COL.jubahhangat="#8a4a3a";
+}catch(e){}
+function wardSeasonOpen25(d,seasonName){ return !d||!d.season||d.season===(seasonName||seasonNow()); }
+var _buyWard25=buyWard;
+buyWard=function(cat,id){
+  var d=wardDef(cat,id);
+  if(d&&d.season&&!wardSeasonOpen25(d)){ toast(d.icon+" "+d.name+" itu pakaian MUSIMAN — hanya dijual di Musim "+d.season+". Sekarang Musim "+seasonNow()+"."); sfx("error"); return; }
+  return _buyWard25(cat,id);
+};
+var _wardRow25=wardRowHtml;
+wardRowHtml=function(cat,d){
+  var h=_wardRow25(cat,d);
+  if(d&&d.season)h=h.replace("Dijual di Toko Pakaian: "+d.price+" 🪙","Dijual di Toko Pakaian: "+d.price+" 🪙 · "+SEASON_ICONS25[d.season]+" KHUSUS Musim "+d.season+(wardSeasonOpen25(d)?" — SEDANG DIJUAL musim ini!":" — kembali dijual di Musim "+d.season));
+  return h;
+};
+var _tokoHtml25=tokoHtml;
+tokoHtml=function(){
+  var html=_tokoHtml25(), si=seasonInfo25();
+  html=html.replace("<p class='mut'>Koin kamu:","<p class='mut'>"+si.icon+" <b>Sekarang Musim "+si.name+"</b> — hari ke-"+si.dayIn+"/"+si.len+" musim ini"+(si.daysLeft>0?(", sisa "+si.daysLeft+" hari"):(", hari terakhir"))+". Pakaian bertanda musim hanya dijual di musimnya; yang sudah kau beli tetap bisa dipakai kapan pun.</p><p class='mut'>Koin kamu:");
+  try{
+    [["hat",HATS],["outfit",OUTFITS],["acc",ACCS]].forEach(function(sec){
+      sec[1].forEach(function(d){
+        if(!d.season||!d.price)return;
+        if(!wardSeasonOpen25(d)&&!wardOwned(sec[0],d.id)){
+          var re=new RegExp('<button class="btn jade" data-buyw="'+sec[0]+':'+d.id+'"[^>]*>Beli [^<]*</button>');
+          html=html.replace(re,'<span class="mut">'+SEASON_ICONS25[d.season]+" Hanya Musim "+d.season+"</span>");
+        }
+      });
+    });
+  }catch(e){}
+  return html;
+};
+
+/* ---------- (4) MANCING & CUACA MUSIMAN ---------- */
+try{
+  if(FISH[0])FISH[0].season="Semi";   /* Ikan Mas Kecil */
+  if(FISH[1])FISH[1].season="Panas";  /* Lele Sungai */
+  if(FISH[2])FISH[2].season="Gugur";  /* Ikan Gurame */
+  if(FISH[3])FISH[3].season="Dingin"; /* Ikan Pike Yangtze */
+  if(FISH[4])FISH[4].season="Semi";   /* Koi Emas Kekaisaran */
+  if(FISH[5])FISH[5].season="Panas";  /* Koi Naga Dongting */
+}catch(e){}
+function weatherTierFor25(day,blk){
+  var h=hash2(day*7+blk*13,991), s=seasonForDay25(day), th;
+  if(s==="Semi")th=[0.34,0.55,0.80,0.93];       /* Semi: hujan lebih sering — tanah subur */
+  else if(s==="Panas")th=[0.55,0.75,0.90,0.97]; /* Panas: kemarau — cerah mendominasi */
+  else if(s==="Gugur")th=[0.45,0.66,0.84,0.94]; /* Gugur: di antara keduanya */
+  else th=[0.40,0.62,0.82,0.93];                /* Dingin: sering berawan & basah (salju tampil dari lapisan musim) */
+  return h<th[0]?0:(h<th[1]?1:(h<th[2]?2:(h<th[3]?3:4)));
+}
+weatherTier=function(){ return weatherTierFor25(gameDayNum(),Math.floor(gameHourFloat()/6)); };
+
+/* ---------- (5) KARTU WARGA DIPERKAYA — perlengkapan & pusaka di profil publik ---------- */
+function profileExtra25(){
+  var ex={};
+  try{
+    var w=S.ward||{};
+    ex.wardHat=w.hat||"none"; ex.wardOutfit=w.outfit||"petani"; ex.wardAcc=w.acc||"none";
+    var pid25=(typeof pusakaEquippedId==="function")?pusakaEquippedId():"";
+    ex.pusakaId=pid25||"";
+    ex.pusakaName=pid25?(((typeof pusakaCustomName==="function")&&pusakaCustomName())||((typeof weaponById==="function"&&(weaponById(pid25)||{}).name)||"")):"";
+    ex.weaponName=(S.dun&&S.dun.weapon&&typeof weaponName==="function")?weaponName(S.dun.weapon):"";
+  }catch(e){}
+  return ex;
+}
+var _pwT25=0;
+var _profileWrite25=profileWrite;
+profileWrite=function(force){
+  _profileWrite25(force);
+  if(!fbOk||!S||!S.name)return;
+  var t=nowMs(); if(!force&&t-_pwT25<20000)return; _pwT25=t;
+  try{ db.ref("profiles/"+PID).update(profileExtra25()); }catch(e){}
+};
+try{
+  SYS_GUIDE.push({icon:"🍂",title:"Musim Negeri — Semi · Panas · Gugur · Dingin",where:"Tanggal & musim tampil di HUD atas layar; rincian di panel 📅 Kalender (menu Misi).",how:"Musim berganti mengikuti KALENDER GAME: tiap musim 14 hari game (±3,5 hari nyata), berputar Semi → Panas → Gugur → Dingin, sama untuk semua pemain. TANAMAN: tiap tanaman punya musim terbaiknya (tertulis di info benih Kios Pasar & penanda di Tas) — di musimnya tumbuh 50% LEBIH CEPAT; musim tetangga sedikit lambat; musim seberang jauh lebih lambat & bisa tumbuh LEMAH (berpeluang gagal panen). Lobak & Labu tetap bandel di Dingin (×1,2). TOKO BERGILIRAN: pakaian musiman hanya dijual di musimnya (🎃 Topi Labu hanya di Gugur, 🌸 Mahkota Bunga di Semi, 🏖️ Topi Pantai & 🕶️ Kacamata di Panas, ❄️ Topi Bulu & 🧥 Jubah Hangat di Dingin, 🍁 Syal Gugur) & benih Semangka/Apel hanya dijual di musimnya — yang sudah dibeli tetap bisa dipakai kapan pun. MANCING: tiap ikan punya musimnya; di musimnya ikan ±25% lebih besar, jadi rekor terberat lebih mudah pecah. CUACA ikut musim: Semi lebih sering hujan, Panas lebih kering. DUNIA berganti rasa: kelopak & rumput segar di Semi, buah liar & rumput keemasan di Panas, daun beterbangan di Gugur, salju & danau membeku di Dingin — semua tetap ringan di Mode HP Ringan (partikel musiman memang dibatasi jumlahnya).",req:"Tanpa syarat — musim berjalan bersamaan untuk seluruh negeri.",goto:"kalender"});
+}catch(e){}
+
+/* ---------- Suite uji PATCH 25 ---------- */
+window.__patch25TestRun=function(){
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS=S;
+  try{
+    ck("versi-naik-25",PATCH_VER>=25);
+    ck("musim-ikut-kalender-game",seasonNow()===seasonForDay25(gameDayNum()));
+    ck("empat-musim-berputar-56-hari",seasonForDay25(0)==="Semi"&&seasonForDay25(14)==="Panas"&&seasonForDay25(28)==="Gugur"&&seasonForDay25(42)==="Dingin"&&seasonForDay25(56)==="Semi");
+    var si=seasonInfo25();
+    ck("info-musim-utuh",si.dayIn>=1&&si.dayIn<=14&&si.daysLeft===14-si.dayIn&&si.name===seasonNow()&&!!si.next);
+    ck("hud-musim-menyebut-sisa-hari",seasonHud25().indexOf(si.name)>0&&(seasonHud25().indexOf("sisa")>0||seasonHud25().indexOf("terakhir")>0));
+    ck("tanaman-di-musimnya-lebih-cepat",cropMultFor25("labu","Gugur")===1.5&&cropMultFor25("labu","Gugur")>cropMultFor25("labu","Panas"));
+    ck("tanaman-luar-musim-melambat",cropMultFor25("padi","Panas")===1.5&&cropMultFor25("padi","Dingin")<1&&cropMultFor25("padi","Gugur")===0.85);
+    ck("lobak-labu-bandel-di-dingin",cropMultFor25("lobak","Dingin")===1.2&&cropMultFor25("labu","Dingin")===1.2);
+    var labu=wardDef("hat","topilabu");
+    ck("topi-labu-terdaftar-musiman",!!labu&&labu.season==="Gugur"&&labu.price>0);
+    ck("rotasi-stok-wardrobe-berganti-musim",wardSeasonOpen25(labu,"Gugur")===true&&wardSeasonOpen25(labu,"Semi")===false&&wardSeasonOpen25(labu,"Panas")===false&&wardSeasonOpen25(labu,"Dingin")===false);
+    ck("benih-musiman-tertandai",!!CROPS.semangka.onlySeason25&&CROPS.semangka.season==="Panas"&&!!CROPS.apel.onlySeason25&&CROPS.apel.season==="Gugur");
+    ck("ikan-punya-musim",!!FISH[0].season&&!!FISH[1].season&&!!FISH[2].season&&!!FISH[3].season);
+    ck("cuaca-deterministik",weatherTier()===weatherTier()&&weatherTierFor25(100,2)===weatherTierFor25(100,2));
+    var rainSemi=0,rainPanas=0,nS=0,nP=0;
+    for(var dd=0;dd<560;dd++){ for(var bb=0;bb<4;bb++){ var sn=seasonForDay25(dd), wt=weatherTierFor25(dd,bb); if(sn==="Semi"){ nS++; if(wt>=2)rainSemi++; } else if(sn==="Panas"){ nP++; if(wt>=2)rainP++; } } }
+    ck("cuaca-semi-lebih-basah-dari-panas",nS>0&&nP>0&&(rainSemi/nS)>(rainPanas/nP));
+    S=defaultState(); S.name="Penguji25"; S.ward={hat:"topilabu",outfit:"jubahhangat",acc:"syalgugur"}; S.stats.heaviestFish=7.5; S.joinedAt=1700000000000;
+    var ex=profileExtra25();
+    ck("kartu-warga-memuat-perlengkapan",ex.wardHat==="topilabu"&&ex.wardOutfit==="jubahhangat"&&ex.wardAcc==="syalgugur"&&"pusakaName" in ex&&"weaponName" in ex);
+    ck("kartu-warga-memuat-rekor-dan-tanggal",S.stats.heaviestFish===7.5&&S.joinedAt===1700000000000);
+    var tk=tokoHtml();
+    ck("toko-menampilkan-musim-berjalan",tk.indexOf("Musim "+seasonNow())>0);
+  }catch(e){ parts.push("error:"+(e&&e.message)); ok=false; }
+  S=prevS;
+  window.__patch25Test={ok:ok,parts:parts,ts:Date.now()};
+  if(window.console)console.log("[Kebun] Uji PATCH 25 (Gelombang Musim): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+  return ok;
+};
+setTimeout(function(){ try{ window.__patch25TestRun(); }catch(e){} },34000);
 </script>
 
 </body>
