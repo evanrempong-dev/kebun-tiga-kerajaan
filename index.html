@@ -4241,7 +4241,7 @@ function openSheet(kind){
     html="<h2>🏠 Kavling & Rumahku</h2>";
     if(myPlot){
       var st=myPlot.stage, c=STAGES[st+1];
-      html+='<div class="row"><div class="grow"><div class="t">Kavling '+esc(S.name)+'</div><div class="d">Lokasi petak ('+myPlot.x+", "+myPlot.y+') · Ukuran 14×14 · Tahap '+st+'/6: <b>'+(st===0?"Tanah kosong berpapan nama":STAGES[st].name)+'</b></div></div></div>';
+      html+='<div class="row"><div class="grow"><div class="t">Kavling '+esc(S.name)+'</div><div class="d">Lokasi petak ('+myPlot.x+", "+myPlot.y+') · Ukuran 14×14 · Tahap '+st+'/6: <b>'+(st===0?"Tanah kosong berpapan nama":(STAGES[st]||{name:"Rumah Besar"}).name)+'</b></div></div></div>';
       if(st>=2)html+='<button class="btn jade" data-enterhome="1" style="width:100%;padding:11px;margin:2px 0 8px">🚪 Masuk Rumah — Interior & Dekorasi 🛋️</button><p class="mut" style="margin-top:-2px">Rumahmu bisa dimasuki sejak tahap Dinding Kayu. Di dalam: mode 🔨 Tata untuk memasang furnitur, kasur untuk tidur, dan 🗄️ Lemari Penyimpanan sebagai gudang pribadi. Furnitur dibeli di <b>Toko Mebel</b> (sebelah timur Balai Desa) atau dibuat di Bengkel. Teman yang berkunjung ke lahanmu juga bisa masuk & melihat interior rumahmu.</p>';
       html+='<p class="mut">Bahanmu sekarang: 🪵 Kayu <b>'+(S.bag.kayu||0)+'</b> · 🪨 Batu <b>'+(S.bag.batu||0)+'</b> — kayu dari nebang pohon di hutan, batu & bijih dari nambang di pegunungan barat / Tambang Puncak.</p>';
       if(c){
@@ -4954,6 +4954,10 @@ function loadPrefill(resetUi){
       v.savePts=normPtsInline(v.savePts);
       if(v.buffs&&!Array.isArray(v.buffs))v.buffs=Object.keys(v.buffs).sort(function(a,b){return (+a)-(+b);}).map(function(k){return v.buffs[k];});
       if(v.pets&&!Array.isArray(v.pets))v.pets=Object.keys(v.pets).sort(function(a,b){return (+a)-(+b);}).map(function(k){return v.pets[k];});
+      /* antrean industri (ind.*.jobs): pola Firebase yang sama — array kosong hilang
+         dari save & array berisi bisa kembali sebagai objek. Normalkan di sini juga
+         (selain penormal di indState) agar state bersih sejak pertama dimuat. */
+      if(v.ind&&typeof v.ind==="object")for(var iik in v.ind){ var iis=v.ind[iik]; if(!iis||typeof iis!=="object")continue; var rawJobs=iis.jobs; iis.jobs=Array.isArray(rawJobs)?rawJobs:((rawJobs&&typeof rawJobs==="object")?Object.keys(rawJobs).sort(function(a,b){return (+a)-(+b);}).map(function(k){return +rawJobs[k];}).filter(function(f){return isFinite(f);}):[]); if(!isFinite(+iis.ready))iis.ready=0; }
       S=Object.assign(defaultState(),v); S._loaded=true;
       return true;
     } else if(resetUi){ $("startBtn").textContent="Masuk Desa ▶"; }
@@ -5187,6 +5191,13 @@ $("startBtn").addEventListener("click",function(){
   if(!S.home.storage)S.home.storage={};
   if(S.home.furn&&!Array.isArray(S.home.furn))S.home.furn=Object.keys(S.home.furn).map(function(fk){return S.home.furn[fk];});
   if(!S.home.furn)S.home.furn=[];
+  /* migrasi Industri Kavling: jobs antrean bisa HILANG dari save Firebase (array
+     kosong tak disimpan RTDB) atau kembali berbentuk objek — tanpa normalisasi ini
+     indSettle() crash .filter & panel Kavling tak bisa dibuka (bug ver 16/17). */
+  if(!S.ind||typeof S.ind!=="object")S.ind={};
+  for(var indk in S.ind){ var inds=S.ind[indk]; if(!inds||typeof inds!=="object"){ S.ind[indk]={built:0,jobs:[],ready:0}; continue; } inds.jobs=(typeof indJobsNorm==="function")?indJobsNorm(inds.jobs):(Array.isArray(inds.jobs)?inds.jobs:[]); if(!isFinite(+inds.ready))inds.ready=0; }
+  if(S.pets&&!Array.isArray(S.pets))S.pets=Object.keys(S.pets).map(function(pk){return S.pets[pk];});
+  if(!S.pets)S.pets=[];
   /* migrasi Donghua: jalur kultivasi & titah untuk save lama */
   if(!S.cult)S.cult={qi:0,realm:0,medTotal:0};
   /* migrasi 9 Jalur Elemen: kunci jalan lama dipetakan ke jalan barunya */
@@ -5943,7 +5954,7 @@ function petWildTick(dt,t){
   petWildAcc+=dt; if(petWildAcc<25000)return; petWildAcc=0;
   if(!S||!(S.pets||[]).length||!myPlot||myPlotProtected())return;
   if(Math.random()>0.14)return;
-  var healthy=S.pets.filter(function(p){ return !p.hurt; }); if(!healthy.length)return;
+  var healthy=(Array.isArray(S.pets)?S.pets:[]).filter(function(p){ return !p.hurt; }); if(!healthy.length)return;
   var v=healthy[ri(0,healthy.length-1)]; v.hurt=true;
   var msg="🦊 Hewan liar menyerang kandangmu! "+PET_DEFS[v.t].name+" terluka & berhenti berproduksi — beri makan untuk memulihkannya. Kandang berpagar aman dari serangan ini.";
   riskLogPush(msg); toast(msg,4800); sfx("error"); vibrate(50); queueSave();
@@ -5989,12 +6000,12 @@ function livestockPanelHtml(){
     h+='<div class="row"><div class="grow"><div class="t">🏚️ Belum ada kandang</div><div class="d">Bangun kandang di sudut tenggara kavlingmu — kapasitas awal 4 hewan. Butuh: 🪵 8 kayu · 🪨 2 batu (punya: 🪵 '+(S.bag.kayu||0)+' · 🪨 '+(S.bag.batu||0)+')</div></div><button class="btn jade" data-pen="1">🔨 Bangun Kandang</button></div>';
     return h;
   }
-  h+='<div class="row"><div class="grow"><div class="t">🏚️ Kandang Lv.'+S.penLv+'</div><div class="d">Terisi '+(S.pets||[]).length+'/'+petCap()+' hewan · '+(myPlotProtected()?"🎋 Kavling berpagar — kandang aman dari hewan liar":"⚠️ Kavling tanpa pagar — hewan liar bisa menyerang kandang!")+'</div></div>'+(S.penLv<2?'<button class="btn" data-pen="1">⬆️ Perluas (🪵14 · 🪨6)</button>':"")+'</div>';
+  h+='<div class="row"><div class="grow"><div class="t">🏚️ Kandang Lv.'+S.penLv+'</div><div class="d">Terisi '+(Array.isArray(S.pets)?S.pets.length:0)+'/'+petCap()+' hewan · '+(myPlotProtected()?"🎋 Kavling berpagar — kandang aman dari hewan liar":"⚠️ Kavling tanpa pagar — hewan liar bisa menyerang kandang!")+'</div></div>'+(S.penLv<2?'<button class="btn" data-pen="1">⬆️ Perluas (🪵14 · 🪨6)</button>':"")+'</div>';
   var pend=0;
-  (S.pets||[]).forEach(function(pet){ var d=PET_DEFS[pet.t]; petSettle(pet); pend+=pet.pending||0;
+  (Array.isArray(S.pets)?S.pets:[]).forEach(function(pet){ var d=PET_DEFS[pet.t]; if(!d)return; petSettle(pet); pend+=pet.pending||0;
     var st=pet.hurt?"🤕 Terluka oleh hewan liar — beri makan untuk memulihkan":(nowMs()<pet.fedUntil?("🌾 Kenyang s/d "+new Date(pet.fedUntil).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"})):"😟 Lapar — produksi berhenti");
     h+='<div class="row"><div class="grow"><div class="t">'+d.icon+" "+d.name+'</div><div class="d">'+st+' · Hasil siap: '+(pet.pending||0)+' '+d.prodName+' (1 tiap ±'+Math.round(d.cycle/60000)+' mnt saat kenyang, maks 3)</div></div></div>'; });
-  if(!(S.pets||[]).length)h+='<p class="mut">Kandang masih kosong — beli anak hewan di Pasar Desa (seksi 🐾 Peternak Desa).</p>';
+  if(!(Array.isArray(S.pets)?S.pets:[]).length)h+='<p class="mut">Kandang masih kosong — beli anak hewan di Pasar Desa (seksi 🐾 Peternak Desa).</p>';
   h+='<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn jade" data-feed="1">🌾 Beri Makan Semua</button><button class="btn" data-collect="1">🧺 Kumpulkan Hasil'+(pend?" ("+pend+")":"")+'</button></div>';
   h+='<p class="mut">Pakan: 1 hasil panen per hewan (ayam suka 🌾 Padi, kambing 🥕 Lobak, babi 🎃 Labu — tanaman lain pun diterima). Sekali makan kenyang 6 jam.</p>';
   return h;
@@ -7542,8 +7553,21 @@ var IND_DEFS={
   tenun:{icon:"🧵",name:"Penenun Sutra",cost:{kayu:20,batu:6,coins:350},inp:{serat:3},out:"kainsutra",outN:1,mins:2,desc:"Serat Rami → Kain Sutra (60 → 150 🪙)"},
   arang:{icon:"🔥",name:"Pembakaran Arang",cost:{kayu:15,batu:15,coins:250},inp:{kayu:3},out:"arang",outN:1,mins:1,desc:"Kayu → Arang Bakau (18×3 → 90 🪙)"}
 };
-function indState(id){ if(!S.ind)S.ind={}; if(!S.ind[id])S.ind[id]={built:0,jobs:[],ready:0}; return S.ind[id]; }
-function indSettle(id){ var st=indState(id), t=nowMs(), done=0; st.jobs=st.jobs.filter(function(f){ if(f<=t){ done++; return false; } return true; }); if(done)st.ready=(st.ready||0)+done*IND_DEFS[id].outN; return st; }
+/* AKAR BUG PANEL KAVLING (laporan ver 16 & 17, Maharaja — "Cannot read properties
+   of undefined (reading 'filter')", konteks panel:kavling): antrean `jobs` industri
+   disimpan di save Firebase, tapi RTDB TIDAK menyimpan array kosong — begitu semua
+   antrean matang, jobs:[] hilang dari save; saat dimuat lagi st.jobs === undefined
+   dan indSettle() meledak di st.jobs.filter, membuat panel Kavling tak bisa dibuka.
+   Obat di akar: SATU penormal jobs dipakai indState (titik pusat semua jalur
+   industri) — bentuk hilang → [], bentuk objek berindeks (kembalian Firebase) →
+   array lagi, nilai non-angka dibuang. */
+function indJobsNorm(raw){
+  if(Array.isArray(raw))return raw.filter(function(f){ return isFinite(+f); }).map(function(f){ return +f; });
+  if(raw&&typeof raw==="object")return Object.keys(raw).sort(function(a,b){ return (+a)-(+b); }).map(function(k){ return +raw[k]; }).filter(function(f){ return isFinite(f); });
+  return [];
+}
+function indState(id){ if(!S.ind||typeof S.ind!=="object")S.ind={}; if(!S.ind[id]||typeof S.ind[id]!=="object")S.ind[id]={built:0,jobs:[],ready:0}; var st=S.ind[id]; st.jobs=indJobsNorm(st.jobs); if(!isFinite(+st.ready))st.ready=0; return st; }
+function indSettle(id){ var st=indState(id), t=nowMs(), done=0; st.jobs=indJobsNorm(st.jobs).filter(function(f){ if(f<=t){ done++; return false; } return true; }); if(done)st.ready=(st.ready||0)+done*IND_DEFS[id].outN; return st; }
 function industryPanelHtml(){
   if(!myPlot)return "";
   var h="<h3>🏭 Industri Desa — Bangunan Olahan di Kavling</h3><p class='mut'>Olahan selalu lebih mahal dari bahan mentah — rantai multi-langkah: panen → olah → jual (atau kirim Ekspedisi). Bangun sekali, lalu jalankan produksi: bahan masuk antrean, ambil hasilnya saat matang.</p>";
@@ -16026,6 +16050,91 @@ setTimeout(function(){ try{ window.__maafTestRun(); }catch(e){} },52000);
   setTimeout(function(){ try{ window.__gradTestRun(); window.__liteTestRun(); }catch(e){} },9000);
   setTimeout(function(){ try{ window.__gradTestRun(); window.__liteTestRun(); }catch(e){} },24000);
 })();
+</script>
+<script>
+"use strict";
+/* ================= PERBAIKAN PANEL KAVLING — CRASH .filter (PATCH 19) =================
+   Laporan node bugs (Maharaja, 3 Des 21:10 ver 16 & 21:16 ver 17, konteks
+   "Lembah Tengah | panel:kavling"): "Uncaught TypeError: Cannot read properties
+   of undefined (reading 'filter')". Akar (dibuktikan dari kode): panel Kavling
+   memanggil industryPanelHtml() → indSettle() → st.jobs.filter(...). Antrean
+   `jobs` bangunan industri disimpan di save Firebase — RTDB tidak menyimpan
+   array kosong, jadi sesudah semua antrean matang jobs HILANG dari save; saat
+   dimuat lagi jobs === undefined dan .filter meledak — panel Kavling tak bisa
+   dibuka sama sekali untuk pemain industri (pemain baru tak kena: ind mereka
+   belum ada). Perbaikan berlapis TANPA mengubah perilaku save/autosave:
+   (1) indState/indSettle di inti kini menormalkan jobs lewat indJobsNorm
+       (hilang → [], objek berindeks → array, non-angka dibuang);
+   (2) loadPrefill & migrasi startGame menormalkan ind.*.jobs + pets sejak muat;
+   (3) blok ini membungkus pktNorm (denyut normalisasi berkala yang sudah ada)
+       dengan kavlingDataNorm: menyembuhkan ind/pets/buffs dari jalur muat mana
+       pun (termasuk adopsi save server) sebelum panel apa pun dibuka;
+   (4) jalur ternak & header kavling dijaga dari bentuk data tak lazim.
+   Perisai gradien ver 17 TIDAK disentuh — laporan gradient semuanya ver 16. */
+function kavlingDataNorm(){
+  if(!S)return;
+  try{
+    if(!S.ind||typeof S.ind!=="object")S.ind={};
+    if(typeof indJobsNorm==="function")for(var k in S.ind){ var st=S.ind[k]; if(!st||typeof st!=="object"){ S.ind[k]={built:0,jobs:[],ready:0}; continue; } st.jobs=indJobsNorm(st.jobs); if(!isFinite(+st.ready))st.ready=0; }
+    if(S.pets&&!Array.isArray(S.pets))S.pets=Object.keys(S.pets).sort(function(a,b){ return (+a)-(+b); }).map(function(k2){ return S.pets[k2]; });
+    if(!S.pets)S.pets=[];
+    if(S.buffs&&!Array.isArray(S.buffs))S.buffs=Object.keys(S.buffs).sort(function(a,b){ return (+a)-(+b); }).map(function(k3){ return S.buffs[k3]; });
+  }catch(e){}
+}
+try{
+  var _pktNormKav=pktNorm;
+  pktNorm=function(){ _pktNormKav(); kavlingDataNorm(); };
+}catch(e){}
+try{
+  PATCH_VER=19;
+  PATCH_NOTES.push("🏠 <b>PANEL KAVLING DIPERBAIKI — TIDAK CRASH LAGI!</b> Ketemu biang laporan error saat membuka panel Kavling: antrean bangunan industri (Penggilingan/Penenun/Arang) yang sudah kosong <b>hilang dari data simpanan server</b>, lalu panel membaca daftar yang sudah tidak ada. Sekarang semua daftar di panel Kavling <b>selalu disiapkan lebih dulu</b> — panel Kavling, Ternak & Industri kebuka normal untuk semua pemain, termasuk yang bangunannya sedang tidak mengantre. Data & progresmu tidak berubah sama sekali.");
+}catch(e){}
+/* ---------- UJI REGRESI: PANEL KAVLING DENGAN DATA KOSONG / BELUM TERMUAT ---------- */
+window.__kavlingFixTestRun=function(){
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS=S, prevPlot=myPlot, prevPlotId=myPlotId, prevSheet=curSheet;
+  try{
+    S=defaultState(); S.name="PengujiKavling"; S.coins=1000; S.bag={kayu:50,batu:50};
+    myPlot={ownerId:PID,ownerName:S.name,x:20000,y:30000,w:14,h:14,stage:6,updatedAt:nowMs()}; myPlotId="p_"+PID;
+    /* skenario persis laporan: bangunan industri ADA, antrean jobs HILANG dari save */
+    S.ind={giling:{built:nowMs()-86400000,ready:2},tenun:{built:nowMs()-86400000,ready:0},arang:{built:0,ready:0}};
+    var threw=false, st=null;
+    try{ st=indSettle("giling"); }catch(e){ threw=true; }
+    ck("indsettle-jobs-hilang-tidak-crash",!threw&&!!st&&Array.isArray(st.jobs)&&st.jobs.length===0&&st.ready===2);
+    /* jobs berbentuk OBJEK berindeks (kembalian Firebase): 1 lampau → matang, 1 depan → tetap antre */
+    var tN=nowMs(); S.ind.giling.jobs={"0":tN-5000,"1":tN+3600000};
+    threw=false; try{ st=indSettle("giling"); }catch(e){ threw=true; }
+    ck("indsettle-jobs-objek-dinormalkan",!threw&&Array.isArray(st.jobs)&&st.jobs.length===1&&st.ready===3);
+    /* panel industri & ternak utuh dengan data seperti di atas */
+    threw=false; var ih="", lh="";
+    try{ ih=industryPanelHtml(); lh=livestockPanelHtml(); }catch(e){ threw=true; }
+    ck("panel-industri-ternak-aman",!threw&&ih.indexOf("Industri")>=0&&lh.indexOf("Ternak")>=0);
+    /* panel kavling DIBUKA PENUH dengan data kosong/belum termuat ala laporan */
+    S.pets=undefined; S.ind={giling:{built:nowMs()-1000,ready:1}};
+    threw=false;
+    try{ openSheet("kavling"); }catch(e){ threw=true; }
+    var B=$("sheetBody");
+    ck("panel-kavling-kebuka-data-kosong",!threw&&$("sheet").classList.contains("open")&&!!B&&B.innerHTML.indexOf("Kavling")>=0&&B.innerHTML.indexOf("Industri")>=0);
+    /* pemain TANPA kavling & tanpa data industri sama sekali */
+    myPlot=null; myPlotId=null; S.ind=undefined; S._claimAnchor=null;
+    threw=false; try{ openSheet("kavling"); }catch(e){ threw=true; }
+    ck("panel-kavling-tanpa-kavling-aman",!threw&&$("sheet").classList.contains("open"));
+    /* penormal berkala menyembuhkan bentuk save server */
+    S.ind={tenun:{built:5,ready:1}}; S.pets={"0":{t:"ayam",seed:7,born:1,fedUntil:0,prodT:1,pending:0}};
+    kavlingDataNorm();
+    ck("penormal-menyembuhkan-save",Array.isArray(S.ind.tenun.jobs)&&Array.isArray(S.pets)&&S.pets.length===1);
+    ck("penormal-jobs-terpasang",typeof indJobsNorm==="function"&&typeof kavlingDataNorm==="function");
+    ck("versi-naik-19",PATCH_VER===19);
+  }catch(e){ ok=false; parts.push("error:"+e.message); }
+  S=prevS; myPlot=prevPlot; myPlotId=prevPlotId; curSheet=prevSheet;
+  try{ $("sheet").classList.remove("open"); }catch(e){}
+  window.__kavlingFixTest={ok:ok,parts:parts,ts:Date.now()};
+  if(window.console)console.log("[Kebun] Uji perbaikan panel kavling: "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+  return ok;
+};
+setTimeout(function(){ try{ window.__kavlingFixTestRun(); }catch(e){} },12000);
+setTimeout(function(){ try{ window.__kavlingFixTestRun(); }catch(e){} },27000);
 </script>
 </body>
 </html>
