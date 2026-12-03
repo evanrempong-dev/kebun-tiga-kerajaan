@@ -16798,5 +16798,535 @@ window.__patch21TestRun=function(){
 setTimeout(function(){ try{ window.__patch21TestRun(); }catch(e){} },16000);
 setTimeout(function(){ try{ window.__patch21TestRun(); }catch(e){} },31000);
 </script>
+<script>
+"use strict";
+/* ================= PATCH 22 — MANAJEMEN "PAPI KOS": DESAIN, HARGA BEBAS, PEKERJA QUEST, INDUKAN EMPANG =================
+   Perintah langsung pemilik (terinspirasi game Papi Kos yang viral), dibangun DI ATAS
+   Kos & Empang PATCH 20 tanpa membongkar fondasinya (sewa dasar 120 🪙/periode ala
+   PATCH 20 tetap jalan persis seperti sebelumnya — lapisan ini MENAMBAH sistem kelola):
+   (1) HARGA PEMAIN: harga sewa kos per kamar/periode diatur pemilik. Pasaran dasar
+       30 🪙/kamar (±10 mnt) — 4 kamar penuh = 120 🪙, selaras sewa lama. Permintaan
+       NPC: kemahalan → calon penghuni jarang datang; wajar → berkala; kemurahan →
+       cepat penuh & betah TAPI beban urus per penghuni naik tajam.
+   (2) BEBAN URUS & PEKERJA: beban menumpuk per periode; kapasitas pemain terbatas,
+       pekerja NPC menambah kapasitas. Beban berlebih → kualitas turun → penghuni
+       pergi. Pekerja TIDAK bisa langsung disewa: ada rantai quest pembuka (perbaiki
+       Papan Lowongan Balai Desa) + quest ringan per calon pekerja. Upah berkala
+       dipotong dari kas sewa dulu, lalu koin.
+   (3) DESAIN & DEKORASI: tema + dekorasi untuk kos/empang/kebun/rumah (dibeli &
+       dipasang dari panel Desain; rumah juga membaca furnitur interior yang sudah
+       ada). Dekorasi menaikkan DAYA TARIK → harga wajar yang diterima NPC naik.
+   (4) EMPANG RINGAN + INDUKAN: indukan dari HASIL MANCING pemain (ikan0–ikan3;
+       ikan4 Koi Legenda DILARANG jadi indukan demi ekonomi) berkembang biak berkala;
+       hasil biak dijual di lapak dengan harga yang diatur pemain (pola permintaan
+       sama) atau dipanen ke tas. Beban urus empang ringan, bisa dibantu pekerja.
+   Semua state di S.g100.papi (save server yang sama, tanpa penyimpanan baru).
+   Angka & aturan tampil transparan di panel kelola (pola energi/save sebelumnya). */
+PATCH_VER=22;
+try{
+  PATCH_NOTES.push("🏘️ <b>KOS JADI PUNYA-MU BENERAN — ATUR HARGA, DESAIN & PEKERJA SENDIRI!</b> Terinspirasi game kos-kosan yang lagi viral: sekarang Rumah Kos-mu bisa kamu <b>kelola seperti bos kos</b>. Atur <b>harga sewa per kamar sendiri</b> — kemahalan bikin calon penghuni NPC jarang datang, kemurahan bikin kos cepat penuh tapi pekerjaan mengurusnya menumpuk sampai kamu kewalahan. Pasang <b>dekorasi & tema</b> untuk menaikkan daya tarik (penghuni berani bayar lebih mahal!), dan <b>sewa pekerja NPC</b> untuk mengurus beban itu — tapi pekerja tidak datang begitu saja: selesaikan dulu <b>quest Papan Lowongan</b> & quest kecil tiap calon pekerja. Semua angka (harga pasaran, beban, kualitas, upah) tampil terbuka di panel 🏠 Kavling → Kelola Kos.");
+  PATCH_NOTES.push("🐟 <b>EMPANG HIDUP DARI HASIL MANCINGMU + LAPAK HARGA SENDIRI!</b> Ikan hasil tangkapanmu sekarang bisa dimasukkan ke empang sebagai <b>INDUKAN</b> — indukan berkembang biak berkala jadi ikan panen (indukan makin langka, hasil biaknya makin bagus; Koi Legenda tidak boleh jadi indukan, ia ikan istimewa). Hasil empang bisa <b>dijual di lapakmu dengan harga yang kamu atur</b>: kemahalan → pembeli jarang; kemurahan → laris manis tapi urusan empang menumpuk (pekerja empang bisa membantu). Plus panel <b>🎨 Desain</b>: tema & dekorasi untuk kos, empang, kebun & rumahmu — tampil juga di dunia game!");
+}catch(e){}
+try{ SYS_GUIDE.push({icon:"🏘️",title:"Kelola Kos ala Papi Kos — Harga, Pekerja, Desain",where:"Panel 🏠 Kavling → seksi Kelola Kos, Pekerja, Empang & Desain (muncul sesudah Rumah Kos/Empang dibangun).",how:"HARGA: atur sewa per kamar/periode (±10 mnt). Pasaran ±30 🪙/kamar, naik bila daya tarikmu tinggi. Terlalu mahal = penghuni jarang datang; terlalu murah = cepat penuh tapi BEBAN URUS per penghuni naik. BEBAN: tiap periode beban bertambah sesuai jumlah penghuni; kapasitasmu terbatas — bersihkan sendiri (tombol Urus, pakai energi) atau SEWA PEKERJA. Kualitas jatuh di bawah 45 = penghuni mulai pergi. PEKERJA: selesaikan quest Papan Lowongan dulu, lalu quest kecil tiap calon (kumpulkan bahan/antar barang/perbaiki sesuatu) untuk membuka mereka; upah berkala dipotong dari kas sewa lalu koinmu. DEKORASI: beli & pasang di panel Desain untuk kos/empang/kebun/rumah — daya tarik menaikkan harga wajar. EMPANG: masukkan ikan tangkapanmu sebagai indukan (bukan Koi Legenda), atur harga lapak hasil panenmu.",req:"Rumah Kos (tahap rumah 3+) untuk kelola kos & pekerja; Empang (tahap 2+) untuk indukan & lapak."}); }catch(e){}
+
+var PAPI22={
+  period:600000, rooms:4, marketKos:30, marketFish:25,
+  playerCapKos:22, playerCapEmp:14, urusSendiri:30, urusEnergy:12,
+  maxPeriods:72, broodCap:10
+};
+var DECOR22=[
+  {id:"lentera", icon:"🏮", name:"Lentera Taman", attract:6, price:150, areas:["kos","empang","kebun","rumah"]},
+  {id:"potPersik", icon:"🌸", name:"Pot Persik Hias", attract:4, price:90, areas:["kos","empang","kebun","rumah"]},
+  {id:"papanUkir", icon:"🪧", name:"Papan Nama Ukiran Naga", attract:7, price:220, areas:["kos","rumah"]},
+  {id:"bangkuBambu", icon:"🎋", name:"Set Bangku Bambu", attract:3, price:70, areas:["kos","empang","kebun"]},
+  {id:"batuTaman", icon:"🪨", name:"Batu Taman Berlumut", attract:3, price:60, areas:["kos","empang","kebun","rumah"]},
+  {id:"bambuHias", icon:"🎍", name:"Rumpun Bambu Hias", attract:5, price:130, areas:["kos","empang","kebun"]},
+  {id:"jembatanMini", icon:"🌉", name:"Jembatan Mini Empang", attract:6, price:180, areas:["empang"]},
+  {id:"kolamHias", icon:"⛲", name:"Kolam Hias & Air Mancur", attract:8, price:260, areas:["empang","kebun","rumah"]},
+  {id:"kipasDinding", icon:"🪭", name:"Kipas Dinding Raksasa", attract:4, price:110, areas:["kos","rumah"]},
+  {id:"pagarBunga", icon:"🌺", name:"Pagar Bunga Melati", attract:5, price:140, areas:["kos","kebun","rumah"]}
+];
+var THEMES22=[
+  {id:"bambu", name:"🎋 Bambu Shu", bonus:4, price:0},
+  {id:"batu", name:"🪨 Batu Wei", bonus:4, price:0},
+  {id:"sutra", name:"🧵 Sutra Wu", bonus:4, price:0},
+  {id:"klasik", name:"🏯 Klasik Kekaisaran", bonus:7, price:300}
+];
+var BOARDQUEST22={name:"Perbaiki Papan Lowongan Balai Desa", desc:"Papan pengumuman Balai Desa roboh termakan rayap — tanpa papan ini, tak ada warga yang tahu kamu membuka lowongan pekerja. Perbaiki papannya, dan calon pekerja akan berdatangan membaca.", items:{kayu:8,batu:4}};
+var WORKERS22=[
+  {id:"aliang", icon:"🧑‍🌾", name:"A-Liang", spec:"kos", wage:35, cap:30, desc:"Pemuda desa rajin yang gerobaknya patah di tengah jalan — ia menganggur sejak itu dan mencari majikan yang baik.", quest:{name:"Perbaiki Gerobak A-Liang", items:{kayu:6}}},
+  {id:"bilan", icon:"👩‍🍳", name:"Bibi Lan", spec:"kos", wage:50, cap:40, desc:"Mantan pengurus Penginapan Desa — bersih-bersihnya legendaris, penghuni paling rewel pun betah. Cucunya sedang sakit dan butuh bekal ikan & padi.", quest:{name:"Antar Bekal untuk Cucu Bibi Lan", items:{ikan0:3,padi:2}}},
+  {id:"pamanbo", icon:"🎣", name:"Paman Bo", spec:"empang", wage:40, cap:30, desc:"Penjaga empang tua dari tepi Danau Dongting. Jaringnya sobek dan tambaknya bocor — bantu dia, dan tak ada empang yang lebih terurus dari empangmu.", quest:{name:"Tambal Jaring & Tambak Paman Bo", items:{batu:8,ikan1:2}}}
+];
+var BROODRATE22={"ikan0":0.8,"ikan1":0.7,"ikan2":0.55,"ikan3":0.35};
+
+function papi22(){
+  var g=fixG();
+  if(!g.papi||typeof g.papi!=="object")g.papi={};
+  var p=g.papi;
+  if(!(p.kosPrice>0))p.kosPrice=PAPI22.marketKos;
+  if(!(p.empPrice>0))p.empPrice=PAPI22.marketFish;
+  p.tenants=Math.max(0,Math.min(PAPI22.rooms,Math.floor(+p.tenants||0)));
+  if(!isFinite(+p.kosDue))p.kosDue=0;
+  if(!isFinite(+p.empDue))p.empDue=0;
+  if(!isFinite(+p.kosLoad))p.kosLoad=0;
+  if(!isFinite(+p.empLoad))p.empLoad=0;
+  if(!isFinite(+p.quality))p.quality=100;
+  if(!p.workers||typeof p.workers!=="object")p.workers={};
+  WORKERS22.forEach(function(w){ if(!p.workers[w.id]||typeof p.workers[w.id]!=="object")p.workers[w.id]={unlocked:false,hired:false,assign:w.spec}; if(!p.workers[w.id].assign)p.workers[w.id].assign=w.spec; });
+  if(!p.decor||typeof p.decor!=="object")p.decor={};
+  ["kos","empang","kebun","rumah"].forEach(function(a){ if(!p.decor[a]||typeof p.decor[a]!=="object"||Array.isArray(p.decor[a]))p.decor[a]={}; });
+  if(!p.themes||typeof p.themes!=="object")p.themes={};
+  ["kos","empang","kebun","rumah"].forEach(function(a){ if(!p.themes[a])p.themes[a]="bambu"; });
+  if(!p.themeOwned||typeof p.themeOwned!=="object")p.themeOwned={bambu:1,batu:1,sutra:1};
+  if(!p.brood||typeof p.brood!=="object"||Array.isArray(p.brood))p.brood={};
+  if(!p.stock||typeof p.stock!=="object"||Array.isArray(p.stock))p.stock={};
+  if(!isFinite(+p.yieldFrac))p.yieldFrac=0;
+  if(!p.lastTick)p.lastTick=Date.now();
+  return p;
+}
+function papiDecorDef(id){ for(var i=0;i<DECOR22.length;i++)if(DECOR22[i].id===id)return DECOR22[i]; return null; }
+function papiThemeDef(id){ for(var i=0;i<THEMES22.length;i++)if(THEMES22[i].id===id)return THEMES22[i]; return null; }
+function papiAttract(area){
+  var p=papi22(), total=0, d=p.decor[area]||{};
+  for(var k in d){ var def=papiDecorDef(k); if(def)total+=def.attract*(+d[k]||0); }
+  var th=papiThemeDef(p.themes[area]); if(th)total+=th.bonus;
+  if(area==="rumah"&&S&&S.home&&Array.isArray(S.home.furn))total+=Math.min(20,S.home.furn.length*2);
+  return total;
+}
+function papiFairKos(){
+  var bonus=papiAttract("kos")+Math.floor(papiAttract("kebun")/3)+Math.floor(papiAttract("rumah")/3);
+  return Math.max(10,Math.round(PAPI22.marketKos*(1+bonus/200)));
+}
+function papiFairFish(){ return Math.max(5,Math.round(PAPI22.marketFish*(1+papiAttract("empang")/250))); }
+function papiDemandMult(price,fair){
+  var r=price/Math.max(1,fair);
+  if(r<=0.55)return 1.7; if(r<=0.8)return 1.35; if(r<=1.05)return 1.0;
+  if(r<=1.35)return 0.6; if(r<=1.8)return 0.3; return 0.12;
+}
+function papiPriceVerdict(price,fair){
+  var r=price/Math.max(1,fair);
+  if(r<=0.55)return "💸 KEMURAHAN — penghuni berebut datang & betah, tapi beban urus per penghuni melonjak!";
+  if(r<=0.8)return "🙂 Murah — calon penghuni sering datang, beban urus agak tinggi.";
+  if(r<=1.05)return "✅ Wajar — penghuni datang berkala, beban urus normal.";
+  if(r<=1.35)return "😐 Agak mahal — kedatangan melambat, hanya yang berkantong tebal yang mampir.";
+  if(r<=1.8)return "💰 Mahal — calon penghuni JARANG datang; kamar bisa lama kosong.";
+  return "🚫 KEMAHALAN — hampir tak ada NPC yang mau datang di harga ini!";
+}
+function papiRng(seed){ var s=(seed>>>0)||123456789; return function(){ s=(Math.imul(s,1664525)+1013904223)>>>0; return s/4294967296; }; }
+function papiArrivalP(price,fair,tenants){
+  var vac=1-tenants/PAPI22.rooms;
+  return Math.min(0.92,0.5*papiDemandMult(price,fair)*(0.35+0.65*vac));
+}
+function papiSimArrivals(price,fair,periods,seed){
+  var rng=papiRng(seed), occ=0, arr=0;
+  for(var i=0;i<periods;i++){ if(occ<PAPI22.rooms&&rng()<papiArrivalP(price,fair,occ)){ occ++; arr++; } }
+  return arr;
+}
+function papiBroodTotal(p){ var n=0; for(var k in p.brood)n+=+p.brood[k]||0; return n; }
+function papiStockTotal(p){ var n=0; for(var k in p.stock)n+=+p.stock[k]||0; return n; }
+function papiWorkerCap(area){
+  var p=papi22(), cap=0;
+  WORKERS22.forEach(function(w){ var st=p.workers[w.id]; if(st&&st.hired&&st.assign===area)cap+=w.cap; });
+  return cap;
+}
+function papiLoadPerTenant(price,fair){
+  var r=price/Math.max(1,fair);
+  if(r<=0.55)return 13; if(r<=0.8)return 10; if(r<=1.05)return 7; if(r<=1.35)return 5; return 4;
+}
+function papiApplyPeriods(n,rng){
+  var p=papi22(), g=fixG(), out={arr:0,left:0,sold:0,born:0,wageMiss:0};
+  rng=rng||Math.random;
+  for(var i=0;i<n;i++){
+    /* --- KOS --- */
+    if(g.kos&&g.kos.built){
+      var fair=papiFairKos();
+      if(p.tenants<PAPI22.rooms&&rng()<papiArrivalP(p.kosPrice,fair,p.tenants)){ p.tenants++; out.arr++; }
+      p.kosDue+=p.tenants*p.kosPrice;
+      var added=p.tenants*papiLoadPerTenant(p.kosPrice,fair);
+      var capK=PAPI22.playerCapKos, wageK=0;
+      WORKERS22.forEach(function(w){ var st=p.workers[w.id]; if(st&&st.hired&&st.assign==="kos"){ capK+=w.cap; wageK+=w.wage; } });
+      if(wageK>0){ var pay=Math.min(p.kosDue,wageK); p.kosDue-=pay; wageK-=pay; if(wageK>0){ var pay2=Math.min(S?S.coins||0:0,wageK); if(S)S.coins-=pay2; wageK-=pay2; } if(wageK>0){ capK=PAPI22.playerCapKos; out.wageMiss++; } }
+      p.kosLoad=Math.max(0,Math.min(160,p.kosLoad+added-capK));
+      var qTarget=100-Math.max(0,p.kosLoad-45)*1.1-(p.kosLoad>100?10:0);
+      p.quality=Math.max(5,Math.min(100,p.quality+Math.max(-12,Math.min(12,qTarget-p.quality))));
+      if(p.quality<45&&p.tenants>0&&rng()<0.35){ p.tenants--; out.left++; }
+    }
+    /* --- EMPANG --- */
+    if(g.empang&&g.empang.built){
+      var bt=papiBroodTotal(p);
+      if(bt>0){
+        var rate=0; for(var bk in p.brood){ rate+=(+p.brood[bk]||0)*(BROODRATE22[bk]||0); }
+        if(p.empLoad>80)rate*=0.5;
+        p.yieldFrac+=rate;
+        var whole=Math.floor(p.yieldFrac);
+        if(whole>0){ p.yieldFrac-=whole; out.born+=whole;
+          var pool=[]; for(var bk2 in p.brood)for(var q=0;q<(+p.brood[bk2]||0);q++)pool.push(bk2);
+          for(var b=0;b<whole;b++){ var src=pool[Math.floor(rng()*pool.length)]||"ikan0"; var sp=src; if(rng()<0.3){ var idx=["ikan0","ikan1","ikan2","ikan3"].indexOf(src); if(idx>0)sp="ikan"+(idx-1); } p.stock[sp]=(p.stock[sp]||0)+1; }
+        }
+      }
+      var stock=papiStockTotal(p);
+      if(stock>0){
+        var sellRate=Math.min(0.95,0.22+0.45*papiDemandMult(p.empPrice,papiFairFish()));
+        var sold=Math.min(stock,Math.floor(stock*sellRate+(rng()<0.5?1:0)));
+        if(sold>0){ var left=sold; for(var sk in p.stock){ if(left<=0)break; var take=Math.min(p.stock[sk],left); p.stock[sk]-=take; if(p.stock[sk]<=0)delete p.stock[sk]; left-=take; } p.empDue+=sold*p.empPrice; out.sold+=sold; p.empLoad=Math.min(160,p.empLoad+sold*0.6); }
+      }
+      var capE=PAPI22.playerCapEmp, wageE=0;
+      WORKERS22.forEach(function(w2){ var st2=p.workers[w2.id]; if(st2&&st2.hired&&st2.assign==="empang"){ capE+=w2.cap; wageE+=w2.wage; } });
+      if(wageE>0){ var payE=Math.min(p.empDue,wageE); p.empDue-=payE; wageE-=payE; if(wageE>0){ var payE2=Math.min(S?S.coins||0:0,wageE); if(S)S.coins-=payE2; wageE-=payE2; } if(wageE>0){ capE=PAPI22.playerCapEmp; out.wageMiss++; } }
+      p.empLoad=Math.max(0,Math.min(160,p.empLoad+bt*1.2-capE));
+    }
+    p.lastTick+=PAPI22.period;
+  }
+  return out;
+}
+function papiSettle22(){
+  try{
+    if(!S||!fixG())return null;
+    var p=papi22();
+    var n=Math.floor((Date.now()-p.lastTick)/PAPI22.period);
+    if(n<=0)return null;
+    if(n>PAPI22.maxPeriods){ p.lastTick=Date.now()-PAPI22.maxPeriods*PAPI22.period; n=PAPI22.maxPeriods; }
+    var out=papiApplyPeriods(n,Math.random);
+    if(out&&(out.arr>0||out.left>0||out.sold>0||out.born>0)){
+      var msgs=[];
+      if(out.arr)msgs.push(out.arr+" penghuni baru masuk kos");
+      if(out.left)msgs.push(out.left+" penghuni pergi (kualitas kos rendah!)");
+      if(out.born)msgs.push(out.born+" ikan hasil biak indukan siap di empang");
+      if(out.sold)msgs.push(out.sold+" ikan laku di lapak empang");
+      if(out.wageMiss)msgs.push("⚠️ upah pekerja tak terbayar penuh — pekerja mogok periode itu!");
+      toast("🏘️ Selama kamu pergi: "+msgs.join(" · ")+".",4200);
+    }
+    return out;
+  }catch(e){ return null; }
+}
+setInterval(function(){ try{ if(typeof started!=="undefined"&&started)papiSettle22(); }catch(e){} },30000);
+
+/* ---------- AKSI: HARGA, KLAIM, URUS ---------- */
+function papiRefresh(){ try{ queueSave(); }catch(e){} try{ openSheet("kavling"); }catch(e){} }
+function papiSetPrice(kind,delta){
+  var p=papi22();
+  if(kind==="kos")p.kosPrice=Math.max(5,Math.min(300,p.kosPrice+delta));
+  else p.empPrice=Math.max(5,Math.min(200,p.empPrice+delta));
+  try{ sfx("pop"); }catch(e){}
+  papiRefresh();
+}
+function papiClaimKos22(){
+  var p=papi22();
+  if(p.kosDue<=0){ toast("Belum ada sewa terkelola yang bisa diambil."); return; }
+  var amt=Math.floor(p.kosDue); p.kosDue=0;
+  S.coins+=amt; if(S.stats)S.stats.earned=(S.stats.earned||0)+amt;
+  try{ sfx("coin"); addFloat(S.x,S.y-54,"+"+amt+" 🪙 sewa kos","#ffd94d"); }catch(e){}
+  toast("💰 Sewa kos terkelola diterima: +"+amt+" 🪙 dari "+p.tenants+" penghuni!");
+  papiRefresh();
+}
+function papiClaimEmp22(){
+  var p=papi22();
+  if(p.empDue<=0){ toast("Belum ada hasil lapak empang yang bisa diambil."); return; }
+  var amt=Math.floor(p.empDue); p.empDue=0;
+  S.coins+=amt; if(S.stats)S.stats.earned=(S.stats.earned||0)+amt;
+  try{ sfx("coin"); }catch(e){}
+  toast("💰 Hasil lapak empang diterima: +"+amt+" 🪙!");
+  papiRefresh();
+}
+function papiUrusSendiri(area){
+  var p=papi22();
+  if(!S||(S.energy||0)<PAPI22.urusEnergy){ toast("⚡ Energimu kurang dari "+PAPI22.urusEnergy+" untuk mengurus sendiri — istirahat dulu, atau sewa pekerja."); try{ sfx("error"); }catch(e){} return; }
+  S.energy-=PAPI22.urusEnergy;
+  if(area==="kos"){ if(p.kosLoad<=0){ toast("Kosmu sudah bersih & rapi — tak ada beban urus."); S.energy+=PAPI22.urusEnergy; return; } p.kosLoad=Math.max(0,p.kosLoad-PAPI22.urusSendiri); p.quality=Math.min(100,p.quality+6); }
+  else { if(p.empLoad<=0){ toast("Empangmu sudah bersih — tak ada beban urus."); S.energy+=PAPI22.urusEnergy; return; } p.empLoad=Math.max(0,p.empLoad-PAPI22.urusSendiri); }
+  try{ sfx("pop"); if(typeof refreshHud==="function")refreshHud(); }catch(e){}
+  toast("🧹 Kamu mengurus sendiri (-"+PAPI22.urusEnergy+" ⚡) — beban "+(area==="kos"?"kos":"empang")+" turun "+PAPI22.urusSendiri+".");
+  papiRefresh();
+}
+function papiPanenTas22(){
+  var p=papi22(), total=papiStockTotal(p);
+  if(total<=0){ toast("Belum ada ikan hasil biak di empang."); return; }
+  for(var k in p.stock){ addBag(k,p.stock[k]); if(S.stats)S.stats.fish=(S.stats.fish||0)+p.stock[k]; }
+  p.stock={};
+  try{ sfx("splash"); }catch(e){}
+  toast("🎣 "+total+" ikan hasil biak dipindah ke tasmu.");
+  papiRefresh();
+}
+/* ---------- AKSI: INDUKAN ---------- */
+function papiAddBrood(id){
+  var p=papi22(), g=fixG();
+  if(!g.empang||!g.empang.built){ toast("Bangun Empang dulu."); return; }
+  if(id==="ikan4"){ toast("👑 Koi Emas Kekaisaran adalah ikan LEGENDA — ia TIDAK bisa dijadikan indukan. Selain merusak harga pasar, koi suci tak berkembang biak di empang biasa. Simpan sebagai trofi atau jual dengan harga legenda!",4600); try{ sfx("error"); }catch(e){} return; }
+  if(!BROODRATE22[id]){ toast("Ikan ini tidak bisa jadi indukan empang."); return; }
+  if(papiBroodTotal(p)>=PAPI22.broodCap){ toast("Indukan penuh (maks "+PAPI22.broodCap+" ekor) — empang sesak, ikan stres."); return; }
+  if((S.bag[id]||0)<=0){ toast("Kamu tidak punya "+itemName(id)+" di tas — mancing dulu di sungai/danau!"); return; }
+  addBag(id,-1); p.brood[id]=(p.brood[id]||0)+1;
+  try{ sfx("splash"); }catch(e){}
+  toast("🐟 "+itemName(id)+" resmi jadi INDUKAN empang! Ia akan berkembang biak tiap ±10 menit.");
+  papiRefresh();
+}
+function papiRemoveBrood(id){
+  var p=papi22();
+  if(!(p.brood[id]>0))return;
+  p.brood[id]--; if(p.brood[id]<=0)delete p.brood[id];
+  addBag(id,1);
+  toast("🐟 Satu indukan "+itemName(id)+" dikembalikan ke tasmu.");
+  papiRefresh();
+}
+/* ---------- AKSI: QUEST & PEKERJA ---------- */
+function papiQuestHas(items){ for(var k in items)if((S.bag[k]||0)<items[k])return false; return true; }
+function papiQuestPay(items){ for(var k in items)addBag(k,-items[k]); }
+function papiQuestLabel(items){ return Object.keys(items).map(function(k){ var nm=k; try{ nm=itemName(k); }catch(e){} return nm+" ×"+items[k]+" (punya "+(S.bag[k]||0)+")"; }).join(" · "); }
+function papiDoBoardQuest(){
+  var p=papi22();
+  if(p.boardOpen)return;
+  if(!papiQuestHas(BOARDQUEST22.items)){ toast("Bahan kurang untuk memperbaiki papan: "+papiQuestLabel(BOARDQUEST22.items)); try{ sfx("error"); }catch(e){} return; }
+  papiQuestPay(BOARDQUEST22.items); p.boardOpen=true;
+  try{ sfx("levelup"); }catch(e){}
+  if(S.stats)S.stats.missionsDone=(S.stats.missionsDone||0)+1;
+  toast("📋 Papan Lowongan Balai Desa berdiri lagi! Calon pekerja mulai membaca pengumumanmu — lihat daftarnya di panel Pekerja.");
+  papiRefresh();
+}
+function papiDoWorkerQuest(id){
+  var p=papi22(), w=null; WORKERS22.forEach(function(x){ if(x.id===id)w=x; });
+  if(!w||!p.boardOpen)return;
+  var st=p.workers[id]; if(st.unlocked)return;
+  if(!papiQuestHas(w.quest.items)){ toast("Kebutuhan quest kurang: "+papiQuestLabel(w.quest.items)); try{ sfx("error"); }catch(e){} return; }
+  papiQuestPay(w.quest.items); st.unlocked=true;
+  try{ sfx("levelup"); }catch(e){}
+  if(S.stats)S.stats.missionsDone=(S.stats.missionsDone||0)+1;
+  toast("🤝 Quest selesai! "+w.name+" kini percaya padamu dan SIAP DISEWA sebagai pekerja "+(w.spec==="kos"?"kos":"empang")+".");
+  papiRefresh();
+}
+function papiHire(id){
+  var p=papi22(), st=p.workers[id];
+  if(!st||!st.unlocked){ toast("Selesaikan quest calon pekerja ini dulu — ia belum percaya padamu."); try{ sfx("error"); }catch(e){} return; }
+  st.hired=true; try{ sfx("pop"); }catch(e){}
+  toast("👷 Pekerja mulai bekerja! Upahnya dipotong otomatis tiap ±10 menit dari kas sewa/lapak, lalu koinmu.");
+  papiRefresh();
+}
+function papiFire(id){ var p=papi22(); if(p.workers[id])p.workers[id].hired=false; toast("Pekerja diberhentikan — ia pulang ke desanya. Bisa disewa lagi kapan pun (quest tidak perlu diulang)."); papiRefresh(); }
+function papiAssign(id){ var p=papi22(), st=p.workers[id]; if(!st)return; st.assign=(st.assign==="kos")?"empang":"kos"; toast("Tugas pekerja diganti ke: "+(st.assign==="kos"?"🏘️ Kos":"🌊 Empang")); papiRefresh(); }
+/* ---------- AKSI: DESAIN ---------- */
+function papiBuyDecor(area,id){
+  var p=papi22(), def=papiDecorDef(id);
+  if(!def||def.areas.indexOf(area)<0)return;
+  var cur=+((p.decor[area]||{})[id]||0);
+  if(cur>=5){ toast("Dekorasi ini sudah maksimal (5) di area ini."); return; }
+  if(S.coins<def.price){ toast("Koin kurang: butuh 🪙 "+def.price+"."); try{ sfx("error"); }catch(e){} return; }
+  S.coins-=def.price; p.decor[area][id]=cur+1;
+  try{ sfx("forge"); }catch(e){}
+  toast(def.icon+" "+def.name+" terpasang di "+area+"! Daya tarik "+area+" naik +"+def.attract+" (total "+papiAttract(area)+").");
+  papiRefresh();
+}
+function papiSetTheme(area,id){
+  var p=papi22(), def=papiThemeDef(id);
+  if(!def)return;
+  if(!p.themeOwned[id]){
+    if(S.coins<def.price){ toast("Tema "+def.name+" terkunci — buka permanen dengan 🪙 "+def.price+"."); try{ sfx("error"); }catch(e){} return; }
+    S.coins-=def.price; p.themeOwned[id]=1; toast("Tema "+def.name+" terbuka permanen!");
+  }
+  p.themes[area]=id; try{ sfx("pop"); }catch(e){}
+  papiRefresh();
+}
+function papiSetTab(area){ window.__papiTab=area; try{ openSheet("kavling"); }catch(e){} }
+
+/* ---------- PANEL KELOLA ---------- */
+function papiMeter(val,max,color){
+  var pct=Math.max(0,Math.min(100,Math.round(val/Math.max(1,max)*100)));
+  return '<div style="background:rgba(0,0,0,.18);border-radius:6px;height:12px;overflow:hidden;margin:3px 0"><div style="background:'+color+';height:100%;width:'+pct+'%"></div></div>';
+}
+function papiPanelHtml22(){
+  if(typeof myPlot==="undefined"||!myPlot)return "";
+  var g=fixG(), p=papi22();
+  papiSettle22(); p=papi22();
+  var h='<h3>👑 Kelola Properti — ala Papi Kos</h3>';
+  h+='<p class="mut">Kamu adalah bosnya: atur harga, desain tempatmu, dan urus (atau sewakan urusannya ke pekerja). Sewa dasar ala lama tetap berjalan; semua angka di bawah ini lapisan kelola barumu — tampil apa adanya.</p>';
+  /* ===== KOS ===== */
+  if(g.kos&&g.kos.built){
+    var fair=papiFairKos(), mult=papiDemandMult(p.kosPrice,fair);
+    h+='<h3>🏘️ Kelola Rumah Kos</h3>';
+    h+='<div class="row"><div class="grow"><div class="t">💲 Harga Sewa: <b>'+p.kosPrice+' 🪙</b> / kamar / ±10 mnt</div><div class="d">Harga pasaran zona ini: <b>±'+fair+' 🪙</b> (pasaran dasar '+PAPI22.marketKos+' + bonus daya tarik '+Math.max(0,fair-PAPI22.marketKos)+').<br>'+papiPriceVerdict(p.kosPrice,fair)+'<br>Laju kedatangan relatif: <b>'+Math.round(mult*100)+'%</b> dari harga wajar.</div></div></div>';
+    h+='<div style="display:flex;gap:5px;flex-wrap:wrap;margin:4px 0"><button class="btn alt" data-papiprice="kos,-20">−20</button><button class="btn alt" data-papiprice="kos,-5">−5</button><button class="btn alt" data-papiprice="kos,5">+5</button><button class="btn alt" data-papiprice="kos,20">+20</button><button class="btn alt" data-papiprice="kos,0">🎯 Samakan Pasaran ('+fair+')</button></div>';
+    h+='<div class="row"><div class="grow"><div class="t">🛏️ Penghuni: '+p.tenants+' / '+PAPI22.rooms+' kamar</div><div class="d">Pendapatan berjalan: '+p.tenants+' kamar × '+p.kosPrice+' = <b>'+(p.tenants*p.kosPrice)+' 🪙/periode</b> (sebelum upah pekerja kos).</div></div>'+(p.kosDue>0?'<button class="btn jade" data-papiclaimkos="1">💰 Ambil Sewa '+Math.floor(p.kosDue)+' 🪙</button>':'<span class="mut">Kas sewa kosong</span>')+'</div>';
+    var loadCol=p.kosLoad>100?"#e2543e":(p.kosLoad>60?"#e08b2d":"#3e7d33");
+    var capKos=PAPI22.playerCapKos+papiWorkerCap("kos");
+    h+='<div class="row"><div class="grow"><div class="t">🧹 Beban Urus Kos: '+Math.round(p.kosLoad)+' / 160</div><div class="d">Bertambah <b>'+(p.tenants*papiLoadPerTenant(p.kosPrice,fair))+' /periode</b> dari '+p.tenants+' penghuni (makin murah harga, makin rewel penghuni). Kapasitas urus: <b>'+capKos+'/periode</b> (kamu '+PAPI22.playerCapKos+' + pekerja kos '+papiWorkerCap("kos")+').</div>'+papiMeter(p.kosLoad,160,loadCol)+'<div class="t">⭐ Kualitas Kos: '+Math.round(p.quality)+' / 100</div><div class="d">Kualitas di bawah 45 membuat penghuni pergi satu per satu. Naikkan dengan menurunkan beban & menambah dekorasi.</div>'+papiMeter(p.quality,100,p.quality<45?"#e2543e":"#e9b949")+'</div><button class="btn alt" data-papiurus="kos">🧹 Urus Sendiri (−'+PAPI22.urusEnergy+' ⚡, beban −'+PAPI22.urusSendiri+')</button></div>';
+  }
+  /* ===== PEKERJA & QUEST ===== */
+  h+='<h3>👷 Pekerja & Quest Lowongan</h3>';
+  if(!p.boardOpen){
+    h+='<div class="row"><div class="grow"><div class="t">📋 Quest: '+BOARDQUEST22.name+'</div><div class="d">'+BOARDQUEST22.desc+'<br>Butuh: '+papiQuestLabel(BOARDQUEST22.items)+'</div></div><button class="btn jade" data-papiboard="1"'+(papiQuestHas(BOARDQUEST22.items)?"":" disabled")+'>🔨 Perbaiki Papan</button></div>';
+    h+='<p class="mut">Pekerja NPC tidak bisa disewa begitu saja — papan lowongan harus berdiri dulu, lalu tiap calon pekerja punya quest kepercayaannya sendiri.</p>';
+  } else {
+    WORKERS22.forEach(function(w){
+      var st=p.workers[w.id];
+      h+='<div class="row"><div class="grow"><div class="t">'+w.icon+' '+w.name+' — '+(w.spec==="kos"?"spesialis kos":"spesialis empang")+'</div><div class="d">'+w.desc+'<br>Upah: <b>'+w.wage+' 🪙/±10 mnt</b> · Kapasitas urus: <b>+'+w.cap+'/periode</b> · Status: <b>'+(st.hired?("BEKERJA di "+(st.assign==="kos"?"🏘️ kos":"🌊 empang")):(st.unlocked?"siap disewa":"🔒 terkunci — quest belum selesai"))+'</b></div></div>';
+      if(!st.unlocked)h+='<div><div class="d" style="margin-bottom:4px">Quest: <b>'+w.quest.name+'</b> — '+papiQuestLabel(w.quest.items)+'</div><button class="btn jade" data-papiwquest="'+w.id+'"'+(papiQuestHas(w.quest.items)?"":" disabled")+'>🎁 Selesaikan Quest</button></div>';
+      else if(!st.hired)h+='<button class="btn jade" data-papihire="'+w.id+'">👷 Sewa ('+w.wage+' 🪙/periode)</button>';
+      else h+='<div style="display:flex;gap:5px;flex-wrap:wrap"><button class="btn alt" data-papiassign="'+w.id+'">🔀 Tugas: '+(st.assign==="kos"?"🏘️ Kos":"🌊 Empang")+'</button><button class="btn alt" data-papifire="'+w.id+'">Berhentikan</button></div>';
+      h+='</div>';
+    });
+    h+='<p class="mut">Upah dipotong otomatis tiap periode dari kas sewa/lapak dulu, lalu koinmu. Bila tak terbayar, pekerja mogok pada periode itu (kapasitasnya hilang) — jaga kasmu!</p>';
+  }
+  /* ===== EMPANG ===== */
+  if(g.empang&&g.empang.built){
+    var fairF=papiFairFish(), multF=papiDemandMult(p.empPrice,fairF);
+    h+='<h3>🌊 Kelola Empang — Indukan & Lapak</h3>';
+    var broodList=Object.keys(p.brood).filter(function(k){ return p.brood[k]>0; });
+    h+='<div class="row"><div class="grow"><div class="t">🐟 Indukan: '+papiBroodTotal(p)+' / '+PAPI22.broodCap+' ekor</div><div class="d">'+(broodList.length?broodList.map(function(k){ return itemName(k)+" ×"+p.brood[k]+" (biak ±"+BROODRATE22[k]+"/periode)"; }).join(" · "):"Belum ada indukan — masukkan ikan hasil mancingmu di bawah!")+'<br>Indukan langka = hasil biak lebih bagus. <b>Koi Legenda (ikan4) dilarang jadi indukan.</b></div></div></div>';
+    ["ikan0","ikan1","ikan2","ikan3"].forEach(function(fid){
+      var have=S.bag[fid]||0, has=p.brood[fid]||0;
+      h+='<div class="row"><div class="grow"><div class="t">'+itemName(fid)+'</div><div class="d">Di tas: '+have+' · Jadi indukan: '+has+'</div></div><div style="display:flex;gap:5px"><button class="btn alt" data-papibrood="'+fid+'"'+(have>0?"":" disabled")+'>➕ Jadikan Indukan</button>'+(has>0?'<button class="btn alt" data-papiunbrood="'+fid+'">↩️ Ambil</button>':"")+'</div></div>';
+    });
+    h+='<div class="row"><div class="grow"><div class="t">🎣 Stok Hasil Biak: '+papiStockTotal(p)+' ikan</div><div class="d">'+(papiStockTotal(p)>0?Object.keys(p.stock).filter(function(k){return p.stock[k]>0;}).map(function(k){ return itemName(k)+" ×"+p.stock[k]; }).join(" · "):"Stok kosong — indukan butuh waktu berkembang biak.")+'</div></div>'+(papiStockTotal(p)>0?'<button class="btn alt" data-papipanen="1">🎒 Panen ke Tas</button>':"")+'</div>';
+    h+='<div class="row"><div class="grow"><div class="t">🏷️ Harga Lapak: <b>'+p.empPrice+' 🪙</b> / ikan</div><div class="d">Harga pasaran ikan: <b>±'+fairF+' 🪙</b>. '+papiPriceVerdict(p.empPrice,fairF)+'<br>Penjualan relatif: <b>'+Math.round(multF*100)+'%</b> · Hasil lapak belum diambil: <b>'+Math.floor(p.empDue)+' 🪙</b></div></div>'+(p.empDue>0?'<button class="btn jade" data-papiclaimemp="1">💰 Ambil '+Math.floor(p.empDue)+' 🪙</button>':"")+'</div>';
+    h+='<div style="display:flex;gap:5px;flex-wrap:wrap;margin:4px 0"><button class="btn alt" data-papiprice="emp,-10">−10</button><button class="btn alt" data-papiprice="emp,-2">−2</button><button class="btn alt" data-papiprice="emp,2">+2</button><button class="btn alt" data-papiprice="emp,10">+10</button></div>';
+    var capEmp=PAPI22.playerCapEmp+papiWorkerCap("empang");
+    h+='<div class="row"><div class="grow"><div class="t">🧹 Beban Urus Empang: '+Math.round(p.empLoad)+' / 160</div><div class="d">Kapasitas urus: <b>'+capEmp+'/periode</b> (kamu '+PAPI22.playerCapEmp+' + pekerja empang '+papiWorkerCap("empang")+'). Beban di atas 80 = air keruh, biak indukan melambat separuh.</div>'+papiMeter(p.empLoad,160,p.empLoad>80?"#e2543e":"#4db2ff")+'</div><button class="btn alt" data-papiurus="empang">🧹 Urus Sendiri (−'+PAPI22.urusEnergy+' ⚡, beban −'+PAPI22.urusSendiri+')</button></div>';
+  }
+  /* ===== DESAIN ===== */
+  var tab=window.__papiTab||"kos";
+  h+='<h3>🎨 Desain & Dekorasi Properti</h3>';
+  h+='<p class="mut">Pilih area, ganti tema, dan pasang dekorasi. Dekorasi menaikkan <b>DAYA TARIK</b> — daya tarik kos menaikkan harga pasaran yang diterima penghuni; daya tarik kebun & rumah ikut membantu kos (⅓-nya); daya tarik empang menaikkan harga pasaran ikanmu. Rumah juga makin menarik dari furnitur interior yang kamu pasang lewat mode 🔨 Tata di dalam rumah.</p>';
+  h+='<div style="display:flex;gap:5px;flex-wrap:wrap;margin:4px 0">'+[["kos","🏘️ Kos"],["empang","🌊 Empang"],["kebun","🌱 Kebun"],["rumah","🏠 Rumah"]].map(function(a){ return '<button class="btn '+(tab===a[0]?"jade":"alt")+'" data-papitab="'+a[0]+'">'+a[1]+' (✨'+papiAttract(a[0])+')</button>'; }).join("")+'</div>';
+  var curTheme=papiThemeDef(p.themes[tab]);
+  h+='<div class="row"><div class="grow"><div class="t">Tema '+tab+': '+(curTheme?curTheme.name:"")+'</div><div class="d">Bonus daya tarik tema: +'+(curTheme?curTheme.bonus:0)+' · Daya tarik total area ini: <b>✨ '+papiAttract(tab)+'</b></div></div></div>';
+  h+='<div style="display:flex;gap:5px;flex-wrap:wrap;margin:4px 0">'+THEMES22.map(function(th){ var owned=!!p.themeOwned[th.id]; return '<button class="btn alt" data-papitheme="'+tab+","+th.id+'">'+th.name+(owned?"":" (🪙 "+th.price+")")+'</button>'; }).join("")+'</div>';
+  DECOR22.filter(function(d){ return d.areas.indexOf(tab)>=0; }).forEach(function(d){
+    var owned2=+((p.decor[tab]||{})[d.id]||0);
+    h+='<div class="row"><div class="grow"><div class="t">'+d.icon+' '+d.name+' — terpasang '+owned2+'/5</div><div class="d">Daya tarik +'+d.attract+' per buah · Harga 🪙 '+d.price+'</div></div><button class="btn jade" data-papidecor="'+tab+","+d.id+'"'+((S.coins>=d.price&&owned2<5)?"":" disabled")+'>🛒 Beli & Pasang</button></div>';
+  });
+  h+='<p class="mut">Dekorasi kos, empang & kebun juga <b>tergambar di kavlingmu di dunia</b> — pemain lain yang lewat bisa melihat hasil desainmu!</p>';
+  return h;
+}
+/* sisipkan panel kelola ke panel Kavling (sesudah sisipan PATCH 20) */
+try{
+  var _openSheet22=openSheet;
+  openSheet=function(kind){
+    _openSheet22(kind);
+    try{
+      if(kind==="kavling"){
+        var B=$("sheetBody");
+        if(B&&typeof myPlot!=="undefined"&&myPlot&&B.innerHTML.indexOf("papi22")<0){
+          B.innerHTML+='<div id="papi22">'+papiPanelHtml22()+"</div>";
+        }
+      }
+    }catch(e){}
+  };
+}catch(e){}
+/* gambar kos & empang & dekorasi di kavling pemain di dunia */
+try{
+  var _drawPlot22=drawPlot;
+  drawPlot=function(p,camX,camY){
+    _drawPlot22(p,camX,camY);
+    try{
+      if(!p||p.ownerId!==PID||typeof myPlot==="undefined"||!myPlot||p.x!==myPlot.x||p.y!==myPlot.y)return;
+      var g=fixG(); if(!g||!S)return;
+      var pp=papi22(), sx=p.x*TS-camX, sy=p.y*TS-camY, w=p.w*TS, hgt=p.h*TS;
+      if(g.empang&&g.empang.built){
+        px(sx+8,sy+hgt-64,72,52,"#2e6da8"); px(sx+11,sy+hgt-61,66,46,"#4db2ff");
+        px(sx+16,sy+hgt-52,20,3,"rgba(255,255,255,.5)"); px(sx+44,sy+hgt-38,24,3,"rgba(255,255,255,.4)");
+        ctx.font="11px sans-serif"; ctx.textAlign="left"; ctx.fillText("🌊",sx+34,sy+hgt-30);
+        if(papiBroodTotal(pp)>0)ctx.fillText("🐟",sx+52,sy+hgt-44);
+      }
+      if(g.kos&&g.kos.built){
+        var roofCol=pp.themes.kos==="batu"?"#555f6e":(pp.themes.kos==="sutra"?"#7a4a9e":(pp.themes.kos==="klasik"?"#b3372a":"#3f7a3a"));
+        px(sx+w-84,sy+10,72,46,"#f0e3c0"); px(sx+w-88,sy+4,80,12,roofCol); px(sx+w-88,sy+4,80,3,"rgba(0,0,0,.25)");
+        px(sx+w-56,sy+34,14,22,"#54331a");
+        ctx.font="11px sans-serif"; ctx.textAlign="left"; ctx.fillText("🏘️",sx+w-80,sy+30);
+        if(pp.tenants>0)ctx.fillText("×"+pp.tenants,sx+w-38,sy+30);
+      }
+      var dn=0; ["kos","empang","kebun"].forEach(function(a){ for(var k in pp.decor[a])dn+=+pp.decor[a][k]||0; });
+      dn=Math.min(8,dn);
+      for(var di=0;di<dn;di++){ px(sx+12+di*((w-30)/Math.max(1,dn)),sy+hgt-6,4,4,di%2?"#ffd94d":"#e86a8a"); }
+    }catch(e){}
+  };
+}catch(e){}
+/* delegasi klik panel kelola */
+document.addEventListener("click",function(e){
+  var b=e.target&&e.target.closest?e.target.closest("[data-papiprice],[data-papiclaimkos],[data-papiclaimemp],[data-papiurus],[data-papiboard],[data-papiwquest],[data-papihire],[data-papifire],[data-papiassign],[data-papibrood],[data-papiunbrood],[data-papipanen],[data-papidecor],[data-papitheme],[data-papitab]"):null;
+  if(!b)return;
+  try{
+    if(b.dataset.papiprice!==undefined){ var pp2=b.dataset.papiprice.split(","); if(pp2[1]==="0"&&pp2[0]==="kos"){ papi22().kosPrice=papiFairKos(); papiRefresh(); } else papiSetPrice(pp2[0],+pp2[1]); return; }
+    if(b.dataset.papiclaimkos!==undefined){ papiClaimKos22(); return; }
+    if(b.dataset.papiclaimemp!==undefined){ papiClaimEmp22(); return; }
+    if(b.dataset.papiurus!==undefined){ papiUrusSendiri(b.dataset.papiurus); return; }
+    if(b.dataset.papiboard!==undefined){ papiDoBoardQuest(); return; }
+    if(b.dataset.papiwquest!==undefined){ papiDoWorkerQuest(b.dataset.papiwquest); return; }
+    if(b.dataset.papihire!==undefined){ papiHire(b.dataset.papihire); return; }
+    if(b.dataset.papifire!==undefined){ papiFire(b.dataset.papifire); return; }
+    if(b.dataset.papiassign!==undefined){ papiAssign(b.dataset.papiassign); return; }
+    if(b.dataset.papibrood!==undefined){ papiAddBrood(b.dataset.papibrood); return; }
+    if(b.dataset.papiunbrood!==undefined){ papiRemoveBrood(b.dataset.papiunbrood); return; }
+    if(b.dataset.papipanen!==undefined){ papiPanenTas22(); return; }
+    if(b.dataset.papidecor!==undefined){ var pd=b.dataset.papidecor.split(","); papiBuyDecor(pd[0],pd[1]); return; }
+    if(b.dataset.papitheme!==undefined){ var pt=b.dataset.papitheme.split(","); papiSetTheme(pt[0],pt[1]); return; }
+    if(b.dataset.papitab!==undefined){ papiSetTab(b.dataset.papitab); return; }
+  }catch(err){}
+});
+
+/* ---------- UJI REGRESI PATCH 22 ---------- */
+window.__patch22TestRun=function(){
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS=S, prevPlot=myPlot, prevPlotId=myPlotId, prevSheet=curSheet, prevStarted=started;
+  try{
+    S=defaultState(); S.name="Penguji22"; S.coins=5000; S.bag={kayu:99,batu:99,padi:10,ikan0:10,ikan1:5,ikan2:2}; S.energy=100; started=true;
+    myPlot={ownerId:PID,ownerName:S.name,x:21000,y:31000,w:14,h:14,stage:6,updatedAt:nowMs()}; myPlotId="p_"+PID;
+    var g=fixG(); g.kos={built:Date.now(),last:Date.now()}; g.empang={built:Date.now(),stockT:0};
+    var p=papi22();
+    /* harga & permintaan: arah harus benar */
+    ck("permintaan-mahal-lebih-rendah",papiDemandMult(300,30)<papiDemandMult(30,30));
+    ck("permintaan-murah-lebih-tinggi",papiDemandMult(10,30)>papiDemandMult(30,30));
+    var arrHigh=papiSimArrivals(300,30,60,777), arrFair=papiSimArrivals(30,30,60,777), arrCheap=papiSimArrivals(10,30,60,777);
+    ck("sim-kedatangan-mahal-paling-sedikit",arrHigh<arrFair);
+    ck("sim-kedatangan-murah-paling-banyak",arrCheap>=arrFair);
+    /* panel kebuka & memuat semua seksi kelola */
+    var threw=false; try{ openSheet("kavling"); }catch(e){ threw=true; }
+    var B=$("sheetBody");
+    ck("panel-kelola-tampil",!threw&&!!B&&B.innerHTML.indexOf("Kelola Rumah Kos")>=0&&B.innerHTML.indexOf("Pekerja")>=0&&B.innerHTML.indexOf("Indukan")>=0&&B.innerHTML.indexOf("Desain")>=0);
+    /* dekorasi menaikkan daya tarik & harga wajar */
+    var fair0=papiFairKos(), att0=papiAttract("kos");
+    papiBuyDecor("kos","papanUkir");
+    ck("dekorasi-naikkan-daya-tarik",papiAttract("kos")===att0+7);
+    ck("dekorasi-naikkan-harga-wajar",papiFairKos()>fair0);
+    /* pekerja terkunci sebelum quest; rantai quest membuka */
+    ck("pekerja-terkunci-awal",!p.workers.aliang.unlocked&&!p.workers.aliang.hired);
+    papiHire("aliang"); ck("sewa-tanpa-quest-ditolak",!p.workers.aliang.hired);
+    papiDoBoardQuest(); ck("quest-papan-terbuka",p.boardOpen===true);
+    papiDoWorkerQuest("aliang"); ck("quest-pekerja-terbuka",p.workers.aliang.unlocked===true);
+    papiHire("aliang"); ck("pekerja-bisa-disewa-sesudah-quest",p.workers.aliang.hired===true);
+    /* beban: pekerja menurunkan beban dibanding tanpa pekerja */
+    function bebanAkhir(pakaiPekerja){
+      var pp=papi22(); pp.tenants=4; pp.kosPrice=10; pp.kosLoad=60; pp.kosDue=10000; pp.quality=100;
+      var keepHired=pp.workers.aliang.hired; pp.workers.aliang.hired=pakaiPekerja; pp.workers.aliang.assign="kos";
+      if(!pakaiPekerja){ var keepB=pp.workers.bilan.hired, keepP=pp.workers.pamanbo.hired; pp.workers.bilan.hired=false; pp.workers.pamanbo.hired=false; papiApplyPeriods(3,papiRng(42)); var r0=pp.kosLoad; pp.workers.bilan.hired=keepB; pp.workers.pamanbo.hired=keepP; pp.workers.aliang.hired=keepHired; return r0; }
+      papiApplyPeriods(3,papiRng(42)); var r1=pp.kosLoad; pp.workers.aliang.hired=keepHired; return r1;
+    }
+    var bebanTanpa=bebanAkhir(false), bebanDengan=bebanAkhir(true);
+    ck("pekerja-menurunkan-beban",bebanDengan<bebanTanpa);
+    /* urus sendiri menurunkan beban */
+    p.kosLoad=50; var en0=S.energy; papiUrusSendiri("kos");
+    ck("urus-sendiri-turunkan-beban",p.kosLoad===20&&S.energy===en0-PAPI22.urusEnergy);
+    /* indukan: legenda ditolak, ikan biasa diterima & berbiak */
+    var bagIkan4Before=S.bag.ikan4||0; S.bag.ikan4=1; papiAddBrood("ikan4");
+    ck("koi-legenda-ditolak-jadi-indukan",!p.brood.ikan4&&(S.bag.ikan4||0)===1);
+    S.bag.ikan4=bagIkan4Before; if(!S.bag.ikan4)delete S.bag.ikan4;
+    papiAddBrood("ikan0"); papiAddBrood("ikan0");
+    ck("indukan-diterima",p.brood.ikan0===2);
+    p.yieldFrac=0; p.stock={}; p.empLoad=0; p.empDue=0; p.lastTick=Date.now();
+    var outB22=papiApplyPeriods(3,papiRng(99));
+    ck("indukan-berkembang-biak",outB22.born>=3&&(papiStockTotal(p)+Math.floor(p.empDue/Math.max(1,p.empPrice)))>=3);
+    /* harga lapak empang: arah permintaan */
+    ck("lapak-mahal-lebih-sepi",papiDemandMult(150,papiFairFish())<papiDemandMult(papiFairFish(),papiFairFish()));
+    ck("versi-naik-22",PATCH_VER===22);
+  }catch(e){ ok=false; parts.push("error:"+(e&&e.message)); }
+  S=prevS; myPlot=prevPlot; myPlotId=prevPlotId; curSheet=prevSheet; started=prevStarted;
+  try{ $("sheet").classList.remove("open"); }catch(e){}
+  window.__patch22Test={ok:ok,parts:parts,ts:Date.now()};
+  if(window.console)console.log("[Kebun] Uji PATCH 22 (Papi Kos): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+  return ok;
+};
+setTimeout(function(){ try{ window.__patch22TestRun(); }catch(e){} },18000);
+setTimeout(function(){ try{ window.__patch22TestRun(); }catch(e){} },33000);
+</script>
+
 </body>
 </html>
