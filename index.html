@@ -281,6 +281,10 @@ body.uiBig #locToast{font-size:15px;}
 #patchCard ul{margin:10px 0;padding-left:20px;line-height:1.55;font-size:14px;}
 #patchCard li{margin:5px 0;}
 #patchClose{width:100%;padding:13px;font-size:15.5px;margin-top:8px;}
+/* PATCH 30: riwayat pembaruan terlipat di dalam modal patch note */
+#patchHistBtn{width:100%;margin-top:10px;padding:9px 12px;background:transparent;border:2px dashed #b08d4f;border-radius:11px;color:#7c4d12;font-weight:800;font-size:13.5px;cursor:pointer;min-height:44px;}
+#patchHistList{margin:8px 0 2px;padding-left:20px;line-height:1.5;font-size:13px;color:#5d4630;}
+#patchHistList li{margin:4px 0;}
 .shopTag{display:inline-block;background:#b3372a;color:#fff;font-weight:900;font-size:10.5px;border-radius:6px;padding:1.5px 7px;vertical-align:2px;letter-spacing:.4px;}
 </style>
 </head>
@@ -361,6 +365,10 @@ body.uiBig #locToast{font-size:15px;}
   <h2>🆕 Pembaruan</h2>
   <div class="mut" id="patchVer" style="font-weight:800"></div>
   <ul id="patchList"></ul>
+  <div id="patchHistWrap" style="display:none">
+    <button type="button" id="patchHistBtn">📜 Riwayat Pembaruan <span id="patchHistCaret">▾</span></button>
+    <ul id="patchHistList" style="display:none"></ul>
+  </div>
   <button class="btn jade" id="patchClose">Siap, Selamat Bermain! 🌾</button>
 </div></div>
 
@@ -10357,10 +10365,37 @@ var PATCH_NOTES=[
   "💬 <b>Chat diperbaiki total</b> — teks tak lagi tampil terbalik, ketikan terlihat jelas, dan Backspace berfungsi normal.",
   "🎨 <b>Visual dirombak ala Stardew Valley & Harvest Moon</b> — tekstur petak, cahaya jam emas, lentera malam hangat, air mancur plaza yang hidup, dan UI kayu-perkamen. Kritik & saran kini anti-gagal (nomor admin bisa disalin manual dari Setelan)."
 ];
+/* PATCH 30: ringkasan satu baris untuk entri riwayat — buang tag HTML,
+   rapikan spasi, potong rapi. Dipakai hanya untuk tampilan riwayat. */
+function patchNoteShort(n){
+  var t=String(n==null?"":n).replace(/<[^>]*>/g," ").replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/\s+/g," ").replace(/^\s+|\s+$/g,"");
+  if(t.length>110)t=t.slice(0,107).replace(/\s+\S*$/,"")+"…";
+  return t;
+}
 function showPatchNotes(){
   var ov=$("patchOv"); if(!ov)return;
-  $("patchVer").textContent="Versi "+PATCH_VER+" — Update Raksasa Tiga Kerajaan";
-  $("patchList").innerHTML=PATCH_NOTES.map(function(n){ return "<li>"+n+"</li>"; }).join("");
+  /* PATCH 30: judul versi mengikuti subjudul rilis berjalan bila ada */
+  $("patchVer").textContent="Versi "+PATCH_VER+((typeof PATCH_SUBTITLE!=="undefined"&&PATCH_SUBTITLE)?" — "+PATCH_SUBTITLE:" — Update Raksasa Tiga Kerajaan");
+  /* PATCH 30: yang tampil UTAMA hanya catatan patch TERBARU (maks 5 poin
+     singkat). Arsip lengkap PATCH_NOTES tidak lagi ditumpahkan ke modal. */
+  var latest=(typeof PATCH_NOTES_LATEST!=="undefined"&&PATCH_NOTES_LATEST&&PATCH_NOTES_LATEST.length)?PATCH_NOTES_LATEST:PATCH_NOTES.slice(-5);
+  $("patchList").innerHTML=latest.slice(0,5).map(function(n){ return "<li>"+n+"</li>"; }).join("");
+  /* PATCH 30: catatan lama masuk "📜 Riwayat Pembaruan" yang TERLIPAT —
+     selalu mulai tertutup tiap modal dibuka, maks 3 patch terakhir,
+     tiap entri diringkas satu baris. */
+  var hw=$("patchHistWrap"), hl=$("patchHistList");
+  if(hw&&hl){
+    var hist=(typeof PATCH_NOTES_HISTORY!=="undefined"&&PATCH_NOTES_HISTORY)?PATCH_NOTES_HISTORY:[];
+    if(hist.length){
+      hw.style.display="block";
+      hl.style.display="none";
+      var hc=$("patchHistCaret"); if(hc)hc.textContent="▾";
+      hl.innerHTML=hist.slice(0,3).map(function(n){ return "<li>"+esc(patchNoteShort(n))+"</li>"; }).join("");
+    }else{
+      hw.style.display="none";
+      hl.innerHTML="";
+    }
+  }
   ov.classList.add("open");
 }
 function maybeShowPatchNotes(){
@@ -19035,6 +19070,73 @@ window.__patch29TestRun=function(){
   }catch(e){ parts.push("error:"+(e&&e.message)); ok=false; finish(); return false; }
 };
 setTimeout(function(){ try{ window.__patch29TestRun(); }catch(e){} },50000);
+</script>
+
+<script>
+"use strict";
+/* ================= PATCH 30 — CATATAN PEMBARUAN DIPERDEKKAN =================
+   Keluhan pemilik: "patch note-nya panjang kali" — modal 🆕 Pembaruan dulu
+   menumpuk SEMUA catatan dari versi 1 s/d sekarang jadi dinding teks.
+   Sekarang:
+   • Yang tampil UTAMA hanya catatan patch TERBARU — maks 5 poin singkat,
+     satu baris per poin, bahasa pemain (PATCH_NOTES_LATEST).
+   • Catatan patch-patch lama pindah ke "📜 Riwayat Pembaruan" yang TERLIPAT
+     (klik untuk membuka), isinya maks 3 patch terakhir & diringkas satu
+     baris per entri (PATCH_NOTES_HISTORY, di-snapshot dari PATCH_NOTES
+     SEBELUM catatan patch ini ditambahkan — saat ini: 27 Nikah, 28
+     Referral, 29 Moto; tiap patch itu memang hanya mendorong 1 catatan).
+   • Arsip lengkap PATCH_NOTES TIDAK diubah/dihapus isinya — hanya cara
+     menampilkannya yang berubah. Data pemain tidak tersentuh sama sekali. */
+PATCH_VER=30;
+var PATCH_SUBTITLE="Catatan Pembaruan Diperpendek";
+var PATCH_NOTES_HISTORY=[];
+var PATCH_NOTES_LATEST=["📝 Catatan pembaruan diperpendek biar enak dibaca"];
+try{
+  PATCH_NOTES_HISTORY=PATCH_NOTES.slice(-3); /* 3 patch terakhir sebelum patch ini */
+  PATCH_NOTES.push(PATCH_NOTES_LATEST[0]); /* arsip lengkap tetap utuh & berurutan */
+}catch(e){}
+/* ---------- TOMBOL LIPAT RIWAYAT ---------- */
+try{
+  var patchHistBtn30=$("patchHistBtn");
+  if(patchHistBtn30)patchHistBtn30.addEventListener("click",function(){
+    var hl=$("patchHistList"); if(!hl)return;
+    var membuka=hl.style.display==="none";
+    hl.style.display=membuka?"block":"none";
+    var hc=$("patchHistCaret"); if(hc)hc.textContent=membuka?"▴":"▾";
+    try{ sfx("pop"); }catch(e){}
+  });
+}catch(e){}
+/* ---------- UJI MANDIRI PATCH 30 ---------- */
+window.__patch30TestRun=function(){
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  function finish(){
+    window.__patch30Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 30 (Patch Note Pendek): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+  }
+  try{
+    ck("versi-naik-30",PATCH_VER>=30);
+    ck("catatan-terbaru-singkat",PATCH_NOTES_LATEST.length>=1&&PATCH_NOTES_LATEST.length<=5&&PATCH_NOTES_LATEST[0].indexOf("diperpendek")>0);
+    ck("riwayat-maks-3",PATCH_NOTES_HISTORY.length>=1&&PATCH_NOTES_HISTORY.length<=3);
+    ck("arsip-utuh",PATCH_NOTES.some(function(n){return n.indexOf("MOTO NEGERI INI")>0;})&&PATCH_NOTES.some(function(n){return n.indexOf("GELOMBANG NIKAH")>0;}));
+    /* render modal: utama hanya catatan terbaru, riwayat terlipat */
+    var wasOpen=$("patchOv").classList.contains("open");
+    showPatchNotes();
+    var mainItems=$("patchList").querySelectorAll("li").length;
+    ck("utama-maks-5-poin",mainItems>=1&&mainItems<=5);
+    ck("utama-hanya-terbaru",$("patchList").textContent.indexOf("diperpendek")>0&&$("patchList").textContent.indexOf("GELOMBANG NIKAH")<0);
+    var hw=$("patchHistWrap"), hl=$("patchHistList");
+    ck("riwayat-tampil-terlipat",!!hw&&hw.style.display==="block"&&hl.style.display==="none"&&hl.querySelectorAll("li").length<=3);
+    var hb=$("patchHistBtn"); if(hb)hb.click();
+    ck("riwayat-bisa-dibuka",hl.style.display==="block");
+    if(hb)hb.click();
+    ck("riwayat-bisa-dilipat-lagi",hl.style.display==="none");
+    if(!wasOpen)$("patchOv").classList.remove("open");
+    finish();
+    return true;
+  }catch(e){ parts.push("error:"+(e&&e.message)); ok=false; finish(); return false; }
+};
+setTimeout(function(){ try{ window.__patch30TestRun(); }catch(e){} },55000);
 </script>
 
 </body>
