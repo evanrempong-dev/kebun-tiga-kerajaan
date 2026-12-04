@@ -33282,5 +33282,615 @@ window.__patch64TestRun=function(){
   })();
 };
 </script>
+<script>
+/* ================= PATCH 65 — STABILISASI 2: IRIS INTERNAL TUGAS BERAT AWAL =================
+   Dibangun di atas PATCH 64. Peninjauan internal menemukan kekurangan 64:
+   bootDefer64 hanya MEMINDAH lima fungsi utuh (presenceWrite, profileWrite,
+   attachSocial, attachPlots, saveNow) — masing-masing tetap berjalan sebagai
+   SATU tugas sinkron penuh dalam satu irisan, jadi satu irisan berat
+   (attachSocial memproses muatan awal seluruh node profiles/market;
+   attachPlots menerima ledakan child_added kavling; saveNow awal dengan
+   klon baseline penuh) masih bisa memblokir >500ms sesudah masuk.
+   Obat patch ini — pekerjaan DI DALAM fungsi-fungsi itu kini diiris juga:
+   (1) attachSocial: muatan AWAL profiles & market dipecah per kelompok
+       ±15 entri per irisan napas (chunk65) sampai tuntas — cache terisi
+       bertahap dari objek panggung, lalu callback asli dipanggil SEKALI
+       dengan snapshot utuh, jadi himpunan akhir IDENTIK dengan pemrosesan
+       utuh (tak ada entri terlewat/terduplikasi; kunci objek unik).
+       Listener profil per-anak PATCH 32: ledakan child_added/changed/
+       removed awal DITAMPUNG dalam antrean berurutan dan dikuras
+       ≤15/irisan sesudah muatan awal tuntas (urutan peristiwa utuh);
+       sesudah itu listener kembali persis seperti sekarang (langsung).
+       Muatan ≤15 entri tidak diiris (langsung, seperti sekarang).
+   (2) attachPlots: ledakan child_* awal pada query kavling ditampung &
+       dikuras dengan pola yang sama; sinyal "muatan awal query ini
+       tuntas" = once("value") pada query yang sama. off() membatalkan
+       antrean query itu. Sesudah tuntas, peristiwa kavling langsung.
+   (3) saveNow jendela awal: simpan PERTAMA tidak lagi memicu klon
+       baseline penuh sekaligus — baseline dibangun BERTAHAP memakai
+       mesin irisan PATCH 49 (baseline49Build, ≤4ms/irisan) dan simpan
+       DITUNDA sampai baseline siap, lalu dijalankan lewat jalur biasa.
+       FAIL-CLOSED persis seperti sekarang: baseline gagal dibangun 2× →
+       gerbang menyerah & jalur lama fail-closed yang memutuskan; simpan
+       TIDAK PERNAH dipaksakan. Simpan darurat (beforeunload/flush64)
+       TIDAK pernah ditunda. Gerbang hanya hidup di jendela awal
+       (BOOT64 terbuka / ±25 dtk sesudah klik Masuk); di luar itu
+       saveNow lewat lurus — perilaku sesi berjalan tidak berubah.
+       baselineWatch32 (pembangunan baseline berkala PATCH 32) kini juga
+       memakai pembangunan bertahap yang sama, bukan klon penuh sekali.
+   (4) TERUKUR: tiap irisan chunk65 dicap waktunya (Date.now per irisan)
+       ke SLICE65 (maks/seluruh cap) DAN ke tonggak watchdog PATCH 64
+       (bootMark64 → ring BOOT64.marks + trace58), jadi laporan pembekuan
+       berikutnya menyebut irisan-irisan ini. Target harness: tak ada
+       satu irisan pun >±100ms.
+   Mekanisme iris sosial/kavling: selama attachSocial/attachPlots (dan
+   irisan tunda bootDefer64 lewat slice64) berjalan, global db ditukar
+   sesaat dengan bungkus tipis DB65 yang mendelegasikan SEMUA panggilan
+   apa adanya kecuali pemrosesan muatan awal di atas; bungkus dilepas
+   begitu pendaftaran listener selesai (listener yang terdaftar tetap
+   membawa logika irisnya sendiri lewat closure).
+   Tidak ada angka gameplay, node, resep, atau aturan 56–64 yang berubah. */
+PATCH_VER=65;
+var PATCH_SUBTITLE="Stabilisasi 2 — Muatan Awal Diiris Lebih Halus";
+var PATCH_NOTES_LATEST65=[
+  "🚀 <b>Game makin ringan dibuka!</b> Daftar warga, pasar pemain & kavling di sekitarmu kini dimuat sedikit demi sedikit di latar (±15 entri sekali jalan) — tidak ada lagi satu muatan besar yang bikin game tersendat di detik-detik pertama.",
+  "💾 <b>Simpan pertama juga dikerjakan bertahap</b> — dan pelindung anti-timpanya tetap seketat sebelumnya: kalau pemeriksaannya ragu, game menunda simpan sebentar, bukan memaksanya.",
+  "✅ Semua fitur & angka gameplay tetap sama persis — ini murni perbaikan kelancaran; gerbang, crafting, Gelombang 200, alignment & Tungku Pil utuh."
+];
+try{
+  PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3);
+  PATCH_NOTES_LATEST=PATCH_NOTES_LATEST65;
+  PATCH_NOTES_LATEST65.forEach(function(n){ PATCH_NOTES.push(n); });
+}catch(e){}
+try{
+  SYS_GUIDE.push({icon:"🍃",title:"Stabilisasi 2 — Muatan Awal Diiris (PATCH 65)",where:"Berlaku otomatis — saat membuka game & detik-detik pertama sesudah masuk.",how:"Pekerjaan berat awal kini diiris sampai ke dalamnya: daftar profil warga & etalase pasar dimuat ±15 entri per irisan napas, ledakan data kavling sekitar dikuras bertahap dengan pola yang sama, dan catatan pembanding untuk simpan pertama dibangun bertahap — desa tampil & bisa dimainkan dulu, sisanya menyusul mulus di latar. Setiap irisan tercatat waktunya di detektif beku, jadi bila masih ada yang tersendat, laporannya menyebut irisan persisnya. Sesudah muatan awal tuntas, semua pendengar kembali bekerja persis seperti biasa.",req:"Tidak ada perubahan pada save, angka gameplay, atau data pemain. Bila pemeriksaan simpan ragu, simpan ditunda — tidak pernah dipaksakan.",goto:"profil"});
+}catch(e){}
+
+/* ---------- inti irisan 65: kelompok ≤15, cap waktu per irisan ---------- */
+var SLICE65={maxMs:0,slices:0,chunks:0,entries:0,over100:0,log:[]};
+window.__slice65=SLICE65;
+function slice65Stamp(label,dur){
+  SLICE65.slices++;
+  if(dur>SLICE65.maxMs)SLICE65.maxMs=dur;
+  if(dur>100)SLICE65.over100++;
+  var s=label+" ("+dur+"ms)";
+  SLICE65.log.push(s); if(SLICE65.log.length>80)SLICE65.log.shift();
+  try{ bootMark64("irisan65: "+s); }catch(e){}
+}
+function slice65Schedule(fn){
+  if(typeof save39Slice==="function")save39Slice(fn);
+  else setTimeout(fn,0);
+}
+/* proses items per kelompok ≤15 entri & berhenti paksa di 50ms per irisan —
+   jauh di bawah ambang 100ms; applyOne(item,index); done() sekali di akhir */
+function chunk65(label,items,applyOne,done){
+  var arr=items||[], n=arr.length, i=0;
+  SLICE65.entries+=n;
+  function step(){
+    var st=Date.now(), cnt=0;
+    while(i<n&&cnt<15){
+      try{ applyOne(arr[i],i); }catch(e){}
+      i++; cnt++;
+      if(Date.now()-st>=50)break;
+    }
+    SLICE65.chunks++;
+    slice65Stamp(label,Date.now()-st);
+    if(i<n){ slice65Schedule(step); return; }
+    if(done){ try{ done(); }catch(e){} }
+  }
+  slice65Schedule(step);
+}
+window.__chunk65=chunk65;
+/* antrean peristiwa berurutan: ditampung (hold) lalu dikuras ≤15/irisan */
+function queue65Make(label,onEmpty){
+  var q={label:label,items:[],draining:false,hold:false,
+    push:function(job){ q.items.push(job); q.drain(); },
+    drain:function(){
+      if(q.draining||q.hold||!q.items.length)return;
+      q.draining=true;
+      slice65Schedule(function(){
+        var st=Date.now(), cnt=0;
+        while(q.items.length&&cnt<15){
+          var job=q.items.shift();
+          try{ job(); }catch(e){}
+          cnt++;
+          if(Date.now()-st>=50)break;
+        }
+        SLICE65.chunks++;
+        slice65Stamp(q.label,Date.now()-st);
+        q.draining=false;
+        if(q.items.length){ q.drain(); return; }
+        if(onEmpty){ try{ onEmpty(); }catch(e){} }
+      });
+    }};
+  return q;
+}
+window.__queue65Make=queue65Make;
+
+/* ---------- (1) muatan awal sosial: profiles & market ---------- */
+var SOC65={profiles:{initialDone:false,direct:false,queue:null},market:{initialDone:false}};
+window.__soc65=SOC65;
+SOC65.profiles.queue=queue65Make("profil-awal-per-anak",function(){ soc65ProfilesMaybeDirect(); });
+SOC65.profiles.queue.hold=true; /* anak-anak ditampung sampai muatan awal tuntas */
+function soc65ProfilesMaybeDirect(){
+  var st=SOC65.profiles;
+  if(st.initialDone&&!st.queue.items.length&&!st.queue.draining&&!st.direct){
+    st.direct=true;
+    try{ bootMark64("irisan65: muatan awal profil tuntas — listener profil kembali normal"); }catch(e){}
+  }
+}
+function soc65ProfilesRelease(){
+  var st=SOC65.profiles;
+  st.queue.hold=false;
+  st.queue.drain();
+  soc65ProfilesMaybeDirect();
+}
+function soc65ProfilesChild(cb,snap){
+  var st=SOC65.profiles;
+  if(st.direct&&!st.queue.items.length){ cb(snap); return; }
+  st.queue.push(function(){ cb(snap); });
+}
+function db65CacheAssign(path,obj){
+  if(path==="profiles")profilesCache=obj;
+  else if(path==="market")marketCache=obj;
+}
+/* isi cache bertahap dari objek utuh: ±15 entri/irisan; selesai → done() */
+function db65StageValue(path,fullVal,done){
+  var keys=Object.keys(fullVal||{});
+  if(keys.length<=15){ db65CacheAssign(path,fullVal); if(done)done(); return; }
+  var staging={};
+  chunk65(path==="profiles"?"profil awal":"pasar awal",keys,function(k){
+    staging[k]=fullVal[k];
+    db65CacheAssign(path,staging);
+  },function(){
+    db65CacheAssign(path,fullVal);
+    if(done)done();
+  });
+}
+function soc65StageSnap(path,snap){
+  return new Promise(function(res){
+    var v=null; try{ v=snap.val(); }catch(e){}
+    if(!v||typeof v!=="object"){ SOC65[path].initialDone=true; if(path==="profiles")soc65ProfilesRelease(); res(snap); return; }
+    db65StageValue(path,v,function(){
+      SOC65[path].initialDone=true;
+      if(path==="profiles")soc65ProfilesRelease();
+      res({val:function(){ return v; },key:(snap&&snap.key)||path});
+    });
+  });
+}
+
+/* ---------- (3) muatan awal kavling: antrean per query ---------- */
+function plot65NewState(){
+  var st={queue:null,initialKnown:false,direct:false,dead:false,signalFired:false};
+  st.queue=queue65Make("kavling-awal",function(){ plot65MaybeDirect(st); });
+  st.queue.hold=true;
+  return st;
+}
+function plot65MaybeDirect(st){
+  if(st.initialKnown&&!st.dead&&!st.queue.items.length&&!st.queue.draining)st.direct=true;
+}
+
+/* ---------- bungkus tipis db (DB65) ---------- */
+function db65WrapQuery(realQ,path,state){
+  if(!realQ||(typeof realQ!=="object"&&typeof realQ!=="function"))return realQ;
+  var w={};
+  ["startAt","endAt","equalTo","limitToLast","limitToFirst"].forEach(function(m){
+    if(typeof realQ[m]==="function")w[m]=function(){ var r=realQ[m].apply(realQ,arguments); return db65WrapQuery(r,path,state); };
+  });
+  w.on=function(ev,cb){
+    if(path==="plots"&&state&&(ev==="child_added"||ev==="child_changed"||ev==="child_removed")&&typeof cb==="function"){
+      if(!state.signalFired){
+        state.signalFired=true;
+        try{
+          var pr=realQ.once("value");
+          if(pr&&pr.then)pr.then(function(){ state.initialKnown=true; state.queue.hold=false; state.queue.drain(); plot65MaybeDirect(state); },
+                                 function(){ state.initialKnown=true; state.queue.hold=false; state.queue.drain(); plot65MaybeDirect(state); });
+          else { state.initialKnown=true; state.queue.hold=false; }
+        }catch(e){ state.initialKnown=true; state.queue.hold=false; }
+      }
+      return realQ.on(ev,function(snap){
+        if(state.dead)return;
+        if(state.direct&&!state.queue.items.length){ cb(snap); return; }
+        state.queue.push(function(){ if(!state.dead)cb(snap); });
+      });
+    }
+    return realQ.on(ev,cb);
+  };
+  w.once=function(){ return realQ.once.apply(realQ,arguments); };
+  w.off=function(){ if(state){ state.dead=true; state.queue.items.length=0; } return realQ.off.apply(realQ,arguments); };
+  try{ Object.defineProperty(w,"key",{get:function(){ return realQ.key; }}); }catch(e){ try{ w.key=realQ.key; }catch(e2){} }
+  return w;
+}
+function db65WrapRef(real,path){
+  if(!real||(typeof real!=="object"&&typeof real!=="function"))return real;
+  var w={};
+  w.on=function(ev,cb){
+    if(typeof cb!=="function")return real.on(ev,cb);
+    if(ev==="value"&&(path==="profiles"||path==="market")){
+      var st=SOC65[path];
+      return real.on("value",function(snap){
+        if(st.initialDone){ cb(snap); return; }
+        var v=null; try{ v=snap.val(); }catch(e){}
+        if(!v||typeof v!=="object"){ st.initialDone=true; if(path==="profiles")soc65ProfilesRelease(); cb(snap); return; }
+        db65StageValue(path,v,function(){
+          st.initialDone=true;
+          if(path==="profiles")soc65ProfilesRelease();
+          cb({val:function(){ return v; },key:(snap&&snap.key)||path});
+        });
+      });
+    }
+    if(path==="profiles"&&(ev==="child_added"||ev==="child_changed"||ev==="child_removed")){
+      return real.on(ev,function(snap){ soc65ProfilesChild(cb,snap); });
+    }
+    return real.on(ev,cb);
+  };
+  w.once=function(ev,cb){
+    if(ev==="value"&&(path==="profiles"||path==="market")&&!SOC65[path].initialDone){
+      var p2=real.once("value").then(function(snap){ return soc65StageSnap(path,snap); });
+      if(typeof cb==="function")p2.then(function(s2){ try{ cb(s2); }catch(e){} });
+      return p2;
+    }
+    return real.once.apply(real,arguments);
+  };
+  w.off=function(){ return real.off.apply(real,arguments); };
+  if(typeof real.orderByChild==="function")w.orderByChild=function(k){ return db65WrapQuery(real.orderByChild(k),path,path==="plots"?plot65NewState():null); };
+  if(typeof real.limitToLast==="function")w.limitToLast=function(n){ return db65WrapQuery(real.limitToLast(n),path,null); };
+  if(typeof real.limitToFirst==="function")w.limitToFirst=function(n){ return db65WrapQuery(real.limitToFirst(n),path,null); };
+  if(typeof real.child==="function")w.child=function(p){ return db65WrapRef(real.child(p),path?path+"/"+p:p); };
+  ["set","update","remove","push","transaction"].forEach(function(m){
+    if(typeof real[m]==="function")w[m]=function(){ return real[m].apply(real,arguments); };
+  });
+  try{ Object.defineProperty(w,"key",{get:function(){ return real.key; }}); }catch(e){ try{ w.key=real.key; }catch(e2){} }
+  return w;
+}
+var DB65={real:null,proxy:null,depth:0};
+window.__db65=DB65;
+function db65Install(){
+  if(DB65.depth>0){ DB65.depth++; return; }
+  try{
+    if(typeof db==="undefined"||!db||typeof db.ref!=="function")return;
+    if(db.__isProxy65)return;
+    var realDb=db;
+    var proxy={ref:function(p){ return db65WrapRef(realDb.ref(p),p||""); }};
+    proxy.__isProxy65=true;
+    DB65.real=realDb; DB65.proxy=proxy; db=proxy; DB65.depth=1;
+  }catch(e){}
+}
+function db65Restore(){
+  if(DB65.depth>0)DB65.depth--;
+  if(DB65.depth===0&&DB65.real){ try{ db=DB65.real; }catch(e){} DB65.real=null; DB65.proxy=null; }
+}
+try{
+  var _attachSocial65=attachSocial;
+  attachSocial=function(){ db65Install(); try{ return _attachSocial65.apply(null,arguments); } finally{ db65Restore(); } };
+}catch(e){}
+try{
+  var _attachPlots65=attachPlots;
+  attachPlots=function(){ db65Install(); try{ return _attachPlots65.apply(null,arguments); } finally{ db65Restore(); } };
+}catch(e){}
+/* irisan tunda PATCH 64 (bootDefer64) berjalan lewat slice64 — bungkus db
+   harus aktif juga selama irisan itu mengeksekusi fungsi yang ditunda */
+try{
+  var _slice64_65=slice64;
+  slice64=function(label,fn){ return _slice64_65(label,function(){ db65Install(); try{ fn(); } finally{ db65Restore(); } }); };
+}catch(e){}
+
+/* ---------- (2) simpan pertama: baseline bertahap, fail-closed ---------- */
+var SAVE65={armed:true,ready:false,building:false,pending:[],attempts:0,postponed:0,builtAt:0,flushing:false};
+window.__save65=SAVE65;
+function save65BaselineReady(){
+  if(SAVE65.ready)return true;
+  try{ if(typeof SNAP32!=="undefined"&&SNAP32&&SNAP32.base){ SAVE65.ready=true; return true; } }catch(e){}
+  return false;
+}
+function save65GateActive(){
+  if(!SAVE65.armed||SAVE65.ready||SAVE65.flushing)return false;
+  try{
+    if(typeof BOOT64!=="undefined"&&BOOT64){
+      if(BOOT64.open)return true;
+      if(BOOT64.t0&&Date.now()-BOOT64.t0<25000)return true;
+    }
+  }catch(e){}
+  return false;
+}
+function save65EnsureBaseline(cb){
+  if(save65BaselineReady())return true;
+  if(typeof baseline49Build!=="function"||typeof snapshot!=="function"||typeof SNAP32==="undefined"||!SNAP32){
+    SAVE65.attempts++;
+    if(SAVE65.attempts>=2)SAVE65.armed=false; /* mesin irisan tak tersedia → serahkan ke jalur lama fail-closed */
+    return false;
+  }
+  if(cb)SAVE65.pending.push(cb);
+  if(SAVE65.building)return false;
+  SAVE65.building=true;
+  var pidAt=null; try{ pidAt=PID; }catch(e){}
+  var cur=null;
+  try{ cur=snapshot(); }catch(e){}
+  if(!cur){
+    SAVE65.building=false; SAVE65.pending.length=0; SAVE65.attempts++;
+    if(SAVE65.attempts>=2)SAVE65.armed=false;
+    return false;
+  }
+  try{ bootMark64("irisan65: bangun baseline simpan pertama bertahap — mulai"); }catch(e){}
+  try{
+    baseline49Build(cur,null,function(nb){
+      SAVE65.building=false;
+      var pidNow=null; try{ pidNow=PID; }catch(e){}
+      if(pidAt!==null&&pidNow!==null&&pidAt!==pidNow){ SAVE65.pending.length=0; return; } /* identitas berganti di tengah bangun: buang hasil, jangan tulis apa pun */
+      try{ SNAP32.base=nb; SNAP32.partialCount=0; }catch(e){}
+      SAVE65.ready=true; SAVE65.builtAt=Date.now();
+      try{ bootMark64("irisan65: baseline simpan pertama tuntas — simpan yang ditunda dijalankan"); }catch(e){}
+      var cbs=SAVE65.pending.slice(); SAVE65.pending.length=0;
+      cbs.forEach(function(f){ try{ f(); }catch(e){} });
+    });
+  }catch(e){
+    SAVE65.building=false; SAVE65.pending.length=0; SAVE65.attempts++;
+    if(SAVE65.attempts>=2)SAVE65.armed=false;
+  }
+  return false;
+}
+try{
+  var _saveNow65=saveNow;
+  saveNow=function(){
+    if(!save65GateActive())return _saveNow65.apply(null,arguments);
+    if(save65BaselineReady())return _saveNow65.apply(null,arguments);
+    try{ if(!started||!S||!S.name||!fbOk)return _saveNow65.apply(null,arguments); }catch(e){}
+    SAVE65.postponed++;
+    try{ bootMark64("irisan65: simpan awal DITUNDA sampai baseline bertahap siap (fail-closed — tidak dipaksakan)"); }catch(e){}
+    save65EnsureBaseline(function(){ try{ _saveNow65(); }catch(e){} });
+    return;
+  };
+}catch(e){}
+/* simpan darurat tidak pernah ditunda: flush64 berjalan dengan bendera flushing */
+try{
+  var _flush64_65=flush64;
+  flush64=function(){ SAVE65.flushing=true; try{ return _flush64_65.apply(null,arguments); } finally{ SAVE65.flushing=false; } };
+}catch(e){}
+/* baselineWatch32: pembangunan baseline berkala kini bertahap juga
+   (kontrak sama: sekali, saat sinkron bersih & diam, jendela ±15 dtk) */
+try{
+  var _baselineWatch32_65=baselineWatch32;
+  baselineWatch32=function(){
+    if(typeof SNAP32==="undefined"||!SNAP32||SNAP32.watch)return;
+    if(SNAP32.base)return;
+    if(typeof baseline49Build!=="function"||typeof snapshot!=="function")return _baselineWatch32_65.apply(null,arguments);
+    SNAP32.watch=setInterval(function(){
+      try{
+        if(typeof SAVE20!=="undefined"&&SAVE20&&!SAVE20.busy&&!SAVE20.dirty&&typeof started!=="undefined"&&started&&S&&S.name){
+          clearInterval(SNAP32.watch); SNAP32.watch=null;
+          var cur=null; try{ cur=snapshot(); }catch(e){}
+          if(!cur)return;
+          baseline49Build(cur,null,function(nb){
+            try{ SNAP32.base=nb; SNAP32.partialCount=0; SAVE65.ready=true; }catch(e){}
+          });
+        }
+      }catch(e){}
+    },400);
+    setTimeout(function(){ if(SNAP32.watch){ clearInterval(SNAP32.watch); SNAP32.watch=null; } },15000);
+  };
+}catch(e){}
+
+/* Bukti di dalam build: PATCH 65 terpasang. */
+window.__p65Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST65.length,
+  chunk:typeof chunk65==="function",
+  dbWrap:typeof db65Install==="function",
+  saveGate:typeof save65EnsureBaseline==="function",
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* ================= SUITE REGRESI HEADLESS PATCH 65 =================
+   Pola sama seperti suite 52–64: gerbang ganda pengembang PATCH 52 —
+   di build produksi suite ini mati total (exec count 0). Skenario:
+   (A) versi & catatan rilis maks 3 poin; (B) attachSocial dengan db
+   rintisan: muatan awal profiles (60 entri via once PATCH 32) diiris
+   ≤15/irisan sampai cache IDENTIK dengan muatan utuh; ledakan 40
+   child_added profil ditampung & terkuras tanpa ada yang hilang;
+   market: muatan awal 45 entri diiris sampai identik, peristiwa value
+   berikutnya lewat LANGSUNG (sinkron); (C) attachPlots: 40 child_added
+   kavling awal ditampung & terkuras ke plotsNear semua; peristiwa
+   berikutnya langsung sinkron; (D) saveNow jendela awal pada state
+   besar: simpan pertama DITUNDA (dirty tidak dipaksa, tak ada tulis),
+   baseline dibangun bertahap (irisan klon PATCH 49 <100ms) & hasil
+   baseline identik klon penuh; sesudah siap, simpan tertunda berjalan;
+   (E) tak ada irisan chunk65 >100ms & tonggak watchdog 64 mencatat
+   irisan65; (F) REGRESI 56–64 utuh. Semua stub dipulihkan; selama uji
+   db diganti rintisan (tak menyentuh Firebase produksi). */
+window.__patch65TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch65Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  function note(t){ parts.push(t); }
+  function wait(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+  function waitFor(cond,ms){
+    var t0=Date.now();
+    return new Promise(function(res){
+      (function poll(){
+        var v=false; try{ v=cond(); }catch(e){}
+        if(v||Date.now()-t0>ms)res(v);
+        else setTimeout(poll,40);
+      })();
+    });
+  }
+  function canon(o){ if(o===null||typeof o!=="object")return JSON.stringify(o); if(Array.isArray(o))return "["+o.map(canon).join(",")+"]"; return "{"+Object.keys(o).sort().map(function(k){ return JSON.stringify(k)+":"+canon(o[k]); }).join(",")+"}"; }
+  var prevFbOk, prevS, prevStarted, prevDb, prevProfiles, prevMarket, prevPlotsNear, prevPlotCenter, prevPlotQuery, prevSnapBase, prevSave20, prevProfOn, prevCloneMax;
+  try{
+    prevFbOk=fbOk; prevS=S; prevStarted=started; prevDb=db;
+    prevProfiles=profilesCache; prevMarket=marketCache; prevPlotsNear=plotsNear;
+    prevPlotCenter=plotCenter; prevPlotQuery=plotQuery;
+    prevSnapBase=(typeof SNAP32!=="undefined"&&SNAP32)?SNAP32.base:null;
+    prevSave20=(typeof SAVE20!=="undefined"&&SAVE20)?{busy:SAVE20.busy,dirty:SAVE20.dirty,lastAt:SAVE20.lastAt}:null;
+    prevProfOn=(typeof PROFSYNC32!=="undefined")?PROFSYNC32.on:null;
+    prevCloneMax=(typeof SAVE49!=="undefined"&&SAVE49.steps&&SAVE49.steps.clone)?SAVE49.steps.clone.max:0;
+  }catch(e){}
+  function finish65(){
+    try{
+      fbOk=prevFbOk; S=prevS; started=prevStarted; db=prevDb;
+      profilesCache=prevProfiles; marketCache=prevMarket; plotsNear=prevPlotsNear;
+      plotCenter=prevPlotCenter; plotQuery=prevPlotQuery;
+      if(typeof SNAP32!=="undefined"&&SNAP32)SNAP32.base=prevSnapBase;
+      if(prevSave20&&typeof SAVE20!=="undefined"&&SAVE20){ SAVE20.busy=prevSave20.busy; SAVE20.dirty=prevSave20.dirty; SAVE20.lastAt=prevSave20.lastAt; }
+      if(prevProfOn!==null&&typeof PROFSYNC32!=="undefined")PROFSYNC32.on=prevProfOn;
+      if(typeof SAVE49!=="undefined"&&SAVE49.steps&&SAVE49.steps.clone)SAVE49.steps.clone.max=prevCloneMax;
+      BOOT64.open=false; BOOT64.queue.length=0; BOOT64.running=false; BOOT64.deferred={};
+      SOC65.profiles.initialDone=false; SOC65.profiles.direct=false;
+      SOC65.profiles.queue=queue65Make("profil-awal-per-anak",function(){ soc65ProfilesMaybeDirect(); });
+      SOC65.profiles.queue.hold=true;
+      SOC65.market.initialDone=false;
+      SAVE65.building=false; SAVE65.pending.length=0;
+      DB65.depth=0; if(DB65.real){ try{ db=DB65.real; }catch(e){} DB65.real=null; DB65.proxy=null; }
+    }catch(e){}
+    window.__patch65Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 65 (Stabilisasi 2 — Iris Internal Awal): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  function regresi65(){
+    ck("regresi-64-stabilisasi",!!window.__p64Proof&&window.__p64Proof.ver>=64&&typeof bootDefer64==="function"&&typeof slice64==="function");
+    ck("regresi-63-tungku",typeof tungkuNear63==="function"&&!!window.__p63Proof&&window.__p63Proof.wrapped===true);
+    ck("regresi-62-alignment",typeof alignTier62==="function"&&typeof devResolve62==="function"&&!!window.__p62Proof);
+    ck("regresi-61-pohon-kompos",typeof g61==="function"&&!!window.__p61Proof);
+    ck("regresi-60-crafting-pagar",typeof doCraft60==="function"&&typeof ff60CanPlace==="function"&&typeof oreForbidden60==="function");
+    ck("regresi-59-gerbang",typeof plotGateAt==="function");
+    ck("regresi-58-watchdog",typeof trace58==="function"&&typeof wd58Tick==="function");
+    ck("regresi-56-57-fondasi",typeof isSolid==="function"&&typeof currentAction==="function"&&typeof openSheet==="function");
+    ck("bukti-p65-terpasang",!!window.__p65Proof&&window.__p65Proof.ver>=65);
+  }
+  function makeStub65(data){
+    var listeners={};
+    function snapOf(v,key){ return {val:function(){ return v; },key:key}; }
+    function queryFor(path){
+      var q={};
+      q.startAt=function(){ return q; }; q.endAt=function(){ return q; }; q.equalTo=function(){ return q; };
+      q.limitToLast=function(){ return q; }; q.limitToFirst=function(){ return q; };
+      q.on=function(ev,cb){ var k=path+"?q|"+ev; (listeners[k]=listeners[k]||[]).push(cb); return cb; };
+      q.off=function(ev){ if(ev)delete listeners[path+"?q|"+ev]; };
+      q.once=function(){ return Promise.resolve(snapOf(data.plots||{},"plots")); };
+      q.key="plots";
+      return q;
+    }
+    function refFor(path){
+      var r={};
+      r.on=function(ev,cb){ var k=path+"|"+ev; (listeners[k]=listeners[k]||[]).push(cb); return cb; };
+      r.off=function(ev){
+        if(ev)delete listeners[path+"|"+ev];
+        else for(var k in listeners)if(k.indexOf(path+"|")===0)delete listeners[k];
+      };
+      r.once=function(){
+        if(path==="profiles")return Promise.resolve(snapOf(data.profiles,"profiles"));
+        if(path==="market")return Promise.resolve(snapOf(data.market,"market"));
+        return Promise.resolve(snapOf(null,path.split("/").pop()));
+      };
+      r.set=function(){ return Promise.resolve(); };
+      r.update=function(){ return Promise.resolve(); };
+      r.remove=function(){ return Promise.resolve(); };
+      r.push=function(){ return {key:"push65"}; };
+      r.transaction=function(){ return Promise.resolve({committed:false}); };
+      r.orderByChild=function(){ return queryFor(path); };
+      r.limitToLast=function(){ return queryFor(path); };
+      r.key=path.split("/").pop();
+      return r;
+    }
+    return {
+      db:{ref:function(p){ return refFor(p||""); }},
+      snapOf:snapOf,
+      fire:function(k,snap){ (listeners[k]||[]).slice().forEach(function(cb){ cb(snap); }); },
+      has:function(k){ return (listeners[k]||[]).length>0; }
+    };
+  }
+  return (async function(){
+    try{
+      /* (A) versi & catatan rilis */
+      ck("versi-naik-65",PATCH_VER>=65&&PATCH_NOTES_LATEST===PATCH_NOTES_LATEST65);
+      ck("catatan-rilis-maks-3",PATCH_NOTES_LATEST65.length>=1&&PATCH_NOTES_LATEST65.length<=3);
+      /* keadaan bersih untuk skenario */
+      try{ fbOk=true; started=true; }catch(e){}
+      BOOT64.open=false; BOOT64.queue.length=0; BOOT64.running=false; BOOT64.deferred={};
+      SOC65.profiles.initialDone=false; SOC65.profiles.direct=false;
+      SOC65.profiles.queue=queue65Make("profil-awal-per-anak",function(){ soc65ProfilesMaybeDirect(); });
+      SOC65.profiles.queue.hold=true;
+      SOC65.market.initialDone=false;
+      if(typeof PROFSYNC32!=="undefined")PROFSYNC32.on=false;
+      var maxBefore=SLICE65.maxMs, chunksBefore=SLICE65.chunks;
+
+      /* ---------- (B) attachSocial: muatan awal diiris, hasil identik ---------- */
+      var profData={}, i;
+      for(i=0;i<60;i++)profData["p"+i]={name:"Warga"+i,level:1+(i%9),coins:i*37,faction:"Shu"};
+      var marketData={};
+      for(i=0;i<45;i++)marketData["m"+i]={sellerId:"p"+i,sellerName:"Warga"+i,itemId:"lobak",qty:1+i%3,pricePerUnit:10+i,ts:1000+i};
+      var stub=makeStub65({profiles:profData,market:marketData,plots:{}});
+      db=stub.db;
+      profilesCache={}; marketCache={};
+      attachSocial();
+      ck("listener-sosial-terdaftar",stub.has("market|value")||stub.has("friends/"+PID+"|value"));
+      /* ledakan child_added profil SEBELUM once tuntas: harus ditampung, bukan hilang */
+      for(i=0;i<40;i++)stub.fire("profiles|child_added",stub.snapOf(profData["p"+i],"p"+i));
+      var profDone=await waitFor(function(){ return SOC65.profiles.direct&&Object.keys(profilesCache).length>=60; },6000);
+      ck("muatan-profil-tuntas",profDone);
+      ck("muatan-profil-identik-utuh",canon(profilesCache)===canon(profData));
+      /* market: muatan awal 45 diiris */
+      stub.fire("market|value",stub.snapOf(marketData,"market"));
+      var mktDone=await waitFor(function(){ return SOC65.market.initialDone&&Object.keys(marketCache).length>=45; },6000);
+      ck("muatan-pasar-tuntas",mktDone);
+      ck("muatan-pasar-identik-utuh",canon(marketCache)===canon(marketData));
+      /* peristiwa value berikutnya: langsung sinkron, tanpa irisan */
+      var marketData2={"mx":{sellerId:"p1",sellerName:"Warga1",itemId:"ikan",qty:1,pricePerUnit:5,ts:2000}};
+      stub.fire("market|value",stub.snapOf(marketData2,"market"));
+      ck("pasar-sesudah-awal-langsung",Object.keys(marketCache).length===1&&!!marketCache.mx);
+
+      /* ---------- (C) attachPlots: ledakan kavling awal dikuras ---------- */
+      S=defaultState(); S.name="Petani Uji65"; S.faction="Shu"; S.coins=1000; S.energy=100; S._loaded=true;
+      var cx=Math.floor(S.x/TS), cy=Math.floor(S.y/TS);
+      plotCenter=null; plotQuery=null; plotsNear={};
+      attachPlots();
+      ck("query-kavling-terdaftar",stub.has("plots?q|child_added"));
+      for(i=0;i<40;i++)stub.fire("plots?q|child_added",stub.snapOf({ownerId:"p"+i,ownerName:"Warga"+i,x:cx+i,y:cy,w:14,h:14,stage:0},"plot"+i));
+      var plotsDone=await waitFor(function(){ return Object.keys(plotsNear).length>=40; },6000);
+      ck("muatan-kavling-tuntas",plotsDone&&!!plotsNear.plot39);
+      stub.fire("plots?q|child_added",stub.snapOf({ownerId:"pz",ownerName:"WargaZ",x:cx,y:cy,w:14,h:14,stage:1},"plotZ"));
+      ck("kavling-sesudah-awal-langsung",!!plotsNear.plotZ);
+
+      /* ---------- (D) saveNow awal: baseline bertahap & fail-closed ---------- */
+      for(i=0;i<120;i++)S.bag["item"+i]=i+1;
+      for(i=0;i<300;i++){ var px=100+(i%20), py=200+Math.floor(i/20); S.plots[px+","+py]={tilled:true,crop:"lobak",growAccum:i*10,wetUntil:0,lastTick:0,wilted:false}; }
+      for(i=0;i<900;i++)S.explored["c"+i]=1;
+      if(!S.g100)S.g100={}; for(i=0;i<200;i++)S.g100["f"+i]={a:i,b:"xxxxxxxxxxxxxxxxxxxx"};
+      if(typeof SAVE49!=="undefined"&&SAVE49.steps&&SAVE49.steps.clone)SAVE49.steps.clone.max=0;
+      if(typeof SNAP32!=="undefined"&&SNAP32)SNAP32.base=null;
+      SAVE65.armed=true; SAVE65.ready=false; SAVE65.building=false; SAVE65.pending.length=0; SAVE65.attempts=0; SAVE65.postponed=0;
+      BOOT64.open=true; BOOT64.t0=Date.now(); BOOT64.queue.length=0; BOOT64.running=false; BOOT64.deferred={};
+      if(typeof SAVE20!=="undefined"&&SAVE20){ SAVE20.busy=false; SAVE20.dirty=false; }
+      saveNow();
+      ck("simpan-pertama-ditunda-tidak-dipaksa",SAVE65.postponed>=1&&typeof SAVE20!=="undefined"&&SAVE20.dirty===false);
+      var baseDone=await waitFor(function(){ return SAVE65.ready&&typeof SNAP32!=="undefined"&&!!SNAP32.base; },8000);
+      ck("baseline-bertahap-tuntas",baseDone);
+      if(baseDone){
+        var expectBase=JSON.parse(JSON.stringify(snapshot()));
+        ck("baseline-identik-klon-penuh",canon(SNAP32.base)===canon(expectBase));
+      }
+      ck("irisan-klon-baseline-di-bawah-100ms",typeof SAVE49==="undefined"||!SAVE49.steps||!SAVE49.steps.clone||SAVE49.steps.clone.max<100);
+      var saveRan=await waitFor(function(){ return typeof SAVE20!=="undefined"&&SAVE20.dirty===true; },5000);
+      ck("simpan-tertunda-berjalan-sesudah-baseline",saveRan);
+      BOOT64.open=false;
+
+      /* ---------- (E) ukuran irisan & tonggak watchdog ---------- */
+      ck("tak-ada-irisan-65-di-atas-100ms",SLICE65.maxMs<100&&SLICE65.over100===0);
+      note("irisan65-maks="+SLICE65.maxMs+"ms, potong="+(SLICE65.chunks-chunksBefore));
+      ck("irisan-berjalan",SLICE65.chunks>chunksBefore);
+      ck("tonggak-watchdog-mencatat-irisan65",BOOT64.marks.some(function(m){ return m.indexOf("irisan65")>=0; }));
+      regresi65();
+      return finish65();
+    }catch(e){
+      parts.push("error:"+(e&&e.message)); ok=false; regresi65(); return finish65();
+    }
+  })();
+};
+</script>
 </body>
 </html>
