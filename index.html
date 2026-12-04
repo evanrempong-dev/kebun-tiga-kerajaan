@@ -32632,5 +32632,243 @@ window.__patch62TestRun=function(){
   }
 };
 </script>
+<script>
+"use strict";
+/* ================= PATCH 63 — HOTFIX TUNGKU PIL MENUTUPI INTERAKSI =================
+   Laporan pemain 4 Des 16:43: bug Tungku Pil TIDAK cuma di satu tempat —
+   di banyak lokasi tungku menutupi/mem­blokir interaksi dengan benda lain
+   di sekitarnya. Audit menyeluruh semua wujud Tungku Pil di game:
+
+   (1) TUNGKU TETAP DI PETA (PILL_FURNACES: plaza Desa Awal + ibu kota
+       Luoyang, Jianye & Chengdu) — INI BIANGNYA. cultActionHook memberi
+       tungku radius klaim 3,1 petak dan di currentAction ia berjalan
+       SEBELUM cadangan bicara-NPC radius 2,5 petak & sebelum cek meditasi
+       di dalam hook itu sendiri. Akibatnya di SEMUA lokasi tungku:
+       - warga dalam jangkauan bicara tak bisa diajak bicara (tombol aksi
+         selalu "⚗️ Tungku Pil") kecuali dihadapi persis;
+       - titik Qi "Samping Tungku Pil …" (FIX_QI, pusatnya PERSIS di petak
+         tungku, r=4) tak pernah bisa dipakai bermeditasi di radius dalam
+         3,1 petak — begitu pula titik "Taman Plaza Desa Awal" yang cuma
+         berjarak ±1,4 petak dari tungku Desa Awal.
+   (2) PANEL TUNGKU — BERSIH, bukan biang: panel memakai lembar bersama
+       (#sheet) yang sama dengan semua panel lain; tombol ✕ (sheetX) &
+       klik latar menutupnya, openSheet menutup chat/bar emote, dan tak
+       ada lapisan tungku khusus / buka-otomatis (render ulang sesudah
+       meracik hanya terjadi dari klik tombol Ramu itu sendiri). Suite 63
+       mengunci perilaku ini sebagai regresi.
+   (3) TUNGKU LUAR HALAMAN (furnaceOut di kavling sendiri) — TIDAK
+       memblokir: kandidatnya ditambahkan ke proxCandidates SESUDAH
+       pengurutan jarak dengan jarak tetap 1,6, dan hanya saat pemain
+       berdiri di kavling sendiri (di sana aksi "🔨 Bangun" selalu menang
+       lebih dulu) — ia tak pernah menyalip target yang lebih dekat.
+   (4) PERAPIAN INTERIOR (furnitur "tungku" 2×1) — TIDAK memblokir:
+       interaksinya murni petak-yang-dihadapi di currentActionHome sesuai
+       tapak furnitur resminya.
+   (5) GAMBAR tungku tetap digambar drawFurnaceAt di dalam petaknya
+       sendiri (±26px badan + plakat nama, sama seperti penanda tempat
+       lain) dan petak tungku memang tidak padat — yang memblokir murni
+       PRIORITAS tombol aksi, bukan gambar/tabrakannya.
+
+   PERBAIKAN (bedah minimal, pola pembungkus seperti patch-patch
+   sebelumnya): currentAction dibungkus — bila aksi pemenang adalah
+   tungku tetap (id "tungku") TETAPI pemain sebenarnya TIDAK sedang
+   berdiri di petak tungku / petak tetangganya (jarak ke pusat tungku
+   > 1,6 petak — konvensi jarak yang sama dengan tungku luar halaman),
+   maka klaim tungku MENGALAH ke pesaing yang benar dengan urutan
+   prioritas bawaan game sendiri: (a) titik meditasi qiRateAt, lalu
+   (b) NPC terdekat dalam radius bicara 2,5 petak. Bila tak ada pesaing,
+   aksi tungku tetap tampil seperti semula (akses meracik dari jarak
+   menengah tidak berubah). Berdiri tepat di depan tungku (≤1,6 petak)
+   → tungku selalu menang, seperti yang pemain maksudkan.
+   Fungsi meracik pil TIDAK disentuh sama sekali: PILL_RECIPES, bahan,
+   hasil & handler data-pillcraft persis seperti sebelumnya. */
+PATCH_VER=63;
+var PATCH_SUBTITLE="Hotfix Tungku Pil — Tak Lagi Menutupi Interaksi di Sekitarnya";
+var PATCH_NOTES_LATEST63=[
+  "⚗️ <b>Hotfix Tungku Pil!</b> Tungku tak lagi menutupi interaksi di sekitarnya: berdiri di dekat tungku, tombol aksimu kini mengutamakan warga yang bisa diajak bicara & titik meditasi di sampingnya. Tungku Pil tetap muncul saat kamu benar-benar berdiri di depannya — atau saat tak ada hal lain di dekatmu.",
+  "🧘 Titik meditasi <b>Samping Tungku Pil</b> & <b>Taman Plaza</b> bisa dipakai lagi — dulu tombolnya selalu berubah jadi Tungku Pil sebelum sempat duduk bersila.",
+  "✅ Meracik pil <b>tidak berubah sama sekali</b>: resep, bahan & hasil pil persis seperti sebelumnya, di semua tungku (plaza, ibu kota & halaman rumahmu)."
+];
+try{
+  PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3);
+  PATCH_NOTES_LATEST=PATCH_NOTES_LATEST63;
+  PATCH_NOTES_LATEST63.forEach(function(n){ PATCH_NOTES.push(n); });
+}catch(e){}
+try{
+  SYS_GUIDE.push({icon:"⚗️",title:"Tungku Pil — Perbaikan Interaksi (PATCH 63)",where:"Tungku Pil tetap: plaza Desa Awal & tiap ibu kota · Tungku luar halaman di kavlingmu · panel ⚗️ Tungku Pil.",how:"Sesudah hotfix ini, area klaim Tungku Pil hanya petaknya sendiri & petak tetangganya: berdiri tepat di depan tungku → tombol ⚗️ Tungku Pil; berdiri agak jauh di dekatnya → tombol aksi mengutamakan titik meditasi di samping tungku atau warga dalam jangkauan bicara, dan Tungku Pil tetap tampil bila tak ada hal lain di dekatmu. Meracik pil sama persis: Pil Qi (2 Herba + 1 Jamur), Pil Kekuatan (2 Jamur + 1 Beri), Pil Langkah Angin (2 Bunga + 1 Herba), Pil Persik Abadi (1 Persik Abadi + 1 Herba + 1 Madu) — pil diminum dari menu Tas.",req:"Tanpa syarat — perbaikan berlaku otomatis di semua lokasi tungku.",goto:"kultivasi"});
+}catch(e){}
+
+/* tungku tetap terdekat dari pemain: {fu, d} dengan d dalam piksel ke pusat petak tungku */
+function tungkuNear63(){
+  if(typeof S==="undefined"||!S||typeof PILL_FURNACES==="undefined")return null;
+  var best=null, bd=1e18;
+  for(var i=0;i<PILL_FURNACES.length;i++){ var fu=PILL_FURNACES[i];
+    var d=Math.hypot((fu.x+0.5)*TS-S.x,(fu.y+0.5)*TS-S.y);
+    if(d<bd){ bd=d; best=fu; } }
+  return best?{fu:best,d:bd}:null;
+}
+/* NPC terdekat dalam radius bicara 2,5 petak — cermin persis cadangan di currentAction bawaan */
+function tungkuNpcNear63(){
+  if(typeof S==="undefined"||!S||typeof NPCS==="undefined")return null;
+  var nearNpc=null, nearNd=2.5*TS;
+  for(var ni=0;ni<NPCS.length;ni++){ var nn=NPCS[ni]; var nd2=Math.hypot(nn.x-S.x,nn.y-S.y); if(nd2<nearNd){ nearNd=nd2; nearNpc=nn; } }
+  return nearNpc;
+}
+try{
+  var _ca63=currentAction;
+  currentAction=function(){
+    var a=_ca63.apply(null,arguments);
+    try{
+      if(a&&a.id==="tungku"&&typeof S!=="undefined"&&S){
+        var nf=tungkuNear63();
+        if(nf&&nf.d>1.6*TS){ /* pemain TIDAK di petak tungku/tetangganya → klaim tungku mengalah */
+          var spot=(typeof qiRateAt==="function")?qiRateAt():null;
+          if(spot)return {id:"med",label:"🧘 Meditasi",hint:"Tempat ber-Qi tinggi: "+spot.name+" — duduk bersila & serap Qi",fn:function(){ startMeditation(spot); }};
+          var npc=tungkuNpcNear63();
+          if(npc)return {id:"talk",label:"Bicara",hint:npc.name+" · "+npc.title+" (dalam jangkauan bicara)",fn:(function(n2){ return function(){ talkNpc(n2); }; })(npc)};
+        }
+      }
+    }catch(e){}
+    return a;
+  };
+}catch(e){}
+
+/* Bukti di dalam build: hotfix tungku PATCH 63 terpasang. */
+window.__p63Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST63.length,
+  claimTiles:1.6,
+  wrapped:String(currentAction).indexOf("tungkuNear63")>=0,
+  recipes:PILL_RECIPES.map(function(r){ return r.id; }).join(","),
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* ================= SUITE REGRESI HEADLESS PATCH 63 =================
+   Pola sama seperti suite 52–62: TANPA timer pemicu & menolak jalan tanpa
+   gerbang ganda pengembang PATCH 52 — di build produksi suite ini mati
+   total. Skenario: (A) versi & catatan rilis maks 3 poin; (B) berdiri
+   TEPAT di depan tungku tetap (≤1,6 petak) → aksi tetap Tungku Pil;
+   (C) berdiri 2–3 petak dari tungku di titik Qi samping tungku → aksi
+   Meditasi menang (dulu selalu ketutup tungku); (D) berdiri di radius
+   tungku dengan warga dalam jangkauan bicara & tanpa titik Qi → aksi
+   Bicara menang; (E) berdiri di radius tungku tanpa pesaing apa pun →
+   Tungku Pil tetap tampil (akses meracik dari jarak menengah utuh);
+   (F) panel Tungku Pil menutup bersih: tombol ✕ & klik latar bekerja,
+   tak ada lapisan .sheet.open tersisa; (G) meracik pil tetap jalan
+   persis: bahan terkurangi tepat, pil masuk tas, panel me-render ulang
+   tetap terbuka; tombol Ramu nonaktif saat bahan kurang; (H) REGRESI
+   56–62 tetap utuh. Posisi uji dicari dinamis di sekitar tungku Desa
+   Awal (petak hadapan harus bersih lewat facedTile + proxCandidates
+   kosong), semua NPC diparkir jauh & dikembalikan, FIX_QI dikosongkan
+   sesaat hanya untuk skenario (D)/(E) lalu dipulihkan — fbOk=false,
+   db asli tak disentuh. */
+window.__patch63TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch63Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevFbOk, prevS, prevStarted, prevSheet, prevNpcPos=null, prevFixQi=null;
+  try{ prevFbOk=fbOk; prevS=S; prevStarted=started; prevSheet=curSheet; }catch(e){}
+  function finish63(){
+    try{ fbOk=prevFbOk; S=prevS; started=prevStarted; curSheet=prevSheet;
+      if(prevNpcPos)for(var ri=0;ri<NPCS.length;ri++){ NPCS[ri].x=prevNpcPos[ri][0]; NPCS[ri].y=prevNpcPos[ri][1]; }
+      if(prevFixQi)FIX_QI=prevFixQi;
+      document.getElementById("sheet").classList.remove("open");
+    }catch(e){}
+    window.__patch63Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 63 (Hotfix Tungku Pil): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  function regresi63(){
+    ck("regresi-62-alignment",typeof alignTier62==="function"&&typeof devResolve62==="function"&&!!window.__p62Proof);
+    ck("regresi-61-pohon-kompos",typeof g61==="function"&&!!window.__p61Proof);
+    ck("regresi-60-crafting-pagar",typeof doCraft60==="function"&&typeof ff60CanPlace==="function"&&typeof oreForbidden60==="function");
+    ck("regresi-59-58-46",typeof bk46Open==="function"&&typeof plotGateAt==="function"&&(typeof window.__p58Proof!=="undefined"||typeof window.__patch58TestRun==="function"));
+    ck("regresi-fondasi-kultivasi",typeof startMeditation==="function"&&typeof stopMeditation==="function"&&typeof qiRateAt==="function"&&typeof cultActionHook==="function");
+    ck("bukti-p63-terpasang",!!window.__p63Proof&&window.__p63Proof.ver>=63&&window.__p63Proof.wrapped===true);
+  }
+  /* cari posisi pemain bersih pada offset petak (dx,dy) dari tungku: petak
+     hadapan tanpa aksi bawaan apa pun & tanpa kandidat proksimitas */
+  function cleanSpot63(F,dx,dy,dir){
+    S.x=(F.x+dx)*TS+20; S.y=(F.y+dy)*TS+14; S.dir=dir;
+    var f=facedTile();
+    if(f.npc||f.building||f.gate||f.ore||f.forage||f.tree||f.plot||f.sign||f.tpstone||f.landmark||f.fish||f.scare||f.fallPool)return false;
+    if(plotAt(F.x+dx,F.y+dy))return false;
+    var pc=proxCandidates();
+    return pc.length===0;
+  }
+  try{
+    /* (A) versi & catatan rilis */
+    ck("versi-naik-63",PATCH_VER>=63&&PATCH_NOTES_LATEST===PATCH_NOTES_LATEST63);
+    ck("catatan-rilis-maks-3",PATCH_NOTES_LATEST63.length>=1&&PATCH_NOTES_LATEST63.length<=3);
+    try{ fbOk=false; }catch(e){}
+    S=defaultState(); S.name="Petani Uji63"; S.faction="Shu"; S.coins=1000; S.energy=100; S._loaded=true;
+    started=true;
+    var F=PILL_FURNACES[0]; /* tungku plaza Desa Awal */
+    ck("tungku-tetap-ada",!!F&&F.name==="Desa Awal");
+    /* parkir semua NPC jauh-jauh supaya tak mengganggu skenario */
+    prevNpcPos=NPCS.map(function(n){ return [n.x,n.y]; });
+    for(var pi=0;pi<NPCS.length;pi++){ NPCS[pi].x=60000*TS; NPCS[pi].y=60000*TS; }
+    /* (B) tepat di depan tungku → Tungku Pil tetap menang */
+    var dirs63={ "1,0":"right","-1,0":"left","0,1":"down","0,-1":"up" }; /* hadap ke LUAR tungku: aksi tungku datang dari proksimitas hook, bukan petak hadapan — petak tungku sendiri tak ikut tersapu cek hadapan */
+    var adj63=[[1,0],[-1,0],[0,1],[0,-1]], adjOk=false;
+    for(var ai=0;ai<adj63.length&&!adjOk;ai++){ var ao=adj63[ai];
+      if(cleanSpot63(F,ao[0],ao[1],dirs63[ao[0]+","+ao[1]])){ var aa=currentAction(); adjOk=!!aa&&aa.id==="tungku"; } }
+    ck("di-depan-tungku-tetap-tungku",adjOk);
+    /* (C) 2–3 petak dari tungku, di titik Qi samping tungku → Meditasi menang */
+    var far63=[[3,0],[-3,0],[0,3],[0,-3],[2,2],[-2,2],[2,-2],[-2,-2],[3,1],[1,3]], medOk=false, farSpot=null;
+    for(var fi2=0;fi2<far63.length&&!medOk;fi2++){ var fo=far63[fi2];
+      if(!cleanSpot63(F,fo[0],fo[1],"down"))continue;
+      var nfC=tungkuNear63(); if(!nfC||nfC.d<=1.6*TS||nfC.d>3.1*TS)continue;
+      if(!qiRateAt())continue;
+      var ab=currentAction(); if(ab&&ab.id==="med"){ medOk=true; farSpot=fo; } }
+    ck("titik-qi-samping-tungku-bisa-meditasi",medOk);
+    if(farSpot){
+      /* (D) posisi sama, titik Qi dimatikan sesaat + warga di jangkauan bicara → Bicara menang */
+      prevFixQi=FIX_QI; FIX_QI=[];
+      cleanSpot63(F,farSpot[0],farSpot[1],"down");
+      var npcT=NPCS[0]; npcT.x=S.x+TS; npcT.y=S.y; /* 1 petak di samping pemain, bukan di petak hadapan (hadap down) */
+      var ac=currentAction();
+      ck("warga-dekat-tungku-bisa-diajak-bicara",!!ac&&ac.id==="talk"&&!qiRateAt());
+      /* (E) warga diparkir lagi, tanpa pesaing → Tungku Pil tetap tampil dari jarak menengah */
+      npcT.x=60000*TS; npcT.y=60000*TS;
+      var ad=currentAction();
+      ck("tanpa-pesaing-tungku-tetap-tampil",!!ad&&ad.id==="tungku");
+      FIX_QI=prevFixQi; prevFixQi=null;
+    } else { ck("warga-dekat-tungku-bisa-diajak-bicara",false); ck("tanpa-pesaing-tungku-tetap-tampil",false); }
+    /* (F) panel menutup bersih */
+    openSheet("tungku");
+    ck("panel-tungku-terbuka",$("sheet").classList.contains("open")&&curSheet==="tungku");
+    $("sheetX").click();
+    ck("tombol-x-menutup-panel",!$("sheet").classList.contains("open"));
+    openSheet("tungku");
+    var ev63=document.createEvent("MouseEvents"); ev63.initEvent("click",true,true);
+    $("sheet").dispatchEvent(ev63); /* target = elemen latar #sheet itu sendiri */
+    ck("klik-latar-menutup-panel",!$("sheet").classList.contains("open"));
+    ck("tak-ada-lapisan-panel-tersisa",document.querySelectorAll(".sheet.open").length===0);
+    /* (G) meracik pil tetap jalan persis */
+    S.bag={herba:2,jamur:1};
+    openSheet("tungku");
+    var btn63=document.querySelector('#sheetBody button[data-pillcraft="pilqi"]');
+    ck("tombol-ramu-aktif-saat-bahan-cukup",!!btn63&&!btn63.disabled);
+    if(btn63)btn63.click();
+    ck("ramu-pilqi-bahan-terkurangi-tepat",(S.bag.pilqi||0)===1&&!S.bag.herba&&!S.bag.jamur);
+    ck("panel-render-ulang-tetap-terbuka",$("sheet").classList.contains("open")&&curSheet==="tungku");
+    openSheet("tungku");
+    var btn63b=document.querySelector('#sheetBody button[data-pillcraft="pilqi"]');
+    ck("tombol-ramu-nonaktif-saat-bahan-kurang",!!btn63b&&!!btn63b.disabled);
+    $("sheetX").click();
+    regresi63();
+    return finish63();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false; regresi63(); return finish63();
+  }
+};
+</script>
 </body>
 </html>
