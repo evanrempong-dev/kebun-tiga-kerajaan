@@ -23934,6 +23934,1002 @@ setTimeout(function(){
     window.__patch40TestRun();
   }catch(e){}
 },160000);
+
+/* ================= PATCH 41 — GELOMBANG SOSIAL & KOMUNITAS =================
+   "1000 FITUR" BAGIAN 1 (perintah pemilik) di atas PATCH 40. Empat belas
+   sistem sosial & cozy dalam SATU panel: 🤝 Komunitas (dari Balai Desa /
+   panel Misi → tombol Komunitas & Sosial).
+   NODE RTDB BARU (didokumentasikan juga di RTDB_RULES untuk ditempel
+   pemilik ke Firebase Console):
+   • communityGoal41/{pekan} — Tujuan Bersama: {type,label,target,total,
+     contrib:{pid:{n,name}}, claimed:{pid:1}}. Kontribusi ditulis lewat
+     TRANSAKSI dari delta statistik lokal; klaim hadiah lewat transaksi
+     pada claimed/{pid} — anti-dobel.
+   • caravan41/{orderId} — Pesanan Karavan per jendela 12 jam:
+     {item,need,total,contrib,claimed,done}. Sumbangan & klaim sama-sama
+     transaksi; klaim gagal (belum tuntas/belum ambang) tidak mengubah apa pun.
+   • guruMurid41/{pidMurid} — tautan Guru–Murid {guru,guruName,muridName,
+     since,lastLevel}. Sekali aktif per murid (transaksi menolak tautan
+     kedua); bonus guru dibayar per level BARU (lastLevel dijaga transaksi)
+     sebagai entri koin di mailBox41 guru.
+   • kosRatings41/{pidPemilik}/{pidPenilai} — {stars,text,name,ts}; satu
+     rating per penilai per kos (kunci ganda), bisa diubah (tulis ulang
+     kunci yang sama). Rata-rata tampil di Kartu Warga & panel pemilik;
+     rata-rata ≥4 menaikkan sewa kos +25% (≥3: +10%).
+   • mailBox41/{pid}/{key} — Kotak Surat: {type:"surat"|"kado"|"koin",
+     from,fromName,text?,item?,qty?,amount?,label?,ts,claimed?}. Kado/koin
+     diklaim lewat transaksi claimed=1 lalu entri dihapus — anti-dobel.
+   • plazaBoard41/{pid} — Papan Pengumuman: SATU posting aktif per pemain
+     (kunci = pid), {name,text,ts,exp}; kedaluwarsa 24 jam disaring saat baca.
+   • duo41/{pid} — ajakan emote berdua sesaat {from,fromName,kind,ts}.
+   • lantern41/{key} — peristiwa lentera terbang {name,x,y,ts} (sesaat).
+   State lokal persisten hidup di S.g100.c41 (ikut snapshot lewat g100):
+   batas surat harian, tahun klaim ultah, album foto (maks 8), buket
+   dekorasi rumah, baseline statistik untuk kontribusi tujuan bersama. */
+PATCH_VER=41;
+var PATCH_SUBTITLE="Gelombang Sosial & Komunitas";
+var PATCH_NOTES_LATEST41=[
+  "🤝 <b>Panel Komunitas & Sosial baru!</b> Buka dari Balai Desa / panel Misi: 🏛️ <b>Tujuan Bersama</b> mingguan se-desa & 🐪 <b>Pesanan Karavan</b> — kerja bareng, semua penyumbang dapat hadiah, klaim aman anti-dobel.",
+  "🎓 <b>Guru–Murid</b> & ⭐ <b>Rating Kos</b>: angkat guru untuk +5% EXP (murid naik level, gurunya kecipratan koin!), dan beri bintang + ulasan ke Rumah Kos pemain lain — kos berbintang sewanya lebih mahal.",
+  "🎁 <b>Kado Berpita</b> & ✉️ <b>Surat Pos</b>: kirim item tasmu sebagai kado (dibuka dengan animasi pita!) atau surat ke pemain mana pun, termasuk yang sedang offline — semua lewat Kotak Surat di panel Komunitas.",
+  "📣 <b>Papan Pengumuman Plaza</b>, 🤝 <b>emote berdua</b> (tos & lambai bareng teman di dekatmu), dan 🎂 <b>ulang tahun karakter</b> berhadiah + lencana 🎂 di profilmu seharian penuh.",
+  "🏮 <b>Lentera Terbang</b> di malam hari, 🎐 <b>Ayunan Plaza</b>, 💐 rangkai bunga jadi buket dekorasi rumah, 📸 <b>Album Foto</b> untuk jepretan Mode Foto, dan 💑 masak berdua dengan pasangan di dapur yang sama memberi hasil dobel!"
+];
+try{
+  PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3);
+  PATCH_NOTES_LATEST=PATCH_NOTES_LATEST41;
+  PATCH_NOTES_LATEST41.forEach(function(n){ PATCH_NOTES.push(n); });
+}catch(e){}
+try{
+  SYS_GUIDE.push({icon:"🤝",title:"Komunitas & Sosial — Tujuan Bersama, Karavan, Surat & Kado",where:"Panel 🤝 Komunitas & Sosial — tombolnya ada di panel Misi / Balai Desa.",how:"TUJUAN BERSAMA: target se-desa berganti tiap pekan (panen/ikan/tambang/koin) — semua aktivitasmu tercatat otomatis sebagai kontribusi; target tercapai = semua penyumbang bisa klaim hadiah (anti-dobel). PESANAN KARAVAN: papan pesanan 12-jaman — sumbang barang dari tasmu; pesanan tuntas = penyumbang teratas 400 🪙 & semua di atas ambang 150 🪙. KADO BERPITA: kirim item tas (item eksklusif tak bisa dikado) ke pemain mana pun — penerima membukanya dengan animasi pita. SURAT POS: surat teks ke pemain mana pun (maks 10/hari), dibaca dari Kotak Surat yang sama. PAPAN PENGUMUMAN PLAZA: 1 posting aktif per pemain, kedaluwarsa 24 jam. LENTERA TERBANG: beli 40 🪙, lepas malam hari di plaza / tepi danau — terlihat semua pemain. AYUNAN PLAZA di dekat air mancur. ALBUM FOTO: jepretan Mode Foto otomatis tersimpan (maks 8).",req:"Semua klaim, tautan & rating dijaga transaksi server — tidak bisa dobel.",goto:"misi"});
+  SYS_GUIDE.push({icon:"🎓",title:"Guru–Murid & Rating Kos",where:"Panel 🤝 Komunitas (Guru–Murid) & 🪪 Kartu Warga pemain lain (Rating Kos).",how:"GURU–MURID: angkat 1 pemain jadi gurumu dari panel Komunitas — selama tautan aktif kamu +5% EXP, dan tiap kamu naik level gurumu menerima bonus 100 🪙 per level lewat Kotak Surat. Putus tautan (oleh murid atau guru) berbayar 500 🪙. RATING KOS: kunjungi Kartu Warga pemilik Rumah Kos → beri 1–5 bintang + ulasan singkat (satu rating per pemain, bisa diubah). Rata-rata tampil di kartu & profil pemilik; kos dengan rata-rata ≥4 bintang sewanya +25%, ≥3 bintang +10% — kos bagus benar-benar lebih menarik!",req:"Satu guru aktif per pemain; rating hanya untuk kos yang sudah dibangun.",goto:"misi"});
+}catch(e){}
+try{
+  RTDB_RULES=RTDB_RULES.replace('    "dmSeen":','    "communityGoal41": { ".read": true, "$wk": { ".write": true } },\n    "caravan41": { ".read": true, "$oid": { ".write": true } },\n    "guruMurid41": { ".read": true, "$pid": { ".write": true } },\n    "kosRatings41": { ".read": true, "$pid": { ".write": true } },\n    "mailBox41": { "$pid": { ".read": true, ".write": true } },\n    "plazaBoard41": { ".read": true, "$pid": { ".write": true } },\n    "duo41": { "$pid": { ".read": true, ".write": true } },\n    "lantern41": { ".read": true, "$eid": { ".write": true } },\n    "dmSeen":');
+}catch(e){}
+try{ var st41=document.createElement("style"); st41.textContent="@keyframes c41rib{0%{transform:scale(.4) rotate(-8deg);opacity:0}55%{transform:scale(1.18) rotate(3deg);opacity:1}100%{transform:scale(1) rotate(0);opacity:1}}#c41Ribbon{animation:c41rib .55s ease-out}@keyframes c41float{0%{transform:translateY(0)}50%{transform:translateY(-7px)}100%{transform:translateY(0)}}"; document.head.appendChild(st41); }catch(e){}
+
+var C41={attached:false,goal:null,goalWk:"",car:null,carPrev:null,carId:"",carPrevId:"",board:{},mail:{},link:null,murids:{},myKos:{},myKosAvg:0,myKosN:0,lastDuoTs:0,lentSeen:{},swingUntil:0,swingFloatAt:0,remoteSwingAt:{},tickN:0,readMail:null,kosViewFor:"",kosViewData:null};
+window.__c41=C41;
+function c41(){ if(typeof S==="undefined"||!S)return null; if(!S.g100||typeof S.g100!=="object")S.g100={}; var g=S.g100; if(!g.c41||typeof g.c41!=="object")g.c41={mailDay:"",mailSent:0,bdayYear:0,album:[],buketHome:0,lastStats:null,goalWk:""}; var c=g.c41; if(!Array.isArray(c.album))c.album=[]; if(typeof c.mailSent!=="number")c.mailSent=0; if(typeof c.buketHome!=="number")c.buketHome=0; return c; }
+function c41Today(){ return new Date().toDateString(); }
+function c41WeekKey(d){ d=d||new Date(); var dt=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())); var day=(dt.getUTCDay()+6)%7; dt.setUTCDate(dt.getUTCDate()-day+3); var first=new Date(Date.UTC(dt.getUTCFullYear(),0,4)); var wk=1+Math.round(((dt-first)/86400000-3+((first.getUTCDay()+6)%7))/7); return dt.getUTCFullYear()+"-W"+(wk<10?"0":"")+wk; }
+var GOAL41_TYPES=[
+  {key:"harvest",label:"🌾 Panen Raya Desa",target:1200,reward:300},
+  {key:"fish",label:"🎣 Tangkapan Ikan Desa",target:700,reward:300},
+  {key:"ores",label:"⛏️ Hasil Tambang Desa",target:500,reward:300},
+  {key:"earned",label:"🪙 Perputaran Koin Desa",target:50000,reward:250}
+];
+function c41GoalDef(wk){ var n=0; for(var i=0;i<wk.length;i++)n=(n*31+wk.charCodeAt(i))>>>0; return GOAL41_TYPES[n%GOAL41_TYPES.length]; }
+/* ---------- (1) Tujuan Bersama: kontribusi dari delta statistik ---------- */
+function c41FlushContrib(){
+  if(typeof fbOk==="undefined"||!fbOk||typeof db==="undefined"||!db||!S||!S.name||typeof started==="undefined"||!started)return;
+  var c=c41(); if(!c)return;
+  var wk=c41WeekKey();
+  var cur={harvest:(S.stats&&S.stats.harvest)||0,fish:(S.stats&&S.stats.fish)||0,ores:(S.stats&&S.stats.ores)||0,earned:Math.floor((S.stats&&S.stats.earned)||0)};
+  if(!c.lastStats||c.goalWk!==wk){ c.lastStats=cur; c.goalWk=wk; try{ queueSave(); }catch(e){} return; }
+  var def=c41GoalDef(wk), d=cur[def.key]-(c.lastStats[def.key]||0);
+  c.lastStats=cur;
+  if(d<=0)return;
+  try{ queueSave(); }catch(e){}
+  try{
+    db.ref("communityGoal41/"+wk).transaction(function(cur2){
+      if(!cur2)cur2={type:def.key,label:def.label,target:def.target,total:0,contrib:{},claimed:{}};
+      cur2.total=(cur2.total||0)+d;
+      if(!cur2.contrib)cur2.contrib={};
+      var me=cur2.contrib[PID]||{n:0,name:S.name};
+      me.n=(me.n||0)+d; me.name=S.name; cur2.contrib[PID]=me;
+      return cur2;
+    });
+  }catch(e){}
+}
+function c41ClaimGoal(){
+  var wk=c41WeekKey(), g=C41.goal, def=c41GoalDef(wk);
+  if(!g||(g.total||0)<(g.target||def.target)){ toast("🏛️ Tujuan bersama pekan ini belum tercapai — kontribusimu tetap tercatat!"); return false; }
+  if(!g.contrib||!g.contrib[PID]||!(g.contrib[PID].n>0)){ toast("🏛️ Hadiah tujuan bersama hanya untuk pemain yang ikut menyumbang pekan ini."); return false; }
+  if(g.claimed&&g.claimed[PID]){ toast("🏛️ Hadiah tujuan bersama pekan ini sudah kamu klaim."); return false; }
+  if(typeof fbOk==="undefined"||!fbOk){ toast("Mode offline — klaim butuh sambungan desa."); return false; }
+  db.ref("communityGoal41/"+wk+"/claimed/"+PID).transaction(function(cur){ if(cur)return undefined; return 1; }).then(function(res){
+    if(res&&res.committed){
+      S.coins+=def.reward; if(S.stats)S.stats.earned=(S.stats.earned||0)+def.reward;
+      try{ addBag("umpan",3); }catch(e){}
+      try{ queueSave(); sfx("coin"); addFloat(S.x,S.y-54,"+"+def.reward+" 🪙 Tujuan Bersama!","#ffd94d"); }catch(e){}
+      toast("🏛️🎉 Tujuan Bersama tercapai & hadiahmu terklaim: +"+def.reward+" 🪙 & 3 🪱 Umpan. Kerja bareng se-desa memang beda!");
+      if(C41.goal){ if(!C41.goal.claimed)C41.goal.claimed={}; C41.goal.claimed[PID]=1; }
+    } else toast("🏛️ Hadiah tujuan bersama sudah kamu klaim.");
+    if(typeof curSheet!=="undefined"&&curSheet==="komunitas41")kom41Open();
+  }).catch(function(){ toast("Klaim gagal — sambungan bermasalah, coba lagi."); });
+  return true;
+}
+/* ---------- (2) Pesanan Karavan ---------- */
+var CAR41_ITEMS=[{item:"kayu",need:300},{item:"batu",need:260},{item:"bijih",need:120},{item:"bunga",need:160},{item:"herba",need:160},{item:"jamur",need:130},{item:"beri",need:130},{item:"kayu",need:450}];
+function c41CarIdx(off){ return Math.floor(Date.now()/43200000)+(off||0); }
+function c41CarDef(idx){ var m=CAR41_ITEMS.length; return CAR41_ITEMS[(((idx*7+3)%m)+m)%m]; }
+function c41CarDonate(qtyArg){
+  var idx=c41CarIdx(0), id="k"+idx, def=c41CarDef(idx);
+  var qty=qtyArg;
+  if(qty===undefined){ var el=document.getElementById("c41CarQty"); qty=el?parseInt(el.value,10)||10:10; }
+  if(C41.car&&C41.car.done){ toast("🐪 Pesanan karavan ini sudah tuntas — hadiah bisa diklaim, pesanan baru datang periode berikutnya."); return false; }
+  qty=Math.max(1,Math.min(qty|0||1,(S.bag[def.item]||0)));
+  if(qty<=0){ toast("🐪 Tasmu tidak punya "+itemName(def.item)+" untuk disumbang."); try{ sfx("error"); }catch(e){} return false; }
+  if(typeof fbOk==="undefined"||!fbOk){ toast("Mode offline — karavan butuh sambungan desa."); return false; }
+  addBag(def.item,-qty); try{ queueSave(); }catch(e){}
+  db.ref("caravan41/"+id).transaction(function(cur){
+    if(!cur)cur={item:def.item,need:def.need,total:0,contrib:{},claimed:{},done:0};
+    if(cur.done)return undefined;
+    cur.total=(cur.total||0)+qty;
+    if(!cur.contrib)cur.contrib={};
+    var me=cur.contrib[PID]||{n:0,name:S.name};
+    me.n=(me.n||0)+qty; me.name=S.name; cur.contrib[PID]=me;
+    if(cur.total>=(cur.need||def.need))cur.done=1;
+    return cur;
+  }).then(function(res){
+    if(res&&res.committed){ toast("🐪 Kamu menyumbang "+qty+"× "+itemName(def.item)+" ke Pesanan Karavan. Terima kasih, warga dermawan!"); try{ sfx("pop"); }catch(e){} }
+    else { addBag(def.item,qty); try{ queueSave(); }catch(e){} toast("🐪 Pesanan ternyata baru saja tuntas — sumbanganmu dikembalikan utuh ke tas."); }
+    if(typeof curSheet!=="undefined"&&curSheet==="komunitas41")kom41Open();
+  }).catch(function(){ addBag(def.item,qty); try{ queueSave(); }catch(e){} toast("🐪 Sumbangan gagal terkirim — barang dikembalikan ke tasmu."); });
+  return true;
+}
+function c41ClaimCar(id){
+  var o=(id===C41.carId)?C41.car:C41.carPrev;
+  if(!o||!o.done){ toast("🐪 Pesanan ini belum tuntas."); return false; }
+  var me=o.contrib&&o.contrib[PID];
+  if(!me||!me.n){ toast("🐪 Kamu tidak menyumbang pada pesanan ini — hadiah hanya untuk penyumbang."); return false; }
+  if(o.claimed&&o.claimed[PID]){ toast("🐪 Hadiah karavan pesanan ini sudah kamu klaim."); return false; }
+  var top=0; for(var k in o.contrib)top=Math.max(top,(o.contrib[k]||{}).n||0);
+  var threshold=Math.max(5,Math.ceil((o.need||0)*0.05));
+  var isTop=me.n>=top;
+  if(!isTop&&me.n<threshold){ toast("🐪 Sumbanganmu ("+me.n+") belum mencapai ambang hadiah "+threshold+" untuk pesanan ini."); return false; }
+  var amt=isTop?400:150;
+  if(typeof fbOk==="undefined"||!fbOk){ toast("Mode offline — klaim butuh sambungan desa."); return false; }
+  db.ref("caravan41/"+id+"/claimed/"+PID).transaction(function(cur){ if(cur)return undefined; return 1; }).then(function(res){
+    if(res&&res.committed){
+      S.coins+=amt; if(S.stats)S.stats.earned=(S.stats.earned||0)+amt;
+      try{ queueSave(); sfx("coin"); addFloat(S.x,S.y-54,"+"+amt+" 🪙 Karavan!","#ffd94d"); }catch(e){}
+      toast(isTop?("🐪🏆 Kamu penyumbang TERATAS Pesanan Karavan! Hadiah "+amt+" 🪙 terklaim."):("🐪 Hadiah penyumbang Pesanan Karavan terklaim: +"+amt+" 🪙."));
+      if(!o.claimed)o.claimed={}; o.claimed[PID]=1;
+    } else toast("🐪 Hadiah karavan pesanan ini sudah kamu klaim.");
+    if(typeof curSheet!=="undefined"&&curSheet==="komunitas41")kom41Open();
+  }).catch(function(){ toast("Klaim gagal — sambungan bermasalah, coba lagi."); });
+  return true;
+}
+/* ---------- (3) Guru–Murid ---------- */
+function c41SetGuru(gidArg){
+  var gid=gidArg;
+  if(!gid){ var sel=document.getElementById("c41GuruSel"); gid=sel?sel.value:""; }
+  if(!gid||gid===PID){ toast("🎓 Pilih pemain lain sebagai gurumu dulu."); return false; }
+  if(C41.link&&C41.link.guru){ toast("🎓 Kamu sudah punya guru ("+(C41.link.guruName||"")+") — putus tautan dulu (500 🪙) bila mau berganti."); return false; }
+  if(typeof fbOk==="undefined"||!fbOk){ toast("Mode offline — tautan guru butuh sambungan desa."); return false; }
+  var pr=(typeof profilesCache!=="undefined"&&profilesCache[gid])||{};
+  db.ref("guruMurid41/"+PID).transaction(function(cur){
+    if(cur&&cur.guru)return undefined;
+    return {guru:gid,guruName:pr.name||"Petani",muridName:S.name,since:Date.now(),lastLevel:S.level||1};
+  }).then(function(res){
+    if(res&&res.committed){ C41.link={guru:gid,guruName:pr.name||"Petani",muridName:S.name,since:Date.now(),lastLevel:S.level||1}; toast("🎓 "+(pr.name||"Pemain itu")+" kini GURUMU! Selama tautan aktif: +5% EXP untukmu, dan tiap kamu naik level gurumu menerima bonus koin."); try{ sfx("levelup"); }catch(e){} }
+    else toast("🎓 Tautan gagal — kamu ternyata sudah tercatat punya guru.");
+    if(typeof curSheet!=="undefined"&&curSheet==="komunitas41")kom41Open();
+  }).catch(function(){ toast("🎓 Gagal menyambung ke server desa."); });
+  return true;
+}
+function c41BreakLink(muridPid){
+  var isMine=muridPid===PID;
+  var link=isMine?C41.link:C41.murids[muridPid];
+  if(!link){ toast("🎓 Tautan itu sudah tidak ada."); return false; }
+  if(S.coins<500){ toast("🎓 Putus tautan butuh 500 🪙 — koinmu kurang."); try{ sfx("error"); }catch(e){} return false; }
+  if(typeof fbOk==="undefined"||!fbOk){ toast("Mode offline — putus tautan butuh sambungan desa."); return false; }
+  S.coins-=500; try{ queueSave(); }catch(e){}
+  db.ref("guruMurid41/"+muridPid).remove().then(function(){
+    toast("🎓 Tautan guru–murid resmi diputus (biaya 500 🪙). Semoga ilmu yang didapat tetap melekat!");
+    if(isMine)C41.link=null; else delete C41.murids[muridPid];
+    if(typeof curSheet!=="undefined"&&curSheet==="komunitas41")kom41Open();
+  }).catch(function(){ S.coins+=500; try{ queueSave(); }catch(e){} toast("🎓 Gagal memutus tautan — koinmu dikembalikan."); });
+  return true;
+}
+function c41GuruBonus(newLevel){
+  var link=C41.link;
+  if(!link||!link.guru||typeof fbOk==="undefined"||!fbOk||typeof db==="undefined"||!db)return false;
+  var guruPid=link.guru, paid=false;
+  db.ref("guruMurid41/"+PID).transaction(function(cur){
+    if(!cur||cur.guru!==guruPid)return undefined;
+    var ll=cur.lastLevel||0;
+    if(ll>=newLevel)return undefined;
+    var cp={}; for(var k in cur)cp[k]=cur[k];
+    cp.lastLevel=newLevel;
+    paid=100*(newLevel-ll);
+    return cp;
+  }).then(function(res){
+    if(res&&res.committed&&paid>0){
+      try{ db.ref("mailBox41/"+guruPid).push({type:"koin",amount:paid,from:PID,fromName:S.name,label:"Bonus guru — muridmu "+S.name+" naik ke Lv."+newLevel,ts:Date.now()}); }catch(e){}
+    }
+  }).catch(function(){});
+  return true;
+}
+try{
+  var _gainXp41=gainXp;
+  gainXp=function(n){
+    if(typeof S==="undefined"||!S)return _gainXp41(n);
+    if(C41.link&&C41.link.guru)n=Math.round(n*1.05); /* buff EXP murid +5% selama tautan aktif */
+    var lv0=S.level||1;
+    var r=_gainXp41(n);
+    try{ if((S.level||1)>lv0)c41GuruBonus(S.level); }catch(e){}
+    return r;
+  };
+}catch(e){}
+/* ---------- (4) Rating Kos ---------- */
+function c41KosAvg(ratings){ var s=0,n=0; if(ratings)for(var k in ratings){ var r=ratings[k]; if(r&&r.stars){ s+=+r.stars||0; n++; } } return {avg:n?Math.round(s/n*10)/10:0,n:n}; }
+function c41RateKos(wid,stars){
+  if(!wid||wid===PID)return false;
+  stars=Math.max(1,Math.min(5,stars|0||5));
+  var el=document.getElementById("c41KosRev"); var txt=(el?el.value:"").trim().slice(0,80);
+  if(typeof fbOk==="undefined"||!fbOk){ toast("Mode offline — rating butuh sambungan desa."); return false; }
+  db.ref("kosRatings41/"+wid+"/"+PID).set({stars:stars,text:txt,name:S.name,ts:Date.now()}).then(function(){
+    toast("⭐ Rating "+stars+"★ untuk Rumah Kos tersimpan. Terima kasih sudah menilai!");
+    try{ sfx("pop"); }catch(e){}
+    C41.kosViewData=null;
+    if(typeof curSheet!=="undefined"&&curSheet==="warga")try{ openSheet("warga"); }catch(e){}
+  }).catch(function(){ toast("⭐ Gagal menyimpan rating — coba lagi."); });
+  return true;
+}
+function c41LoadKosView(wid){
+  C41.kosViewFor=wid;
+  if(typeof fbOk==="undefined"||!fbOk)return;
+  db.ref("kosRatings41/"+wid).once("value").then(function(snap){
+    C41.kosViewData=snap.val()||{};
+    var box=document.getElementById("c41KosView");
+    if(box&&typeof curSheet!=="undefined"&&curSheet==="warga"&&curWargaId===wid)box.innerHTML=c41KosViewHtml(wid);
+  }).catch(function(){});
+}
+function c41KosViewHtml(wid){
+  var data=C41.kosViewData||{}, a=c41KosAvg(data), mine=data[PID]||null;
+  var h='<div class="d" style="margin-bottom:6px">'+(a.n?("⭐ Rata-rata <b>"+a.avg+"★</b> dari "+a.n+" penilaian pengunjung"+(a.avg>=4?" — kos papan atas, sewanya +25%!":a.avg>=3?" — sewanya +10% berkat reputasi baik.":"")):"Belum ada penilaian — jadilah pengunjung pertama yang menilai kos ini!")+"</div>";
+  var keys=Object.keys(data).sort(function(x,y){ return (data[y].ts||0)-(data[x].ts||0); }).slice(0,4);
+  keys.forEach(function(k){ var r=data[k]; h+='<div class="row"><div class="grow"><div class="t">'+"⭐".repeat(r.stars||0)+'</div><div class="d">“'+esc(r.text||"")+'” — '+esc(r.name||"Pengunjung")+"</div></div></div>"; });
+  h+='<div class="d" style="margin-top:6px">Beri bintang untuk kos ini'+(mine?(" (ratingmu sekarang: "+mine.stars+"★ — ketuk bintang lain untuk mengubahnya)"):"")+':</div><div class="chips">';
+  for(var s=1;s<=5;s++)h+='<button class="chip" data-c41rate="'+wid+":"+s+'">'+s+"★</button>";
+  h+='</div><input id="c41KosRev" maxlength="80" placeholder="Ulasan singkat (opsional)…" value="'+(mine?esc(mine.text||""):"")+'" style="width:100%;box-sizing:border-box;border-radius:9px;border:2px solid var(--wood);padding:8px 10px;font-size:14px;margin-top:6px">';
+  return h;
+}
+try{
+  var _kosRentDue41=kosRentDue20;
+  kosRentDue20=function(){
+    var d=_kosRentDue41();
+    if(d>0&&C41.myKosAvg>=4)d=Math.round(d*1.25); /* daya tarik kos: bintang tinggi = sewa lebih mahal */
+    else if(d>0&&C41.myKosAvg>=3)d=Math.round(d*1.10);
+    return d;
+  };
+}catch(e){}
+/* ---------- (5) Kado Berpita & (7) Surat Pos ---------- */
+var C41_GIFT_BLOCK=/kunci|tiket|quest/i;
+function c41Giftable(id){ return id&&!C41_GIFT_BLOCK.test(id)&&!(typeof NON_STACK_IDS!=="undefined"&&NON_STACK_IDS&&NON_STACK_IDS[id]); }
+function c41SendLetter(toArg,txtArg){
+  var to=toArg, txt=txtArg;
+  if(to===undefined){ var s1=document.getElementById("c41MailTo"); to=s1?s1.value:""; }
+  if(txt===undefined){ var s2=document.getElementById("c41MailText"); txt=s2?s2.value:""; }
+  txt=(txt||"").trim().slice(0,200);
+  if(!to||to===PID){ toast("✉️ Pilih pemain lain sebagai penerima surat."); return false; }
+  if(!txt){ toast("✉️ Tulis isi suratnya dulu."); return false; }
+  var c=c41(); if(!c)return false;
+  if(c.mailDay!==c41Today()){ c.mailDay=c41Today(); c.mailSent=0; }
+  if(c.mailSent>=10){ toast("✉️ Batas 10 surat per hari tercapai — kurir pos desa perlu istirahat. Coba lagi besok!"); return false; }
+  if(typeof fbOk==="undefined"||!fbOk){ toast("Mode offline — surat butuh sambungan desa."); return false; }
+  c.mailSent++; try{ queueSave(); }catch(e){}
+  var pr=(typeof profilesCache!=="undefined"&&profilesCache[to])||{};
+  db.ref("mailBox41/"+to).push({type:"surat",from:PID,fromName:S.name,text:txt,ts:Date.now()}).then(function(){
+    toast("✉️ Suratmu terkirim ke "+(pr.name||"penerima")+" — sampai meski dia sedang offline.");
+    try{ sfx("pop"); }catch(e){}
+    if(typeof curSheet!=="undefined"&&curSheet==="komunitas41")kom41Open();
+  }).catch(function(){ c.mailSent--; try{ queueSave(); }catch(e){} toast("✉️ Surat gagal terkirim — coba lagi."); });
+  return true;
+}
+function c41SendGift(toArg,itemArg,qtyArg){
+  var to=toArg, item=itemArg, qty=qtyArg;
+  if(to===undefined){ var s1=document.getElementById("c41GiftTo"); to=s1?s1.value:""; }
+  if(item===undefined){ var s2=document.getElementById("c41GiftItem"); item=s2?s2.value:""; }
+  if(qty===undefined){ var s3=document.getElementById("c41GiftQty"); qty=s3?parseInt(s3.value,10)||1:1; }
+  if(!to||to===PID){ toast("🎁 Pilih pemain lain sebagai penerima kado."); return false; }
+  if(!item||!c41Giftable(item)){ toast("🎁 Item itu tidak bisa dikado (item eksklusif/quest tinggal bersama pemiliknya)."); return false; }
+  qty=Math.max(1,Math.min(qty|0||1,(S.bag[item]||0)));
+  if(qty<=0){ toast("🎁 Kamu tidak punya "+itemName(item)+" di tas."); return false; }
+  if(typeof fbOk==="undefined"||!fbOk){ toast("Mode offline — kado butuh sambungan desa."); return false; }
+  addBag(item,-qty); try{ queueSave(); }catch(e){}
+  var pr=(typeof profilesCache!=="undefined"&&profilesCache[to])||{};
+  db.ref("mailBox41/"+to).push({type:"kado",from:PID,fromName:S.name,item:item,qty:qty,ts:Date.now()}).then(function(){
+    toast("🎁 Kado berpita berisi "+qty+"× "+itemName(item)+" terkirim ke "+(pr.name||"penerima")+"!");
+    try{ sfx("pop"); }catch(e){}
+    if(typeof curSheet!=="undefined"&&curSheet==="komunitas41")kom41Open();
+  }).catch(function(){ addBag(item,qty); try{ queueSave(); }catch(e){} toast("🎁 Kado gagal terkirim — isinya dikembalikan ke tasmu."); });
+  return true;
+}
+function c41Ribbon(m){
+  try{
+    var old=document.getElementById("c41Ribbon"); if(old)old.remove();
+    var d=document.createElement("div");
+    d.id="c41Ribbon";
+    d.style.cssText="position:fixed;left:50%;top:34%;transform:translate(-50%,-50%);z-index:9999;background:#fff8ec;border:3px solid #b3372a;border-radius:16px;padding:20px 26px;text-align:center;box-shadow:0 10px 34px rgba(0,0,0,.35);pointer-events:none";
+    d.innerHTML='<div style="font-size:52px">🎀</div><div style="font-weight:900;font-size:16px;color:#7a2b1d">Kado dibuka!</div><div style="font-size:14px">'+(m.qty||1)+"× "+itemName(m.item||"")+'</div><div style="font-size:12px;color:#8a6d3b">dari '+esc(m.fromName||"Warga Desa")+"</div>";
+    document.body.appendChild(d);
+    setTimeout(function(){ try{ d.remove(); }catch(e){} },2100);
+  }catch(e){}
+}
+function c41OpenMail(key){
+  var m=C41.mail[key]; if(!m)return false;
+  if(m.type==="surat"){ C41.readMail={fromName:m.fromName||"Warga",text:m.text||"",ts:m.ts||0}; if(typeof curSheet!=="undefined"&&curSheet==="komunitas41")kom41Open(); return true; }
+  if(typeof fbOk==="undefined"||!fbOk){ toast("Mode offline — membuka kotak butuh sambungan desa."); return false; }
+  db.ref("mailBox41/"+PID+"/"+key).transaction(function(cur){
+    if(!cur||cur.claimed)return undefined;
+    var cp={}; for(var k in cur)cp[k]=cur[k]; cp.claimed=1; return cp;
+  }).then(function(res){
+    if(res&&res.committed){
+      if(m.type==="kado"){ c41Ribbon(m); addBag(m.item,m.qty||1); toast("🎁 Kado dari "+(m.fromName||"warga")+": "+(m.qty||1)+"× "+itemName(m.item||"")+" masuk tasmu!"); try{ sfx("coin"); }catch(e){} }
+      else if(m.type==="koin"){ S.coins+=(m.amount||0); if(S.stats)S.stats.earned=(S.stats.earned||0)+(m.amount||0); toast("🪙 +"+(m.amount||0)+" koin — "+(m.label||"kiriman desa")+"."); try{ sfx("coin"); }catch(e){} }
+      try{ queueSave(); }catch(e){}
+      try{ db.ref("mailBox41/"+PID+"/"+key).remove(); }catch(e){}
+      delete C41.mail[key];
+    } else toast("📬 Isi kotak surat ini sudah diambil.");
+    if(typeof curSheet!=="undefined"&&curSheet==="komunitas41")kom41Open();
+  }).catch(function(){ toast("📬 Gagal membuka kotak surat — coba lagi."); });
+  return true;
+}
+function c41DelMail(key){
+  if(typeof fbOk==="undefined"||!fbOk)return false;
+  try{ db.ref("mailBox41/"+PID+"/"+key).remove(); }catch(e){}
+  delete C41.mail[key];
+  if(typeof curSheet!=="undefined"&&curSheet==="komunitas41")kom41Open();
+  return true;
+}
+/* ---------- (6) Papan Pengumuman Plaza ---------- */
+var BAD41=["anjing","bangsat","kontol","memek","ngentot","tolol","goblok","bajingan","fuck","shit","bitch","lonte","perek"];
+function c41Filter(txt){ var out=String(txt||""); BAD41.forEach(function(w){ out=out.replace(new RegExp(w,"gi"),"***"); }); return out; }
+function c41PostBoard(txtArg){
+  var txt=txtArg;
+  if(txt===undefined){ var el=document.getElementById("c41BoardText"); txt=el?el.value:""; }
+  txt=c41Filter((txt||"").trim()).slice(0,120);
+  if(!txt){ toast("📣 Tulis pengumumannya dulu (maks 120 huruf)."); return false; }
+  if(typeof fbOk==="undefined"||!fbOk){ toast("Mode offline — papan pengumuman butuh sambungan desa."); return false; }
+  db.ref("plazaBoard41/"+PID).set({name:S.name,text:txt,ts:Date.now(),exp:Date.now()+86400000}).then(function(){
+    toast("📣 Pengumumanmu terpasang di Papan Pengumuman Plaza — berlaku 24 jam untuk seluruh desa!");
+    try{ sfx("pop"); }catch(e){}
+    if(typeof curSheet!=="undefined"&&curSheet==="komunitas41")kom41Open();
+  }).catch(function(){ toast("📣 Gagal memasang pengumuman — coba lagi."); });
+  return true;
+}
+function c41BoardList(){
+  var now=Date.now(), out=[];
+  for(var k in C41.board){ var p=C41.board[k]; if(p&&p.text&&(!p.exp||p.exp>now))out.push({pid:k,name:p.name||"Warga",text:p.text,ts:p.ts||0}); }
+  out.sort(function(a,b){ return b.ts-a.ts; });
+  return out;
+}
+/* ---------- (8) Emote Berdua ---------- */
+function c41Duo(pid,kind){
+  var r=(typeof remotes!=="undefined"&&remotes[pid])||null;
+  if(!r){ toast("🤝 Pemain itu sudah tidak di dekatmu."); return false; }
+  try{ setEmote(kind==="tos"?"🤝":"👋"); }catch(e){}
+  if(typeof fbOk!=="undefined"&&fbOk){ try{ db.ref("duo41/"+pid).set({from:PID,fromName:S.name,kind:kind,ts:Date.now()}); }catch(e){} }
+  toast(kind==="tos"?("🤝 Kamu mengajak "+(r.name||"teman")+" tos — kalau dia di dekatmu, kalian tos bareng!"):("👋 Kamu & "+(r.name||"teman")+" siap lambai bareng!"));
+  return true;
+}
+function c41DuoIncoming(v){
+  if(!v||!v.ts||v.ts===C41.lastDuoTs)return;
+  if(Date.now()-v.ts>15000)return;
+  var r=(typeof remotes!=="undefined"&&remotes[v.from])||null;
+  if(!r||typeof S==="undefined"||!S)return;
+  var dx=(r.x||0)-S.x, dy=(r.y||0)-S.y;
+  if(dx*dx+dy*dy>(4.5*TS)*(4.5*TS))return;
+  C41.lastDuoTs=v.ts;
+  try{ setEmote(v.kind==="tos"?"🤝":"👋"); }catch(e){}
+  toast(v.kind==="tos"?("🤝 "+(v.fromName||"Teman")+" mengajakmu tos — TOS BALIK! Kalian tos bareng!"):("👋 "+(v.fromName||"Teman")+" melambai padamu — kalian lambai bareng!"));
+}
+/* ---------- (9) Ulang Tahun Karakter ---------- */
+function c41IsBday(){ if(typeof S==="undefined"||!S||!S.joinedAt)return false; var b=new Date(S.joinedAt), t=new Date(); return b.getMonth()===t.getMonth()&&b.getDate()===t.getDate(); }
+function c41ClaimBday(){
+  var c=c41(); if(!c)return false;
+  if(!c41IsBday()){ toast("🎂 Hari ini bukan ulang tahun karaktermu — tanggalnya mengikuti hari pembuatan karaktermu ("+(S.joinedAt?new Date(S.joinedAt).toLocaleDateString("id-ID"):"—")+")."); return false; }
+  var yr=new Date().getFullYear();
+  if(c.bdayYear===yr){ toast("🎂 Hadiah ulang tahun tahun ini sudah kamu klaim — sampai jumpa tahun depan!"); return false; }
+  c.bdayYear=yr;
+  S.coins+=300; if(S.stats)S.stats.earned=(S.stats.earned||0)+300;
+  try{ addBag("buket",1); }catch(e){}
+  try{ queueSave(); profileWrite(true); sfx("levelup"); }catch(e){}
+  toast("🎂🎉 Selamat ulang tahun, "+S.name+"! Hadiah: +300 🪙 & 💐 Buket Bunga. Lencana 🎂 tampil di profilmu sepanjang hari ini!");
+  if(typeof curSheet!=="undefined"&&curSheet==="komunitas41")kom41Open();
+  return true;
+}
+/* ---------- (10) Masak Bareng Pasangan ---------- */
+function c41ZoneStr(){
+  if(typeof S==="undefined"||!S)return "";
+  if(S.inDun)return "Dungeon";
+  if(S.inHome)return "Di dalam Rumah";
+  if(S.inAula)return "Aula Besar";
+  if(S.inScene)return "Di dalam "+(S.inScene==="inn"?"Penginapan":S.inScene==="room"?"Kamar Penginapan":S.inScene==="shop"?"Toko Pakaian":"Tavern");
+  try{ return regionAt(Math.floor(S.x/TS),Math.floor(S.y/TS)); }catch(e){ return ""; }
+}
+try{
+  var _doCook41=doCook;
+  doCook=function(idx,useOpt){
+    var r=(typeof RECIPES!=="undefined"&&RECIPES[idx])||null;
+    var out=r?r.out:null;
+    var before=(out&&typeof S!=="undefined"&&S&&S.bag)?(S.bag[out]||0):0;
+    var res=_doCook41(idx,useOpt);
+    try{
+      if(out&&(S.bag[out]||0)>before&&typeof M27==="function"){
+        var m=M27();
+        if(m&&m.status==="married"&&m.kind==="player"&&m.pid&&typeof remotes!=="undefined"&&remotes[m.pid]){
+          var mz=c41ZoneStr(), sz=remotes[m.pid].zone||"";
+          if(mz&&mz===sz&&(mz.indexOf("Penginapan")>=0||mz.indexOf("Rumah")>=0||mz.indexOf("Aula")>=0)){
+            addBag(out,1);
+            toast("💑 Masak bareng "+(m.name||"pasangan")+" di dapur yang sama — hasil DOBEL! +1 "+itemName(out)+" ekstra, dimasak berdua dengan cinta.");
+            try{ addFloat(S.x,S.y-54,"💑 Masak Berdua!","#ff9fb0"); sfx("pop"); queueSave(); }catch(e){}
+          }
+        }
+      }
+    }catch(e){}
+    return res;
+  };
+}catch(e){}
+/* ---------- (11) Lentera Terbang ---------- */
+try{
+  var _itemName41=itemName;
+  itemName=function(id){ if(id==="lentera41")return "🏮 Lentera Terbang"; return _itemName41(id); };
+}catch(e){}
+function c41BuyLantern(){
+  if(S.coins<40){ toast("🏮 Lentera Terbang harganya 40 🪙 — koinmu kurang."); return false; }
+  if(bagCount()>=12&&!(S.bag["lentera41"]>0)){ toast("🎒 Tas penuh (12 slot)!"); return false; }
+  S.coins-=40; addBag("lentera41",1);
+  try{ queueSave(); sfx("coin"); }catch(e){}
+  toast("🏮 Lentera Terbang masuk tas! Lepas malam hari (18:00–06:00) di plaza atau tepi danau/sungai.");
+  if(typeof curSheet!=="undefined"&&curSheet==="komunitas41")kom41Open();
+  return true;
+}
+function c41LanternSpotOk(){
+  if(typeof S==="undefined"||!S||S.inDun||S.inHome||S.inAula)return false;
+  var tx=Math.floor(S.x/TS), ty=Math.floor(S.y/TS);
+  if(typeof inPlaza==="function"&&inPlaza(tx,ty))return true;
+  var rg=""; try{ rg=regionAt(tx,ty)||""; }catch(e){}
+  return /Danau|Sungai|Dermaga|Kolam|Pantai|Laut/.test(rg);
+}
+function c41ReleaseLantern(){
+  if(!S||(S.bag["lentera41"]||0)<1){ toast("🏮 Kamu tidak punya Lentera Terbang — beli dulu di panel Komunitas (40 🪙)."); return false; }
+  if(!isNight()){ toast("🏮 Lentera hanya bisa dilepas malam hari (jam game 18:00–06:00) — sekarang pukul "+gameClockStr()+"."); return false; }
+  if(!c41LanternSpotOk()){ toast("🏮 Lepas lentera di Plaza atau tepi danau/sungai ya — tempatnya terbuka ke langit."); return false; }
+  addBag("lentera41",-1);
+  try{ queueSave(); }catch(e){}
+  if(typeof fbOk!=="undefined"&&fbOk){ try{ db.ref("lantern41").push({name:S.name,x:Math.round(S.x),y:Math.round(S.y),ts:Date.now()}); }catch(e){} }
+  toast("🏮 Lentera terbangmu naik perlahan ke langit malam, membawa harapan kecilmu…");
+  return true;
+}
+function c41AnimateLantern(x,y,name){
+  var i=0;
+  try{ addFloat(x,y-70,"🏮 "+(name||"Warga"),"#ffe9a8"); }catch(e){}
+  var iv=setInterval(function(){
+    i++;
+    try{ addFloat(x+((i%3)-1)*9,y-24-i*13,"🏮","#ffca66"); }catch(e){}
+    if(i>=11)clearInterval(iv);
+  },650);
+}
+/* ---------- (12) Ayunan Plaza ---------- */
+var SWING41={tx:SX+6,ty:SY+4};
+function c41NearSwing(){
+  if(typeof S==="undefined"||!S||S.inDun||S.inHome||S.inScene||S.inAula)return false;
+  var dx=S.x-(SWING41.tx*TS+16), dy=S.y-(SWING41.ty*TS+16);
+  return dx*dx+dy*dy<(2.3*TS)*(2.3*TS);
+}
+function c41SwingToggle(){
+  if(Date.now()<C41.swingUntil){ c41SwingEnd(); return true; }
+  if(!c41NearSwing()){ toast("🎐 Ayunan Plaza ada di sisi timur plaza, dekat air mancur — dekati dulu ya."); return false; }
+  C41.swingUntil=Date.now()+9000;
+  S._sit36=1;
+  try{ setEmote("😄"); presenceWrite(true); }catch(e){}
+  toast("🎐 Kamu berayun di Ayunan Plaza — angin sepoi-sepoi, desa terasa damai… (ketuk tombol lagi untuk berhenti)");
+  return true;
+}
+function c41SwingEnd(){
+  C41.swingUntil=0;
+  if(typeof S!=="undefined"&&S)S._sit36=0;
+  try{ presenceWrite(true); }catch(e){}
+}
+/* ---------- (13) Rangkai Bunga ---------- */
+function c41CraftBuket(){
+  var idx=-1;
+  if(typeof CRAFTS!=="undefined")for(var i=0;i<CRAFTS.length;i++)if(CRAFTS[i].out==="buket"){ idx=i; break; }
+  if(idx<0){ toast("💐 Resep buket tidak ditemukan."); return false; }
+  if((S.bag.bunga||0)<3){ toast("💐 Rangkai Buket butuh 3× 🌸 Bunga Liar — petik di semak berbunga dulu."); return false; }
+  doCraft(idx);
+  return true;
+}
+function c41PlaceBuket(){
+  var c=c41(); if(!c)return false;
+  if((S.bag.buket||0)<1){ toast("💐 Kamu belum punya Buket Bunga — rangkai dulu dari 3 bunga liar."); return false; }
+  addBag("buket",-1); c.buketHome++;
+  try{ queueSave(); sfx("pop"); }catch(e){}
+  toast("💐 Buket dipajang di rumahmu! Kini "+c.buketHome+" buket menghiasi rumah — bisa juga dikado ke pemain lain dari Kotak Surat.");
+  if(typeof curSheet!=="undefined"&&curSheet==="komunitas41")kom41Open();
+  return true;
+}
+/* ---------- (14) Album Foto ---------- */
+function c41AlbumAdd(){
+  var c=c41(); if(!c||typeof cv==="undefined"||!cv)return false;
+  try{
+    var tcv=document.createElement("canvas");
+    var sc=Math.min(1,360/(cv.width||360));
+    tcv.width=Math.max(2,Math.round((cv.width||360)*sc)); tcv.height=Math.max(2,Math.round((cv.height||240)*sc));
+    var g=tcv.getContext("2d"); g.drawImage(cv,0,0,tcv.width,tcv.height);
+    var url=tcv.toDataURL("image/jpeg",0.62);
+    var lbl="Desa"; try{ lbl=regionAt(Math.floor(S.x/TS),Math.floor(S.y/TS))||"Desa"; }catch(e){}
+    c.album.unshift({img:url,ts:Date.now(),label:lbl});
+    while(c.album.length>8)c.album.pop();
+    try{ queueSave(); }catch(e){}
+    return true;
+  }catch(e){ return false; }
+}
+try{
+  document.addEventListener("click",function(e){
+    var t=e.target&&e.target.closest?e.target.closest("[data-fotoshot]"):null;
+    if(t)setTimeout(function(){ if(c41AlbumAdd())toast("📸 Jepretanmu tersimpan di Album Foto (panel 🤝 Komunitas)!"); },350);
+  },true);
+}catch(e){}
+/* ---------- Profil publik: kos & lencana ultah ---------- */
+try{
+  var _profileWrite41=profileWrite;
+  var _pw41At=0;
+  profileWrite=function(force){
+    var r=_profileWrite41.apply(null,arguments);
+    try{
+      var t=Date.now();
+      if((force||t-_pw41At>30000)&&typeof fbOk!=="undefined"&&fbOk&&typeof db!=="undefined"&&db&&typeof S!=="undefined"&&S&&S.name){
+        _pw41At=t;
+        var g=(typeof fixG==="function")?fixG():{};
+        db.ref("profiles/"+PID).update({kos41:(g.kos&&g.kos.built)?1:0,bday41:c41IsBday()?1:0});
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+/* ---------- Listener & irama 1 detik ---------- */
+function c41Attach(){
+  if(C41.attached||typeof fbOk==="undefined"||!fbOk||typeof db==="undefined"||!db||typeof S==="undefined"||!S||!S.name||typeof started==="undefined"||!started)return;
+  C41.attached=true;
+  var wk=c41WeekKey(); C41.goalWk=wk;
+  try{ db.ref("communityGoal41/"+wk).on("value",function(s){ C41.goal=s.val(); kom41RenderSoft(); }); }catch(e){}
+  c41AttachCaravan();
+  try{ db.ref("plazaBoard41").on("value",function(s){ C41.board=s.val()||{}; }); }catch(e){}
+  try{ db.ref("mailBox41/"+PID).on("value",function(s){ C41.mail=s.val()||{}; kom41RenderSoft(); }); }catch(e){}
+  try{ db.ref("guruMurid41/"+PID).on("value",function(s){ C41.link=s.val(); }); }catch(e){}
+  try{ db.ref("guruMurid41").orderByChild("guru").equalTo(PID).on("value",function(s){ C41.murids=s.val()||{}; }); }catch(e){}
+  try{ db.ref("kosRatings41/"+PID).on("value",function(s){ C41.myKos=s.val()||{}; var a=c41KosAvg(C41.myKos); C41.myKosAvg=a.avg; C41.myKosN=a.n; }); }catch(e){}
+  try{ db.ref("duo41/"+PID).on("value",function(s){ c41DuoIncoming(s.val()); }); }catch(e){}
+  try{ db.ref("lantern41").limitToLast(6).on("child_added",function(s){ var v=s.val(); if(!v||!v.ts||C41.lentSeen[s.key])return; if(Date.now()-v.ts>25000)return; C41.lentSeen[s.key]=1; c41AnimateLantern(v.x||0,v.y||0,v.name||"Warga"); }); }catch(e){}
+  try{ profileWrite(true); }catch(e){}
+  if(c41IsBday()){ var c=c41(); if(c&&c.bdayYear!==new Date().getFullYear())setTimeout(function(){ try{ toast("🎂 Hari ini ulang tahun karaktermu, "+S.name+"! Klaim hadiahnya di panel 🤝 Komunitas & Sosial."); }catch(e){} },5000); }
+}
+function c41AttachCaravan(){
+  var idx=c41CarIdx(0); C41.carId="k"+idx; C41.carPrevId="k"+(idx-1);
+  if(typeof fbOk==="undefined"||!fbOk||typeof db==="undefined"||!db)return;
+  try{ db.ref("caravan41/"+C41.carId).on("value",function(s){ C41.car=s.val(); kom41RenderSoft(); }); }catch(e){}
+  try{ db.ref("caravan41/"+C41.carPrevId).on("value",function(s){ C41.carPrev=s.val(); }); }catch(e){}
+}
+function kom41RenderSoft(){
+  try{
+    if(typeof curSheet==="undefined"||curSheet!=="komunitas41")return;
+    var ae=document.activeElement;
+    if(ae&&(ae.tagName==="INPUT"||ae.tagName==="TEXTAREA"||ae.tagName==="SELECT"))return;
+    var B=$("sheetBody"); if(B)B.innerHTML=kom41Html();
+  }catch(e){}
+}
+try{
+  var swingBtn41=document.createElement("button");
+  swingBtn41.id="swingBtn41"; swingBtn41.type="button"; swingBtn41.textContent="🎐 Berayun";
+  swingBtn41.style.cssText="position:fixed;left:50%;bottom:118px;transform:translateX(-50%);z-index:60;display:none;padding:9px 18px;border-radius:999px;border:2px solid #7a5a21;background:#ffe9a8;color:#5a3d05;font-weight:900;font-size:14px;box-shadow:0 4px 14px rgba(0,0,0,.3);cursor:pointer";
+  swingBtn41.addEventListener("click",function(){ if(Date.now()<C41.swingUntil){ c41SwingEnd(); swingBtn41.textContent="🎐 Berayun"; } else if(c41SwingToggle())swingBtn41.textContent="⏹️ Berhenti"; });
+  document.body.appendChild(swingBtn41);
+  C41.swingBtn=swingBtn41;
+}catch(e){}
+setInterval(function(){
+  try{
+    c41Attach();
+    if(typeof started==="undefined"||!started||typeof S==="undefined"||!S||!S.name)return;
+    C41.tickN++;
+    if(C41.tickN%25===0)c41FlushContrib();
+    if(C41.tickN%15===0&&C41.carId&&("k"+c41CarIdx(0))!==C41.carId)c41AttachCaravan();
+    /* ayunan: tombol kontekstual + animasi melayang + berhenti saat berjalan jauh */
+    var btn=C41.swingBtn;
+    if(C41.swingUntil&&Date.now()>=C41.swingUntil)c41SwingEnd(); /* durasi habis: pose duduk dibersihkan */
+    if(Date.now()<C41.swingUntil){
+      if(!c41NearSwing()){ c41SwingEnd(); if(btn){ btn.style.display="none"; btn.textContent="🎐 Berayun"; } }
+      else if(Date.now()-C41.swingFloatAt>900){ C41.swingFloatAt=Date.now(); try{ addFloat(S.x,S.y-48,(C41.tickN%2)?"🎐":"🍃","#a8d8ff"); }catch(e){} }
+    } else if(btn){
+      var show=c41NearSwing()&&!(typeof curSheet!=="undefined"&&curSheet);
+      btn.style.display=show?"block":"none";
+      btn.textContent="🎐 Berayun";
+    }
+    /* pose ayunan pemain lain (field presence swing41 tidak ada — pakai emote 😄 + sit milik mereka tidak terbaca; cukup loncatan float dari emote mereka) */
+  }catch(e){}
+},1000);
+/* ---------- Panel Komunitas ---------- */
+function c41PlayerOptions(){
+  var h="", ids=[];
+  if(typeof profilesCache!=="undefined"&&profilesCache)ids=Object.keys(profilesCache).filter(function(id){ return id!==PID&&profilesCache[id]&&profilesCache[id].name; });
+  ids.sort(function(a,b){ return String(profilesCache[a].name).localeCompare(String(profilesCache[b].name)); });
+  ids.forEach(function(id){ h+='<option value="'+id+'">'+esc(profilesCache[id].name)+" · Lv."+(profilesCache[id].level||1)+"</option>"; });
+  return h||'<option value="">— data pemain lain belum termuat —</option>';
+}
+function c41Bar(pct){ pct=Math.max(0,Math.min(100,pct||0)); return '<div style="height:12px;border-radius:7px;background:rgba(0,0,0,.14);overflow:hidden;margin:5px 0"><div style="height:100%;width:'+pct+'%;background:linear-gradient(90deg,#7fb069,#2e7d32);border-radius:7px"></div></div>'; }
+function kom41Html(){
+  var c=c41()||{album:[],buketHome:0,mailSent:0,mailDay:""};
+  var h="<h2>🤝 Komunitas & Sosial</h2><p class='mut'>Balai Desa digital: kerja bareng se-desa, surat-menyurat, kado, dan hal-hal kecil yang bikin desa terasa hidup.</p>";
+  /* ultah */
+  if(c41IsBday()){
+    var claimed=c.bdayYear===new Date().getFullYear();
+    h+='<div class="row" style="border:2px solid #e9b949;background:rgba(255,233,168,.35);border-radius:12px;padding:8px"><div class="grow"><div class="t">🎂 Hari ini ulang tahun karaktermu!</div><div class="d">Lencana 🎂 tampil di profilmu seharian. '+(claimed?"Hadiah tahun ini sudah kamu klaim — selamat ulang tahun!":"Hadiahmu menunggu: 300 🪙 & 💐 Buket Bunga.")+'</div></div>'+(claimed?"":'<button class="btn jade" data-c41="bday">🎁 Klaim Hadiah</button>')+"</div>";
+  }
+  /* (1) tujuan bersama */
+  var wk=c41WeekKey(), def=c41GoalDef(wk), g=C41.goal;
+  var gTotal=g?(g.total||0):0, gTarget=g?(g.target||def.target):def.target, myN=(g&&g.contrib&&g.contrib[PID])?(g.contrib[PID].n||0):0;
+  var gDone=gTotal>=gTarget, gClaimed=g&&g.claimed&&g.claimed[PID];
+  h+="<h3>🏛️ Tujuan Bersama — Pekan "+esc(wk)+"</h3>";
+  h+='<div class="row"><div class="grow"><div class="t">'+def.label+'</div><div class="d">Target se-desa: <b>'+gTotal.toLocaleString("id-ID")+" / "+gTarget.toLocaleString("id-ID")+'</b> · Kontribusimu: <b>'+myN.toLocaleString("id-ID")+'</b><br>Semua aktivitasmu tercatat otomatis. '+(gDone?("🎉 TARGET TERCAPAI! "+(gClaimed?"Hadiahmu sudah terklaim.":myN>0?("Klaim hadiahmu: "+def.reward+" 🪙 & 3 Umpan."):"Kamu belum ikut menyumbang pekan ini.")):"Hadiah "+def.reward+" 🪙 & 3 Umpan untuk SETIAP penyumbang begitu target tercapai.")+"</div>"+c41Bar(100*gTotal/gTarget)+"</div>"+((gDone&&myN>0&&!gClaimed)?'<button class="btn jade" data-c41="goalclaim">🎁 Klaim '+def.reward+' 🪙</button>':"")+"</div>";
+  /* (2) karavan */
+  var cd=c41CarDef(c41CarIdx(0)), co=C41.car;
+  var coTotal=co?(co.total||0):0, coNeed=co?(co.need||cd.need):cd.need, myCar=(co&&co.contrib&&co.contrib[PID])?(co.contrib[PID].n||0):0;
+  var coClaimed=co&&co.claimed&&co.claimed[PID];
+  h+="<h3>🐪 Pesanan Karavan</h3>";
+  h+='<div class="row"><div class="grow"><div class="t">Kumpulkan: '+itemName(cd.item)+'</div><div class="d">Progres bersama: <b>'+coTotal+" / "+coNeed+'</b> · Sumbanganmu: <b>'+myCar+'</b> · Di tasmu: '+(S.bag[cd.item]||0)+'<br>'+(co&&co.done?("✅ PESANAN TUNTAS! "+(coClaimed?"Hadiahmu sudah terklaim.":myCar>0?"Klaim hadiahmu — teratas 400 🪙, di atas ambang 150 🪙.":"Kamu tidak menyumbang pesanan ini.")):"Pesanan berganti tiap ±12 jam. Penyumbang teratas 400 🪙; semua yang menyumbang ≥"+Math.max(5,Math.ceil(coNeed*0.05))+" dapat 150 🪙 saat tuntas.")+"</div>"+c41Bar(100*coTotal/coNeed)+'</div><div style="display:flex;gap:6px;align-items:center"><input id="c41CarQty" type="number" min="1" value="10" style="width:64px;border-radius:9px;border:2px solid var(--wood);padding:7px;font-size:14px"><button class="btn jade" data-c41="cardonate">Sumbang</button>'+((co&&co.done&&myCar>0&&!coClaimed)?'<button class="btn jade" data-c41claimcar="'+C41.carId+'">🎁 Klaim</button>':"")+"</div></div>";
+  var pv=C41.carPrev;
+  if(pv&&pv.done&&pv.contrib&&pv.contrib[PID]&&pv.contrib[PID].n>0&&!(pv.claimed&&pv.claimed[PID]))
+    h+='<div class="row"><div class="grow"><div class="t">🐪 Pesanan sebelumnya tuntas — hadiahmu belum diklaim!</div><div class="d">Sumbanganmu: '+pv.contrib[PID].n+"× "+itemName(pv.item||"")+'</div></div><button class="btn jade" data-c41claimcar="'+C41.carPrevId+'">🎁 Klaim</button></div>';
+  /* (3) guru–murid */
+  h+="<h3>🎓 Guru–Murid</h3>";
+  if(C41.link&&C41.link.guru){
+    h+='<div class="row"><div class="grow"><div class="t">Gurumu: '+esc(C41.link.guruName||"—")+'</div><div class="d">Tautan aktif — kamu menerima <b>+5% EXP</b>; tiap kamu naik level, gurumu menerima bonus 100 🪙/level lewat Kotak Surat.</div></div><button class="btn red" data-c41break="'+PID+'">Putus (500 🪙)</button></div>';
+  } else {
+    h+='<div class="row"><div class="grow"><div class="t">Angkat seorang guru</div><div class="d">Pilih pemain lain sebagai gurumu: +5% EXP selama tautan aktif, dan gurumu kecipratan bonus koin tiap kamu naik level.</div></div></div><div style="display:flex;gap:6px"><select id="c41GuruSel" style="flex:1;border-radius:9px;border:2px solid var(--wood);padding:8px;font-size:14px">'+c41PlayerOptions()+'</select><button class="btn jade" data-c41="setguru">🎓 Angkat Guru</button></div>';
+  }
+  var mids=Object.keys(C41.murids||{});
+  if(mids.length){
+    h+='<p class="mut" style="margin-top:8px">Murid-muridmu ('+mids.length+"):</p>";
+    mids.forEach(function(mp){ var L=C41.murids[mp]||{}; h+='<div class="row"><div class="grow"><div class="t">🧑‍🎓 '+esc(L.muridName||"Murid")+'</div><div class="d">Level terakhir tercatat: '+(L.lastLevel||1)+' · bonus gurumu mengalir otomatis tiap ia naik level.</div></div><button class="btn red" data-c41break="'+mp+'">Putus (500 🪙)</button></div>'; });
+  } else h+='<p class="mut">Belum ada murid — pemain lain bisa mengangkatmu jadi guru mereka dari panel ini.</p>';
+  /* (5)+(7) kotak surat */
+  var mailKeys=Object.keys(C41.mail||{}).sort(function(a,b){ return (C41.mail[b].ts||0)-(C41.mail[a].ts||0); });
+  h+="<h3>📬 Kotak Surat"+(mailKeys.length?" ("+mailKeys.length+")":"")+"</h3>";
+  if(C41.readMail)h+='<div class="row" style="border:2px solid var(--wood);border-radius:12px;padding:8px"><div class="grow"><div class="t">✉️ Surat dari '+esc(C41.readMail.fromName)+'</div><div class="d" style="white-space:pre-wrap">'+esc(C41.readMail.text)+"</div></div></div>";
+  if(!mailKeys.length)h+='<p class="mut">Kotak suratmu kosong — kirim surat atau kado pertama dari formulir di bawah!</p>';
+  mailKeys.forEach(function(k){
+    var m=C41.mail[k]||{};
+    var t=m.type==="kado"?("🎁 Kado: "+(m.qty||1)+"× "+itemName(m.item||"")):m.type==="koin"?("🪙 Kiriman "+(m.amount||0)+" koin — "+(m.label||"bonus")):("✉️ Surat dari "+(m.fromName||"Warga"));
+    h+='<div class="row"><div class="grow"><div class="t">'+t+'</div><div class="d">Dari: '+esc(m.fromName||"Warga Desa")+(m.ts?" · "+new Date(m.ts).toLocaleDateString("id-ID"):"")+'</div></div><button class="btn jade" data-c41open="'+k+'">'+(m.type==="surat"?"Baca":"Buka")+'</button><button class="btn" data-c41delmail="'+k+'">Hapus</button></div>';
+  });
+  var sentToday=(c.mailDay===c41Today())?c.mailSent:0;
+  h+='<div class="row"><div class="grow"><div class="t">✉️ Tulis Surat Pos</div><div class="d">Ke pemain mana pun, termasuk yang offline · terkirim hari ini: '+sentToday+'/10</div></div></div><div style="display:flex;gap:6px;margin-bottom:6px"><select id="c41MailTo" style="flex:1;border-radius:9px;border:2px solid var(--wood);padding:8px;font-size:14px">'+c41PlayerOptions()+'</select></div><div style="display:flex;gap:6px"><input id="c41MailText" maxlength="200" placeholder="Isi surat (maks 200 huruf)…" style="flex:1;border-radius:9px;border:2px solid var(--wood);padding:8px 10px;font-size:14px"><button class="btn jade" data-c41="sendletter">Kirim</button></div>';
+  h+='<div class="row" style="margin-top:8px"><div class="grow"><div class="t">🎁 Kirim Kado Berpita</div><div class="d">Item dari tasmu — penerima membukanya dengan animasi pita. Item eksklusif/quest tidak bisa dikado.</div></div></div><div style="display:flex;gap:6px;flex-wrap:wrap"><select id="c41GiftTo" style="flex:1;min-width:130px;border-radius:9px;border:2px solid var(--wood);padding:8px;font-size:14px">'+c41PlayerOptions()+'</select><select id="c41GiftItem" style="flex:1;min-width:130px;border-radius:9px;border:2px solid var(--wood);padding:8px;font-size:14px">';
+  var gids=Object.keys(S.bag||{}).filter(function(id){ return (S.bag[id]||0)>0&&c41Giftable(id); });
+  if(!gids.length)h+='<option value="">— tidak ada item yang bisa dikado —</option>';
+  gids.forEach(function(id){ h+='<option value="'+id+'">'+itemName(id)+" ×"+S.bag[id]+"</option>"; });
+  h+='</select><input id="c41GiftQty" type="number" min="1" value="1" style="width:60px;border-radius:9px;border:2px solid var(--wood);padding:7px;font-size:14px"><button class="btn jade" data-c41="sendgift">🎁 Kirim Kado</button></div>';
+  /* (6) papan pengumuman */
+  h+="<h3>📣 Papan Pengumuman Plaza</h3>";
+  var posts=c41BoardList();
+  if(!posts.length)h+='<p class="mut">Papan masih kosong — pasang pengumuman pertamamu!</p>';
+  posts.slice(0,8).forEach(function(p){ h+='<div class="row"><div class="grow"><div class="t">'+esc(p.name)+'</div><div class="d">'+esc(p.text)+"</div></div></div>"; });
+  h+='<div style="display:flex;gap:6px;margin-top:6px"><input id="c41BoardText" maxlength="120" placeholder="Pengumumanmu (maks 120 huruf, 1 posting aktif, 24 jam)…" value="'+(posts.some(function(p){return p.pid===PID;})?esc((C41.board[PID]||{}).text||""):"")+'" style="flex:1;border-radius:9px;border:2px solid var(--wood);padding:8px 10px;font-size:14px"><button class="btn jade" data-c41="postboard">Pasang</button></div>';
+  /* (4) kos saya */
+  h+="<h3>🏘️ Rumah Kos-ku & Rating</h3>";
+  var gk=(typeof fixG==="function")?fixG():{};
+  if(gk.kos&&gk.kos.built){
+    h+='<div class="row"><div class="grow"><div class="t">⭐ '+(C41.myKosN?("Rata-rata "+C41.myKosAvg+"★ dari "+C41.myKosN+" penilaian"):"Belum ada penilaian")+'</div><div class="d">'+(C41.myKosAvg>=4?"Kosmu papan atas — sewa +25% dari reputasi!":C41.myKosAvg>=3?"Reputasi baik — sewa +10%.":"Ajak pengunjung menilai kosmu lewat Kartu Wargamu — rata-rata ≥3★ menaikkan sewa.")+"</div></div></div>";
+    var rkeys=Object.keys(C41.myKos||{}).sort(function(a,b){ return (C41.myKos[b].ts||0)-(C41.myKos[a].ts||0); }).slice(0,3);
+    rkeys.forEach(function(k){ var r=C41.myKos[k]; h+='<div class="row"><div class="grow"><div class="t">'+"⭐".repeat(r.stars||0)+'</div><div class="d">“'+esc(r.text||"")+'” — '+esc(r.name||"Pengunjung")+"</div></div></div>"; });
+  } else h+='<p class="mut">Kamu belum membangun Rumah Kos (panel 🏠 Kavling, rumah tahap 3+). Sesudah berdiri, pengunjung bisa menilai kosmu dari Kartu Wargamu.</p>';
+  /* (10) masak berdua */
+  try{
+    if(typeof M27==="function"){ var mm=M27(); if(mm&&mm.status==="married"&&mm.kind==="player")h+="<h3>💑 Masak Berdua</h3><p class='mut'>Kamu & "+esc(mm.name||"pasangan")+" memasak di dapur yang sama (Penginapan / rumah / Aula saat pasangan online & se-zona) → hasil masakan <b>dobel</b>. Coba masak bareng di Dapur Penginapan!</p>"; }
+  }catch(e){}
+  /* (8) emote berdua */
+  h+="<h3>🤝 Emote Berdua</h3>";
+  var near=[];
+  if(typeof remotes!=="undefined")for(var rp in remotes){ var rr=remotes[rp]; if(!rr)continue; var ddx=(rr.x||0)-S.x, ddy=(rr.y||0)-S.y; if(ddx*ddx+ddy*ddy<(4.5*TS)*(4.5*TS))near.push({pid:rp,name:rr.name||"Warga"}); }
+  if(!near.length)h+='<p class="mut">Tidak ada pemain lain dalam jangkauan (±4 petak). Dekati temanmu, lalu tos atau lambai bareng dari sini!</p>';
+  near.forEach(function(n2){ h+='<div class="row"><div class="grow"><div class="t">'+esc(n2.name)+'</div><div class="d">Ada di dekatmu sekarang</div></div><button class="btn jade" data-c41duo="'+n2.pid+':tos">🤝 Tos</button><button class="btn" data-c41duo="'+n2.pid+':lambai">👋 Lambai Bareng</button></div>'; });
+  /* (11) lentera + (12) ayunan + (13) bunga */
+  h+="<h3>🏮 Lentera Terbang & 🎐 Ayunan Plaza</h3>";
+  h+='<div class="row"><div class="grow"><div class="t">🏮 Lentera Terbang — di tas: '+(S.bag["lentera41"]||0)+'</div><div class="d">Lepas malam hari (18:00–06:00) di plaza / tepi danau — lentera naik & terlihat SEMUA pemain. Harga 40 🪙.</div></div><button class="btn" data-c41="buylentera">Beli 40 🪙</button><button class="btn jade" data-c41="releaselentera">🏮 Lepas</button></div>';
+  h+='<div class="row"><div class="grow"><div class="t">🎐 Ayunan Plaza</div><div class="d">Di sisi timur plaza dekat air mancur — dekati, lalu ketuk tombol 🎐 Berayun yang muncul (atau tombol di sini).</div></div><button class="btn jade" data-c41="swing">🎐 Berayun</button></div>';
+  h+="<h3>💐 Rangkai Bunga</h3>";
+  h+='<div class="row"><div class="grow"><div class="t">Rangkai Buket — 🌸 Bunga Liar di tas: '+(S.bag.bunga||0)+'</div><div class="d">3 bunga liar → 1 💐 Buket Bunga. Buket bisa dipajang di rumah (kini terpajang: '+c.buketHome+") atau dikado ke pemain lain.</div></div><button class=\"btn jade\" data-c41=\"craftbuket\">💐 Rangkai</button>"+((S.bag.buket||0)>0?'<button class="btn" data-c41="placebuket">🏠 Pajang di Rumah</button>':"")+"</div>";
+  /* (14) album */
+  h+="<h3>📸 Album Foto ("+c.album.length+"/8)</h3>";
+  if(!c.album.length)h+='<p class="mut">Album masih kosong — masuk Mode Foto (tombol 📸), jepret pemandangan, dan jepretanmu otomatis tersimpan di sini.</p>';
+  else{
+    h+='<div style="display:flex;flex-wrap:wrap;gap:8px">';
+    c.album.forEach(function(p,i){ h+='<div style="width:31%;min-width:96px"><img src="'+p.img+'" alt="Foto album: '+esc(p.label||"Desa")+'" style="width:100%;border-radius:10px;border:2px solid var(--wood);display:block"><div class="d" style="font-size:11px">'+esc(p.label||"")+" · "+new Date(p.ts||0).toLocaleDateString("id-ID")+'</div><div style="display:flex;gap:4px"><button class="btn" data-c41dlphoto="'+i+'" style="flex:1;padding:5px">⬇️</button><button class="btn" data-c41delphoto="'+i+'" style="flex:1;padding:5px">🗑️</button></div></div>'; });
+    h+="</div>";
+  }
+  return h;
+}
+function kom41Open(){
+  _openSheet41("misi");
+  curSheet="komunitas41";
+  var B=$("sheetBody"); if(B)B.innerHTML=kom41Html();
+}
+/* ---------- Pembungkus openSheet: pintu masuk + seksi kos di Kartu Warga ---------- */
+var _openSheet41=openSheet;
+openSheet=function(kind){
+  if(kind==="komunitas41"){ kom41Open(); return; }
+  var r=_openSheet41.apply(null,arguments);
+  try{
+    if(kind==="misi"){
+      var B=$("sheetBody");
+      if(B&&!document.getElementById("c41MisiBtn")){
+        var posts=c41BoardList();
+        var d=document.createElement("div");
+        d.id="c41MisiBtn";
+        var ph="<h3>🤝 Komunitas & Sosial</h3>";
+        if(posts.length){ ph+='<p class="mut">📣 Papan Plaza: '; posts.slice(0,2).forEach(function(p){ ph+="“"+esc(p.text)+"” — "+esc(p.name)+"; "; }); ph+="</p>"; }
+        ph+='<button class="btn jade" data-c41="open" style="width:100%;padding:11px">🤝 Panel Komunitas & Sosial'+(Object.keys(C41.mail||{}).length?" — 📬 "+Object.keys(C41.mail).length+" kiriman menunggu!":"")+'</button><p class="mut">Tujuan Bersama, Pesanan Karavan, Guru–Murid, Kado & Surat Pos, Papan Pengumuman, Lentera, Ayunan, Album Foto.</p>';
+        d.innerHTML=ph;
+        B.appendChild(d);
+      }
+    }
+    if(kind==="warga"&&typeof curWargaId!=="undefined"&&curWargaId&&curWargaId!==PID){
+      var B2=$("sheetBody"), pr2=(typeof profilesCache!=="undefined"&&profilesCache[curWargaId])||{};
+      if(B2&&!document.getElementById("c41KosBox")){
+        var d2=document.createElement("div"); d2.id="c41KosBox";
+        if(pr2.bday41)d2.innerHTML+='<p class="mut">🎂 <b>'+esc(pr2.name||"Pemain ini")+" sedang berulang tahun hari ini!</b> Ucapkan selamat lewat Surat Pos ya.</p>";
+        if(pr2.kos41){ d2.innerHTML+='<h3>🏘️ Rating Rumah Kos</h3><div id="c41KosView"><p class="mut">Memuat rating kos…</p></div>'; B2.appendChild(d2); c41LoadKosView(curWargaId); }
+        else { d2.innerHTML+='<h3>🏘️ Rumah Kos</h3><p class="mut">'+esc(pr2.name||"Pemain ini")+" belum membangun Rumah Kos di kavlingnya.</p>"; B2.appendChild(d2); }
+      }
+    }
+  }catch(e){}
+  return r;
+};
+/* ---------- Penangan klik terdelegasi PATCH 41 ---------- */
+try{
+  document.addEventListener("click",function(e){
+    var t=e.target&&e.target.closest?e.target:null; if(!t)return;
+    var a41=t.closest("[data-c41]"); 
+    if(a41){ var act=a41.getAttribute("data-c41"); try{ sfx("click"); }catch(e2){}
+      if(act==="open")kom41Open();
+      else if(act==="goalclaim")c41ClaimGoal();
+      else if(act==="cardonate")c41CarDonate();
+      else if(act==="setguru")c41SetGuru();
+      else if(act==="sendletter")c41SendLetter();
+      else if(act==="sendgift")c41SendGift();
+      else if(act==="postboard")c41PostBoard();
+      else if(act==="bday")c41ClaimBday();
+      else if(act==="buylentera")c41BuyLantern();
+      else if(act==="releaselentera")c41ReleaseLantern();
+      else if(act==="swing"){ if(Date.now()<C41.swingUntil)c41SwingEnd(); else c41SwingToggle(); }
+      else if(act==="craftbuket")c41CraftBuket();
+      else if(act==="placebuket")c41PlaceBuket();
+      return;
+    }
+    var cc=t.closest("[data-c41claimcar]"); if(cc){ c41ClaimCar(cc.getAttribute("data-c41claimcar")); return; }
+    var br=t.closest("[data-c41break]"); if(br){ c41BreakLink(br.getAttribute("data-c41break")); return; }
+    var op=t.closest("[data-c41open]"); if(op){ c41OpenMail(op.getAttribute("data-c41open")); return; }
+    var dl=t.closest("[data-c41delmail]"); if(dl){ c41DelMail(dl.getAttribute("data-c41delmail")); return; }
+    var du=t.closest("[data-c41duo]"); if(du){ var pp=du.getAttribute("data-c41duo").split(":"); c41Duo(pp[0],pp[1]); return; }
+    var rt=t.closest("[data-c41rate]"); if(rt){ var rp=rt.getAttribute("data-c41rate").split(":"); c41RateKos(rp[0],parseInt(rp[1],10)||5); return; }
+    var dp=t.closest("[data-c41delphoto]"); if(dp){ var c=c41(); if(c){ c.album.splice(parseInt(dp.getAttribute("data-c41delphoto"),10)||0,1); try{ queueSave(); }catch(e2){} kom41Open(); } return; }
+    var dw=t.closest("[data-c41dlphoto]"); if(dw){ var c2=c41(); var ph=c2&&c2.album[parseInt(dw.getAttribute("data-c41dlphoto"),10)||0]; if(ph){ var a=document.createElement("a"); a.download="album-kebun-"+(ph.ts||Date.now())+".jpg"; a.href=ph.img; a.click(); } return; }
+  },true);
+}catch(e){}
+window.__patch41={state:C41,c41:c41,weekKey:c41WeekKey,goalDef:c41GoalDef,carDef:c41CarDef,claimGoal:c41ClaimGoal,carDonate:c41CarDonate,claimCar:c41ClaimCar,setGuru:c41SetGuru,breakLink:c41BreakLink,guruBonus:c41GuruBonus,rateKos:c41RateKos,kosAvg:c41KosAvg,sendLetter:c41SendLetter,sendGift:c41SendGift,openMail:c41OpenMail,postBoard:c41PostBoard,boardList:c41BoardList,filter:c41Filter,isBday:c41IsBday,claimBday:c41ClaimBday,duo:c41Duo,lanternSpotOk:c41LanternSpotOk,releaseLantern:c41ReleaseLantern,swingToggle:c41SwingToggle,albumAdd:c41AlbumAdd,flushContrib:c41FlushContrib,openPanel:kom41Open};
+/* ================= SUITE REGRESI HEADLESS PATCH 41 ================= */
+window.__patch41TestRun=function(){
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  function wait(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+  var prevS=S, prevStarted=started, prevFbOk=fbOk, prevDb=db, prevToast=toast, prevProfiles=profilesCache, prevSheet=curSheet, prevPlot=myPlot;
+  var prevC41={link:C41.link,mail:C41.mail,goal:C41.goal,car:C41.car,carPrev:C41.carPrev,board:C41.board,murids:C41.murids,myKosAvg:C41.myKosAvg,swingUntil:C41.swingUntil,attached:C41.attached};
+  var toastLog=[];
+  function finish41(){
+    S=prevS; started=prevStarted; fbOk=prevFbOk; db=prevDb; toast=prevToast; profilesCache=prevProfiles; curSheet=prevSheet; myPlot=prevPlot;
+    C41.link=prevC41.link; C41.mail=prevC41.mail; C41.goal=prevC41.goal; C41.car=prevC41.car; C41.carPrev=prevC41.carPrev; C41.board=prevC41.board; C41.murids=prevC41.murids; C41.myKosAvg=prevC41.myKosAvg; C41.swingUntil=0; C41.attached=prevC41.attached;
+    if(typeof S!=="undefined"&&S)S._sit36=0;
+    try{ delete remotes["pasangan41"]; delete remotes["temanDuo41"]; }catch(e){}
+    try{ closeSheet(); }catch(e){}
+    try{ document.documentElement.classList.remove("suiteShield36"); }catch(e){}
+    try{ localStorage.setItem("k3ko_suite41","1"); }catch(e){}
+    window.__patch41Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 41 (sosial & komunitas): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  (async function(){
+    try{
+      try{ document.documentElement.classList.add("suiteShield36"); }catch(e){}
+      toast=function(m){ toastLog.push(String(m)); };
+      var tree41={};
+      function get41(path){ var cur=tree41; if(!path)return cur; var a=path.split("/"); for(var i=0;i<a.length;i++){ if(cur===null||typeof cur!=="object")return null; cur=cur[a[i]]; if(cur===undefined)return null; } return cur; }
+      function set41(path,v){ var a=path.split("/"), cur=tree41; for(var i=0;i<a.length-1;i++){ if(typeof cur[a[i]]!=="object"||cur[a[i]]===null)cur[a[i]]={}; cur=cur[a[i]]; } if(v===null||v===undefined)delete cur[a[a.length-1]]; else cur[a[a.length-1]]=JSON.parse(JSON.stringify(v)); }
+      function ref41(path){
+        var r={
+          once:function(){ return Promise.resolve({val:function(){ var v=get41(path); return v===undefined?null:JSON.parse(JSON.stringify(v)); },key:path.split("/").pop()}); },
+          set:function(v){ if(path)set41(path,v); else tree41=JSON.parse(JSON.stringify(v||{})); return Promise.resolve(); },
+          update:function(o){ for(var k in o){ var p=path?(path+"/"+k):k; if(o[k]===null)set41(p,null); else set41(p,o[k]); } return Promise.resolve(); },
+          remove:function(){ if(path)set41(path,null); return Promise.resolve(); },
+          push:function(v){ var key="k"+Math.random().toString(36).slice(2,9); set41(path+"/"+key,v); var rr=ref41(path+"/"+key); rr.key=key; return rr; },
+          transaction:function(fn){ var cur=get41(path); var cc=cur===undefined?null:JSON.parse(JSON.stringify(cur)); var nv=fn(cc); if(nv===undefined)return Promise.resolve({committed:false}); set41(path,nv); return Promise.resolve({committed:true}); },
+          on:function(){ return r; },
+          limitToLast:function(){ return r; },
+          orderByChild:function(){ return {equalTo:function(){ return {on:function(){}}; }}; }
+        };
+        return r;
+      }
+      db={ref:function(p){ return ref41(p||""); }}; fbOk=true; started=true; myPlot=null; curSheet=null;
+      profilesCache={guruTes41:{name:"Guru Tes",level:30},teman41:{name:"Teman Tes",level:5},pemilik41:{name:"Pemilik Kos",level:8,kos41:1}};
+      ck("versi-naik-41",PATCH_VER>=41&&PATCH_NOTES_LATEST41.length<=5&&PATCH_NOTES_LATEST41.length>=4);
+      ck("rules-node-baru",typeof RTDB_RULES==="string"&&RTDB_RULES.indexOf('"communityGoal41"')>0&&RTDB_RULES.indexOf('"caravan41"')>0&&RTDB_RULES.indexOf('"guruMurid41"')>0&&RTDB_RULES.indexOf('"kosRatings41"')>0&&RTDB_RULES.indexOf('"mailBox41"')>0&&RTDB_RULES.indexOf('"plazaBoard41"')>0);
+      ck("nama-lentera",itemName("lentera41").indexOf("Lentera")>0);
+
+      S=defaultState(); S.name="Penguji41"; S._loaded=true; S.level=6; S.coins=5000; S.buffs=[];
+      var born=new Date(); born.setFullYear(born.getFullYear()-1); S.joinedAt=born.getTime();
+      var c=c41();
+      ck("state-c41-persisten",!!c&&!!snapshot().g100&&!!snapshot().g100.c41);
+      ck("ultah-terdeteksi",c41IsBday()===true);
+
+      /* ---------- (1) Tujuan Bersama: kontribusi delta + klaim anti-dobel ---------- */
+      var wk=c41WeekKey(), def=c41GoalDef(wk);
+      c.lastStats=null; c.goalWk="";
+      c41FlushContrib(); /* baseline */
+      var statKey=def.key; var before41=(S.stats[statKey]||0);
+      S.stats[statKey]=before41+7;
+      c41FlushContrib();
+      var goalNode=get41("communityGoal41/"+wk);
+      ck("kontribusi-tujuan-tercatat",!!goalNode&&goalNode.total===7&&goalNode.contrib[PID]&&goalNode.contrib[PID].n===7);
+      set41("communityGoal41/"+wk,{type:def.key,label:def.label,target:100,total:100,contrib:{},claimed:{}});
+      var gc=get41("communityGoal41/"+wk); gc.contrib[PID]={n:10,name:S.name}; set41("communityGoal41/"+wk,gc);
+      C41.goal=get41("communityGoal41/"+wk);
+      var coins0=S.coins;
+      c41ClaimGoal(); await wait(60);
+      ck("klaim-tujuan-berhasil",S.coins===coins0+def.reward);
+      C41.goal=get41("communityGoal41/"+wk);
+      c41ClaimGoal(); await wait(60);
+      ck("klaim-tujuan-anti-dobel",S.coins===coins0+def.reward);
+
+      /* ---------- (2) Karavan: sumbang + klaim anti-dobel ---------- */
+      var cidx=c41CarIdx(0), cdef=c41CarDef(cidx), cid="k"+cidx;
+      S.bag[cdef.item]=50;
+      ck("sumbang-karavan",c41CarDonate(20)===true);
+      await wait(60);
+      var carNode=get41("caravan41/"+cid);
+      ck("sumbangan-tercatat",!!carNode&&carNode.total===20&&carNode.contrib[PID].n===20&&(S.bag[cdef.item]||0)===30);
+      set41("caravan41/"+cid,{item:cdef.item,need:cdef.need,total:cdef.need,contrib:{},claimed:{},done:1});
+      var cc2=get41("caravan41/"+cid); cc2.contrib[PID]={n:cdef.need,name:S.name}; set41("caravan41/"+cid,cc2);
+      C41.car=get41("caravan41/"+cid); C41.carId=cid;
+      coins0=S.coins;
+      c41ClaimCar(cid); await wait(60);
+      ck("klaim-karavan-teratas",S.coins===coins0+400);
+      C41.car=get41("caravan41/"+cid);
+      c41ClaimCar(cid); await wait(60);
+      ck("klaim-karavan-anti-dobel",S.coins===coins0+400);
+
+      /* ---------- (3) Guru–Murid: tautan sekali + buff EXP + bonus level ---------- */
+      C41.link=null;
+      ck("angkat-guru",c41SetGuru("guruTes41")===true);
+      await wait(60);
+      var linkNode=get41("guruMurid41/"+PID);
+      ck("tautan-tercatat-server",!!linkNode&&linkNode.guru==="guruTes41");
+      ck("angkat-guru-kedua-ditolak",c41SetGuru("teman41")===false&&get41("guruMurid41/"+PID).guru==="guruTes41");
+      S.level=50; S.xp=0; S.buffs=[];
+      gainXp(100);
+      ck("buff-exp-murid-5persen",S.xp===105);
+      var gl=get41("guruMurid41/"+PID); gl.lastLevel=1; set41("guruMurid41/"+PID,gl);
+      C41.link=get41("guruMurid41/"+PID);
+      S.level=1; S.xp=99;
+      gainXp(10); /* naik ke Lv.2 */
+      await wait(80);
+      var guruMail=get41("mailBox41/guruTes41")||{};
+      var bonusEntries=Object.keys(guruMail).filter(function(k){ return guruMail[k].type==="koin"&&guruMail[k].amount===100; });
+      ck("bonus-guru-terkirim",S.level===2&&bonusEntries.length===1);
+      c41GuruBonus(2); await wait(80);
+      guruMail=get41("mailBox41/guruTes41")||{};
+      ck("bonus-guru-anti-dobel",Object.keys(guruMail).filter(function(k){ return guruMail[k].type==="koin"; }).length===1);
+      coins0=S.coins;
+      ck("putus-tautan-berbayar",c41BreakLink(PID)===true);
+      await wait(60);
+      ck("tautan-terhapus",!get41("guruMurid41/"+PID)&&S.coins===coins0-500&&!C41.link);
+
+      /* ---------- (4) Rating Kos: satu per penilai, bisa diubah, sewa naik ---------- */
+      ck("rating-kos-tersimpan",c41RateKos("pemilik41",5)===true);
+      await wait(60);
+      ck("rating-kos-terbaca",get41("kosRatings41/pemilik41/"+PID).stars===5);
+      c41RateKos("pemilik41",3); await wait(60);
+      var allRatings=get41("kosRatings41/pemilik41")||{};
+      ck("rating-kos-satu-per-penilai",Object.keys(allRatings).length===1&&allRatings[PID].stars===3&&c41KosAvg(allRatings).avg===3);
+      var g41=fixG(); var t0=Date.now()-61*60000; g41.kos={built:t0,last:t0};
+      C41.myKosAvg=0;
+      var dueBase=kosRentDue20();
+      C41.myKosAvg=5;
+      var dueBoost=kosRentDue20();
+      ck("sewa-kos-naik-dari-rating",dueBase===6*KOS20.rent&&dueBoost===Math.round(dueBase*1.25));
+      C41.myKosAvg=0; delete g41.kos;
+
+      /* ---------- (5)+(7) Kado & Surat: kirim, batas harian, buka anti-dobel ---------- */
+      S.bag.bunga=5;
+      ck("kirim-kado",c41SendGift("teman41","bunga",2)===true);
+      await wait(60);
+      var temanMail=get41("mailBox41/teman41")||{};
+      var giftKeys=Object.keys(temanMail).filter(function(k){ return temanMail[k].type==="kado"; });
+      ck("kado-tercatat-di-kotak-penerima",giftKeys.length===1&&temanMail[giftKeys[0]].qty===2&&(S.bag.bunga||0)===3);
+      set41("mailBox41/"+PID+"/suratuji41",{type:"kado",from:"teman41",fromName:"Teman Tes",item:"bunga",qty:2,ts:Date.now()});
+      C41.mail=get41("mailBox41/"+PID)||{};
+      var bungaBefore=S.bag.bunga||0;
+      c41OpenMail("suratuji41"); await wait(80);
+      ck("buka-kado-item-masuk",S.bag.bunga===bungaBefore+2&&!get41("mailBox41/"+PID+"/suratuji41"));
+      C41.mail={suratuji41:{type:"kado",from:"teman41",fromName:"Teman Tes",item:"bunga",qty:2,ts:Date.now()}};
+      c41OpenMail("suratuji41"); await wait(80);
+      ck("buka-kado-anti-dobel",S.bag.bunga===bungaBefore+2);
+      c.mailDay=c41Today(); c.mailSent=10;
+      ck("batas-surat-harian",c41SendLetter("teman41","halo")===false&&!get41("mailBox41/teman41/suratuji41"));
+      c.mailSent=0;
+      ck("kirim-surat",c41SendLetter("teman41","Halo dari uji 41!")===true);
+      await wait(60);
+      temanMail=get41("mailBox41/teman41")||{};
+      ck("surat-tercatat",Object.keys(temanMail).some(function(k){ return temanMail[k].type==="surat"&&temanMail[k].text.indexOf("uji 41")>0; })&&c.mailSent===1);
+
+      /* ---------- (6) Papan Pengumuman: filter + satu posting aktif ---------- */
+      ck("pasang-pengumuman",c41PostBoard("Halo anjing desa, panen raya!")===true);
+      await wait(60);
+      var post=get41("plazaBoard41/"+PID);
+      ck("filter-kata-kerja",!!post&&post.text.indexOf("anjing")<0&&post.text.indexOf("***")>0);
+      c41PostBoard("Pengumuman kedua"); await wait(60);
+      var boardAll=get41("plazaBoard41")||{};
+      C41.board=boardAll;
+      ck("satu-posting-aktif",Object.keys(boardAll).length===1&&boardAll[PID].text==="Pengumuman kedua"&&c41BoardList().length===1);
+
+      /* ---------- (9) Ultah: klaim sekali per tahun ---------- */
+      coins0=S.coins; var buket0=S.bag.buket||0;
+      ck("klaim-ultah",c41ClaimBday()===true&&S.coins===coins0+300&&(S.bag.buket||0)===buket0+1);
+      ck("klaim-ultah-anti-dobel",c41ClaimBday()===false&&S.coins===coins0+300);
+
+      /* ---------- (10) Masak berdua: hasil dobel di dapur yang sama ---------- */
+      var rIdx=-1, rOut=null;
+      for(var i=0;i<RECIPES.length;i++){ if(RECIPES[i].out&&RECIPES[i].out!=="mantou"){ rIdx=i; rOut=RECIPES[i].out; break; } }
+      var need=RECIPES[rIdx].need; for(var nk in need)S.bag[nk]=9;
+      S.marry={status:"married",kind:"player",pid:"pasangan41",name:"Pasangan Tes",events:{}};
+      remotes["pasangan41"]={name:"Pasangan Tes",x:S.x,y:S.y,zone:"Di dalam Penginapan"};
+      S.inScene="inn";
+      var outBefore=S.bag[rOut]||0;
+      try{ doCook(rIdx,false); }catch(e){}
+      ck("masak-berdua-hasil-dobel",(S.bag[rOut]||0)===outBefore+2);
+      S.inScene=null; delete S.marry;
+
+      /* ---------- (8) Emote berdua ---------- */
+      remotes["temanDuo41"]={name:"Teman Duo",x:S.x+40,y:S.y,zone:"Plaza"};
+      ck("emote-berdua-terkirim",c41Duo("temanDuo41","tos")===true&&!!get41("duo41/temanDuo41")&&S._emote==="🤝");
+
+      /* ---------- (11) Lentera: titik lepas plaza sah ---------- */
+      S.x=SX*TS+20; S.y=SY*TS; S.inScene=null;
+      ck("titik-lentera-plaza-sah",c41LanternSpotOk()===true);
+
+      /* ---------- (12) Ayunan: pose mulai & berhenti bersih ---------- */
+      S.x=SWING41.tx*TS+16; S.y=SWING41.ty*TS+16;
+      ck("ayunan-mulai",c41SwingToggle()===true&&C41.swingUntil>Date.now()&&S._sit36===1);
+      ck("ayunan-berhenti",c41SwingToggle()===true&&C41.swingUntil===0&&!S._sit36);
+
+      /* ---------- (13) Rangkai bunga & (14) Album foto ---------- */
+      S.bag.bunga=3;
+      ck("rangkai-buket",c41CraftBuket()===true&&(S.bag.buket||0)>=1&&(S.bag.bunga||0)===0);
+      var albumOk=true;
+      for(var ai=0;ai<10;ai++){ if(!c41AlbumAdd())albumOk=false; }
+      ck("album-foto-batas-8",albumOk&&c.album.length===8&&c.album[0].img.indexOf("data:image/jpeg")===0);
+
+      /* panel komunitas ter-render utuh */
+      var panelHtml=kom41Html();
+      ck("panel-komunitas-lengkap",panelHtml.indexOf("Tujuan Bersama")>0&&panelHtml.indexOf("Pesanan Karavan")>0&&panelHtml.indexOf("Guru–Murid")>0&&panelHtml.indexOf("Kotak Surat")>0&&panelHtml.indexOf("Papan Pengumuman")>0&&panelHtml.indexOf("Album Foto")>0);
+      finish41();
+    }catch(e){
+      parts.push("error:"+(e&&e.message)); ok=false; finish41();
+    }
+  })();
+};
+setTimeout(function(){
+  try{
+    var done41=false;
+    try{ done41=localStorage.getItem("k3ko_suite41")==="1"; }catch(e){}
+    if(done41&&!(typeof SUITE_DEBUG36!=="undefined"&&SUITE_DEBUG36)){ window.__patch41Test={skipped:true,ts:Date.now()}; return; }
+    window.__patch41TestRun();
+  }catch(e){}
+},175000);
 </script>
 </body>
 </html>
