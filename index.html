@@ -16,16 +16,25 @@
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="Kebun Tiga Kerajaan Online" />
 <meta name="twitter:description" content="Bertani, berkultivasi & berpetualang LIVE bareng pemain lain di negeri Tiga Kerajaan. Gratis dari browser!" />
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script crossorigin="anonymous" src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script crossorigin="anonymous" src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script crossorigin="anonymous" src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script>
 /* PENAMPUNG ERROR DINI — laporan bug otomatis membaca buffer ini sesudah game siap.
    Hanya pesan error + waktu; tanpa data pribadi apa pun. Maks 10 entri. */
 window.__bugBuf=[];
-(function(){ function cap(m){ try{ if(window.__bugBuf.length<10)window.__bugBuf.push({m:String(m||"").slice(0,300),t:Date.now()}); }catch(e){} }
-  window.addEventListener("error",function(e){ cap(e&&e.message); });
-  window.addEventListener("unhandledrejection",function(e){ cap("Janji tak tertangani: "+((e&&e.reason&&(e.reason.message||e.reason))||"")); });
+(function(){ function cap(m,e){ try{ if(window.__bugBuf.length<10){ var d=String(m||"");
+    /* PATCH 57: sertakan berkas:baris:kolom + bingkai tumpukan teratas bila
+       browser memberikannya (skrip se-origin & CDN ber-CORS selalu memberi) —
+       supaya laporan tidak berhenti di "Script error." generik. */
+    try{
+      if(e&&e.filename)d+=" @ "+String(e.filename).split("/").pop()+":"+(e.lineno||"?")+":"+(e.colno||"?");
+      var st=e&&e.error&&e.error.stack?String(e.error.stack):"";
+      if(st){ var fr=st.split("\n")[1]||st.split("\n")[0]; if(fr)d+=" || "+fr.trim().slice(0,110); }
+    }catch(_e){}
+    window.__bugBuf.push({m:d.slice(0,300),t:Date.now()}); } }catch(e){} }
+  window.addEventListener("error",function(e){ cap(e&&e.message,e); });
+  window.addEventListener("unhandledrejection",function(e){ cap("Janji tak tertangani: "+((e&&e.reason&&(e.reason.message||e.reason))||""),null); });
 })();
 </script>
 <script>
@@ -5770,7 +5779,10 @@ function wardOwned(cat,id){
   var d=wardDef(cat,id);
   return !!(d&&d.lock&&lockMet(d.lock));
 }
-function myWardOpts(){ var w=S.ward||{hat:"none",outfit:"petani",acc:"none"}; return {shirt:S.shirt,faction:S.faction,hat:w.hat!=="none",outfit:w.outfit,hatId:w.hat,acc:w.acc}; }
+function myWardOpts(){ /* PATCH 57: penjaga null — S bisa null sesaat (panel Setelan dibuka tamu sebelum state siap) dan dulu melempar "Cannot read properties of null (reading 'ward')"; kini kembali aman dengan nilai bawaan. */
+  if(typeof S==="undefined"||!S)return {shirt:0,faction:"Shu",hat:false,outfit:"petani",hatId:"none",acc:"none"};
+  var w=S.ward||{hat:"none",outfit:"petani",acc:"none"};
+  return {shirt:(S.shirt==null?0:S.shirt),faction:S.faction||"Shu",hat:!!w.hat&&w.hat!=="none",outfit:w.outfit||"petani",hatId:w.hat||"none",acc:w.acc||"none"}; }
 function syncLegacyHat(){ S.hat=!!(S.ward&&(S.ward.hat==="caping"||S.ward.hat==="jerami")); }
 function wearItem(cat,id){
   if(!wardOwned(cat,id)){ toast("Item ini belum kamu miliki."); return; }
@@ -30177,13 +30189,28 @@ window.__patch55TestRun=function(){
     ["sheet","fishPop","sleepOv"].forEach(function(id){
       var el=document.getElementById(id); if(!el||el._cfx55)return; el._cfx55=true;
       el._wasOpen55=el.classList.contains("open");
-      new MutationObserver(function(){
-        if(el.classList.contains("open")){ el._wasOpen55=true; el.classList.remove("closing55"); return; }
+      /* PATCH 57 — pengerasan anti-loop: callback observer TIDAK boleh
+         memproses mutasi yang ia sebabkan sendiri. Setiap classList.add/remove
+         "closing55" milik observer ini didahului penanda bisu (_cfxMute55)
+         yang dikonsumsi callback berikutnya (mutasi sendiri → lewati & hapus
+         penanda). Sekring tambahan: >120 panggilan callback yang DIPROSES
+         dalam 1 detik (loop sungguhan meledak ke ribuan) → observer diputus
+         permanen (gagal aman: panel tetap berfungsi tanpa transisi tutup). */
+      el._cfxMute55=false; el._cfxCalls55=0; el._cfxWin55=0;
+      var obs55=new MutationObserver(function(){
+        if(el._cfxMute55){ el._cfxMute55=false; return; } /* mutasi sendiri — jangan proses, jangan hitung */
+        var now55=Date.now();
+        if(now55-el._cfxWin55>1000){ el._cfxWin55=now55; el._cfxCalls55=0; }
+        if(++el._cfxCalls55>120){ try{ obs55.disconnect(); }catch(e){} el._cfx55="putus57"; return; } /* loop sungguhan meledak ke ribuan/detik — 120 jauh di atas pakai wajar */
+        if(el.classList.contains("open")){ el._wasOpen55=true; if(el.classList.contains("closing55")){ el._cfxMute55=true; el.classList.remove("closing55"); } return; }
         if(el._wasOpen55){ el._wasOpen55=false; if(lite55())return;
-          el.classList.add("closing55");
-          setTimeout(function(){ el.classList.remove("closing55"); },230);
+          if(!el.classList.contains("closing55")){ el._cfxMute55=true; el.classList.add("closing55");
+            setTimeout(function(){ if(el.classList.contains("closing55")){ el._cfxMute55=true; el.classList.remove("closing55"); } },230);
+          }
         }
-      }).observe(el,{attributes:true,attributeFilter:["class"]});
+      });
+      obs55.observe(el,{attributes:true,attributeFilter:["class"]});
+      el._cfxObs55=obs55;
     });
   }catch(e){}
 })();
@@ -30215,6 +30242,381 @@ try{
   PATCH_NOTES_LATEST=PATCH_NOTES_LATEST56;
   PATCH_NOTES_LATEST56.forEach(function(n){ PATCH_NOTES.push(n); });
 }catch(e){}
+</script>
+<script>
+"use strict";
+/* ================= PATCH 57 — PAKET PENGERASAN & SINKRON =================
+   Dibangun di atas PATCH 56; tidak mengubah satu pun angka gameplay 38–56.
+   (1) PENGERASAN CRASH: (a) observer penutup panel closing55 dipasangi
+       penanda bisu anti-mutasi-sendiri + sekring panggilan (di blok PATCH 55);
+       (b) di sini: BATAS KERAS jumlah partikel semua larik efek di semua mode
+       (trimParticles57 + pembungkus burst) dan PENURUNAN KUALITAS OTOMATIS —
+       FPS <30 yang bertahan ±4 detik menurunkan visual ke Hemat sendiri, dan
+       FPS <26 berlanjut menurunkan kepadatan efek dunia; (c) pelapor bug
+       menangkap pesan error ASLI: tag skrip Firebase kini ber-crossorigin
+       (CDN-nya melayani CORS *) sehingga error dari rantai SDK tak lagi
+       tersensor jadi "Script error.", buffer dini membawa berkas:baris, dan
+       pembungkus reportBug di bawah menukar "Script error." generik dengan
+       rincian error se-origin terakhir yang tertangkap (berkas+baris+bingkai).
+   (2) PENJAGA WARD: myWardOpts dipasangi penjaga null di tempatnya (PATCH 57
+       di badan fungsi) — S null / S.ward kosong kembali nilai bawaan aman.
+   (3) SINKRON PROFIL KAVLING: plotHeal57 membandingkan profil server dengan
+       kepemilikan kavling & tahap rumah dari data kavling (myPlot) — selisih
+       apa pun diterbitkan ulang dari sumbernya; kavling yang belum termuat
+       lokal dipulihkan dari catatan server (plotsByOwner / id klaim p_<PID>).
+   (4) PENJAGA NAMA DIPERKETAT: untuk akun terikat, NAMA adalah identitas
+       utama — nameCheck57 membaca save server; nama lokal yang berbeda →
+       state lokal DIBUANG & save server diadopsi utuh (jalur ident53Adopt
+       PATCH 53). Publikasi profil & simpan ditahan selama nama menyimpang.
+       Ganti nama sah hanya yang lebih dulu tertulis di save server. */
+PATCH_VER=57;
+var PATCH_SUBTITLE="Pengerasan & Sinkron Profil";
+var PATCH_NOTES_LATEST57=[
+  "🛡️ <b>Game lebih tahan crash & error-nya kini terlacak jelas</b> — panel menutup lebih aman, dan laporan error otomatis membawa pesan aslinya, bukan sekadar tulisan generik.",
+  "🍃 <b>Otomatis meringankan diri saat HP kepanasan</b> — bila FPS turun beberapa detik, kualitas visual turun sendiri ke Hemat dan jumlah partikel dibatasi keras di semua mode demi kelancaran.",
+  "🏠 <b>Profil kavling & rumah kini selalu sinkron</b> — kepemilikan kavling dan tahap rumahmu di profil diperiksa & diperbaiki otomatis saat game dimuat.",
+  "🔐 <b>Nama karakter adalah identitas utama akunmu</b> — nama di perangkat yang tidak cocok dengan server langsung dibuang dan diganti data server; akunmu makin mustahil tertukar.",
+  "👕 Perbaikan kecil di balik layar: panel Setelan untuk tamu tidak lagi bisa error saat data wardrobe belum siap."
+];
+try{
+  PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3);
+  PATCH_NOTES_LATEST=PATCH_NOTES_LATEST57;
+  PATCH_NOTES_LATEST57.forEach(function(n){ PATCH_NOTES.push(n); });
+}catch(e){}
+try{
+  SYS_GUIDE.push({icon:"🛡️",title:"Pengerasan & Sinkron Profil (PATCH 57)",where:"Berlaku otomatis di balik layar — tidak ada tombol atau panel baru.",how:"Panel menutup kini anti-muter-sendiri; jumlah partikel efek dibatasi keras di semua mode dan kualitas visual turun otomatis ke Hemat bila FPS perangkat jatuh beberapa detik (bisa dinaikkan lagi manual di Setelan). Laporan error otomatis kini membawa pesan asli + lokasi barisnya. Profil publik diperiksa terhadap kavling & tahap rumah dari save saat game dimuat dan diterbitkan ulang bila tertinggal. Untuk akun terikat (Google / nama pengguna), nama karakter adalah identitas utama: nama lokal yang berbeda dari save server dibuang dan server menang — ganti nama sah hanya lewat jalur yang menulis ke server lebih dulu.",req:"Tidak ada perubahan pada save, angka gameplay, atau data pemain.",goto:"setel"});
+}catch(e){}
+
+/* ---------- (1c) rincian error asli untuk pelapor bug ---------- */
+var ERR57={last:null};
+window.__err57=ERR57;
+window.addEventListener("error",function(e){
+  try{
+    if(!e)return;
+    var det=(e.error&&e.error.message)?String(e.error.message):(e.message||"");
+    if(!det||det==="Script error.")return; /* generik tanpa rincian — jangan timpa rincian bagus */
+    var loc="";
+    if(e.filename)loc=" @ "+String(e.filename).split("/").pop()+":"+(e.lineno||"?")+":"+(e.colno||"?");
+    var fr="";
+    if(e.error&&e.error.stack){ var ln=String(e.error.stack).split("\n"); fr=(ln[1]||ln[0]||"").trim().slice(0,110); }
+    ERR57.last={m:(det+loc+(fr?" || "+fr:"")).slice(0,300),t:Date.now()};
+  }catch(_e){}
+},true);
+function enrichErr57(msg){
+  var m=String(msg||"");
+  if(!/^Script error\./.test(m))return m;
+  var L=ERR57.last;
+  if(L&&(Date.now()-L.t)<4000)return L.m; /* error asli se-origin tertangkap berdekatan → pakai pesannya */
+  return m;
+}
+window.__enrichErr57=enrichErr57;
+try{
+  var _reportBug57=reportBug;
+  reportBug=function(msg,src){
+    return _reportBug57(enrichErr57(msg),src);
+  };
+}catch(e){}
+
+/* ---------- (1b) batas keras partikel + penurunan kualitas otomatis ---------- */
+var FX57={step:0,lowT:0,lowT2:0,droppedAt:0,graceUntil:0,graceSet:false,trims:0,lastFps:0,degrades:0};
+window.__fx57=FX57;
+function fx57Lite(){ try{ if(window.__liteMode&&__liteMode())return true; if(typeof liteFx31==="function"&&liteFx31())return true; if(typeof fx54Lite==="function"&&fx54Lite())return true; }catch(e){} return false; }
+function fx57Caps(){
+  if(fx57Lite())return {parts:80,smoke:10,petal:6,leaf:6,snow:16,bfly:3,bird:2,float:10,total:140};
+  if(typeof VISQ!=="undefined"&&VISQ===0)return {parts:140,smoke:20,petal:10,leaf:10,snow:26,bfly:4,bird:3,float:14,total:240};
+  return {parts:240,smoke:44,petal:16,leaf:14,snow:46,bfly:5,bird:3,float:16,total:420};
+}
+function fx57TrimArr(a,cap){ if(Array.isArray(a)&&a.length>cap){ a.splice(0,a.length-cap); return true; } return false; }
+function trimParticles57(){
+  var c=fx57Caps(), tr=false;
+  try{ if(typeof parts!=="undefined")tr=fx57TrimArr(parts,c.parts)||tr; }catch(e){}
+  try{ if(typeof smokeP!=="undefined")tr=fx57TrimArr(smokeP,c.smoke)||tr; }catch(e){}
+  try{ if(typeof petalP!=="undefined")tr=fx57TrimArr(petalP,c.petal)||tr; }catch(e){}
+  try{ if(typeof leafP!=="undefined")tr=fx57TrimArr(leafP,c.leaf)||tr; }catch(e){}
+  try{ if(typeof snowP!=="undefined")tr=fx57TrimArr(snowP,c.snow)||tr; }catch(e){}
+  try{ if(typeof bflyP!=="undefined")tr=fx57TrimArr(bflyP,c.bfly)||tr; }catch(e){}
+  try{ if(typeof birdP!=="undefined")tr=fx57TrimArr(birdP,c.bird)||tr; }catch(e){}
+  try{ if(typeof floaters!=="undefined")tr=fx57TrimArr(floaters,c.float)||tr; }catch(e){}
+  try{ /* batas TOTAL lintas larik: pangkas dari larik aksi lebih dulu */
+    var tot=0, arrs=[];
+    if(typeof parts!=="undefined")arrs.push(parts); if(typeof smokeP!=="undefined")arrs.push(smokeP);
+    if(typeof petalP!=="undefined")arrs.push(petalP); if(typeof leafP!=="undefined")arrs.push(leafP);
+    if(typeof snowP!=="undefined")arrs.push(snowP); if(typeof bflyP!=="undefined")arrs.push(bflyP);
+    if(typeof birdP!=="undefined")arrs.push(birdP);
+    arrs.forEach(function(a){ tot+=a.length; });
+    for(var i=0;i<arrs.length&&tot>c.total;i++){ var over=tot-c.total, cut=Math.min(over,arrs[i].length); if(cut>0){ arrs[i].splice(0,cut); tot-=cut; tr=true; } }
+  }catch(e){}
+  if(tr)FX57.trims++;
+  return c;
+}
+window.__trimParticles57=trimParticles57;
+try{ /* burst tidak boleh menembus batas keras mode aktif */
+  var _burst57=burst;
+  burst=function(x,y,n,col,grav){
+    var c=fx57Caps();
+    try{ if(typeof parts!=="undefined"){ if(parts.length>=c.parts)return; if(parts.length+n>c.parts)n=Math.max(1,c.parts-parts.length); } }catch(e){}
+    var r=_burst57(x,y,n,col,grav);
+    try{ if(typeof parts!=="undefined")fx57TrimArr(parts,c.parts); }catch(e){}
+    return r;
+  };
+}catch(e){}
+function fx57Fps(){
+  try{ if(typeof FR32!=="undefined"&&FR32.avg>0)return Math.round(1000/Math.max(8,FR32.avg)); }catch(e){}
+  try{ if(window.__patch35Perf&&window.__patch35Perf.fps)return window.__patch35Perf.fps; }catch(e){}
+  return 0;
+}
+function fx57Degrade(){
+  if(FX57.step===0){
+    FX57.step=1; FX57.droppedAt=Date.now(); FX57.degrades++;
+    try{
+      if(typeof VISQ!=="undefined"&&VISQ===1&&typeof setVisualQuality==="function"){
+        setVisualQuality(false);
+        if(typeof toast==="function")toast("🍃 FPS menurun — kualitas visual diturunkan otomatis ke Hemat demi kelancaran. Bisa dinaikkan lagi di Setelan.",4200);
+      }
+    }catch(e){}
+    return true;
+  }
+  if(FX57.step===1){
+    FX57.step=2; FX57.degrades++;
+    try{ if(typeof p35FxAuto!=="undefined"&&p35FxAuto>0)p35FxAuto=0; }catch(e){}
+    trimParticles57();
+    return true;
+  }
+  return false;
+}
+window.__fx57Degrade=fx57Degrade;
+setInterval(function(){
+  trimParticles57();
+  try{
+    if(typeof started==="undefined"||!started)return;
+    var fps=fx57Fps(); FX57.lastFps=fps;
+    var now=Date.now();
+    /* pemain menaikkan lagi ke Penuh secara manual → hormati 90 detik */
+    if(FX57.step>=1&&typeof VISQ!=="undefined"&&VISQ===1&&!FX57.graceSet){ FX57.graceSet=true; FX57.graceUntil=now+90000; }
+    if(now<FX57.graceUntil)return;
+    if(fps>0&&fps<30)FX57.lowT++; else FX57.lowT=0;
+    if(FX57.step===0&&FX57.lowT>=4){ FX57.lowT=0; fx57Degrade(); }
+    else if(FX57.step===1){ if(fps>0&&fps<26){ if(++FX57.lowT2>=6){ FX57.lowT2=0; fx57Degrade(); } } else FX57.lowT2=0; }
+  }catch(e){}
+},1000);
+
+/* ---------- (3) sinkron profil kavling: periksa & sembuhkan saat muat ---------- */
+var PLOT57={heals:0,checks:0,lastCheckAt:0,lastSig:"",verified:false,recovered:false};
+window.__plot57=PLOT57;
+function plotExpected57(){
+  if(typeof myPlot!=="undefined"&&myPlot)return {hasPlot:true,houseStage:(+myPlot.stage||0)};
+  return {hasPlot:false,houseStage:0};
+}
+function plotRecover57(done){
+  /* kavling belum termuat lokal — pulihkan dari catatan server (sekali baca,
+     tanpa memasang listener baru): plotsByOwner → plots/<id>, atau id klaim. */
+  if(PLOT57.recovered||typeof db==="undefined"||!db||typeof PID==="undefined"||!PID){ done(); return; }
+  PLOT57.recovered=true;
+  function adopt(id,plot){
+    try{
+      if(plot&&(!plot.ownerId||plot.ownerId===PID)){ myPlotId=id; myPlot=plot; if(typeof plotsNear!=="undefined")plotsNear[id]=plot; }
+    }catch(e){}
+    done();
+  }
+  try{
+    db.ref("plotsByOwner/"+PID).once("value").then(function(snap){
+      var id=snap&&snap.val();
+      if(id){ db.ref("plots/"+id).once("value").then(function(s2){ adopt(id,s2&&s2.val()); }).catch(function(){ done(); }); }
+      else{ db.ref("plots/p_"+PID).once("value").then(function(s3){ adopt("p_"+PID,s3&&s3.val()); }).catch(function(){ done(); }); }
+    }).catch(function(){ done(); });
+  }catch(e){ done(); }
+}
+function plotHeal57(force){
+  try{
+    if(typeof fbOk==="undefined"||!fbOk||typeof db==="undefined"||!db)return false;
+    if(typeof S==="undefined"||!S||!S.name||typeof PID==="undefined"||!PID)return false;
+    var now=Date.now();
+    if(!force&&now-PLOT57.lastCheckAt<25000)return false;
+    PLOT57.lastCheckAt=now; PLOT57.checks++;
+    var check=function(){
+      try{
+        db.ref("profiles/"+PID).once("value").then(function(snap){
+          var pr=snap&&snap.val(); if(!pr)return;
+          var exp=plotExpected57();
+          if(!!pr.hasPlot!==exp.hasPlot||(+pr.houseStage||0)!==exp.houseStage){
+            PLOT57.heals++; PLOT57.verified=false;
+            try{ profileWrite(true); }catch(e){} /* terbitkan ulang dari data kavling */
+          } else PLOT57.verified=true;
+        }).catch(function(){});
+      }catch(e){}
+    };
+    if(!plotExpected57().hasPlot)plotRecover57(check); else check();
+    return true;
+  }catch(e){ return false; }
+}
+window.__plotHeal57=plotHeal57;
+setTimeout(function(){ plotHeal57(true); },9000);
+setInterval(function(){
+  try{
+    var exp=plotExpected57(), sig=(exp.hasPlot?1:0)+":"+exp.houseStage;
+    if(sig!==PLOT57.lastSig){ PLOT57.lastSig=sig; PLOT57.verified=false; plotHeal57(true); }
+    else if(!PLOT57.verified)plotHeal57(false);
+  }catch(e){}
+},20000);
+
+/* ---------- (4) penjaga nama diperketat: nama = identitas utama ---------- */
+var NAME57={serverName:"",checks:0,drifts:0,lastCheckAt:0,blocked:0};
+window.__name57=NAME57;
+function nameIsAccount57(){
+  try{ if(typeof isAccount28==="function")return isAccount28(); }catch(e){}
+  return typeof PID==="string"&&(PID.indexOf("a_")===0||PID.indexOf("g_")===0);
+}
+function nameDrift57(localName,serverName,isAcc){
+  if(!isAcc||!serverName||!localName)return false;
+  return localName!==serverName;
+}
+window.__nameDrift57=nameDrift57;
+function nameCheck57(force){
+  try{
+    if(!nameIsAccount57())return false;
+    if(typeof fbOk==="undefined"||!fbOk||typeof db==="undefined"||!db)return false;
+    if(typeof S==="undefined"||!S||!S.name||typeof PID==="undefined"||!PID)return false;
+    var now=Date.now();
+    if(!force&&now-NAME57.lastCheckAt<20000)return false;
+    NAME57.lastCheckAt=now; NAME57.checks++;
+    var pidAt=PID;
+    db.ref("saves/"+pidAt).once("value").then(function(snap){
+      if(pidAt!==PID)return;
+      var v=snap&&snap.val();
+      if(!v||!v.name)return; /* server belum punya save → pemain baru yang sah */
+      NAME57.serverName=v.name;
+      if(nameDrift57(typeof S!=="undefined"&&S?S.name:"",v.name,true)){
+        NAME57.drifts++;
+        /* NAMA BERBEDA = state lokal bukan milik akun ini → BUANG, server menang utuh */
+        if(typeof ident53Adopt==="function")ident53Adopt(v,pidAt);
+        else if(typeof ident53Probe==="function")ident53Probe(true);
+      }
+    }).catch(function(){});
+    return true;
+  }catch(e){ return false; }
+}
+window.__nameCheck57=nameCheck57;
+try{ /* catat nama server setiap adopsi PATCH 53 — termasuk adopsi dari probe */
+  var _ident53Adopt57=ident53Adopt;
+  ident53Adopt=function(v,pidAt){ try{ if(v&&v.name)NAME57.serverName=v.name; }catch(e){} return _ident53Adopt57.apply(null,arguments); };
+}catch(e){}
+function nameBlock57(){
+  try{
+    if(!nameIsAccount57())return false;
+    if(typeof S==="undefined"||!S||!S.name)return false;
+    if(NAME57.serverName&&S.name!==NAME57.serverName){ NAME57.blocked++; nameCheck57(true); return true; }
+    return false;
+  }catch(e){ return false; }
+}
+try{ var _profileWrite57=profileWrite; profileWrite=function(){ if(nameBlock57())return; return _profileWrite57.apply(null,arguments); }; }catch(e){}
+try{ var _saveNow57=saveNow; saveNow=function(){ if(nameBlock57())return; return _saveNow57.apply(null,arguments); }; }catch(e){}
+setTimeout(function(){ nameCheck57(true); },7000);
+setInterval(function(){ nameCheck57(false); },45000);
+try{ document.addEventListener("visibilitychange",function(){ if(!document.hidden)nameCheck57(false); }); }catch(e){}
+</script>
+<script>
+"use strict";
+/* ================= SUITE REGRESI HEADLESS PATCH 57 =================
+   Pola sama seperti suite 52–56: TANPA timer pemicu & menolak jalan tanpa
+   gerbang ganda pengembang PATCH 52 — di build produksi suite ini mati total.
+   Skenario: (A) versi & catatan; (B) penjaga ward null; (C) batas keras
+   partikel + burst; (D) pengayaan error asli; (E) penjaga nama — server
+   menang (db tiruan); (F) sinkron profil kavling — self-heal (db tiruan). */
+window.__patch57TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch57Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  function wait(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+  var prevDb, prevFbOk, prevS, prevPID, prevMyPlot, prevMyPlotId, prevLastProfileW;
+  try{ prevDb=db; prevFbOk=fbOk; prevS=S; prevPID=PID; prevMyPlot=myPlot; prevMyPlotId=myPlotId; prevLastProfileW=lastProfileW; }catch(e){}
+  function makeStub57(){
+    var store={};
+    function node(path){ var cur=store; path.split("/").forEach(function(p){ if(cur[p]===undefined)cur[p]={}; cur=cur[p]; }); return cur; }
+    function parentOf(path){ var a=path.split("/"), last=a.pop(); var cur=store; a.forEach(function(p){ if(cur[p]===undefined)cur[p]={}; cur=cur[p]; }); return {o:cur,k:last}; }
+    function snapOf(v){ return {val:function(){ return v===undefined?null:JSON.parse(JSON.stringify(v)); },key:null}; }
+    function ref(path){
+      return {
+        set:function(v){ var p=parentOf(path); p.o[p.k]=JSON.parse(JSON.stringify(v)); return Promise.resolve(); },
+        update:function(v){ var n=node(path); for(var k in v){ if(v[k]===null)delete n[k]; else n[k]=JSON.parse(JSON.stringify(v[k])); } return Promise.resolve(); },
+        push:function(v){ var n=node(path); var key="k"+Math.random().toString(36).slice(2,10); n[key]=JSON.parse(JSON.stringify(v)); var r=ref(path+"/"+key); r.key=key; return r; },
+        remove:function(){ var p=parentOf(path); delete p.o[p.k]; return Promise.resolve(); },
+        once:function(){ return Promise.resolve(snapOf(node(path))); },
+        on:function(ev,cb){ if(typeof cb==="function")cb(snapOf(node(path))); },
+        off:function(){},
+        transaction:function(fn){ var p=parentOf(path); var cur=p.o[p.k]===undefined?null:JSON.parse(JSON.stringify(p.o[p.k])); var nxt=fn(cur); if(nxt===undefined)return Promise.resolve({committed:false}); p.o[p.k]=nxt; return Promise.resolve({committed:true}); }
+      };
+    }
+    return {ref:ref,store:store};
+  }
+  function finish57(){
+    try{ db=prevDb; fbOk=prevFbOk; S=prevS; PID=prevPID; myPlot=prevMyPlot; myPlotId=prevMyPlotId; lastProfileW=prevLastProfileW; }catch(e){}
+    window.__patch57Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 57 (Pengerasan & Sinkron): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  (async function(){
+    try{
+      /* (A) versi & catatan rilis */
+      ck("versi-naik-57",PATCH_VER>=57&&PATCH_NOTES_LATEST===PATCH_NOTES_LATEST57);
+      ck("catatan-rilis-maks-5",PATCH_NOTES_LATEST57.length>=1&&PATCH_NOTES_LATEST57.length<=5);
+      /* (B) penjaga ward: S null & ward null tidak melempar */
+      var wardOk=true, wo=null;
+      try{ S=null; wo=myWardOpts(); }catch(e){ wardOk=false; }
+      ck("ward-s-null-aman",wardOk&&!!wo&&wo.outfit==="petani"&&wo.hatId==="none"&&wo.hat===false);
+      try{ S=prevS; }catch(e){}
+      var wardOk2=true;
+      try{ var sv=S; S=defaultState(); S.ward=null; myWardOpts(); S.ward={hat:"caping"}; var wo2=myWardOpts(); if(!wo2||wo2.hat!==true||wo2.outfit!=="petani")wardOk2=false; S=sv; }catch(e){ wardOk2=false; try{ S=prevS; }catch(e2){} }
+      ck("ward-kosong-aman",wardOk2);
+      /* (C) batas keras partikel di semua larik + burst (lewat window.parts —
+         nama "parts" lokal suite ini adalah daftar hasil uji, bukan larik efek) */
+      var cap=fx57Caps(), gp57=window.parts;
+      for(var i=0;i<600;i++)gp57.push({x:0,y:0,vx:0,vy:0,life:0,max:100,col:"#fff",size:2,grav:0});
+      trimParticles57();
+      ck("batas-keras-parts",gp57.length<=cap.parts);
+      burst(0,0,500,"#ffd94d",0.05);
+      ck("burst-terbatas",gp57.length<=cap.parts);
+      gp57.length=0;
+      /* (D) pengayaan error: "Script error." ditukar rincian asli terakhir */
+      ERR57.last={m:"TypeError: uji57 pesan asli @ index.html:123:4",t:Date.now()};
+      ck("script-error-ditukar-pesan-asli",enrichErr57("Script error.").indexOf("uji57 pesan asli")>0);
+      ERR57.last={m:"TypeError: basi",t:Date.now()-10000};
+      ck("rincian-basi-tidak-dipakai",enrichErr57("Script error.")==="Script error.");
+      ck("pesan-lain-utuh",enrichErr57("TypeError: lain")==="TypeError: lain");
+      ERR57.last=null;
+      /* (E) penjaga nama: fungsi murni + server menang lewat db tiruan */
+      ck("drift-nama-terdeteksi",nameDrift57("Lokal","Server",true)===true&&nameDrift57("Sama","Sama",true)===false&&nameDrift57("Lokal","Server",false)===false&&nameDrift57("Lokal","",true)===false);
+      var stub=makeStub57(); db=stub; fbOk=true;
+      stub.store.saves={g_uji57:{name:"Nama Server57",joinedAt:111222,faction:"Wu",level:2,coins:321}};
+      PID="g_uji57"; S=defaultState(); S.name="Nama Lokal57"; S.joinedAt=111222; S._loaded=true;
+      NAME57.serverName=""; NAME57.lastCheckAt=0;
+      nameCheck57(true);
+      await wait(80);
+      ck("nama-server-menang",!!S&&S.name==="Nama Server57"&&NAME57.serverName==="Nama Server57"&&NAME57.drifts>=1);
+      ck("publikasi-ikut-nama-server",!nameBlock57());
+      /* (F) sinkron profil kavling: profil tertinggal → diterbitkan ulang */
+      var stub2=makeStub57(); db=stub2; fbOk=true;
+      stub2.store.profiles={p_tamu57:{name:"Tamu Kavling57",hasPlot:false,houseStage:0,level:3}};
+      PID="p_tamu57"; S=defaultState(); S.name="Tamu Kavling57"; S.level=3; S._loaded=true;
+      myPlot={ownerId:"p_tamu57",x:10,y:10,w:14,h:14,stage:3}; myPlotId="p_p_tamu57";
+      PLOT57.lastCheckAt=0; PLOT57.recovered=true; PLOT57.heals=0;
+      plotHeal57(true);
+      await wait(80);
+      var pr2=stub2.store.profiles&&stub2.store.profiles.p_tamu57;
+      ck("profil-kavling-sembuh",!!pr2&&pr2.hasPlot===true&&(+pr2.houseStage||0)===3&&PLOT57.heals>=1);
+      /* profil yang sudah cocok tidak ditulis ulang paksa */
+      PLOT57.lastCheckAt=0; PLOT57.heals=0; PLOT57.verified=false;
+      plotHeal57(true);
+      await wait(80);
+      ck("profil-cocok-tidak-diutak-atik",PLOT57.heals===0&&PLOT57.verified===true);
+      return finish57();
+    }catch(e){
+      parts.push("error:"+(e&&e.message)); ok=false; return finish57();
+    }
+  })();
+};
 </script>
 </body>
 </html>
