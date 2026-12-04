@@ -1,0 +1,24 @@
+name: PATCH 32 rename
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  rename:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Rename patch32-upload.html to index.html
+        run: |
+          test -f patch32-upload.html || { echo "patch32-upload.html missing"; exit 1; }
+          rm -f index.html
+          git mv patch32-upload.html index.html
+          git status --short
+          git config user.name "evanrempong-dev"
+          git config user.email "evanrempong-dev@users.noreply.github.com"
+          git add -A
+          git commit -m "PATCH 32: peringkat hidup lagi, anti ketukar akun, anti freeze, serikat bisa, YouTube siap"
+          git push origin main
