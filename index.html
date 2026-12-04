@@ -39749,5 +39749,2344 @@ window.__patch77TestRun=function(){
 };
 
 </script>
+<script>
+/* ================= PATCH 78 — GELOMBANG 200 BAGIAN 5 =================
+   Delapan fitur Wacana 200 (Bagian 5), pola sama seperti Bagian 1–4
+   (PATCH 48/61/71/73): dibungkus di sekitar inti, state rapi di
+   S.g100.p78 (ikut snapshot/save yang ada — tanpa penyimpanan baru),
+   inti & fitur lama TIDAK diubah perilakunya.
+   #8  JAMUR GUA RUMAHAN — furnitur Rak Jamur Gua (Toko Mebel): tanam
+       spora (1 Jamur) di 4 slot rak di dalam rumah/gudang; tumbuh
+       dalam gelap ±8 menit tanpa matahari → panen 2–4 Jamur per slot.
+   #13 BEBEK & KOLAM KECIL — bebek ternak di Empang kavling (maks 4,
+       150 🪙/ekor): tiap bebek menghasilkan 1 Telur Bebek per ±12
+       menit (maks 6 menunggu) & bulu bebek berkala (maks 4) untuk
+       kerajinan: Bantal Bulu Bebek & Jepit Bulu Bebek (Crafting).
+   #19 PAKAN FERMENTASI — resep dapur baru (Panci: 2 Padi + 1 Beri):
+       hewan yang diberi pakan ini kenyang 8 jam, berproduksi ±43%
+       lebih cepat selama efeknya, dan berpeluang 30% menghasilkan
+       ⭐ Produk Bintang (+1 hasil ekstra) saat dikumpulkan. Bebek
+       empang pun bisa diberi (produksi ×1,5).
+   #25 IKAN BERCAHAYA MALAM — hanya di danau, hanya malam PURNAMA
+       (isFullMoon dari siklus bulan yang ada): 15% tangkapan berubah
+       jadi Ikan Cahaya Purnama (jual 500 🪙), bercahaya di popup
+       tangkapan & tercatat di Album Spesies (Buku Koleksi Ikan).
+   #35 FOSIL & MUSEUM GUA — menambang di goa (5%) / dungeon (4%)
+       berpeluang menemukan Fosil Naga: bisa dijadikan Pajangan Fosil
+       Naga (furnitur interior bergengsi) & tercatat sebagai koleksi.
+   #50 BUMBU LANGKA ANTAR DAERAH — 5 bumbu khas daerah (Cabai Sichuan
+       dari Chengdu, Jahe Luoyang, Lada Hainan dari Desa Pelabuhan,
+       Bunga Lawang Jianye, Kunyit Desa Bambu): pasar NPC tiap desa/
+       kota menjual bumbu daerahnya MURAH dengan stok terbatas harian
+       & membeli bumbu daerah LAIN mahal — bawa berdagang antar daerah!
+   #57 PERPUSTAKAAN MINI — furnitur Perpustakaan Mini: baca ulang bab
+       cerita yang sudah selesai, rahasia yang sudah ditemukan, entri
+       album ikan & cerita Bukit Kakek — semua dari rumahmu.
+   #72 HARI JADI PERNIKAHAN — tanggal jadi diambil dari catatan nikah
+       (m.since); 1 tahun game = 56 hari game (4 musim × 14 hari).
+       Tiap tahun game: pengingat + hadiah tahunan dari pasangan
+       (koin + buket + hati untuk pasangan NPC) & kenangan tahunan
+       tercatat dan terbit di profil publik (field anniv78). */
+PATCH_VER=78;
+var PATCH_SUBTITLE="Gelombang 200 Bagian 5 — Jamur Gua, Bebek Empang, Fosil Naga, Bumbu Daerah & Hari Jadi";
+var PATCH_NOTES_LATEST78=[
+  "🍄 <b>Rak Jamur Gua & 🦆 Bebek Empang!</b> Pasang Rak Jamur di rumahmu — tanam spora, jamur tumbuh dalam gelap tanpa matahari. Punya Empang? Pelihara <b>bebek</b> (maks 4): telur bebek berkala + bulu bebek untuk membuat 🛏️ Bantal & 🎀 Jepit di Crafting!",
+  "🫙 <b>Pakan Fermentasi!</b> Resep dapur baru dari padi & beri: hewan yang memakannya berproduksi jauh lebih cepat, kenyang lebih lama, dan berpeluang menghasilkan ⭐ <b>Produk Bintang</b> ekstra saat kamu mengumpulkan hasilnya.",
+  "✨🐟 <b>Ikan Bercahaya Purnama!</b> Di danau, hanya saat malam bulan purnama, ada ikan yang bercahaya saat ditangkap — nilainya 500 🪙 & tercatat abadi di Album Spesiesmu. Plus 🦴 <b>Fosil Naga</b>: menambang di goa/dungeon kini bisa menemukan fosil langka untuk dipajang di rumah!",
+  "🌶️ <b>Bumbu Langka Antar Daerah!</b> Tiap desa/kota menjual bumbu khasnya murah (stok terbatas tiap hari) & membeli bumbu daerah lain mahal — jadilah pedagang keliling negeri! Buka panel 🌶️ Pasar Bumbu dari Serba-Serbi atau Pasar.",
+  "📚 <b>Perpustakaan Mini</b> untuk membaca ulang bab cerita, rahasia & album dari rumah, dan 💍 <b>Hari Jadi Pernikahan</b>: tiap tahun game ada pengingat, hadiah dari pasangan & kenangan tahunan yang tercatat di profilmu!"
+];
+try{
+  PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3);
+  PATCH_NOTES_LATEST=PATCH_NOTES_LATEST78;
+  PATCH_NOTES_LATEST78.forEach(function(n){ PATCH_NOTES.push(n); });
+}catch(e){}
+try{
+  SYS_GUIDE.push({icon:"🌾",title:"Gelombang 200 Bagian 5 (PATCH 78)",where:"Panel 🌟 Serba-Serbi (pusat semua fitur) · interior rumahmu (Rak Jamur, Perpustakaan, Pajangan Fosil) · panel Kandang/Empang (bebek & pakan) · danau saat purnama (ikan bercahaya) · panel 🌶️ Pasar Bumbu (dari Serba-Serbi / Pasar).",how:"JAMUR: beli furnitur Rak Jamur Gua di Toko Mebel, pasang di rumah, hadapi → tanam spora (1 Jamur/slot, 4 slot) → panen 2–4 Jamur sesudah ±8 menit. BEBEK: bangun Empang dulu (panel Kavling), lalu beli bebek 150 🪙 di seksi Bebek panel Kandang — telur (maks 6) & bulu (maks 4) dikumpulkan dari panel yang sama. PAKAN FERMENTASI: masak di dapur (Panci: 2 Padi + 1 Beri), beri lewat tombol 🫙 di panel Kandang/Empang — produksi +43%, kenyang 8 jam, peluang Produk Bintang. IKAN BERCAHAYA: mancing di danau saat malam purnama (hari ke-4 tiap siklus 8 hari) — 15% tangkapan bercahaya. FOSIL: tambang di goa/dungeon; jadikan pajangan lewat Serba-Serbi. BUMBU: panel Pasar Bumbu mendeteksi desa tempatmu berdiri — beli bumbu lokal murah (stok harian terbatas), jual bumbu daerah lain mahal di desa tujuan. PERPUSTAKAAN: furnitur di Toko Mebel; hadapi di rumah untuk membaca ulang lore. HARI JADI: otomatis tiap 56 hari game sesudah tanggal nikahmu — hadiah dari pasangan & kenangan terbit di profil.",req:"Rak Jamur & Perpustakaan perlu rumah (tahap 2+ untuk masuk interior); bebek perlu Empang; hari jadi perlu status menikah.",goto:"serba"});
+}catch(e){}
+
+/* ---------- state PATCH 78 (di S.g100.p78 — ikut snapshot yang ada) ---------- */
+function g78(){
+  var g=null; try{ g=gNorm(); }catch(e){}
+  if(!g)return null;
+  if(!g.p78)g.p78={};
+  var p=g.p78;
+  if(!Array.isArray(p.rack))p.rack=[null,null,null,null];
+  while(p.rack.length<4)p.rack.push(null);
+  if(!p.ducks)p.ducks={n:0,last:0,eggProg:0,eggs:0,feathProg:0,feathers:0,fermUntil:0};
+  if(!p.spice)p.spice={};
+  if(typeof p.fossils!=="number")p.fossils=0;
+  if(typeof p.glow!=="number")p.glow=0;
+  if(!p.anniv)p.anniv={year:0,memories:0};
+  return p;
+}
+
+/* ---------- barang & resep baru ---------- */
+var SPICES78=[
+  {id:"bumbu_cabai",name:"Cabai Kering Sichuan",icon:"🌶️",home:"Chengdu",base:90},
+  {id:"bumbu_jahe",name:"Jahe Tua Luoyang",icon:"🫚",home:"Luoyang",base:70},
+  {id:"bumbu_lada",name:"Lada Hainan",icon:"🧂",home:"Desa Pelabuhan",base:110},
+  {id:"bumbu_lawang",name:"Bunga Lawang Jianye",icon:"⭐",home:"Jianye",base:130},
+  {id:"bumbu_kunyit",name:"Kunyit Desa Bambu",icon:"🟠",home:"Desa Bambu",base:60}
+];
+function spice78(id){ for(var i=0;i<SPICES78.length;i++)if(SPICES78[i].id===id)return SPICES78[i]; return null; }
+try{
+  FOODS.pakanFerm78={name:"Pakan Fermentasi",icon:"🫙",energy:4,sell:45,buffs:[]};
+  RECIPES.push({out:"pakanFerm78",tool:"Panci",need:{padi:2,beri:1}});
+  CRAFT60.push({out:"bantal78",name:"Bantal Bulu Bebek",icon:"🛏️",need:{buluBebek:3,serat:2},sell:150,desc:"Bantal empuk berisi bulu bebek empangmu — kerajinan rumah tangga yang laku manis di pasar."});
+  CRAFT60.push({out:"jepit78",name:"Jepit Bulu Bebek",icon:"🎀",need:{buluBebek:2,bunga:1},sell:90,desc:"Jepit rambut berhias bulu bebek & bunga — aksesori kerajinan dari hasil ternak empang."});
+}catch(e){}
+try{
+  var _itemName78=itemName;
+  itemName=function(id){
+    if(id==="telurBebek")return "🥚 Telur Bebek";
+    if(id==="buluBebek")return "🪶 Bulu Bebek";
+    if(id==="pakanFerm78")return "🫙 Pakan Fermentasi";
+    if(id==="ikanCahaya78")return "✨🐟 Ikan Cahaya Purnama";
+    if(id==="fosilNaga78")return "🦴 Fosil Naga";
+    if(id==="bantal78")return "🛏️ Bantal Bulu Bebek";
+    if(id==="jepit78")return "🎀 Jepit Bulu Bebek";
+    var sp=spice78(id); if(sp)return sp.icon+" "+sp.name;
+    return _itemName78(id);
+  };
+  var _priceOf78=priceOf;
+  priceOf=function(id){
+    if(id==="telurBebek")return 25;
+    if(id==="buluBebek")return 30;
+    if(id==="pakanFerm78")return 45;
+    if(id==="ikanCahaya78")return 500;
+    if(id==="fosilNaga78")return 800;
+    if(id==="bantal78")return 150;
+    if(id==="jepit78")return 90;
+    var sp=spice78(id); if(sp)return sp.base;
+    return _priceOf78(id);
+  };
+}catch(e){}
+
+/* ---------- furnitur baru: Rak Jamur, Perpustakaan Mini, Pajangan Fosil ---------- */
+try{
+  if(typeof FURN!=="undefined"){
+    if(!FURN.rakJamur78)FURN.rakJamur78={name:"Rak Jamur Gua",icon:"🍄",w:2,h:1,solid:true,price:260,desc:"Rak kayu bertingkat untuk menanam jamur di dalam ruangan — jamur gua tumbuh dalam gelap, tanpa matahari. Hadapi raknya untuk menanam spora & memanen."};
+    if(!FURN.perpustakaan78)FURN.perpustakaan78={name:"Perpustakaan Mini",icon:"📚",w:2,h:1,solid:true,price:320,desc:"Rak buku pribadi: bab cerita yang sudah selesai, rahasia yang sudah ditemukan & album koleksimu — bisa dibaca ulang dari rumah. Hadapi untuk membuka."};
+    if(!FURN.fosilNaga78)FURN.fosilNaga78={name:"Pajangan Fosil Naga",icon:"🦴",w:2,h:1,solid:true,price:1500,desc:"Fosil naga di atas dudukan batu — dekorasi interior bergengsi dari perut goa & dungeon. Temuan aslimu bisa dijadikan pajangan lewat Serba-Serbi."};
+  }
+}catch(e){}
+try{
+  var _dfp78=drawFurnPiece;
+  drawFurnPiece=function(id,sx,sy,w,h,r,t){
+    if(id==="rakJamur78"){
+      px(sx+2,sy+4,w-4,h-6,"#6e4423"); px(sx+2,sy+4,w-4,3,"#8a5a2b");
+      px(sx+3,sy+h*0.52,w-6,2.4,"#8a5a2b");
+      var p=null; try{ p=g78(); }catch(e){}
+      for(var i=0;i<4;i++){ var cxp=sx+6+i*(w-12)/3, cyp=i<2?sy+8:sy+h*0.52-5;
+        px(cxp-2.4,cyp+2,5,3,"#4a3520");
+        if(p&&p.rack[i]){ var rdy=p.rack[i].ready<=nowMs(); px(cxp-1,cyp-1.6,2.4,2.6,"#f2e3c8"); px(cxp-2.6,cyp-3,5.6,2.2,rdy?"#d9574f":"#a8856a"); }
+      }
+      return;
+    }
+    if(id==="perpustakaan78"){
+      px(sx+2,sy+3,w-4,h-5,"#6e4423");
+      var cols=["#b3372a","#33549e","#3f7a3a","#e9b949","#7a3b8f","#a03a26"];
+      for(var bxi=0;bxi<6;bxi++){ px(sx+4+bxi*(w-9)/5,sy+6,(w-9)/5-1.6,h*0.36,cols[bxi%6]); }
+      for(var bx2=0;bx2<5;bx2++){ px(sx+5+bx2*(w-10)/4,sy+h*0.58,(w-10)/4-1.6,h*0.3,cols[(bx2+2)%6]); }
+      px(sx+2,sy+h*0.5,w-4,2.2,"#8a5a2b");
+      return;
+    }
+    if(id==="fosilNaga78"){
+      px(sx+3,sy+h-9,w-6,5,"#8a857c"); px(sx+5,sy+h-12,w-10,3.4,"#a39e93");
+      px(sx+6,sy+5,w*0.42,4.6,"#e8e2d2"); px(sx+6,sy+5,3,8,"#e8e2d2"); px(sx+w*0.52,sy+8,w*0.3,3.6,"#e8e2d2");
+      px(sx+w-13,sy+3,6,6,"#f0ebdf"); px(sx+w-11,sy+6,1.8,1.8,"#40260f");
+      return;
+    }
+    return _dfp78.apply(null,arguments);
+  };
+}catch(e){}
+
+/* ---------- (8) JAMUR GUA RUMAHAN ---------- */
+var RACK78_GROW=8*60000;
+function rackPlant78(i){
+  var p=g78(); if(!p||typeof S==="undefined"||!S)return false;
+  if(p.rack[i]){ try{ toast("🍄 Slot rak ini sudah ditanami — tunggu tumbuh atau panen dulu."); }catch(e){} return false; }
+  if((S.bag.jamur||0)<=0){ try{ toast("Kamu tak membawa Jamur untuk spora — jamur didapat dari memetik semak liar, Gua, atau membeli di dusun."); sfx("error"); }catch(e){} return false; }
+  addBag("jamur",-1);
+  p.rack[i]={ready:nowMs()+RACK78_GROW};
+  try{ toast("🍄 Spora jamur ditanam di rak — gelap & lembap, persis kesukaan jamur gua. Panen ±8 menit lagi."); sfx("plant"); }catch(e){}
+  try{ queueSave(); }catch(e){}
+  return true;
+}
+function rackHarvest78(i){
+  var p=g78(); if(!p||typeof S==="undefined"||!S)return false;
+  var s=p.rack[i]; if(!s)return false;
+  if(s.ready>nowMs()){ try{ toast("🍄 Jamur masih tumbuh — siap panen ±"+Math.ceil((s.ready-nowMs())/60000)+" menit lagi."); }catch(e){} return false; }
+  if(bagCount()>=12&&!S.bag.jamur){ try{ toast("🎒 Tas penuh (12 slot)!"); sfx("error"); }catch(e){} return false; }
+  var n=ri(2,4);
+  p.rack[i]=null;
+  addBag("jamur",n);
+  try{ toast("🍄 Panen rak jamur: Jamur ×"+n+"! Segar dari kegelapan rak gua rumahanmu."); sfx("pick"); burst(S.x,S.y-14,8,"#d9574f",0.04); }catch(e){}
+  try{ queueSave(); }catch(e){}
+  return true;
+}
+function rakjamur78Html(){
+  var p=g78(); if(!p||typeof S==="undefined"||!S)return "<h2>🍄 Rak Jamur Gua</h2><p class='mut'>Masuk dunia dulu ya.</p>";
+  var h="<h2>🍄 Rak Jamur Gua (#8)</h2><p class='mut'>Jamur gua tumbuh dalam gelap — tanpa matahari, tanpa menyiram. Tanam spora dari 1× 🍄 Jamur, panen 2–4 Jamur sesudah ±8 menit. Jamur di tasmu: <b>"+(S.bag.jamur||0)+"</b></p>";
+  p.rack.forEach(function(s,i){
+    if(!s)h+='<div class="row"><div class="grow"><div class="t">🕳️ Slot '+(i+1)+' — kosong</div><div class="d">Siap ditanami spora jamur.</div></div>'+((S.bag.jamur||0)>0?'<button class="btn jade" data-rack78="plant:'+i+'">Tanam Spora 🍄</button>':'<button class="btn" disabled>Tak ada Jamur</button>')+"</div>";
+    else if(s.ready>nowMs())h+='<div class="row"><div class="grow"><div class="t">🌱 Slot '+(i+1)+' — tumbuh</div><div class="d">Miselium menyebar dalam gelap… siap panen ±'+Math.ceil((s.ready-nowMs())/60000)+' menit lagi.</div></div></div>';
+    else h+='<div class="row"><div class="grow"><div class="t">🍄 Slot '+(i+1)+' — SIAP PANEN</div><div class="d">Jamur gua segar menanti dipetik (2–4 buah).</div></div><button class="btn jade" data-rack78="harvest:'+i+'">Panen 🍄</button></div>';
+  });
+  h+='<p class="mut">Rak ini furnitur interior — pasang lewat mode 🔨 Tata di rumah/gudangmu (beli di Toko Mebel). Jamur hasil panen bisa dimasak, dijual, atau jadi spora lagi.</p>';
+  return h;
+}
+
+/* ---------- (13) BEBEK & KOLAM KECIL ---------- */
+var DUCK78_PRICE=150, DUCK78_MAX=4;
+function duckSettle78(){
+  var p=g78(); if(!p)return;
+  var d=p.ducks, t=nowMs();
+  if(!d.last){ d.last=t; return; }
+  var mins=(t-d.last)/60000; d.last=t;
+  if(mins<=0||(d.n||0)<=0)return;
+  var rate=((d.fermUntil||0)>t)?1.5:1;
+  d.eggProg=(d.eggProg||0)+mins*d.n*rate;
+  while(d.eggProg>=12&&(d.eggs||0)<6){ d.eggProg-=12; d.eggs=(d.eggs||0)+1; }
+  if((d.eggs||0)>=6)d.eggProg=Math.min(d.eggProg,11.9);
+  d.feathProg=(d.feathProg||0)+mins*rate;
+  while(d.feathProg>=30&&(d.feathers||0)<4){ d.feathProg-=30; d.feathers=(d.feathers||0)+1; }
+  if((d.feathers||0)>=4)d.feathProg=Math.min(d.feathProg,29.9);
+}
+function buyDuck78(){
+  var p=g78(); if(!p||typeof S==="undefined"||!S)return false;
+  var g=null; try{ g=fixG(); }catch(e){}
+  if(!g||!g.empang||!g.empang.built){ try{ toast("🦆 Bebek butuh Empang dulu — bangun Empang Ikan di panel 🏠 Kavling."); sfx("error"); }catch(e){} return false; }
+  duckSettle78();
+  if((p.ducks.n||0)>=DUCK78_MAX){ try{ toast("🦆 Kolam kecilmu sudah penuh — maksimal "+DUCK78_MAX+" bebek."); sfx("error"); }catch(e){} return false; }
+  if((S.coins||0)<DUCK78_PRICE){ try{ toast("Koin kurang — anak bebek seharga "+DUCK78_PRICE+" 🪙."); sfx("error"); }catch(e){} return false; }
+  S.coins-=DUCK78_PRICE;
+  p.ducks.n=(p.ducks.n||0)+1; p.ducks.last=nowMs();
+  try{ toast("🦆 Bebek baru berenang masuk empangmu! Ia menghasilkan telur bebek berkala & bulunya rontok alami untuk kerajinan."); sfx("splash"); }catch(e){}
+  try{ queueSave(); }catch(e){}
+  return true;
+}
+function collectDuck78(){
+  var p=g78(); if(!p||typeof S==="undefined"||!S)return false;
+  duckSettle78();
+  var d=p.ducks, got=[];
+  if((d.eggs||0)>0){ if(bagCount()>=12&&!S.bag.telurBebek){ try{ toast("🎒 Tas penuh (12 slot)!"); }catch(e){} return false; } addBag("telurBebek",d.eggs); got.push("🥚 Telur Bebek ×"+d.eggs); d.eggs=0; }
+  if((d.feathers||0)>0){ if(bagCount()>=12&&!S.bag.buluBebek){ try{ toast("🎒 Tas penuh (12 slot)!"); }catch(e){} return false; } addBag("buluBebek",d.feathers); got.push("🪶 Bulu Bebek ×"+d.feathers); d.feathers=0; }
+  if(!got.length){ try{ toast("🦆 Belum ada telur/bulu yang siap — bebek menghasilkan telur tiap ±12 menit per ekor."); }catch(e){} return false; }
+  try{ toast("🧺 Terkumpul dari empang: "+got.join(" · ")+"! Bulu bebek bisa dibuat 🛏️ Bantal & 🎀 Jepit di tab Crafting."); sfx("pop"); }catch(e){}
+  try{ queueSave(); }catch(e){}
+  return true;
+}
+function feedDuckFerm78(){
+  var p=g78(); if(!p||typeof S==="undefined"||!S)return false;
+  if((p.ducks.n||0)<=0){ try{ toast("Belum ada bebek di empangmu."); }catch(e){} return false; }
+  if((S.bag.pakanFerm78||0)<=0){ try{ toast("Kamu tak membawa 🫙 Pakan Fermentasi — masak di dapur (Panci: 2 Padi + 1 Beri)."); sfx("error"); }catch(e){} return false; }
+  addBag("pakanFerm78",-1);
+  p.ducks.fermUntil=nowMs()+8*3600000;
+  try{ toast("🫙 Bebek-bebekmu menyantap Pakan Fermentasi — produksi telur & bulu ×1,5 selama 8 jam!"); sfx("pop"); }catch(e){}
+  try{ queueSave(); }catch(e){}
+  return true;
+}
+function duck78Html(){
+  var p=g78(); if(!p||typeof S==="undefined"||!S)return "";
+  var g=null; try{ g=fixG(); }catch(e){}
+  var h='<div class="row"><div class="grow"><div class="t">🦆 Bebek & Kolam Kecil (#13)</div><div class="d">';
+  if(!g||!g.empang||!g.empang.built){ h+="Bebek tinggal di <b>Empang</b> kavlingmu — bangun Empang Ikan dulu (seksi Bangunan Tambahan di panel ini), lalu pelihara bebek di sini: telur bebek berkala & bulu bebek untuk kerajinan."; }
+  else{
+    duckSettle78();
+    var d=p.ducks;
+    h+="Bebekmu: <b>"+(d.n||0)+"/"+DUCK78_MAX+" ekor</b> · 🥚 telur siap: <b>"+(d.eggs||0)+"</b> (maks 6) · 🪶 bulu siap: <b>"+(d.feathers||0)+"</b> (maks 4)"+(((d.fermUntil||0)>nowMs())?" · 🫙 <b>Pakan fermentasi aktif</b> (produksi ×1,5)":"")+"<br>Tiap bebek bertelur tiap ±12 menit. Bulu bebek → 🛏️ Bantal & 🎀 Jepit di tab 🛠️ Crafting.";
+  }
+  h+="</div></div>";
+  if(g&&g.empang&&g.empang.built){
+    if((p.ducks.n||0)<DUCK78_MAX)h+='<button class="btn jade" data-duck78="buy">Beli Bebek '+DUCK78_PRICE+' 🪙</button>';
+    if((p.ducks.eggs||0)>0||(p.ducks.feathers||0)>0)h+='<button class="btn" data-duck78="collect">🧺 Kumpulkan</button>';
+    if((p.ducks.n||0)>0&&(S.bag.pakanFerm78||0)>0&&(p.ducks.fermUntil||0)<=nowMs())h+='<button class="btn" data-duck78="ferm">🫙 Beri Pakan Fermentasi</button>';
+  }
+  return h+"</div>";
+}
+
+/* ---------- (19) PAKAN FERMENTASI ---------- */
+function feedFerm78(){
+  if(typeof S==="undefined"||!S||!(S.pets||[]).length){ try{ toast("Kandangmu masih kosong — tak ada hewan untuk diberi pakan."); }catch(e){} return false; }
+  var avail=S.bag.pakanFerm78||0;
+  if(avail<=0){ try{ toast("Kamu tak membawa 🫙 Pakan Fermentasi — masak di dapur (Panci: 2× Padi + 1× Beri)."); sfx("error"); }catch(e){} return false; }
+  var now=nowMs(), fed=0;
+  var sorted=(S.pets||[]).slice().sort(function(a,b){ var ah=(a.hurt||now>=a.fedUntil)?0:1, bh=(b.hurt||now>=b.fedUntil)?0:1; return ah-bh; });
+  sorted.forEach(function(pet){
+    if(fed>=avail)return;
+    addBag("pakanFerm78",-1); fed++;
+    var wasStarving=now>=pet.fedUntil;
+    pet.fedUntil=now+8*3600000; pet.fermUntil78=now+8*3600000;
+    if(wasStarving)pet.prodT=now;
+    if(pet.hurt)pet.hurt=false;
+  });
+  if(!fed)return false;
+  try{ toast("🫙 "+fed+" hewan menyantap Pakan Fermentasi — kenyang 8 jam, berproduksi ±43% lebih cepat & berpeluang menghasilkan ⭐ Produk Bintang!"); sfx("pop"); }catch(e){}
+  try{ petSyncPlot(); queueSave(); }catch(e){}
+  return true;
+}
+try{
+  var _petSettle78=petSettle;
+  petSettle=function(pet){
+    try{
+      if(pet){
+        var now=nowMs();
+        if(pet.fermUntil78>now&&!pet.hurt&&now<pet.fedUntil){
+          if(pet._fs78){ var dt=now-pet._fs78; if(dt>0&&dt<3600000)pet.prodT=(pet.prodT||now)-Math.round(dt*0.43); }
+        }
+        pet._fs78=now;
+      }
+    }catch(e){}
+    return _petSettle78(pet);
+  };
+  var _collectPets78=collectPets;
+  collectPets=function(){
+    var fermPets=[];
+    try{
+      (S.pets||[]).forEach(function(pet){ petSettle(pet); if(pet.fermUntil78>nowMs()&&(pet.pending||0)>0)fermPets.push(pet); });
+    }catch(e){}
+    var r=_collectPets78.apply(null,arguments);
+    try{
+      var bonusN=0;
+      fermPets.forEach(function(pet){
+        var d=PET_DEFS[pet.t]; if(!d)return;
+        if((S.bag[d.prod]||0)>0&&Math.random()<0.30){ addBag(d.prod,1); bonusN++; }
+      });
+      if(bonusN>0){ toast("⭐ Produk Bintang! Pakan fermentasi membuahkan "+bonusN+" hasil ternak ekstra berkilau!"); sfx("sparkle"); queueSave(); }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+function ferm78Html(){
+  if(typeof S==="undefined"||!S)return "";
+  var pets=(S.pets||[]).length, fermN=(S.pets||[]).filter(function(pt){ return pt.fermUntil78>nowMs(); }).length;
+  return '<div class="row"><div class="grow"><div class="t">🫙 Pakan Fermentasi (#19)</div><div class="d">Di tas: <b>'+(S.bag.pakanFerm78||0)+'</b> · hewanmu: <b>'+pets+'</b> · sedang ber-efek fermentasi: <b>'+fermN+'</b><br>Masak di dapur (Panci: 2× 🌾 Padi + 1× 🫐 Beri). Efek: kenyang 8 jam, produksi ±43% lebih cepat, 30% peluang ⭐ Produk Bintang (+1 hasil) tiap pengumpulan.</div></div>'+((pets>0&&(S.bag.pakanFerm78||0)>0)?'<button class="btn jade" data-ferm78="1">Beri Pakan 🫙</button>':"")+"</div>";
+}
+try{
+  var _live78=livestockPanelHtml;
+  livestockPanelHtml=function(){ var h=_live78.apply(null,arguments); try{ h+=ferm78Html()+duck78Html(); }catch(e){} return h; };
+}catch(e){}
+
+/* ---------- (25) IKAN BERCAHAYA MALAM ---------- */
+function glow78Check(day,hour,atLake){
+  var night=(hour>=18||hour<6);
+  var full=(((day%8)+8)%8)===3;
+  return !!(night&&full&&atLake);
+}
+function atLake78(){
+  if(typeof S==="undefined"||!S||typeof LAKES==="undefined")return false;
+  var ptx=Math.floor(S.x/TS), pty=Math.floor((S.y+6)/TS);
+  for(var i=0;i<LAKES.length;i++){ var L=LAKES[i]; var dx=(ptx-L.x)/(L.rx+3), dy=(pty-L.y)/(L.ry+3); if(dx*dx+dy*dy<=1.15)return true; }
+  return false;
+}
+function glowCond78(){
+  try{ return isNight()&&isFullMoon()&&atLake78(); }catch(e){ return false; }
+}
+function glowTry78(bagB,fishB){
+  if(typeof S==="undefined"||!S||!S.stats)return false;
+  if((S.stats.fish||0)<=fishB)return false;
+  if(!glowCond78())return false;
+  if(Math.random()>=0.15)return false;
+  var newId=null;
+  for(var k in S.bag)if((S.bag[k]||0)>(bagB[k]||0)){ newId=k; break; }
+  if(!newId||newId==="ikanCahaya78")return false;
+  addBag(newId,-1);
+  addBag("ikanCahaya78",1);
+  var g=null; try{ g=gNorm(); }catch(e){}
+  if(g){ if(!g.fishDex)g.fishDex={}; if(!g.fishDex.ikanCahaya78)g.fishDex.ikanCahaya78={n:0}; g.fishDex.ikanCahaya78.n++; }
+  var p=g78(); if(p)p.glow=(p.glow||0)+1;
+  try{
+    toast("✨🐟 IKAN BERCAHAYA! Tangkapanmu berubah jadi Ikan Cahaya Purnama — tubuhnya berpendar biru di bawah bulan purnama! Laku 500 🪙 & tercatat di Album Spesies.",4200);
+    sfx("sparkle"); burst(S.x,S.y-20,14,"#8ff7ff",0.05);
+    var fp=$("fishPop");
+    if(fp&&fp.classList.contains("open")){
+      var ft=$("fishTxt"); if(ft)ft.innerHTML="Kamu menangkap <b>Ikan Cahaya Purnama</b> yang bercahaya seberat impian nelayan!";
+      var fs=$("fishSub"); if(fs)fs.textContent="✨ Spesies khusus malam purnama di danau · nilai jual 500 🪙 · tercatat di Album Spesies";
+      var fr=$("fishRar"); if(fr){ fr.textContent="✨ BERCAHAYA!"; fr.style.color="#8ff7ff"; }
+    }
+  }catch(e){}
+  try{ queueSave(); }catch(e){}
+  return true;
+}
+try{
+  var _doFish78=doFish;
+  doFish=function(){
+    var bagB={}, fishB=0;
+    try{ if(S&&S.bag)for(var k in S.bag)bagB[k]=S.bag[k]; fishB=(S&&S.stats)?(S.stats.fish||0):0; }catch(e){}
+    var r=_doFish78.apply(null,arguments);
+    try{ glowTry78(bagB,fishB); }catch(e){}
+    return r;
+  };
+  var _koleksi78=koleksiIkanSheetHtml;
+  koleksiIkanSheetHtml=function(){
+    var h=_koleksi78.apply(null,arguments);
+    try{
+      var g=gNorm(), d=(g.fishDex||{}).ikanCahaya78;
+      var row='<div class="row"><div class="grow"><div class="t">'+(d?"✅ ":"❓ ")+'Ikan Cahaya Purnama</div><div class="d">Kelangkaan: Purnama ✨ · jual 500 🪙 · '+(d?("tertangkap "+d.n+" kali"):"belum pernah tertangkap — hanya muncul di danau saat malam bulan purnama")+"</div></div></div>";
+      var marker='<p class="mut">Koi Naga Dongting';
+      var ix=h.indexOf(marker);
+      if(ix>0)h=h.slice(0,ix)+row+h.slice(ix); else h+=row;
+    }catch(e){}
+    return h;
+  };
+}catch(e){}
+
+/* ---------- (35) FOSIL & MUSEUM GUA ---------- */
+function fossilTry78(src){
+  if(typeof S==="undefined"||!S)return false;
+  var chance=(src==="cave")?0.05:0.04;
+  if(Math.random()>=chance)return false;
+  if(bagCount()>=12&&!S.bag.fosilNaga78)return false;
+  addBag("fosilNaga78",1);
+  var p=g78(); if(p)p.fossils=(p.fossils||0)+1;
+  try{ toast("🦴 FOSIL NAGA! Di antara bongkahan tambangmu ada tulang belulang naga purba! Jadikan Pajangan Fosil Naga di rumahmu lewat Serba-Serbi — koleksi museum guamu tercatat selamanya.",4400); sfx("sparkle"); burst(S.x,S.y-18,12,"#f0ebdf",0.05); }catch(e){}
+  try{ queueSave(); }catch(e){}
+  return true;
+}
+try{
+  var _doMineCave78=doMineCave;
+  doMineCave=function(nd){
+    var oB=(typeof S!=="undefined"&&S&&S.stats)?(S.stats.ores||0):0;
+    var r=_doMineCave78.apply(null,arguments);
+    try{ if(S&&S.stats&&(S.stats.ores||0)>oB)fossilTry78("cave"); }catch(e){}
+    return r;
+  };
+  var _doMineDun78=doMineDun;
+  doMineDun=function(nd){
+    var oB=(typeof S!=="undefined"&&S&&S.stats)?(S.stats.ores||0):0;
+    var inCv=!!(typeof S!=="undefined"&&S&&S.inCave);
+    var r=_doMineDun78.apply(null,arguments);
+    try{ if(!inCv&&S&&S.stats&&(S.stats.ores||0)>oB)fossilTry78("dungeon"); }catch(e){}
+    return r;
+  };
+}catch(e){}
+function fossilDisplay78(){
+  if(typeof S==="undefined"||!S)return false;
+  if((S.bag.fosilNaga78||0)<=0){ try{ toast("Kamu belum punya Fosil Naga di tas — temukan saat menambang di goa/dungeon."); sfx("error"); }catch(e){} return false; }
+  addBag("fosilNaga78",-1);
+  try{ ensureHome(); }catch(e){}
+  if(!S.home)S.home={furn:[],owned:{},storage:{}};
+  if(!S.home.owned)S.home.owned={};
+  S.home.owned.fosilNaga78=(S.home.owned.fosilNaga78||0)+1;
+  try{ toast("🦴 Fosil Nagamu kini jadi Pajangan Fosil Naga! Pasang lewat mode 🔨 Tata di rumahmu — museum gua rumahan resmi dibuka."); sfx("levelup"); }catch(e){}
+  try{ queueSave(); }catch(e){}
+  return true;
+}
+
+/* ---------- (50) BUMBU LANGKA ANTAR DAERAH ---------- */
+function spiceRegion78(){
+  if(typeof S==="undefined"||!S||typeof VILLAGES==="undefined")return null;
+  var ptx=Math.floor(S.x/TS), pty=Math.floor((S.y+6)/TS);
+  var cand=VILLAGES.concat([{x:SX,y:SY,name:"Desa Awal"}]);
+  var best=null, bd=1e18;
+  cand.forEach(function(v){ var d=Math.hypot(v.x-ptx,v.y-pty); if(d<bd){ bd=d; best=v; } });
+  return (best&&bd<=90)?best.name:null;
+}
+function spiceStock78(region,sp){
+  var p=g78(); if(!p||!region||!sp)return 0;
+  var key=region+"|"+sp.id, today=gameDayNum(), cap=(sp.home===region)?5:2;
+  var rec=p.spice[key];
+  if(!rec||rec.day!==today){ rec={day:today,n:cap}; p.spice[key]=rec; }
+  return rec.n;
+}
+function spiceBuyPrice78(region,sp){ return Math.max(1,Math.round(sp.base*((sp.home===region)?0.8:1.6))); }
+function spiceSellPrice78(region,sp){ return Math.max(1,Math.round(sp.base*((sp.home===region)?0.7:1.5))); }
+function spiceBuy78(id){
+  var sp=spice78(id); if(!sp||typeof S==="undefined"||!S)return false;
+  var region=spiceRegion78(); if(!region){ try{ toast("🌶️ Kamu sedang tidak berada di desa/kota mana pun — Pasar Bumbu hanya melayani di wilayah permukiman."); sfx("error"); }catch(e){} return false; }
+  var p=g78(); if(!p)return false;
+  if(spiceStock78(region,sp)<=0){ try{ toast("Stok "+sp.name+" di "+region+" habis hari ini — pedagang mengisi lagi besok (hari game baru)."); sfx("error"); }catch(e){} return false; }
+  var pr=spiceBuyPrice78(region,sp);
+  if((S.coins||0)<pr){ try{ toast("Koin kurang — "+sp.name+" seharga "+pr+" 🪙 di sini."); sfx("error"); }catch(e){} return false; }
+  if(bagCount()>=12&&!S.bag[id]){ try{ toast("🎒 Tas penuh (12 slot)!"); sfx("error"); }catch(e){} return false; }
+  S.coins-=pr; addBag(id,1);
+  p.spice[region+"|"+id].n--;
+  try{ toast("🌶️ Membeli "+sp.name+" di "+region+" (−"+pr+" 🪙)"+(sp.home===region?" — harga daerah asal, paling murah!":" — barang impor, lebih mahal di sini.")); sfx("coin"); }catch(e){}
+  try{ queueSave(); }catch(e){}
+  return true;
+}
+function spiceSell78(id,all){
+  var sp=spice78(id); if(!sp||typeof S==="undefined"||!S)return false;
+  var region=spiceRegion78(); if(!region){ try{ toast("🌶️ Jual bumbu di desa/kota terdekat ya — di tanah liar tak ada pembeli."); sfx("error"); }catch(e){} return false; }
+  var have=S.bag[id]||0; if(have<=0)return false;
+  var n=all?have:1, pr=spiceSellPrice78(region,sp), tot=pr*n;
+  addBag(id,-n); S.coins+=tot; S.stats.earned=(S.stats.earned||0)+tot; S.stats.sold=(S.stats.sold||0)+n;
+  try{ toast("🌶️ Menjual "+n+" "+sp.name+" di "+region+" (+"+tot+" 🪙)"+(sp.home!==region?" — bumbu asing laku mahal di sini!":" — di daerah asalnya harganya biasa saja.")); sfx("coin"); addFloat(S.x,S.y-54,"+"+tot+" 🪙","#ffd94d"); }catch(e){}
+  try{ queueSave(); }catch(e){}
+  return true;
+}
+function bumbu78Html(){
+  var region=spiceRegion78();
+  var h="<h2>🌶️ Pasar Bumbu Antar Daerah (#50)</h2>";
+  if(!region){ h+='<p class="mut">Kamu sedang tidak berada di wilayah desa/kota mana pun. Pasar bumbu adalah kios pedagang NPC di tiap permukiman — datanglah ke <b>Desa Awal, Chengdu, Luoyang, Jianye, Desa Pelabuhan, Desa Bambu</b> atau desa lain, lalu buka panel ini lagi di sana.</p><p class="mut">Prinsip dagangnya sederhana: bumbu paling murah di daerah asalnya (stok terbatas tiap hari game) & paling mahal dibeli di daerah lain. Angkut dengan kantongmu sendiri!</p>'; return h; }
+  h+='<p class="mut">Kamu berada di wilayah <b>'+esc(region)+'</b>. Koinmu: 🪙 <b>'+(S.coins||0)+'</b> · Stok kios terisi lagi tiap hari game.</p>';
+  SPICES78.forEach(function(sp){
+    var stock=spiceStock78(region,sp), bp=spiceBuyPrice78(region,sp), sl=spiceSellPrice78(region,sp), have=(typeof S!=="undefined"&&S&&S.bag)?(S.bag[sp.id]||0):0;
+    var home=sp.home===region;
+    h+='<div class="row"><div class="grow"><div class="t">'+sp.icon+" "+sp.name+(home?' <span class="mut">· khas daerah ini!</span>':"")+'</div><div class="d">Asal: <b>'+sp.home+'</b> · stok kios di sini: <b>'+stock+'</b> · di tasmu: <b>'+have+'</b><br>Beli di sini: <b>'+bp+' 🪙</b>'+(home?" (harga asal — termurah)":" (impor)")+' · pasar sini membelimu: <b>'+sl+' 🪙</b>'+(home?"":" (bumbu asing — mahal!)")+"</div></div>"
+      +(stock>0?'<button class="btn jade" data-spicebuy78="'+sp.id+'">Beli '+bp+' 🪙</button>':'<span class="mut">Stok habis</span>')
+      +(have>0?'<button class="btn" data-spicesell78="'+sp.id+'">Jual 1 · '+sl+' 🪙</button><button class="btn" data-spicesellall78="'+sp.id+'">Jual Semua</button>':"")
+      +"</div>";
+  });
+  h+='<p class="mut">Rute dagang contoh: beli 🌶️ Cabai Sichuan di Chengdu (72 🪙), jual di Luoyang (135 🪙). Selisih harga antar daerah itulah keuntungan pedagang keliling!</p>';
+  return h;
+}
+
+/* ---------- (57) PERPUSTAKAAN MINI ---------- */
+var LIB78={read:-1};
+function pustaka78Html(){
+  if(typeof S==="undefined"||!S)return "<h2>📚 Perpustakaan Mini</h2><p class='mut'>Masuk dunia dulu ya.</p>";
+  var h="<h2>📚 Perpustakaan Mini (#57)</h2>";
+  if(LIB78.read>=0&&typeof STORY!=="undefined"&&STORY[LIB78.read]&&(LIB78.read<(S.storyIdx||0))){
+    var ch=STORY[LIB78.read];
+    h+='<div class="row"><div class="grow"><div class="t">📖 Bab '+(LIB78.read+1)+' · '+esc(ch.title)+'</div></div><button class="btn" data-lib78="-1">← Kembali ke Rak</button></div>';
+    h+='<p style="line-height:1.65">'+esc(ch.open||"")+"</p><p style='line-height:1.65'>"+esc(ch.close||"")+"</p>";
+    return h;
+  }
+  h+='<p class="mut">Semua yang pernah kau buka tersimpan di rak ini — baca ulang kapan pun dari rumahmu.</p>';
+  var done=Math.min(S.storyIdx||0,(typeof STORY!=="undefined")?STORY.length:0);
+  h+="<h3>📖 Bab Cerita Utama — Wasiat Ayah ("+done+" selesai)</h3>";
+  if(!done)h+='<p class="mut">Belum ada bab selesai — jalani cerita utama lewat panel Misi, bab yang tuntas akan tersimpan di sini.</p>';
+  for(var i=0;i<done;i++){ h+='<div class="row"><div class="grow"><div class="t">Bab '+(i+1)+' · '+esc(STORY[i].title)+'</div><div class="d">'+esc(STORY[i].label||"")+'</div></div><button class="btn" data-lib78="'+i+'">Baca Ulang 📖</button></div>'; }
+  var secN=(typeof secretCount==="function")?secretCount():0;
+  h+="<h3>🔑 Rahasia yang Ditemukan ("+secN+"/"+((typeof SECRETS!=="undefined")?SECRETS.length:0)+")</h3>";
+  if(!secN)h+='<p class="mut">Belum ada rahasia ditemukan — negeri ini menyimpan 8 rahasia untuk penjelajah yang sabar.</p>';
+  else if(typeof SECRETS!=="undefined")SECRETS.forEach(function(sc){ if(S.secrets&&S.secrets[sc.id])h+='<div class="row"><div class="grow"><div class="t">✨ '+esc(sc.name)+' — gelar: '+esc(sc.title)+'</div><div class="d">'+esc(sc.hint)+'</div></div></div>'; });
+  var g=null; try{ g=gNorm(); }catch(e){}
+  var dex=(g&&g.fishDex)?g.fishDex:{}, dexN=Object.keys(dex).length;
+  h+="<h3>🐠 Album Spesies Ikan ("+dexN+" tercatat)</h3>";
+  if(!dexN)h+='<p class="mut">Album masih kosong — tangkap ikan pertamamu!</p>';
+  else{ var names=[]; for(var k in dex){ names.push(esc(itemName(k).replace(/^\S+\s/,""))+" ×"+dex[k].n); } h+='<p class="mut">'+names.join(" · ")+'</p><div class="row"><div class="grow"><div class="t">📖 Buku Koleksi Ikan lengkap</div><div class="d">Dengan kelangkaan & rekor ikan terberatmu.</div></div><button class="btn" data-open78="koleksiikan">Buka 🐠</button></div>'; }
+  var heard=(S.kakek&&S.kakek.heard)?Object.keys(S.kakek.heard).length:0;
+  h+="<h3>⛰️ Cerita Bukit Kakek ("+heard+" didengar)</h3><p class='mut'>"+(heard?("Kau sudah mendengar "+heard+" cerita dari 500 kisah Kakek di Bukit Kakek — kunjungi lagi untuk sisanya."):"Belum pernah mendengar cerita Kakek — Bukit Kakek menanti penjelajah yang mau duduk & mendengarkan.")+"</p>";
+  var cookedN=0; try{ if(typeof RECIPES!=="undefined"&&S.cooked)RECIPES.forEach(function(r,ix){ if(S.cooked[ix]>0)cookedN++; }); }catch(e){}
+  h+="<h3>🍳 Buku Resep ("+cookedN+" terkumpul)</h3><div class='row'><div class='grow'><div class='t'>📖 Buku Resep Berdiri</div><div class='d'>Resep yang sudah pernah kau masak, lengkap dengan bahan & efeknya.</div></div><button class='btn' data-open78='bukuresep71'>Buka 📖</button></div>";
+  return h;
+}
+
+/* ---------- (72) HARI JADI PERNIKAHAN ---------- */
+var ANNIV_YEAR78=56; /* 1 tahun game = 4 musim × 14 hari */
+function wedDay78(){
+  var m=null; try{ m=(typeof M27==="function")?M27():null; }catch(e){}
+  if(!m||m.status!=="married"||!m.since)return -1;
+  return Math.floor(((m.since-GAME_ANCHOR)*4)/86400000);
+}
+function annivYears78(){
+  var wd=wedDay78(); if(wd<0)return 0;
+  var y=Math.floor((gameDayNum()-wd)/ANNIV_YEAR78);
+  return y>0?y:0;
+}
+function annivNext78(){
+  var wd=wedDay78(); if(wd<0)return -1;
+  var y=annivYears78();
+  return wd+(y+1)*ANNIV_YEAR78-gameDayNum();
+}
+var ANNIVPUB78={sig:""};
+function annivPub78(){
+  if(typeof fbOk==="undefined"||!fbOk||typeof S==="undefined"||!S||!S.name||typeof db==="undefined"||!db)return;
+  var m=null; try{ m=M27(); }catch(e){}
+  var yrs=(m&&m.status==="married")?annivYears78():0;
+  var sig=yrs+"|"+((m&&m.status==="married")?(m.name||""):"");
+  if(sig===ANNIVPUB78.sig)return; ANNIVPUB78.sig=sig;
+  try{ db.ref("profiles/"+PID).update({anniv78:yrs,annivMate:(m&&m.status==="married")?(m.name||""):""}); }catch(e){}
+}
+function annivCheck78(){
+  var p=g78(); if(!p||typeof S==="undefined"||!S)return false;
+  var m=null; try{ m=M27(); }catch(e){}
+  if(!m||m.status!=="married")return false;
+  annivPub78();
+  var yrs=annivYears78();
+  if(yrs<=0||yrs<=(p.anniv.year||0))return false;
+  p.anniv.year=yrs; p.anniv.memories=(p.anniv.memories||0)+1;
+  var coins=150+50*yrs;
+  S.coins=(S.coins||0)+coins; S.stats.earned=(S.stats.earned||0)+coins;
+  var giftTxt="+"+coins+" 🪙";
+  if(bagCount()<12||S.bag.buket){ addBag("buket",1); giftTxt+=" & 💐 Buket Bunga"; }
+  if(m.kind==="npc"&&m.name){ if(!S.hearts)S.hearts={}; S.hearts[m.name]=Math.min(100,(S.hearts[m.name]||0)+5); giftTxt+=" & ❤️ +5 hati "+m.name; }
+  try{ toast("💍🎉 HARI JADI PERNIKAHAN ke-"+yrs+"! "+m.name+" merayakan tahun kalian bersama: hadiah "+giftTxt+". Kenangan tahunan ini tercatat di profilmu — selamat, langgeng terus ya!",5600); sfx("levelup"); burst(S.x,S.y-20,14,"#ff9ec7",0.05); }catch(e){}
+  try{ profileWrite(true); queueSave(); }catch(e){}
+  return true;
+}
+function anniv78Html(){
+  var m=null; try{ m=(typeof M27==="function")?M27():null; }catch(e){}
+  if(!m||m.status!=="married")return "";
+  try{ annivCheck78(); }catch(e){}
+  var p=g78(); if(!p)return "";
+  var yrs=annivYears78(), wd=wedDay78(), next=annivNext78();
+  return '<div class="row"><div class="grow"><div class="t">💍 Hari Jadi Pernikahan (#72)</div><div class="d">Menikah dengan <b>'+esc(m.name)+'</b> sejak '+new Date(m.since||nowMs()).toLocaleDateString("id-ID")+' (hari game ke-'+wd+') · usia pernikahan: <b>'+yrs+' tahun game</b> · kenangan tahunan tercatat: <b>'+(p.anniv.memories||0)+'</b><br>'+(next>0?("🎉 Hari jadi berikutnya "+next+" hari game lagi — pasanganmu menyiapkan hadiah tahunan sederhana."):"🎉 Hari jadimu sedang dirayakan!")+'</div></div></div>';
+}
+try{
+  var _pw78=profileWrite;
+  profileWrite=function(f){ var r=_pw78.apply(null,arguments); try{ annivPub78(); }catch(e){} return r; };
+}catch(e){}
+try{
+  setInterval(function(){ try{ if(typeof started!=="undefined"&&started&&typeof S!=="undefined"&&S&&S.name)annivCheck78(); }catch(e){} },45000);
+}catch(e){}
+
+/* ---------- panel-panel PATCH 78 & hub Serba-Serbi ---------- */
+function sheet78Render(kind){
+  curSheet=kind;
+  var B=$("sheetBody"), html="";
+  if(kind==="rakjamur78")html=rakjamur78Html();
+  else if(kind==="pustaka78")html=pustaka78Html();
+  else if(kind==="bumbu78")html=bumbu78Html();
+  B.innerHTML=html;
+  $("sheet").classList.add("open");
+}
+function hub78Html(){
+  var p=g78(); if(!p||typeof S==="undefined"||!S)return "";
+  var h="<h3>🌾 Gelombang 200 Bagian 5 (PATCH 78)</h3>";
+  var planted=p.rack.filter(function(s){ return !!s; }).length, readyN=p.rack.filter(function(s){ return s&&s.ready<=nowMs(); }).length;
+  h+='<div class="row"><div class="grow"><div class="t">🍄 Jamur Gua Rumahan (#8)</div><div class="d">Rak jamur: <b>'+planted+'/4 slot</b> terisi'+(readyN?(' · <b>'+readyN+' siap panen!</b>'):"")+' · Jamur di tas: ×'+(S.bag.jamur||0)+'<br>Hadapi Rak Jamur Gua di rumahmu untuk menanam spora & memanen.</div></div></div>';
+  duckSettle78();
+  h+='<div class="row"><div class="grow"><div class="t">🦆 Bebek & Kolam Kecil (#13)</div><div class="d">Bebek: <b>'+(p.ducks.n||0)+'/'+DUCK78_MAX+'</b> · telur siap: <b>'+(p.ducks.eggs||0)+'</b> · bulu siap: <b>'+(p.ducks.feathers||0)+'</b> · 🥚 Telur Bebek ×'+(S.bag.telurBebek||0)+' · 🪶 Bulu Bebek ×'+(S.bag.buluBebek||0)+'<br>Beli & kumpulkan lewat seksi Bebek di panel Kandang (panel 🏠 Kavling).</div></div></div>';
+  h+='<div class="row"><div class="grow"><div class="t">🫙 Pakan Fermentasi (#19)</div><div class="d">Di tas: <b>'+(S.bag.pakanFerm78||0)+'</b> — masak di dapur (Panci: 2 Padi + 1 Beri), beri lewat panel Kandang. Produksi +43%, kenyang 8 jam, peluang ⭐ Produk Bintang.</div></div></div>';
+  h+='<div class="row"><div class="grow"><div class="t">✨🐟 Ikan Bercahaya Malam (#25)</div><div class="d">Ikan Cahaya Purnama yang pernah kau tangkap: <b>'+(p.glow||0)+'</b> · di tas: ×'+(S.bag.ikanCahaya78||0)+' (jual 500 🪙)<br>Hanya muncul di danau saat malam bulan purnama — cek Album Spesies di Buku Koleksi Ikan.</div></div></div>';
+  var ownedF=0; try{ ownedF=(S.home&&S.home.owned)?(S.home.owned.fosilNaga78||0):0; }catch(e){}
+  h+='<div class="row"><div class="grow"><div class="t">🦴 Fosil & Museum Gua (#35)</div><div class="d">Total Fosil Naga ditemukan: <b>'+(p.fossils||0)+'</b> · di tas: ×'+(S.bag.fosilNaga78||0)+' · sudah jadi pajangan: <b>'+ownedF+'</b><br>Menambang di goa (5%) & dungeon (4%) bisa menemukan fosil — jadikan pajangan interior bergengsi!</div></div>'+((S.bag.fosilNaga78||0)>0?'<button class="btn jade" data-fossil78="display">Jadikan Pajangan 🦴</button>':"")+"</div>";
+  h+='<div class="row"><div class="grow"><div class="t">🌶️ Bumbu Langka Antar Daerah (#50)</div><div class="d">5 bumbu khas daerah dengan harga berbeda per desa — beli murah di daerah asal, jual mahal di daerah lain. Wilayahmu sekarang: <b>'+(spiceRegion78()||"tanah liar (tak ada pasar)")+'</b>.</div></div><button class="btn jade" data-open78="bumbu78">Buka Pasar Bumbu 🌶️</button></div>';
+  h+='<div class="row"><div class="grow"><div class="t">📚 Perpustakaan Mini (#57)</div><div class="d">Bab cerita selesai: <b>'+Math.min(S.storyIdx||0,(typeof STORY!=="undefined")?STORY.length:0)+'</b> · rahasia ditemukan: <b>'+((typeof secretCount==="function")?secretCount():0)+'</b> — baca ulang semua dari furnitur Perpustakaan Mini di rumahmu.</div></div><button class="btn" data-open78="pustaka78">Buka Perpustakaan 📚</button></div>';
+  var ann=anniv78Html();
+  if(ann)h+=ann;
+  else h+='<div class="row"><div class="grow"><div class="t">💍 Hari Jadi Pernikahan (#72)</div><div class="d">Fitur ini untuk yang sudah menikah — tiap tahun game (56 hari) ada pengingat, hadiah dari pasangan & kenangan yang tercatat di profil.</div></div></div>';
+  return h;
+}
+try{
+  var _hub73_78=g48HubHtml;
+  g48HubHtml=function(){ var h=_hub73_78.apply(null,arguments); try{ h+=hub78Html(); }catch(e){} return h; };
+}catch(e){}
+try{
+  var _os78=openSheet;
+  openSheet=function(kind){
+    if(kind==="rakjamur78"||kind==="pustaka78"||kind==="bumbu78"){ sheet78Render(kind); return; }
+    var r=_os78.apply(null,arguments);
+    try{
+      var B=$("sheetBody"); if(!B)return r;
+      if(kind==="pasar"&&!document.getElementById("bumbuBtn78")){ var dv=document.createElement("div"); dv.id="bumbuBtn78"; dv.innerHTML='<button class="btn jade" data-open78="bumbu78" style="width:100%;padding:11px;margin-top:7px">🌶️ Pasar Bumbu Antar Daerah — bumbu khas tiap desa, harga beda per daerah!</button>'; B.appendChild(dv); }
+      if(kind==="nikah"&&!document.getElementById("anniv78")){ var ah=anniv78Html(); if(ah){ var dv2=document.createElement("div"); dv2.id="anniv78"; dv2.innerHTML=ah; B.appendChild(dv2); } }
+      if(kind==="profil"&&!document.getElementById("anniv78p")){ var ah2=anniv78Html(); if(ah2){ var dv3=document.createElement("div"); dv3.id="anniv78p"; dv3.innerHTML=ah2; B.appendChild(dv3); } }
+      if(kind==="warga"&&!document.getElementById("annivWarga78")){
+        var pr=(typeof profilesCache!=="undefined"&&typeof curWargaId!=="undefined"&&curWargaId)?profilesCache[curWargaId]:null;
+        if(pr&&pr.anniv78>0){ var dv4=document.createElement("div"); dv4.id="annivWarga78"; dv4.innerHTML='<div class="row"><div class="grow"><div class="t">💍 Hari Jadi Pernikahan</div><div class="d">Sudah <b>'+pr.anniv78+' tahun game</b> bersama '+esc(pr.annivMate||"pasangannya")+' — langgeng! 🎉</div></div></div>'; B.appendChild(dv4); }
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+try{
+  var _cah78=currentActionHome;
+  currentActionHome=function(){
+    var a=_cah78.apply(null,arguments);
+    try{
+      if(typeof HOME!=="undefined"&&HOME&&!HOME.visit&&!HOME.tata){
+        var f=facedHomeTile();
+        if(f&&f.furn){
+          if(f.furn.i==="rakJamur78")return {id:"rakjamur78",label:"🍄 Rak Jamur",hint:"Rak Jamur Gua — tanam spora & panen jamur (tumbuh dalam gelap)",fn:function(){ openSheet("rakjamur78"); }};
+          if(f.furn.i==="perpustakaan78")return {id:"pustaka78",label:"📚 Perpustakaan",hint:"Perpustakaan Mini — baca ulang cerita, rahasia & album yang sudah kau buka",fn:function(){ openSheet("pustaka78"); }};
+          if(f.furn.i==="fosilNaga78")return {id:"fosil78",label:"🦴 Fosil Naga",hint:"Pajangan Fosil Naga — temuan langka dari perut goa & dungeon",fn:function(){ var p=g78(); toast("🦴 Pajangan Fosil Naga — total fosil naga yang pernah kau temukan: "+((p?p.fossils:0))+". Kebanggaan museum gua rumahanmu!"); }};
+        }
+      }
+    }catch(e){}
+    return a;
+  };
+}catch(e){}
+function refreshSheet78(){ try{ if(typeof curSheet!=="undefined"&&curSheet)openSheet(curSheet); }catch(e){} }
+try{
+  document.addEventListener("click",function(e){
+    var t=e.target&&e.target.closest?e.target:null; if(!t)return;
+    var b;
+    if((b=t.closest("[data-open78]"))){ openSheet(b.getAttribute("data-open78")); return; }
+    if((b=t.closest("[data-rack78]"))){ var pr=b.getAttribute("data-rack78").split(":"); var okR=(pr[0]==="plant")?rackPlant78(+pr[1]):rackHarvest78(+pr[1]); if(okR)refreshSheet78(); return; }
+    if((b=t.closest("[data-duck78]"))){ var act=b.getAttribute("data-duck78"); var okD=(act==="buy")?buyDuck78():((act==="collect")?collectDuck78():feedDuckFerm78()); if(okD)refreshSheet78(); return; }
+    if((b=t.closest("[data-ferm78]"))){ if(feedFerm78())refreshSheet78(); return; }
+    if((b=t.closest("[data-fossil78]"))){ if(fossilDisplay78())refreshSheet78(); return; }
+    if((b=t.closest("[data-spicebuy78]"))){ if(spiceBuy78(b.getAttribute("data-spicebuy78")))refreshSheet78(); return; }
+    if((b=t.closest("[data-spicesell78]"))){ if(spiceSell78(b.getAttribute("data-spicesell78"),false))refreshSheet78(); return; }
+    if((b=t.closest("[data-spicesellall78]"))){ if(spiceSell78(b.getAttribute("data-spicesellall78"),true))refreshSheet78(); return; }
+    if((b=t.closest("[data-lib78]"))){ LIB78.read=+b.getAttribute("data-lib78"); openSheet("pustaka78"); return; }
+  },true);
+}catch(e){}
+
+/* Bukti di dalam build: kedelapan pekerjaan PATCH 78 terpasang. */
+window.__p78Proof={
+  ver:PATCH_VER,
+  rack:typeof rackPlant78==="function"&&typeof rackHarvest78==="function"&&!!(typeof FURN!=="undefined"&&FURN.rakJamur78),
+  duck:typeof buyDuck78==="function"&&typeof collectDuck78==="function"&&typeof duckSettle78==="function"&&priceOf("telurBebek")===25&&priceOf("buluBebek")===30&&CRAFT60.some(function(c){return c.out==="bantal78";})&&CRAFT60.some(function(c){return c.out==="jepit78";}),
+  ferm:typeof feedFerm78==="function"&&RECIPES.some(function(r){return r.out==="pakanFerm78";})&&!!FOODS.pakanFerm78,
+  glow:typeof glow78Check==="function"&&glow78Check(3,20,true)===true&&glow78Check(3,12,true)===false&&glow78Check(4,20,true)===false&&glow78Check(3,20,false)===false&&priceOf("ikanCahaya78")===500,
+  fossil:typeof fossilTry78==="function"&&typeof fossilDisplay78==="function"&&!!(typeof FURN!=="undefined"&&FURN.fosilNaga78),
+  spice:typeof spiceBuy78==="function"&&typeof spiceSell78==="function"&&SPICES78.length===5&&spiceBuyPrice78("Chengdu",SPICES78[0])===72&&spiceSellPrice78("Luoyang",SPICES78[0])===135,
+  library:typeof pustaka78Html==="function"&&!!(typeof FURN!=="undefined"&&FURN.perpustakaan78),
+  anniv:typeof annivCheck78==="function"&&typeof wedDay78==="function"&&ANNIV_YEAR78===56,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* ================= SUITE REGRESI HEADLESS PATCH 78 =================
+   Pola sama seperti suite 52–77: TANPA timer pemicu & menolak jalan tanpa
+   gerbang ganda pengembang (suite52Allowed) — di build live suite ini tidak
+   pernah jalan sendiri & tidak menyentuh database asli (fbOk dimatikan /
+   db ditiru untuk skenario publikasi). */
+window.__patch78TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch78Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevStarted, prevSheet, prevPW, prevPR, prevAW, prevDb, prevDun, prevRnd, prevPlot, prevHome, prevFM, prevNight;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevSheet=curSheet; prevPW=profileWrite; prevPR=presenceWrite; prevAW=announceWorld; prevDb=db; prevDun=DUN; prevRnd=Math.random; prevPlot=myPlot; prevHome=HOME; prevFM=isFullMoon; prevNight=isNight; }catch(e){}
+  try{ profileWrite=function(){}; presenceWrite=function(){}; announceWorld=function(){}; }catch(e){}
+  function finish78(){
+    try{ S=prevS; fbOk=prevFbOk; started=prevStarted; curSheet=prevSheet; profileWrite=prevPW; presenceWrite=prevPR; announceWorld=prevAW; db=prevDb; DUN=prevDun; Math.random=prevRnd; myPlot=prevPlot; HOME=prevHome; isFullMoon=prevFM; isNight=prevNight; if(S){ S.inDun=false; S.inHome=false; } LIB78.read=-1; }catch(e){}
+    try{ clearTimeout(saveTimer); }catch(e){}
+    try{ closeSheet(); }catch(e){}
+    window.__patch78Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 78 (Gelombang 200 Bagian 5): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  function regresi78(){
+    ck("regresi-77-kelas-komunitas",!!window.__p77Proof&&window.__p77Proof.ver>=77&&typeof setClass77==="function"&&typeof waBtn77Html==="function");
+    ck("regresi-76-penyembuhan-profil",!!window.__p76Proof&&window.__p76Proof.ver>=76&&typeof profileHeal76==="function");
+    ck("regresi-75-animasi",!!window.__p75Proof&&window.__p75Proof.ver>=75&&typeof runF75==="function");
+    ck("regresi-74-variasi-karakter",!!window.__p74Proof&&window.__p74Proof.ver>=74&&typeof applyLook74==="function");
+    ck("regresi-73-gelombang4",!!window.__p73Proof&&window.__p73Proof.ver>=73&&typeof makeFlood73==="function"&&typeof joinClub73==="function");
+    ck("regresi-72-visual",!!window.__p72Proof&&window.__p72Proof.ver>=72&&typeof drawOreNode72==="function");
+    ck("regresi-71-gelombang3",!!window.__p71Proof&&window.__p71Proof.ver>=71&&typeof crossbreed71==="function");
+    ck("regresi-70-alignment3",!!window.__p70Proof&&window.__p70Proof.ver>=70&&typeof doExtort70==="function"&&typeof sikap70==="function");
+    ck("regresi-69-skill-alignment",!!window.__p69Proof&&window.__p69Proof.ver>=69&&typeof learnSkill69==="function");
+    ck("regresi-68-bengkel-bijih",!!window.__p68Proof&&window.__p68Proof.ver>=68&&typeof forgeMatCount68==="function");
+    ck("regresi-67-kos-empang",!!window.__p67Proof&&window.__p67Proof.ver>=67&&typeof kosEmpangAction67==="function");
+    ck("regresi-66-interaksi",!!window.__p66Proof&&window.__p66Proof.ver>=66&&typeof tgt66Scan==="function");
+    ck("regresi-65-stabilisasi2",!!window.__p65Proof&&window.__p65Proof.ver>=65&&typeof chunk65==="function");
+    ck("regresi-64-stabilisasi",!!window.__p64Proof&&typeof bootDefer64==="function");
+    ck("regresi-63-tungku",typeof tungkuNear63==="function"&&!!window.__p63Proof);
+    ck("regresi-62-alignment",typeof alignTier62==="function"&&!!window.__p62Proof);
+    ck("regresi-61-pohon-kompos",typeof g61==="function"&&typeof doCraft61==="function"&&!!window.__p61Proof);
+    ck("regresi-60-crafting-pagar",typeof doCraft60==="function"&&typeof ff60CanPlace==="function");
+    ck("regresi-59-gerbang",typeof plotGateAt==="function");
+    ck("regresi-58-watchdog",typeof trace58==="function"&&typeof wd58Tick==="function");
+    ck("regresi-57-penyembuh-lama",typeof plotHeal57==="function"&&typeof nameCheck57==="function");
+    ck("regresi-56-fondasi",typeof isSolid==="function"&&typeof currentAction==="function"&&typeof openSheet==="function"&&typeof talkNpc==="function");
+    ck("bukti-p78-terpasang",!!window.__p78Proof&&window.__p78Proof.ver>=78&&window.__p78Proof.rack===true&&window.__p78Proof.duck===true&&window.__p78Proof.ferm===true&&window.__p78Proof.glow===true&&window.__p78Proof.fossil===true&&window.__p78Proof.spice===true&&window.__p78Proof.library===true&&window.__p78Proof.anniv===true);
+  }
+  try{
+    /* (A) versi & catatan rilis */
+    ck("versi-naik-78",PATCH_VER>=78&&PATCH_NOTES_LATEST===PATCH_NOTES_LATEST78);
+    ck("catatan-rilis-maks-5",PATCH_NOTES_LATEST78.length>=1&&PATCH_NOTES_LATEST78.length<=5);
+
+    try{ fbOk=false; }catch(e){}
+    started=true;
+    S=defaultState(); S.name="Petani Uji78"; S.faction="Shu"; S.coins=5000; S.energy=100; S.level=5; S._loaded=true;
+    S.x=SX*TS+20; S.y=SY*TS+20; S.dir="down"; S.inHome=false; S.inDun=false;
+    var p=g78();
+    ck("state-p78-rapi",!!p&&Array.isArray(p.rack)&&p.rack.length===4&&!!p.ducks&&!!p.spice&&!!p.anniv);
+
+    /* (B) #8 RAK JAMUR */
+    S.bag.jamur=2;
+    ck("rak-tanam-spora",rackPlant78(0)===true&&(S.bag.jamur||0)===1&&!!p.rack[0]);
+    ck("rak-slot-terisi-ditolak",rackPlant78(0)===false&&(S.bag.jamur||0)===1);
+    ck("rak-panen-belum-siap-ditolak",rackHarvest78(0)===false);
+    p.rack[0].ready=nowMs()-1000;
+    var jamurB=(S.bag.jamur||0);
+    ck("rak-panen-2-4-jamur",rackHarvest78(0)===true&&p.rack[0]===null&&(S.bag.jamur||0)-jamurB>=2&&(S.bag.jamur||0)-jamurB<=4);
+    ck("rak-html-slot",rakjamur78Html().indexOf("Slot 2")>=0);
+    ck("rak-furnitur-terdaftar",!!FURN.rakJamur78&&FURN.rakJamur78.price===260);
+
+    /* (C) #13 BEBEK */
+    ck("bebek-tanpa-empang-ditolak",buyDuck78()===false&&(p.ducks.n||0)===0);
+    S.g100.empang={built:nowMs(),stockT:0};
+    var coinsB=S.coins;
+    ck("bebek-beli",buyDuck78()===true&&p.ducks.n===1&&S.coins===coinsB-DUCK78_PRICE);
+    p.ducks.last=nowMs()-65*60000;
+    duckSettle78();
+    ck("bebek-produksi-65mnt",p.ducks.eggs===5&&p.ducks.feathers===2);
+    ck("bebek-kumpul",collectDuck78()===true&&(S.bag.telurBebek||0)===5&&(S.bag.buluBebek||0)===2&&p.ducks.eggs===0&&p.ducks.feathers===0);
+    S.bag.pakanFerm78=1;
+    ck("bebek-pakan-fermentasi",feedDuckFerm78()===true&&p.ducks.fermUntil>nowMs()&&(S.bag.pakanFerm78||0)===0);
+    ck("crafting-bantal-jepit-bebek",CRAFT60.some(function(c){return c.out==="bantal78"&&c.need.buluBebek===3;})&&CRAFT60.some(function(c){return c.out==="jepit78"&&c.need.buluBebek===2;}));
+
+    /* (D) #19 PAKAN FERMENTASI */
+    S.pets=[{t:"ayam",seed:7,born:nowMs(),fedUntil:0,prodT:nowMs(),pending:0,hurt:false},{t:"kambing",seed:9,born:nowMs(),fedUntil:nowMs()+3600000,prodT:nowMs(),pending:0,hurt:false}];
+    S.penLv=1;
+    S.bag.pakanFerm78=2;
+    ck("fermentasi-resep-dapur",RECIPES.some(function(r){return r.out==="pakanFerm78"&&r.need.padi===2&&r.need.beri===1;}));
+    ck("fermentasi-beri-pakan",feedFerm78()===true&&(S.bag.pakanFerm78||0)===0&&S.pets[0].fermUntil78>nowMs()&&S.pets[0].fedUntil>=nowMs()+7.9*3600000);
+    /* kecepatan produksi: ayam siklus 8 mnt; prodT 6 mnt lalu + jendela 10 mnt bergeser 43% */
+    var petF=S.pets[0];
+    petF.pending=0; petF.prodT=nowMs()-6*60000; petF._fs78=nowMs()-10*60000; petF.fedUntil=nowMs()+3600000; petF.fermUntil78=nowMs()+3600000;
+    petSettle(petF);
+    ck("fermentasi-produksi-lebih-cepat",petF.pending===1);
+    var petC={t:"ayam",seed:11,born:nowMs(),fedUntil:nowMs()+3600000,prodT:nowMs()-6*60000,pending:0,hurt:false};
+    petSettle(petC);
+    ck("kontrol-tanpa-fermentasi-tetap-lambat",petC.pending===0);
+    /* produk bintang: kumpulkan dari hewan berfermentasi dengan pending */
+    petF.pending=1; S.pets=[petF]; S.bag.telur=0;
+    Math.random=function(){ return 0.1; };
+    var telurB=(S.bag.telur||0);
+    collectPets();
+    ck("fermentasi-produk-bintang",(S.bag.telur||0)>=telurB+2);
+    Math.random=prevRnd;
+
+    /* (E) #25 IKAN BERCAHAYA */
+    ck("cahaya-rumus-purnama",glow78Check(3,20,true)===true&&glow78Check(3,12,true)===false&&glow78Check(4,20,true)===false&&glow78Check(3,20,false)===false&&glow78Check(11,23,true)===true);
+    isFullMoon=function(){ return true; }; isNight=function(){ return true; };
+    S.x=LAKES[0].x*TS+20; S.y=LAKES[0].y*TS+20;
+    ck("cahaya-kondisi-danau-purnama",atLake78()===true&&glowCond78()===true);
+    S.bag.ikan0=1; S.stats.fish=5;
+    var bagSnap={ikan0:1};
+    Math.random=function(){ return 0; };
+    ck("cahaya-tangkapan-bercahaya",glowTry78(bagSnap,4)===true&&(S.bag.ikanCahaya78||0)===1&&(S.bag.ikan0||0)===0);
+    ck("cahaya-tercatat-album",!!(gNorm().fishDex&&gNorm().fishDex.ikanCahaya78&&gNorm().fishDex.ikanCahaya78.n===1)&&p.glow===1);
+    ck("cahaya-album-tampil",koleksiIkanSheetHtml().indexOf("Ikan Cahaya Purnama")>=0);
+    Math.random=prevRnd;
+    S.x=SX*TS+20; S.y=SY*TS+20;
+
+    /* (F) #35 FOSIL NAGA */
+    Math.random=function(){ return 0.01; };
+    ck("fosil-temuan-tambang",fossilTry78("cave")===true&&(S.bag.fosilNaga78||0)===1&&p.fossils===1);
+    Math.random=function(){ return 0.99; };
+    ck("fosil-peluang-kecil",fossilTry78("cave")===false&&(S.bag.fosilNaga78||0)===1);
+    Math.random=prevRnd;
+    ck("fosil-jadi-pajangan",fossilDisplay78()===true&&(S.bag.fosilNaga78||0)===0&&!!S.home&&!!S.home.owned&&S.home.owned.fosilNaga78===1);
+    ck("fosil-furnitur-terdaftar",!!FURN.fosilNaga78&&FURN.fosilNaga78.solid===true);
+
+    /* (G) #50 BUMBU ANTAR DAERAH */
+    var chengdu=null, luoyang=null;
+    VILLAGES.forEach(function(v){ if(v.name==="Chengdu")chengdu=v; if(v.name==="Luoyang")luoyang=v; });
+    ck("bumbu-desa-ada",!!chengdu&&!!luoyang);
+    S.x=chengdu.x*TS+20; S.y=chengdu.y*TS+20;
+    ck("bumbu-wilayah-chengdu",spiceRegion78()==="Chengdu");
+    ck("bumbu-stok-lokal-5",spiceStock78("Chengdu",SPICES78[0])===5);
+    S.coins=5000;
+    ck("bumbu-beli-murah-di-asal",spiceBuy78("bumbu_cabai")===true&&S.coins===5000-72&&(S.bag.bumbu_cabai||0)===1&&spiceStock78("Chengdu",SPICES78[0])===4);
+    S.x=luoyang.x*TS+20; S.y=luoyang.y*TS+20;
+    ck("bumbu-wilayah-luoyang",spiceRegion78()==="Luoyang");
+    ck("bumbu-harga-impor-mahal",spiceBuyPrice78("Luoyang",SPICES78[0])===144&&spiceSellPrice78("Luoyang",SPICES78[0])===135);
+    ck("bumbu-arbitrase-untung",spiceSellPrice78("Luoyang",SPICES78[0])>spiceBuyPrice78("Chengdu",SPICES78[0]));
+    ck("bumbu-jual-di-daerah-lain",spiceSell78("bumbu_cabai",false)===true&&S.coins===5000-72+135&&(S.bag.bumbu_cabai||0)===0);
+    ck("bumbu-panel-tampil",bumbu78Html().indexOf("Pasar Bumbu")>=0&&bumbu78Html().indexOf("Luoyang")>=0);
+    S.x=SX*TS+20; S.y=SY*TS+20;
+
+    /* (H) #57 PERPUSTAKAAN MINI */
+    S.storyIdx=2; S.secrets={bintang:nowMs()}; S.kakek={heard:{s1:1,s2:1},lastBlock:-1,teaBlock:-1};
+    var libHtml=pustaka78Html();
+    ck("perpustakaan-bab-terbuka",libHtml.indexOf(STORY[0].title)>=0&&libHtml.indexOf(STORY[1].title)>=0);
+    ck("perpustakaan-rahasia-terbuka",libHtml.indexOf("Bintang Jatuh")>=0);
+    LIB78.read=0;
+    var readHtml=pustaka78Html();
+    ck("perpustakaan-baca-ulang-bab",readHtml.indexOf(STORY[0].open.slice(0,30))>=0);
+    LIB78.read=-1;
+    ck("perpustakaan-furnitur",!!FURN.perpustakaan78&&FURN.perpustakaan78.price===320);
+
+    /* (I) #72 HARI JADI PERNIKAHAN */
+    S.marry={status:"married",kind:"npc",name:"Sun Shangxiang",since:GAME_ANCHOR+(10*86400000/4),events:{}};
+    var m=M27();
+    ck("harijadi-tanggal-jadi",wedDay78()===10);
+    var yrs=annivYears78();
+    ck("harijadi-tahun-terhitung",yrs>=1);
+    S.coins=1000; var memB=p.anniv.memories||0;
+    ck("harijadi-raya-pertama",annivCheck78()===true&&p.anniv.year===yrs&&p.anniv.memories===memB+1&&S.coins===1000+150+50*yrs);
+    ck("harijadi-tidak-dobel",annivCheck78()===false&&S.coins===1000+150+50*yrs);
+    ck("harijadi-kenangan-di-panel",anniv78Html().indexOf("Hari Jadi Pernikahan")>=0&&anniv78Html().indexOf("Sun Shangxiang")>=0);
+    /* publikasi ke profil (db tiruan) */
+    var store78={};
+    function ref78(pth){ return {
+      once:function(){ return Promise.resolve({val:function(){ return store78[pth]!==undefined?JSON.parse(JSON.stringify(store78[pth])):null; },key:pth.split("/").pop()}); },
+      set:function(v){ store78[pth]=JSON.parse(JSON.stringify(v)); return Promise.resolve(); },
+      update:function(o){ var c=store78[pth]||{}; for(var k in o)c[k]=o[k]; store78[pth]=c; return Promise.resolve(); },
+      remove:function(){ delete store78[pth]; return Promise.resolve(); }
+    }; }
+    db={ref:function(pth){ return ref78(pth); }}; fbOk=true; ANNIVPUB78.sig="__";
+    try{ profileWrite=prevPW; }catch(e){}
+    profileWrite(true);
+    ck("harijadi-terbit-ke-profil",!!store78["profiles/"+PID]&&store78["profiles/"+PID].anniv78===yrs&&store78["profiles/"+PID].annivMate==="Sun Shangxiang");
+    try{ fbOk=false; }catch(e){}
+
+    /* (J) UI: hub & panel-panel 78 */
+    openSheet("serba");
+    ck("hub78-tampil-di-serba",($("sheetBody").innerHTML||"").indexOf("Gelombang 200 Bagian 5")>=0);
+    openSheet("bumbu78");
+    ck("panel-bumbu-terbuka",($("sheetBody").innerHTML||"").indexOf("Pasar Bumbu")>=0);
+    openSheet("pustaka78");
+    ck("panel-pustaka-terbuka",($("sheetBody").innerHTML||"").indexOf("Perpustakaan Mini")>=0);
+    openSheet("rakjamur78");
+    ck("panel-rak-terbuka",($("sheetBody").innerHTML||"").indexOf("Rak Jamur Gua")>=0);
+
+    regresi78();
+    return finish78();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false; regresi78(); return finish78();
+  }
+};
+</script>
+<script>
+/* ================= PATCH 79 — KUSTOMISASI KARAKTER MENDALAM & GRATIS =================
+   Perdalam PATCH 74 mengikuti model panel Character Appearance yang
+   dicontohkan pemilik (Mystera Legacy: kategori digeser panah ‹ ›,
+   pratinjau 3 arah) — gambar tetap gaya orisinal game, semua prosedural:
+   (1) GAYA RAMBUT 12 per gender (4 lama + 8 baru: cepak, kuncir kuda,
+       ikat kepala, jambul, belah tengah, sanggul emas, rambut angin,
+       botak · kuncir samping, sanggul ganda, gelombang, bob asimetris,
+       kepang, sanggul bunga, ekor kuda tinggi, tomboi). Jalur gambar:
+       drawChar dibungkus — gaya >3 dipetakan ke siluet dasar PATCH 74
+       untuk lapisan belakang, detail depannya digambar fungsi rambut
+       PATCH 79 (keempat fungsi hair*74 ditimpa aman dengan delegasi
+       ke versi lama untuk gaya 0–3 / tanpa look).
+   (2) GAYA PAKAIAN DASAR (8 siluet lapisan luar) + WARNA PAKAIAN
+       (palet 8, mengecat ulang torso & rok) digambar sebagai lapisan
+       di atas drawChar pada koordinat badan yang sama; "Ikuti
+       Wardrobe" (cloth=-1) = tanpa lapisan, wardrobe lama utuh.
+   (3) WARNA MATA (7: bawaan + 6 warna) — iris digambar ulang di atas
+       mata drawChar dengan geometri kepala yang dihitung dari gait
+       yang sama (depan & samping; belakang tak bermata).
+   (4) WARNA NAMA (8: putih bawaan + 6 warna + 🌈 Pelangi istimewa
+       untuk pemegang Bintang Prestise / Lv.25+) — tampil di label
+       nama dunia (drawNameTag), chat utama, riwayat chat & Kartu Warga.
+   (5) PANEL PENAMPILAN (Wardrobe → Cermin & Tukang Cukur versi 79):
+       pratinjau 3 arah (depan/samping/belakang), tiap kategori digeser
+       panah ‹ ›, tombol Terapkan. Panel PATCH 74 digantikan versinya.
+   (6) GRATIS TOTAL: LOOKCOST74 dinolkan & applyLook79 tak pernah
+       memungut koin — buat karakter & ganti penampilan berapa kali
+       pun gratis. Kosmetik dasar bukan dagangan; Toko Rp nanti menjual
+       kostum khusus desainer, bukan ini.
+   (7) Semua pilihan tersimpan di look yang sama (S.g100.p74.look),
+       terbit PENUH ke presence & profil lewat lookPub79 (pemain lain
+       melihat hasil kustomisasi penuh), kompatibel wardrobe lama. */
+PATCH_VER=79;
+var PATCH_SUBTITLE="Kustomisasi Karakter Mendalam — 12 Rambut, Pakaian, Mata & Nama — Semua GRATIS";
+var PATCH_NOTES_LATEST79=[
+  "🎨 <b>Penampilan karakter jauh lebih dalam — dan semuanya GRATIS!</b> Gaya rambut kini <b>12 per gender</b> (cepak, kuncir kuda, sanggul ganda, kepang, botak, dan lainnya), plus <b>gaya pakaian dasar</b> (8 siluet), <b>warna pakaian</b>, <b>warna mata</b> & <b>warna nama</b> — tanpa koin, tanpa batas, selamanya!",
+  "🪞 <b>Panel penampilan baru di Wardrobe → Cermin & Tukang Cukur:</b> pratinjau karakter tampil <b>3 arah</b> (depan, samping, belakang) dan tiap pilihan digeser dengan panah ‹ ›. Buat karakter baru pun bisa memilih semuanya dari awal.",
+  "🌈 <b>Warna nama istimewa:</b> warna namamu tampil di atas kepala, di chat & di Kartu Warga — termasuk 🌈 <b>Pelangi</b> khusus pemegang Bintang Prestise / pemain Lv.25+.",
+  "🆓 <b>Biaya ganti penampilan 150 🪙 RESMI DICABUT</b> — perubahan pertama, kedua, keseratus: semua gratis. Penampilan dasar adalah hak semua pemain; yang dijual nanti hanyalah kostum khusus karya desainer."
+];
+try{
+  PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3);
+  PATCH_NOTES_LATEST=PATCH_NOTES_LATEST79;
+  PATCH_NOTES_LATEST79.forEach(function(n){ PATCH_NOTES.push(n); });
+}catch(e){}
+try{ LOOKCOST74=0; }catch(e){}
+try{
+  SYS_GUIDE.push({icon:"🎨",title:"Kustomisasi Karakter Mendalam (PATCH 79)",where:"⚙️ Setelan → 🪞 Wardrobe → Cermin & Tukang Cukur (panel penampilan baru) · layar buat karakter (pemain baru).",how:"GESER panah ‹ › pada tiap kategori: Jenis Kelamin, Gaya Rambut (12 per gender), Warna Rambut, Warna Kulit, Gaya Pakaian (8 siluet lapisan luar, atau 'Ikuti Wardrobe' untuk pakaian wardrobe biasa), Warna Pakaian (8), Warna Mata (7) & Warna Nama (8 — 🌈 Pelangi khusus Bintang Prestise / Lv.25+). Pratinjau 3 arah (depan/samping/belakang) bergerak langsung. Tekan Terapkan — tersimpan & terlihat semua pemain di dunia, chat, Kartu Warga & Kartu Pamer.",req:"GRATIS total, tanpa syarat & tanpa batas perubahan. Kostum khusus Toko Rp (karya desainer) adalah barang terpisah di luar penampilan dasar ini.",goto:"setel"});
+}catch(e){}
+
+/* ---------- palet & daftar PATCH 79 ---------- */
+var HAIRSTYLES79={
+  cowok:["Klasik Petani","Sanggul Prajurit","Belah Samping","Gondrong Sebahu","Cepak Tentara","Kuncir Kuda","Ikat Kepala Merah","Jambul Pejuang","Belah Tengah","Sanggul Emas","Rambut Angin","Botak Licin"],
+  cewek:["Sanggul Klasik","Rambut Panjang","Kuncir Dua","Bob Rapi","Kuncir Samping","Sanggul Ganda","Panjang Bergelombang","Bob Asimetris","Kepang Satu","Sanggul Bunga","Ekor Kuda Tinggi","Pendek Tomboi"]
+};
+var BASE79={cowok:[0,1,2,3,0,3,1,0,2,1,2,0],cewek:[0,1,2,3,1,0,1,3,1,0,1,0]};
+var CLOTH79=["Polos Rapi","Sabuk Emas","Jubah Terbuka","Motif Awan","Lurik Garis","Bordir Emas","Zirah Ringan","Jubah Panjang"];
+var CLOTHCOL79=[
+  ["#3f7a3a","#2c5729","#69a85e","Hijau Petani"],["#a03a26","#742a1b","#c96a4a","Merah Bata"],
+  ["#33549e","#24406e","#5b83d6","Biru Laut"],["#c9852d","#96621f","#e9b949","Kuning Emas"],
+  ["#7a3b8f","#552a66","#a86ec4","Ungu Anggur"],["#6e6257","#4e463e","#9a9186","Abu Batu"],
+  ["#e8e2d2","#c9c0aa","#fdfaf0","Putih Sutra"],["#33302c","#1d1b18","#5a564f","Hitam Malam"]
+];
+var EYECOL79=[null,"#2b1a08","#8a5a1e","#2e7d4f","#2f6fb3","#7d8a99","#7a3b8f"];
+var EYENAMES79=["Bawaan (Cokelat Tua)","Hitam Pekat","Cokelat Madu","Hijau Giok","Biru Langit","Abu Perak","Ungu Anggur"];
+var NAMECOL79=[
+  {n:"Putih Bawaan",c:"#ffffff"},{n:"Merah Bata",c:"#ff6b5e"},{n:"Emas",c:"#ffd94d"},{n:"Giok",c:"#5fd68a"},
+  {n:"Langit",c:"#6db3e8"},{n:"Sakura",c:"#ff9ec7"},{n:"Anggur",c:"#c39bff"},{n:"🌈 Pelangi (istimewa)",c:"rainbow"}
+];
+function clampN79(v,max){ v=parseInt(v,10); if(!isFinite(v)||v<0)return 0; return v>max?max:v; }
+function look79(){
+  var p=null; try{ p=p74(); }catch(e){}
+  var L=(p&&p.look)?p.look:null;
+  if(!L)return {gender:"cowok",hair:0,skin:0,hairCol:0,cloth:-1,clothCol:0,eye:0,nameCol:0};
+  return {
+    gender:L.gender==="cewek"?"cewek":"cowok",
+    hair:clampN79(L.hair,11), skin:clampI74(L.skin), hairCol:clampC74(L.hairCol),
+    cloth:(L.cloth===null||L.cloth===undefined)?-1:clampN79(L.cloth,7),
+    clothCol:clampN79(L.clothCol,7), eye:clampN79(L.eye,6), nameCol:clampN79(L.nameCol,7)
+  };
+}
+function nameColLocked79(i){
+  if(i!==7)return false;
+  try{ if(typeof prestStars20==="function"&&prestStars20()>0)return false; }catch(e){}
+  return (typeof S==="undefined"||!S||(S.level||1)<25);
+}
+function lookSig79(L){ return [L.gender,L.hair,L.skin,L.hairCol,L.cloth,L.clothCol,L.eye,L.nameCol].join(","); }
+
+/* ---------- jalur gambar: myWardOpts membawa look PENUH ---------- */
+try{
+  var _mwo79=myWardOpts;
+  myWardOpts=function(){
+    var o=_mwo79();
+    try{ var L=look79(); o.look=L; o.hair=HAIRCOL74[L.hairCol]||o.hair; }catch(e){}
+    return o;
+  };
+}catch(e){}
+
+/* ---------- publikasi look PENUH ke presence & profil ---------- */
+var LOOKPUB79={sig:""};
+function lookPub79(){
+  if(typeof fbOk==="undefined"||!fbOk||typeof S==="undefined"||!S||!S.name||typeof db==="undefined"||!db)return;
+  var L=look79(), sig=lookSig79(L);
+  if(sig===LOOKPUB79.sig)return; LOOKPUB79.sig=sig;
+  try{ db.ref("players/"+PID).update({look:L}); }catch(e){}
+  try{ db.ref("profiles/"+PID).update({look:L}); }catch(e){}
+}
+try{
+  var _presenceWrite79=presenceWrite;
+  presenceWrite=function(f){ var r=_presenceWrite79.apply(null,arguments); try{ lookPub79(); }catch(e){} return r; };
+  var _profileWrite79=profileWrite;
+  profileWrite=function(f){ var r=_profileWrite79.apply(null,arguments); try{ lookPub79(); }catch(e){} return r; };
+}catch(e){}
+
+/* ---------- gambar rambut gaya 4–11 (depan / belakang / samping) ---------- */
+function hairFront79(x,y,hair,gen,st){
+  if(gen==="cowok"){
+    if(st===4){ px(x+2,y+0,24,4,hair); px(x+2,y+0,3,5,hair); px(x+23,y+0,3,5,hair); px(x+6,y+3,5,1.6,"rgba(255,255,255,.20)"); return; }
+    if(st===5){ px(x+2,y+0,24,6,hair); px(x+2,y+0,4,10,hair); px(x+22,y+0,4,10,hair); px(x+11,y-5,6,5,hair); px(x+11,y-1,6,2,"#b3372a"); px(x+6,y+5,5,2,"rgba(255,255,255,.22)"); return; }
+    if(st===6){ px(x+2,y+0,24,5,hair); px(x+2,y+3,24,3.2,"#b3372a"); px(x+24,y+5,3,7,"#b3372a"); px(x+6,y+1,5,1.6,"rgba(255,255,255,.22)"); return; }
+    if(st===7){ px(x+2,y+0,24,5,hair); px(x+4,y-3,5,5,hair); px(x+11,y-5,6,7,hair); px(x+19,y-3,5,5,hair); px(x+2,y+0,3,7,hair); px(x+23,y+0,3,7,hair); return; }
+    if(st===8){ px(x+2,y+0,24,6,hair); px(x+13,y+0,2,5,"rgba(0,0,0,.20)"); px(x+2,y+0,4,11,hair); px(x+22,y+0,4,11,hair); px(x+6,y+5,5,2,"rgba(255,255,255,.22)"); return; }
+    if(st===9){ px(x+2,y+0,24,5,hair); px(x+2,y+0,4,8,hair); px(x+22,y+0,4,8,hair); px(x+10,y-7,8,7,hair); px(x+10,y-2,8,2,"#e9b949"); px(x+17,y-6,4.4,2,"#b3372a"); return; }
+    if(st===10){ px(x+2,y+0,24,6,hair); px(x+2,y+1,15,3,hair); px(x+17,y-1,9,4,hair); px(x+2,y+0,4,9,hair); px(x+22,y+0,4,7,hair); px(x+5,y+4,6,2,"rgba(255,255,255,.25)"); return; }
+    if(st===11){ px(x+3,y+1,22,3,"rgba(0,0,0,.10)"); px(x+8,y+2,4,1.6,"rgba(255,255,255,.20)"); return; }
+  } else {
+    if(st===4){ px(x+2,y+0,24,6,hair); px(x+2,y+0,3.4,12,hair); px(x+24,y+2,5,17,hair); px(x+24,y+2,5,2.4,"#e86a8a"); px(x+24,y+17,5,2,"rgba(0,0,0,.16)"); px(x+6,y+5,5,2,"rgba(255,255,255,.22)"); return; }
+    if(st===5){ px(x+2,y+0,24,6,hair); px(x+2,y+0,3.4,11,hair); px(x+22.6,y+0,3.4,11,hair); px(x+0,y-5,7,6,hair); px(x+21,y-5,7,6,hair); px(x+0,y-1,7,2,"#e86a8a"); px(x+21,y-1,7,2,"#e86a8a"); return; }
+    if(st===6){ px(x+2,y+0,24,6,hair); px(x+2,y+0,4,15,hair); px(x+22,y+0,4,15,hair); px(x+2,y+13,4,3,hair); px(x+22,y+13,4,3,hair); px(x+12,y-2,4,3,hair); px(x+6,y+5,5,2,"rgba(255,255,255,.22)"); return; }
+    if(st===7){ px(x+2,y+0,24,7,hair); px(x+1,y+0,6,15,hair); px(x+21,y+0,6,9,hair); px(x+7,y+13.4,12,1.6,"rgba(0,0,0,.16)"); px(x+6,y+5,5,2,"rgba(255,255,255,.22)"); return; }
+    if(st===8){ px(x+2,y+0,24,6,hair); px(x+2,y+0,3.4,12,hair); for(var bi=0;bi<5;bi++){ px(x+22.6+(bi%2?0.8:0),y+3+bi*3.2,4.6,2.8,hair); } px(x+23,y+18,4,2,"#b3372a"); px(x+6,y+5,5,2,"rgba(255,255,255,.22)"); return; }
+    if(st===9){ px(x+2,y+0,24,6,hair); px(x+2,y+0,3.4,12,hair); px(x+22.6,y+0,3.4,12,hair); px(x+10,y-7,8,7,hair); px(x+10,y-2,8,2,"#e9b949"); px(x+18,y-5,3.4,3.4,"#e86a8a"); px(x+19.2,y-3.8,1.4,1.4,"#ffd94d"); return; }
+    if(st===10){ px(x+2,y+0,24,6,hair); px(x+2,y+0,3.4,10,hair); px(x+22.6,y+0,3.4,10,hair); px(x+11,y-6,6,5,hair); px(x+11,y-2,6,2,"#b3372a"); px(x+6,y+5,5,2,"rgba(255,255,255,.22)"); return; }
+    if(st===11){ px(x+2,y+0,24,6,hair); px(x+2,y+0,4,7,hair); px(x+22,y+0,4,7,hair); px(x+6,y+5,4,2.4,hair); px(x+14,y+5,4,2.4,hair); px(x+6,y+4,5,2,"rgba(255,255,255,.22)"); return; }
+  }
+  px(x+2,y+0,24,6,hair);
+}
+function hairBack79(x,y,hair,gen,st){
+  var len=10;
+  if(gen==="cowok"){ len=(st===5)?21:(st===9||st===6)?9:(st===11)?0:(st===4)?6:12; }
+  else{ len=(st===6||st===8)?22:(st===4)?17:(st===10)?16:(st===7)?14:12; }
+  if(len>0){ px(x+1,y+0,26,len,hair); px(x+6,y+4,4,Math.max(4,len-6),"rgba(255,255,255,.15)"); }
+  if(gen==="cowok"&&st===5){ px(x+11,y-5,6,5,hair); px(x+11,y-1,6,2,"#b3372a"); }
+  if(gen==="cowok"&&st===9){ px(x+10,y-7,8,7,hair); px(x+10,y-2,8,2,"#e9b949"); }
+  if(gen==="cowok"&&st===6){ px(x+2,y+3,24,3.2,"#b3372a"); }
+  if(gen==="cewek"&&st===5){ px(x+0,y-5,7,6,hair); px(x+21,y-5,7,6,hair); }
+  if(gen==="cewek"&&st===9){ px(x+10,y-7,8,7,hair); px(x+10,y-2,8,2,"#e9b949"); px(x+18,y-5,3.4,3.4,"#e86a8a"); }
+  if(gen==="cewek"&&st===10){ px(x+11,y-6,6,5,hair); px(x+11,y-2,6,2,"#b3372a"); }
+}
+function hairSideTop79(x,y,hair,gen,st){
+  if(gen==="cowok"&&st===11)return;
+  if(gen==="cowok"&&st===4){ px(x+2,y+0,24,4,hair); return; }
+  if(gen==="cowok"&&st===7){ px(x+2,y+0,24,5,hair); px(x+11,y-5,6,7,hair); return; }
+  if((gen==="cowok"&&(st===5||st===9))||(gen==="cewek"&&(st===9||st===10))){ px(x+2,y+0,24,6,hair); px(x+10,y-7,8,7,hair); return; }
+  if(gen==="cowok"&&st===6){ px(x+2,y+0,24,5,hair); px(x+2,y+3,24,3.2,"#b3372a"); return; }
+  if(gen==="cewek"&&st===5){ px(x+2,y+0,24,6,hair); px(x+0,y-5,7,6,hair); px(x+21,y-5,7,6,hair); return; }
+  px(x+2,y+0,24,6,hair);
+}
+function hairPanel79(x,y,right,hair,gen,st){
+  var px0=right?x+2:x+16, w=10, h=10;
+  if(gen==="cowok"){ h=(st===4)?5:(st===11)?2:(st===5)?17:(st===7)?8:11; }
+  else{ h=(st===4)?16:(st===6)?19:(st===8)?18:(st===7)?13:(st===11)?7:12; }
+  if(h>2)px(px0,y+0,w,h,hair);
+}
+/* timpa keempat fungsi rambut PATCH 74 — gaya 0–3 & tanpa look didelegasikan persis ke versi lama */
+var CUR79=null;
+var _hairDown74_79=hairDown74, _hairUp74_79=hairUp74, _hairSideTop74_79=hairSideTop74, _hairPanel74_79=hairPanel74;
+hairDown74=function(x,y,hair,gen,st,has){ if(has&&CUR79&&CUR79.hair>3){ hairFront79(x,y,hair,gen,CUR79.hair); return; } return _hairDown74_79(x,y,hair,gen,st,has); };
+hairUp74=function(x,y,hair,gen,st,has){ if(has&&CUR79&&CUR79.hair>3){ hairBack79(x,y,hair,gen,CUR79.hair); return; } return _hairUp74_79(x,y,hair,gen,st,has); };
+hairSideTop74=function(x,y,hair,gen,st,has){ if(has&&CUR79&&CUR79.hair>3){ hairSideTop79(x,y,hair,gen,CUR79.hair); return; } return _hairSideTop74_79(x,y,hair,gen,st,has); };
+hairPanel74=function(x,y,right,hair,gen,st,has){ if(has&&CUR79&&CUR79.hair>3){ hairPanel79(x,y,right,hair,gen,CUR79.hair); return; } return _hairPanel74_79(x,y,right,hair,gen,st,has); };
+
+/* ---------- lapisan warna mata & gaya pakaian di atas drawChar ---------- */
+function headGeom79(cx,by,dir,g){
+  var blend=(g&&g._gblend!==undefined)?g._gblend:0;
+  var ph=(g&&g._gph)?g._gph:0;
+  var animQ=(typeof animQ75==="function")?animQ75():2;
+  var runF=(typeof runF75==="function")?runF75(g):0;
+  var bobWalk=(0.5-0.5*Math.cos(2*ph))*1.8*blend*(1+0.35*runF);
+  var bob=bobWalk+Math.sin(nowMs()/900+cx)*0.45*(1-blend);
+  var nod=Math.round(Math.sin(2*ph-1.05)*0.8*blend*2)/2;
+  var lean=(dir==="left"||dir==="right")?runF*1.3*(dir==="right"?1:-1):0;
+  var tilt=0;
+  if(animQ>=1&&blend<0.15&&typeof idleTilt75==="function")tilt=idleTilt75(nowMs(),Math.round(g&&typeof g.x==="number"?g.x:cx)*3+Math.round(g&&typeof g.y==="number"?g.y:by)*7);
+  return {x:cx-14+lean, y:by-46-bob+nod+tilt, bob:bob};
+}
+function clothDraw79(ext,gen){
+  var C=CLOTHCOL79[ext.clothCol]||CLOTHCOL79[0], st=ext.cloth;
+  px(6,20,16,15,C[0]);
+  px(6,20,16,2,"rgba(255,255,255,.25)"); px(6,33,16,2,"rgba(0,0,0,.18)");
+  px(6,20,2.4,15,"rgba(0,0,0,.13)"); px(19.6,20,2.4,15,"rgba(255,255,255,.14)");
+  if(gen==="cewek"){ px(3,32,22,3.4,C[0]); px(2,35,24,3.4,C[0]); px(2,37.2,24,1.6,"rgba(0,0,0,.22)"); px(7,32,2,6,"rgba(255,255,255,.18)"); }
+  if(st===1){ px(6,21,16,1.6,C[2]); }
+  else if(st===2){ px(6,20,3,15,C[1]); px(19,20,3,15,C[1]); px(12.6,20,2.8,15,C[2]); }
+  else if(st===3){ px(9,23,2.4,2,C[2]); px(16,26,2.4,2,C[2]); px(11,29,2.4,2,C[2]); px(17,22,2,1.8,C[2]); }
+  else if(st===4){ for(var i=0;i<4;i++)px(8+i*4,20,1.8,15,C[1]); }
+  else if(st===5){ px(6,24,16,1.8,"#e9b949"); px(9,33,3,2,"rgba(255,255,255,.55)"); px(16,22,2,2,"#e9b949"); }
+  else if(st===6){ px(6,23,16,4,C[1]); px(6,28,16,3,C[1]); px(13,23,2,8,C[2]); px(8,24,2,2,"#c9a06a"); px(17,24,2,2,"#c9a06a"); }
+  else if(st===7){ px(4,34,20,5,C[0]); px(4,38,20,1.6,C[1]); }
+  px(11,20,6,4,"#fff3cf"); px(13,20,2,6,"#fff3cf"); /* kerah hanfu digambar ulang di atas cat */
+  if(st===1||st===7){ px(6,29,16,3.4,"#8a5a2b"); px(12,29,4,3.4,"#e9b949"); px(19,32,2.4,4,"#b3372a"); }
+  else { px(6,29,16,3.4,"#8a5a2b"); px(12,29,4,3.4,"#e9b949"); px(19,32,2.4,4,"#b3372a"); }
+}
+function overlay79(cx,by,dir,g,o,ext){
+  var gen=(ext.gender==="cewek")?"cewek":"cowok";
+  if(ext.cloth!==null&&ext.cloth!==undefined&&ext.cloth>=0){
+    var hg0=headGeom79(cx,by,dir,g);
+    ctx.save(); ctx.translate(cx-14,by-46-hg0.bob);
+    clothDraw79(ext,gen);
+    ctx.restore();
+  }
+  if(ext.eye>0&&dir!=="up"&&EYECOL79[ext.eye]){
+    var blink=((nowMs()+cx*7)%3600<130);
+    if(!blink){
+      var hg=headGeom79(cx,by,dir,g), col=EYECOL79[ext.eye];
+      ctx.save(); ctx.translate(hg.x,hg.y);
+      if(dir==="down"){ px(8.1,10.7,1.9,2.7,col); px(17.6,10.7,1.9,2.7,col); px(8.4,10.6,1.2,1.4,"#fff"); px(17.9,10.6,1.2,1.4,"#fff"); }
+      else if(dir==="right"){ px(18.6,10.7,1.9,2.7,col); px(19,10.6,1.2,1.4,"#fff"); }
+      else if(dir==="left"){ px(7.1,10.7,1.9,2.7,col); px(7.4,10.6,1.2,1.4,"#fff"); }
+      ctx.restore();
+    }
+  }
+}
+try{
+  var _drawChar79=drawChar;
+  drawChar=function(cx,by,dir,g,o){
+    var ext=null;
+    if(o&&o.look&&(o.look.hair!==undefined||o.look.cloth!==undefined||o.look.eye!==undefined||o.look.nameCol!==undefined)){
+      ext={hair:(typeof o.look.hair==="number"?o.look.hair:0),cloth:(o.look.cloth===undefined?-1:o.look.cloth),clothCol:o.look.clothCol||0,eye:o.look.eye||0,gender:o.look.gender};
+    }
+    var prevC=CUR79; CUR79=ext;
+    var o2=o;
+    if(ext&&ext.hair>3){
+      o2={}; for(var k in o)o2[k]=o[k];
+      var lk={}; for(var k2 in o.look)lk[k2]=o.look[k2];
+      lk.hair=BASE79[(ext.gender==="cewek")?"cewek":"cowok"][ext.hair]||0;
+      o2.look=lk;
+    }
+    _drawChar79(cx,by,dir,g,o2);
+    CUR79=prevC;
+    if(ext&&(ext.eye>0||(ext.cloth!==null&&ext.cloth!==undefined&&ext.cloth>=0))){
+      try{ overlay79(cx,by,dir,g,o,ext); }catch(e){}
+    }
+  };
+}catch(e){}
+
+/* ---------- warna nama: label dunia, chat, kartu ---------- */
+function nameColorOf79(name){
+  if(!name)return null;
+  var lk=null;
+  if(typeof S!=="undefined"&&S&&name===S.name){ try{ lk=look79(); }catch(e){} }
+  if(!lk&&typeof remotes!=="undefined"){ for(var k in remotes){ var r=remotes[k]; if(r&&r.name===name&&r.look){ lk=r.look; break; } } }
+  if(!lk&&typeof profilesCache!=="undefined"&&profilesCache){ for(var k2 in profilesCache){ var pr=profilesCache[k2]; if(pr&&pr.name===name&&pr.look){ lk=pr.look; break; } } }
+  if(!lk)return null;
+  var i=lk.nameCol||0;
+  if(!i||i>=NAMECOL79.length)return null;
+  return NAMECOL79[i];
+}
+try{
+  var _dnt79=drawNameTag;
+  drawNameTag=function(cx,topY,name,title,bubble,bubbleAge){
+    _dnt79(cx,topY,name,title,bubble,bubbleAge);
+    try{
+      if(!name)return;
+      var nc=nameColorOf79(name); if(!nc)return;
+      ctx.font="800 11.5px Trebuchet MS"; ctx.textAlign="center";
+      if(nc.c==="rainbow"){
+        var w=ctx.measureText(name).width;
+        var gr=ctx.createLinearGradient(cx-w/2,0,cx+w/2,0);
+        var cols=["#ff5e5e","#ffa53c","#ffd94d","#5fd68a","#6db3e8","#c39bff"];
+        var off=Math.floor(nowMs()/300)%cols.length;
+        for(var i=0;i<cols.length;i++)gr.addColorStop(i/(cols.length-1),cols[(i+off)%cols.length]);
+        ctx.fillStyle=gr;
+      } else ctx.fillStyle=nc.c;
+      ctx.fillText(name,cx,topY-1);
+    }catch(e){}
+  };
+  var _acl79=addChatLine;
+  addChatLine=function(name,text,mine){
+    _acl79(name,text,mine);
+    try{
+      var nc=nameColorOf79(name); if(!nc)return;
+      var el=$("chatList"); if(!el||!el.lastChild)return;
+      var cn=el.lastChild.querySelector(".cn"); if(!cn)return;
+      if(nc.c==="rainbow"){ cn.style.background="linear-gradient(90deg,#ff5e5e,#ffa53c,#ffd94d,#5fd68a,#6db3e8,#c39bff)"; cn.style.webkitBackgroundClip="text"; cn.style.backgroundClip="text"; cn.style.color="transparent"; }
+      else cn.style.color=nc.c;
+    }catch(e){}
+  };
+}catch(e){}
+
+/* ---------- terapkan penampilan: GRATIS, menyimpan look penuh ---------- */
+function applyLook79(draft){
+  if(!draft||typeof S==="undefined"||!S)return false;
+  var p=p74(); if(!p)return false;
+  var nd={
+    gender:draft.gender==="cewek"?"cewek":"cowok",
+    hair:clampN79(draft.hair,11), skin:clampI74(draft.skin), hairCol:clampC74(draft.hairCol),
+    cloth:(draft.cloth===null||draft.cloth===undefined||draft.cloth<0)?null:clampN79(draft.cloth,7),
+    clothCol:clampN79(draft.clothCol,7), eye:clampN79(draft.eye,6), nameCol:clampN79(draft.nameCol,7)
+  };
+  if(nd.nameCol===7&&nameColLocked79(7)){ try{ toast("🌈 Warna nama Pelangi itu istimewa — terbuka untuk pemegang ⭐ Bintang Prestise atau pemain Lv.25+."); sfx("error"); }catch(e){} return false; }
+  if(lookSig79(look79())===lookSig79({gender:nd.gender,hair:nd.hair,skin:nd.skin,hairCol:nd.hairCol,cloth:(nd.cloth===null?-1:nd.cloth),clothCol:nd.clothCol,eye:nd.eye,nameCol:nd.nameCol})){ try{ toast("✔ Penampilan itu sudah kamu pakai."); }catch(e){} return false; }
+  p.look=nd; p.lookSet=1;
+  try{ presenceWrite(true); profileWrite(true); }catch(e){}
+  try{ queueSave(); drawMini(); sfx("levelup"); }catch(e){}
+  try{ toast("🎨 Penampilan barumu diterapkan — GRATIS, seperti biasa! Semua pemain kini melihat gaya barumu."); }catch(e){}
+  return true;
+}
+/* jalur lama PATCH 74 ikut gratis & tidak menghapus kolom baru */
+try{
+  var _applyLook74_79=applyLook74;
+  applyLook74=function(draft){
+    var p0=p74(), keep=null;
+    if(p0&&p0.look)keep={cloth:p0.look.cloth,clothCol:p0.look.clothCol,eye:p0.look.eye,nameCol:p0.look.nameCol};
+    var coinsB=(typeof S!=="undefined"&&S)?(S.coins||0):0;
+    var r=_applyLook74_79(draft);
+    try{
+      if(typeof S!=="undefined"&&S)S.coins=coinsB; /* jaring pengaman: jalur 74 tidak boleh memungut koin lagi */
+      if(r&&keep){ var p1=p74(); if(p1&&p1.look){ p1.look.cloth=keep.cloth; p1.look.clothCol=keep.clothCol; p1.look.eye=keep.eye; p1.look.nameCol=keep.nameCol; queueSave(); } }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+
+/* ---------- pratinjau 3 arah ---------- */
+function drawLookPrev79(c,lookObj,dir){
+  if(!c||!lookObj)return;
+  var g2=c.getContext("2d"); if(!g2)return;
+  g2.clearRect(0,0,c.width,c.height);
+  g2.fillStyle="rgba(90,60,20,.35)"; g2.fillRect(8,80,58,3);
+  var opts={};
+  try{ opts=myWardOpts(); }catch(e){}
+  opts.look={gender:lookObj.gender,hair:lookObj.hair,skin:lookObj.skin,hairCol:lookObj.hairCol,cloth:(lookObj.cloth===undefined?-1:lookObj.cloth),clothCol:lookObj.clothCol||0,eye:lookObj.eye||0,nameCol:lookObj.nameCol||0};
+  opts.hair=HAIRCOL74[lookObj.hairCol]||"#4a2c14";
+  var old=ctx; ctx=g2;
+  try{
+    ctx.save(); ctx.translate(37,84); ctx.scale(1.55,1.55); wardGait._gph+=0.85;
+    drawChar(0,0,dir,wardGait,opts);
+    ctx.restore();
+  }catch(e){}
+  ctx=old;
+}
+var prevTimer79=null;
+function startLookPreview79(){
+  if(prevTimer79)clearInterval(prevTimer79);
+  prevTimer79=setInterval(function(){
+    var cd=$("lookPrev79d");
+    if(!cd||!$("sheet").classList.contains("open")){ clearInterval(prevTimer79); prevTimer79=null; return; }
+    var L=ED79||look79();
+    drawLookPrev79(cd,L,"down");
+    var cr=$("lookPrev79r"); if(cr)drawLookPrev79(cr,L,"right");
+    var cu=$("lookPrev79u"); if(cu)drawLookPrev79(cu,L,"up");
+  },130);
+}
+
+/* ---------- panel penampilan 79 (menggantikan seksi PATCH 74 di Wardrobe) ---------- */
+var ED79=null;
+function step79Html(field,label,valTxt,sub){
+  return '<div class="row" style="align-items:center"><button class="btn" data-step79="'+field+':-1" style="min-width:46px;font-size:17px">‹</button><div class="grow" style="text-align:center"><div class="t">'+label+'</div><div class="d"><b>'+valTxt+'</b>'+(sub?(' · <span class="mut">'+sub+"</span>"):"")+'</div></div><button class="btn" data-step79="'+field+':1" style="min-width:46px;font-size:17px">›</button></div>';
+}
+function lookSection79Html(){
+  if(!ED79)ED79=look79();
+  var L=ED79, cur=look79();
+  var html='<h3>🎨 Penampilan Karakter — Cermin & Tukang Cukur (PATCH 79)</h3>';
+  html+='<div style="display:flex;gap:8px;justify-content:center;margin-bottom:2px">'
+    +'<div style="text-align:center"><canvas id="lookPrev79d" width="74" height="96" style="background:linear-gradient(#bfe3a8,#8fbf74);border:2px solid var(--wood);border-radius:12px"></canvas><div class="mut">Depan</div></div>'
+    +'<div style="text-align:center"><canvas id="lookPrev79r" width="74" height="96" style="background:linear-gradient(#bfe3a8,#8fbf74);border:2px solid var(--wood);border-radius:12px"></canvas><div class="mut">Samping</div></div>'
+    +'<div style="text-align:center"><canvas id="lookPrev79u" width="74" height="96" style="background:linear-gradient(#bfe3a8,#8fbf74);border:2px solid var(--wood);border-radius:12px"></canvas><div class="mut">Belakang</div></div>'
+    +'</div><p class="mut" style="text-align:center">Geser tiap pilihan dengan panah ‹ › — pratinjau 3 arah bergerak langsung. <b>Semua GRATIS</b>, ganti sepuasnya!</p>';
+  html+=step79Html("gender","Jenis Kelamin",L.gender==="cewek"?"👧 Cewek":"👦 Cowok","");
+  html+=step79Html("hair","Gaya Rambut",HAIRSTYLES79[L.gender][L.hair],(L.hair+1)+" dari 12");
+  html+=step79Html("hairCol","Warna Rambut",HAIRCOLNAMES74[L.hairCol],"");
+  html+=step79Html("skin","Warna Kulit",SKINS74[L.skin][2],"");
+  html+=step79Html("cloth","Gaya Pakaian Dasar",(L.cloth===null||L.cloth===undefined||L.cloth<0)?"Ikuti Wardrobe":CLOTH79[L.cloth],"lapisan luar di atas baju wardrobe");
+  html+=step79Html("clothCol","Warna Pakaian",CLOTHCOL79[L.clothCol][3],"");
+  html+=step79Html("eye","Warna Mata",EYENAMES79[L.eye],"");
+  html+=step79Html("nameCol","Warna Nama",NAMECOL79[L.nameCol].n,(L.nameCol===7&&nameColLocked79(7))?"🔒 perlu ⭐ Bintang Prestise / Lv.25+":"tampil di label nama, chat & kartu");
+  var changed=lookSig79(L)!==lookSig79(cur);
+  html+='<div style="margin-top:9px"><button class="btn jade" data-lookapply79="1" style="width:100%"'+(changed?"":" disabled")+'>'+(changed?"🎨 Terapkan Penampilan — GRATIS":"✔ Penampilan ini sedang kamu pakai")+'</button></div>';
+  html+='<p class="mut">Penampilan dasar <b>tidak pernah dijual</b> — gratis untuk semua pemain, selamanya. Topi, baju & aksesori wardrobe di bawah tetap cocok untuk semua pilihan ini.</p>';
+  return html;
+}
+function step79Apply(field,delta,ctxNew){
+  var D=ctxNew?SEL79:ED79;
+  if(!D)D=ctxNew?SEL79:(ED79=look79());
+  if(field==="gender"){ D.gender=(D.gender==="cewek")?"cowok":"cewek"; }
+  else if(field==="hair"){ D.hair=((D.hair+delta)%12+12)%12; }
+  else if(field==="hairCol"){ D.hairCol=((D.hairCol+delta)%HAIRCOL74.length+HAIRCOL74.length)%HAIRCOL74.length; }
+  else if(field==="skin"){ D.skin=((D.skin+delta)%SKINS74.length+SKINS74.length)%SKINS74.length; }
+  else if(field==="cloth"){ var cur=(D.cloth===null||D.cloth===undefined)?-1:D.cloth; cur+=delta; if(cur>7)cur=-1; if(cur<-1)cur=7; D.cloth=cur; }
+  else if(field==="clothCol"){ D.clothCol=((D.clothCol+delta)%CLOTHCOL79.length+CLOTHCOL79.length)%CLOTHCOL79.length; }
+  else if(field==="eye"){ D.eye=((D.eye+delta)%EYECOL79.length+EYECOL79.length)%EYECOL79.length; }
+  else if(field==="nameCol"){ D.nameCol=((D.nameCol+delta)%NAMECOL79.length+NAMECOL79.length)%NAMECOL79.length; }
+  try{ sfx("pop"); }catch(e){}
+}
+try{
+  var _wardPanelHtml79=wardPanelHtml;
+  wardPanelHtml=function(){
+    var h=_wardPanelHtml79();
+    try{
+      var i=h.indexOf("<h3>🪞 Wardrobe");
+      if(i>0)h=h.slice(i);
+      h=lookSection79Html()+h;
+    }catch(e){}
+    return h;
+  };
+  var _startWardPreview79=startWardPreview;
+  startWardPreview=function(){ _startWardPreview79(); startLookPreview79(); };
+}catch(e){}
+
+/* ---------- layar buat karakter: pilihan mendalam ---------- */
+var SEL79={gender:"cowok",hair:0,skin:0,hairCol:0,cloth:-1,clothCol:0,eye:0,nameCol:0};
+function lookPick79Html(){
+  var L=SEL79;
+  var html='<label>Penampilan mendalam — semua GRATIS</label>';
+  html+='<div style="text-align:center;margin-bottom:2px"><canvas id="lookPrev79New" width="74" height="96" style="background:linear-gradient(#bfe3a8,#8fbf74);border:2px solid var(--wood);border-radius:12px"></canvas></div>';
+  html+=step79Html("hair","Gaya Rambut",HAIRSTYLES79[L.gender][L.hair],(L.hair+1)+" dari 12");
+  html+=step79Html("cloth","Gaya Pakaian Dasar",(L.cloth===null||L.cloth<0)?"Ikuti Wardrobe":CLOTH79[L.cloth],"");
+  html+=step79Html("clothCol","Warna Pakaian",CLOTHCOL79[L.clothCol][3],"");
+  html+=step79Html("eye","Warna Mata",EYENAMES79[L.eye],"");
+  html+=step79Html("nameCol","Warna Nama",NAMECOL79[L.nameCol].n,"");
+  html+='<p class="mut" style="margin:6px 0 0">Gender, warna kulit & warna rambut dipilih di pemilih penampilan dasar di atas — semuanya bisa diganti lagi GRATIS kapan pun lewat Wardrobe.</p>';
+  return html;
+}
+function renderLookPick79(){ var d=$("lookPick79"); if(d)d.innerHTML=lookPick79Html(); }
+function mountLookPicker79(){
+  var anchor=$("lookPick74"), btn=$("startBtn");
+  if(!anchor||!btn||$("lookPick79"))return;
+  var d=document.createElement("div");
+  d.id="lookPick79";
+  anchor.parentNode.insertBefore(d,anchor.nextSibling);
+  renderLookPick79();
+}
+try{ mountLookPicker79(); }catch(e){}
+var newPrevTimer79=null;
+try{
+  newPrevTimer79=setInterval(function(){
+    var st=$("setup"), c=$("lookPrev79New");
+    if(!st||st.style.display==="none"||!c)return;
+    var returning=false; try{ returning=!!(typeof S!=="undefined"&&S&&S._loaded&&S.name); }catch(e){}
+    var wrap=$("lookPick79"); if(wrap)wrap.style.display=returning?"none":"";
+    if(returning)return;
+    SEL79.gender=SEL74.gender; SEL79.skin=SEL74.skin; SEL79.hairCol=SEL74.hairCol;
+    if(SEL79.hair<4)SEL79.hair=SEL74.hair;
+    drawLookPrev79(c,SEL79,"down");
+  },160);
+}catch(e){}
+try{
+  document.addEventListener("click",function(e){
+    if(!e.target||e.target.id!=="startBtn")return;
+    setTimeout(function(){
+      try{
+        if(typeof started==="undefined"||!started||typeof S==="undefined"||!S||!S.name)return;
+        var p=p74(); if(!p||!p.look||!p.lookSet)return;
+        if(nowMs()-(S.joinedAt||0)>30000)return;
+        p.look.hair=clampN79(SEL79.hair,11);
+        p.look.cloth=(SEL79.cloth===null||SEL79.cloth<0)?null:clampN79(SEL79.cloth,7);
+        p.look.clothCol=clampN79(SEL79.clothCol,7);
+        p.look.eye=clampN79(SEL79.eye,6);
+        p.look.nameCol=(SEL79.nameCol===7&&nameColLocked79(7))?0:clampN79(SEL79.nameCol,7);
+        try{ presenceWrite(true); profileWrite(true); queueSave(); }catch(e2){}
+      }catch(e3){}
+    },140);
+  });
+}catch(e){}
+
+/* ---------- delegasi klik stepper & terapkan ---------- */
+try{
+  document.addEventListener("click",function(e){
+    var t=e.target&&e.target.closest?e.target:null; if(!t)return;
+    var b;
+    if((b=t.closest("[data-step79]"))){
+      var pr=b.getAttribute("data-step79").split(":");
+      var inNew=!!b.closest("#lookPick79");
+      step79Apply(pr[0],+pr[1],inNew);
+      if(inNew){ SEL79.gender=SEL74.gender; renderLookPick79(); }
+      else if(typeof curSheet!=="undefined"&&curSheet)openSheet(curSheet);
+      return;
+    }
+    if((b=t.closest("[data-lookapply79]"))){
+      if(ED79&&applyLook79(ED79))ED79=null;
+      if(typeof curSheet!=="undefined"&&curSheet)openSheet(curSheet);
+      return;
+    }
+  },true);
+}catch(e){}
+
+/* Bukti di dalam build: keenam pekerjaan PATCH 79 terpasang. */
+window.__p79Proof={
+  ver:PATCH_VER,
+  hair:HAIRSTYLES79.cowok.length===12&&HAIRSTYLES79.cewek.length===12&&typeof hairFront79==="function"&&typeof hairBack79==="function",
+  cloth:CLOTH79.length===8&&CLOTHCOL79.length===8&&typeof clothDraw79==="function"&&typeof overlay79==="function",
+  eye:EYECOL79.length===7&&typeof headGeom79==="function",
+  name:NAMECOL79.length===8&&NAMECOL79[7].c==="rainbow"&&typeof nameColorOf79==="function"&&typeof nameColLocked79==="function",
+  panel:typeof lookSection79Html==="function"&&typeof drawLookPrev79==="function"&&typeof step79Apply==="function",
+  free:LOOKCOST74===0&&typeof applyLook79==="function",
+  publish:typeof lookPub79==="function"&&typeof look79==="function"&&typeof lookSig79==="function",
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* ================= SUITE REGRESI HEADLESS PATCH 79 =================
+   Pola sama seperti suite 52–78: TANPA timer pemicu & menolak jalan tanpa
+   gerbang ganda pengembang (suite52Allowed) — di build live suite ini tidak
+   pernah jalan sendiri & tidak menyentuh database asli (fbOk dimatikan /
+   db ditiru untuk skenario publikasi). */
+window.__patch79TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch79Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevStarted, prevSheet, prevPW, prevPR, prevAW, prevDb, prevCtx;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevSheet=curSheet; prevPW=profileWrite; prevPR=presenceWrite; prevAW=announceWorld; prevDb=db; prevCtx=ctx; }catch(e){}
+  try{ profileWrite=function(){}; presenceWrite=function(){}; announceWorld=function(){}; }catch(e){}
+  function finish79(){
+    try{ S=prevS; fbOk=prevFbOk; started=prevStarted; curSheet=prevSheet; profileWrite=prevPW; presenceWrite=prevPR; announceWorld=prevAW; db=prevDb; ctx=prevCtx; ED79=null; if(S){ S.inDun=false; S.inHome=false; } }catch(e){}
+    try{ clearTimeout(saveTimer); }catch(e){}
+    try{ closeSheet(); }catch(e){}
+    window.__patch79Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 79 (Kustomisasi Mendalam & Gratis): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  function regresi79(){
+    ck("regresi-78-gelombang5",!!window.__p78Proof&&window.__p78Proof.ver>=78&&typeof rackPlant78==="function"&&typeof spiceBuy78==="function"&&typeof annivCheck78==="function");
+    ck("regresi-77-kelas-komunitas",!!window.__p77Proof&&window.__p77Proof.ver>=77&&typeof setClass77==="function");
+    ck("regresi-76-penyembuhan-profil",!!window.__p76Proof&&window.__p76Proof.ver>=76&&typeof profileHeal76==="function");
+    ck("regresi-75-animasi",!!window.__p75Proof&&window.__p75Proof.ver>=75&&typeof runF75==="function");
+    ck("regresi-74-variasi-karakter",!!window.__p74Proof&&window.__p74Proof.ver>=74&&typeof hairDown74==="function"&&typeof look74==="function");
+    ck("regresi-73-gelombang4",!!window.__p73Proof&&window.__p73Proof.ver>=73&&typeof makeFlood73==="function");
+    ck("regresi-72-visual",!!window.__p72Proof&&window.__p72Proof.ver>=72&&typeof drawOreNode72==="function");
+    ck("regresi-71-gelombang3",!!window.__p71Proof&&window.__p71Proof.ver>=71&&typeof crossbreed71==="function");
+    ck("regresi-70-alignment3",!!window.__p70Proof&&window.__p70Proof.ver>=70&&typeof doExtort70==="function");
+    ck("regresi-69-skill-alignment",!!window.__p69Proof&&window.__p69Proof.ver>=69&&typeof learnSkill69==="function");
+    ck("regresi-68-bengkel-bijih",!!window.__p68Proof&&window.__p68Proof.ver>=68&&typeof forgeMatCount68==="function");
+    ck("regresi-67-kos-empang",!!window.__p67Proof&&window.__p67Proof.ver>=67&&typeof kosEmpangAction67==="function");
+    ck("regresi-66-interaksi",!!window.__p66Proof&&window.__p66Proof.ver>=66&&typeof tgt66Scan==="function");
+    ck("regresi-65-stabilisasi2",!!window.__p65Proof&&window.__p65Proof.ver>=65&&typeof chunk65==="function");
+    ck("regresi-64-stabilisasi",!!window.__p64Proof&&typeof bootDefer64==="function");
+    ck("regresi-63-tungku",typeof tungkuNear63==="function"&&!!window.__p63Proof);
+    ck("regresi-62-alignment",typeof alignTier62==="function"&&!!window.__p62Proof);
+    ck("regresi-61-pohon-kompos",typeof g61==="function"&&typeof doCraft61==="function"&&!!window.__p61Proof);
+    ck("regresi-60-crafting-pagar",typeof doCraft60==="function"&&typeof ff60CanPlace==="function");
+    ck("regresi-59-gerbang",typeof plotGateAt==="function");
+    ck("regresi-58-watchdog",typeof trace58==="function"&&typeof wd58Tick==="function");
+    ck("regresi-57-penyembuh-lama",typeof plotHeal57==="function"&&typeof nameCheck57==="function");
+    ck("regresi-56-fondasi",typeof isSolid==="function"&&typeof currentAction==="function"&&typeof openSheet==="function"&&typeof talkNpc==="function");
+    ck("bukti-p79-terpasang",!!window.__p79Proof&&window.__p79Proof.ver>=79&&window.__p79Proof.hair===true&&window.__p79Proof.cloth===true&&window.__p79Proof.eye===true&&window.__p79Proof.name===true&&window.__p79Proof.panel===true&&window.__p79Proof.free===true&&window.__p79Proof.publish===true);
+  }
+  try{
+    /* (A) versi & catatan rilis */
+    ck("versi-naik-79",PATCH_VER>=79&&PATCH_NOTES_LATEST===PATCH_NOTES_LATEST79);
+    ck("catatan-rilis-maks-4",PATCH_NOTES_LATEST79.length>=1&&PATCH_NOTES_LATEST79.length<=4);
+    ck("catatan-tekankan-gratis",PATCH_NOTES_LATEST79.join(" ").indexOf("GRATIS")>=0);
+
+    try{ fbOk=false; }catch(e){}
+    started=true;
+    S=defaultState(); S.name="Petani Uji79"; S.faction="Shu"; S.coins=1000; S.energy=100; S.level=5; S._loaded=true;
+    S.x=SX*TS+20; S.y=SY*TS+20; S.dir="down"; S.inHome=false; S.inDun=false;
+
+    /* (B) palet lengkap */
+    ck("rambut-12-per-gender",HAIRSTYLES79.cowok.length===12&&HAIRSTYLES79.cewek.length===12);
+    ck("pakaian-8-gaya-8-warna",CLOTH79.length===8&&CLOTHCOL79.length===8);
+    ck("mata-7-nama-8",EYECOL79.length===7&&NAMECOL79.length===8&&NAMECOL79[7].c==="rainbow");
+    ck("biaya-74-dinolkan",LOOKCOST74===0);
+
+    /* (C) semua kombinasi tergambar di 3 arah tanpa error */
+    var cv=document.createElement("canvas"); cv.width=120; cv.height=120;
+    ctx=cv.getContext("2d");
+    var drawErr="";
+    try{
+      ["cowok","cewek"].forEach(function(gen){
+        for(var hi=0;hi<12;hi++){
+          ["down","left","right","up"].forEach(function(dir){
+            var o={shirt:0,faction:"Shu",hat:false,hair:"#4a2c14",outfit:"petani",hatId:"none",acc:"none",
+                   look:{gender:gen,hair:hi,skin:hi%4,hairCol:hi%6,cloth:hi%8,clothCol:hi%8,eye:hi%7,nameCol:0}};
+            drawChar(60,100,dir,wardGait,o);
+          });
+        }
+      });
+      /* tanpa look (NPC & pemain lama) tetap tergambar persis seperti dulu */
+      drawChar(60,100,"down",wardGait,{shirt:0,faction:"Shu",hat:false,outfit:"petani",hatId:"none",acc:"none"});
+      drawChar(60,100,"up",wardGait,{shirt:1,faction:"Wei",hat:false,outfit:"jubah",hatId:"ikat",acc:"tas"});
+    }catch(e){ drawErr=e&&e.message; }
+    ck("gambar-96-kombinasi-3arah-tanpa-error",drawErr==="");
+    ctx=prevCtx;
+
+    /* (D) ganti penampilan 3× tetap GRATIS & tersimpan */
+    var coins0=S.coins;
+    var d1={gender:"cewek",hair:8,skin:2,hairCol:3,cloth:5,clothCol:1,eye:3,nameCol:2};
+    ck("terapkan-1-gratis",applyLook79(d1)===true&&S.coins===coins0);
+    var L1=look79();
+    ck("look-tersimpan-penuh",L1.gender==="cewek"&&L1.hair===8&&L1.cloth===5&&L1.clothCol===1&&L1.eye===3&&L1.nameCol===2);
+    var d2={gender:"cowok",hair:11,skin:0,hairCol:0,cloth:-1,clothCol:0,eye:0,nameCol:0};
+    ck("terapkan-2-gratis",applyLook79(d2)===true&&S.coins===coins0&&look79().hair===11);
+    var d3={gender:"cewek",hair:5,skin:1,hairCol:5,cloth:7,clothCol:6,eye:6,nameCol:5};
+    ck("terapkan-3-gratis",applyLook79(d3)===true&&S.coins===coins0&&look79().cloth===7&&look79().eye===6);
+    ck("terapkan-sama-ditolak-aman",applyLook79(d3)===false&&S.coins===coins0);
+    /* jalur lama PATCH 74 pun tidak memungut koin & kolom baru selamat */
+    var p=p74(); p.freeUsed=1;
+    ck("jalur74-ikut-gratis",applyLook74({gender:"cowok",hair:1,skin:0,hairCol:1})===true&&S.coins===coins0&&look79().cloth===7&&look79().nameCol===5);
+
+    /* (E) warna nama tampil & gerbang pelangi */
+    ck("warna-nama-terbaca",!!nameColorOf79(S.name)&&nameColorOf79(S.name).c==="#ff9ec7");
+    ck("pelangi-terkunci-untuk-biasa",nameColLocked79(7)===true);
+    ck("pelangi-ditolak-saat-terkunci",applyLook79({gender:"cewek",hair:5,skin:1,hairCol:5,cloth:7,clothCol:6,eye:6,nameCol:7})===false&&look79().nameCol===5);
+    S.level=25;
+    ck("pelangi-terbuka-lv25",nameColLocked79(7)===false);
+    ck("pelangi-bisa-dipakai",applyLook79({gender:"cewek",hair:5,skin:1,hairCol:5,cloth:7,clothCol:6,eye:6,nameCol:7})===true&&nameColorOf79(S.name).c==="rainbow");
+    S.level=5;
+    var tagErr="";
+    try{ var cv2=document.createElement("canvas"); cv2.width=200; cv2.height=80; ctx=cv2.getContext("2d"); drawNameTag(100,60,S.name,S.title,"",9999); }catch(e){ tagErr=e&&e.message; }
+    ck("label-nama-pelangi-tergambar",tagErr==="");
+    ctx=prevCtx;
+
+    /* (F) publikasi look penuh (db tiruan) */
+    var store79={};
+    function ref79(pth){ return {
+      once:function(){ return Promise.resolve({val:function(){ return store79[pth]!==undefined?JSON.parse(JSON.stringify(store79[pth])):null; },key:pth.split("/").pop()}); },
+      set:function(v){ store79[pth]=JSON.parse(JSON.stringify(v)); return Promise.resolve(); },
+      update:function(o){ var c=store79[pth]||{}; for(var k in o)c[k]=o[k]; store79[pth]=c; return Promise.resolve(); },
+      remove:function(){ delete store79[pth]; return Promise.resolve(); }
+    }; }
+    db={ref:function(pth){ return ref79(pth); }}; fbOk=true; LOOKPUB79.sig="__"; LOOKPUB74.sig="__";
+    try{ presenceWrite=prevPR; profileWrite=prevPW; }catch(e){}
+    presenceWrite(true);
+    var pub79=store79["players/"+PID]&&store79["players/"+PID].look;
+    ck("look-penuh-terbit-presence",!!pub79&&pub79.hair===5&&pub79.cloth===7&&pub79.eye===6&&pub79.nameCol===7);
+    var pub79b=store79["profiles/"+PID]&&store79["profiles/"+PID].look;
+    ck("look-penuh-terbit-profil",!!pub79b&&pub79b.nameCol===7&&pub79b.clothCol===6);
+    try{ fbOk=false; }catch(e){}
+
+    /* (G) panel penampilan 79 */
+    ED79=null;
+    var sec79=lookSection79Html();
+    ck("panel-stepper-8-kategori",(sec79.match(/data-step79=/g)||[]).length===16);
+    ck("panel-pratinjau-3-arah",sec79.indexOf("lookPrev79d")>=0&&sec79.indexOf("lookPrev79r")>=0&&sec79.indexOf("lookPrev79u")>=0);
+    ck("panel-tekankan-gratis",sec79.indexOf("GRATIS")>=0);
+    openSheet("setel");
+    var wardHtml=($("sheetBody").innerHTML||"");
+    ck("seksi74-digantikan-79",wardHtml.indexOf("PATCH 79")>=0&&wardHtml.indexOf("data-lookapply74")<0);
+    ck("seksi-wardrobe-lama-utuh",wardHtml.indexOf("Topi")>=0);
+    step79Apply("hair",1,false);
+    ck("stepper-rambut-bergeser",ED79.hair===6);
+    step79Apply("cloth",1,false);
+    ck("stepper-pakaian-memutar-ke-wardrobe",ED79.cloth===-1);
+    step79Apply("cloth",1,false);
+    ck("stepper-pakaian-bergeser",ED79.cloth===0);
+    /* pemilih buat karakter terpasang */
+    ck("pemilih-baru-79-terpasang",!!$("lookPick79")&&!!$("clsPick77"));
+
+    regresi79();
+    return finish79();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false; regresi79(); return finish79();
+  }
+};
+</script>
+<script>
+/* ================= PATCH 80 — GELOMBANG PENATAAN PANEL & KEJELASAN UI =================
+   Kritik pemain 4 Des 19:24: "perbaiki visualnya dan penataan tombol-
+   tombol di panel, terlalu berkesan gak rapi dan susah dimengerti".
+   Murni PENATAAN & PRESENTASI — fungsi, harga, syarat & logika semua
+   tombol TIDAK berubah; tidak ada panel/fitur yang hilang:
+   (1) SATU SISTEM TATA LETAK untuk semua panel (disuntikkan sebagai
+       CSS #ui80css yang hanya menyasar #sheetBody & kartu panel):
+       judul seksi (h3) jadi pita berikon dengan garis emas & jarak
+       konsisten; baris (.row) bernapas (padding & gap seragam);
+       tombol aksi utama (.btn.jade) tampil besar & tegas, aksi
+       sekunder (.btn biasa) lebih tenang, tombol BERBAHAYA (.btn.red)
+       merah jelas & mencolok; chip minimal 36px; semua tombol panel
+       minimal 42px tinggi — area sentuh HP aman.
+   (2) PENGELOMPOKAN: panel panjang (banyak seksi h3) otomatis
+       dibungkus per seksi oleh tidy80() — judul seksi bisa diklik
+       untuk melipat/membuka isinya; pada panel yang sangat panjang,
+       seksi ke-6 dan seterusnya mulai dalam keadaan terlipat agar
+       panel tidak terasa sesak. Urutan & isi tidak diubah — simpul
+       DOM hanya dipindah ke wadah seksi, tidak ada tombol yang
+       dibuat/dibuang (delegasi klik berbasis dokumen tetap bekerja).
+   (3) TOMBOL TUTUP PANEL (#sheetX) dipaku di posisi yang sama di
+       semua panel: lingkaran 38px di kanan atas kartu panel.
+   (4) tidy80 berjalan otomatis tiap isi panel berubah
+       (MutationObserver pada #sheetBody, ter-debounce & anti-loop)
+       dan sesudah tiap openSheet — panel lama & panel patch mana pun
+       ikut terrapikan tanpa disentuh satu per satu. Mode HP Ringan
+       tidak terpengaruh (CSS ini hanya untuk panel, bukan dunia). */
+PATCH_VER=80;
+var PATCH_SUBTITLE="Penataan Panel & Kejelasan UI — Semua Panel Rapi Satu Sistem";
+var PATCH_NOTES_LATEST80=[
+  "🧹 <b>Semua panel dirapikan total!</b> Kavling, Misi, Serba-Serbi, Profil, Setelan, Bengkel, Crafting, Pasar & semua panel lain kini memakai satu tata letak yang sama: judul seksi jelas berikon, tombol utama besar & tegas, tombol berbahaya (hapus/cerai/keluar) berwarna merah mencolok, dan jarak antar tombol lega untuk jempol di HP.",
+  "🗂️ <b>Panel panjang kini bisa dilipat per seksi</b> — ketuk judul seksinya untuk membuka/menutup. Di panel yang sangat panjang, seksi-seksi bawah mulai dalam keadaan terlipat supaya tidak sesak; isinya tetap lengkap, tidak ada yang hilang.",
+  "✕ <b>Tombol tutup selalu di tempat yang sama</b> — lingkaran ✕ di kanan atas setiap panel. Fungsi, harga & syarat semua tombol <b>tidak berubah sama sekali</b>; ini murni penataan agar lebih gampang dimengerti.",
+  "📱 <b>Area sentuh diperbesar</b> — semua tombol panel kini minimal setinggi 42px & chip 36px, jadi tidak ada lagi tombol kecil yang susah ditekan di layar HP."
+];
+try{
+  PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3);
+  PATCH_NOTES_LATEST=PATCH_NOTES_LATEST80;
+  PATCH_NOTES_LATEST80.forEach(function(n){ PATCH_NOTES.push(n); });
+}catch(e){}
+try{
+  SYS_GUIDE.push({icon:"🧹",title:"Penataan Panel & Kejelasan UI (PATCH 80)",where:"Semua panel permainan (lembar geser dari bawah).",how:"Judul seksi berwarna emas di kiri = awal kelompok baru; ketuk judul seksi untuk melipat/membuka isinya. Tombol hijau giok = aksi utama, tombol biasa = aksi pendukung, tombol MERAH = aksi berbahaya/berdampak (hapus, cerai, keluar, batalkan) — berpikirlah sebelum menekannya. Tombol ✕ selalu di kanan atas panel.",req:"Tanpa syarat — berlaku otomatis di semua panel.",goto:"serba"});
+}catch(e){}
+
+/* ---------- (1) CSS sistem tata letak panel ---------- */
+var UI80_CSS=[
+  "#sheetBody h2{font-size:19px;line-height:1.3;margin:2px 0 10px}",
+  "#sheetBody h3{font-size:15px;line-height:1.35;margin:17px 0 8px;padding:7px 10px;background:linear-gradient(90deg,rgba(233,185,73,.22),rgba(233,185,73,0));border-left:4px solid #e9b949;border-radius:6px}",
+  "#sheetBody h3:first-child{margin-top:2px}",
+  "#sheetBody .row{padding:9px 2px;gap:10px;align-items:center}",
+  "#sheetBody .btn{min-height:42px;padding:9px 14px;font-size:13.5px;border-radius:10px;line-height:1.25}",
+  "#sheetBody .btn.jade{font-weight:800}",
+  "#sheetBody .btn.red{background:#b3372a;color:#fff;border-color:#7e241a;font-weight:800}",
+  "#sheetBody button.chip,#sheetBody .chip button{min-height:36px}",
+  "#sheetBody button.chip{padding:7px 12px;font-size:13px}",
+  "#sheetBody p.mut{line-height:1.55}",
+  "#sheetBody .d{line-height:1.5}",
+  ".sheetCard{position:relative}",
+  "#sheetX{position:absolute;top:8px;right:8px;z-index:6;width:38px;height:38px;border-radius:50%;font-size:15px;line-height:1;padding:0}",
+  ".sec80{margin-bottom:2px}",
+  ".sec80h{cursor:pointer;user-select:none;-webkit-user-select:none}",
+  ".sec80h .sec80tog{float:right;opacity:.7;font-size:12px;font-weight:900}",
+  ".sec80.closed>.sec80b{display:none}"
+].join("\n");
+try{
+  if(!document.getElementById("ui80css")){
+    var st80=document.createElement("style");
+    st80.id="ui80css"; st80.textContent=UI80_CSS;
+    document.head.appendChild(st80);
+  }
+}catch(e){}
+
+/* ---------- (2) tidy80: bungkus seksi h3 jadi kelompok yang bisa dilipat ---------- */
+var TIDY80={busy:false,runs:0};
+function tidy80(){
+  if(TIDY80.busy)return;
+  var B=$("sheetBody"); if(!B)return;
+  TIDY80.busy=true;
+  try{
+    var kids=Array.prototype.slice.call(B.children);
+    var h3s=kids.filter(function(el){ return el.tagName==="H3"; });
+    if(h3s.length>=3&&B.querySelectorAll("button").length>=10){
+      var made=0;
+      h3s.forEach(function(h){
+        if(h.parentNode!==B)return; /* sudah terbungkus / bukan anak langsung */
+        var sec=document.createElement("div");
+        sec.className="sec80";
+        var body=document.createElement("div");
+        body.className="sec80b";
+        B.insertBefore(sec,h);
+        sec.appendChild(h);
+        h.classList.add("sec80h");
+        if(!h.querySelector(".sec80tog")){
+          var tg=document.createElement("span");
+          tg.className="sec80tog"; tg.textContent="▾";
+          h.appendChild(tg);
+        }
+        sec.appendChild(body);
+        var nx=sec.nextSibling;
+        while(nx&&nx.tagName!=="H3"&&!(nx.classList&&nx.classList.contains("sec80"))){
+          var nn=nx.nextSibling;
+          body.appendChild(nx);
+          nx=nn;
+        }
+        made++;
+        if(made>=6)sec.classList.add("closed"); /* panel sangat panjang: seksi ke-6+ mulai terlipat */
+        var tg2=h.querySelector(".sec80tog");
+        if(tg2)tg2.textContent=sec.classList.contains("closed")?"▸":"▾";
+      });
+      if(made)TIDY80.runs++;
+    }
+  }catch(e){}
+  TIDY80.busy=false;
+}
+try{
+  document.addEventListener("click",function(e){
+    var t=e.target&&e.target.closest?e.target:null; if(!t)return;
+    if(t.closest("button,a,input,select,textarea"))return; /* klik tombol di dalam judul tidak melipat */
+    var h=t.closest(".sec80h"); if(!h)return;
+    var sec=h.parentNode;
+    if(sec&&sec.classList&&sec.classList.contains("sec80")){
+      sec.classList.toggle("closed");
+      var tg=h.querySelector(".sec80tog");
+      if(tg)tg.textContent=sec.classList.contains("closed")?"▸":"▾";
+    }
+  },true);
+}catch(e){}
+try{
+  var _os80=openSheet;
+  openSheet=function(kind){
+    var r=_os80.apply(null,arguments);
+    try{ setTimeout(tidy80,0); setTimeout(tidy80,120); }catch(e){}
+    return r;
+  };
+}catch(e){}
+try{
+  var sb80=$("sheetBody");
+  if(sb80&&typeof MutationObserver!=="undefined"){
+    var mo80=new MutationObserver(function(){
+      clearTimeout(mo80._t);
+      mo80._t=setTimeout(tidy80,50);
+    });
+    mo80.observe(sb80,{childList:true});
+  }
+}catch(e){}
+
+/* Bukti di dalam build: gelombang penataan panel PATCH 80 terpasang. */
+window.__p80Proof={
+  ver:PATCH_VER,
+  css:!!document.getElementById("ui80css")&&UI80_CSS.indexOf("#sheetBody .btn")>=0&&UI80_CSS.indexOf("min-height:42px")>=0,
+  danger:UI80_CSS.indexOf(".btn.red")>=0,
+  close:UI80_CSS.indexOf("#sheetX")>=0,
+  tidy:typeof tidy80==="function",
+  sections:UI80_CSS.indexOf(".sec80")>=0,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* ================= SUITE REGRESI HEADLESS PATCH 80 =================
+   Pola sama seperti suite 52–79: TANPA timer pemicu & menolak jalan tanpa
+   gerbang ganda pengembang (suite52Allowed) — di build live suite ini tidak
+   pernah jalan sendiri & tidak menyentuh database asli. Fokus PATCH 80:
+   SEMUA panel lama masih bisa dibuka & JUMLAH TOMBOL sebelum/sesudah
+   penataan tidy80 SAMA di tiap panel (bukti tidak ada tombol hilang). */
+window.__patch80TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch80Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevStarted, prevSheet, prevPW, prevPR, prevAW;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevSheet=curSheet; prevPW=profileWrite; prevPR=presenceWrite; prevAW=announceWorld; }catch(e){}
+  try{ profileWrite=function(){}; presenceWrite=function(){}; announceWorld=function(){}; }catch(e){}
+  function finish80(){
+    try{ S=prevS; fbOk=prevFbOk; started=prevStarted; curSheet=prevSheet; profileWrite=prevPW; presenceWrite=prevPR; announceWorld=prevAW; if(S){ S.inDun=false; S.inHome=false; } }catch(e){}
+    try{ clearTimeout(saveTimer); }catch(e){}
+    try{ closeSheet(); }catch(e){}
+    window.__patch80Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 80 (Penataan Panel & UI): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  function regresi80(){
+    ck("regresi-79-kustomisasi",!!window.__p79Proof&&window.__p79Proof.ver>=79&&typeof applyLook79==="function"&&LOOKCOST74===0);
+    ck("regresi-78-gelombang5",!!window.__p78Proof&&window.__p78Proof.ver>=78&&typeof rackPlant78==="function"&&typeof annivCheck78==="function");
+    ck("regresi-77-kelas-komunitas",!!window.__p77Proof&&window.__p77Proof.ver>=77&&typeof setClass77==="function");
+    ck("regresi-76-penyembuhan-profil",!!window.__p76Proof&&window.__p76Proof.ver>=76&&typeof profileHeal76==="function");
+    ck("regresi-75-animasi",!!window.__p75Proof&&window.__p75Proof.ver>=75&&typeof runF75==="function");
+    ck("regresi-74-variasi-karakter",!!window.__p74Proof&&window.__p74Proof.ver>=74&&typeof applyLook74==="function");
+    ck("regresi-73-gelombang4",!!window.__p73Proof&&window.__p73Proof.ver>=73&&typeof makeFlood73==="function");
+    ck("regresi-72-visual",!!window.__p72Proof&&window.__p72Proof.ver>=72&&typeof drawOreNode72==="function");
+    ck("regresi-71-gelombang3",!!window.__p71Proof&&window.__p71Proof.ver>=71&&typeof crossbreed71==="function");
+    ck("regresi-70-alignment3",!!window.__p70Proof&&window.__p70Proof.ver>=70&&typeof doExtort70==="function");
+    ck("regresi-69-skill-alignment",!!window.__p69Proof&&window.__p69Proof.ver>=69&&typeof learnSkill69==="function");
+    ck("regresi-68-bengkel-bijih",!!window.__p68Proof&&window.__p68Proof.ver>=68&&typeof forgeMatCount68==="function");
+    ck("regresi-67-kos-empang",!!window.__p67Proof&&window.__p67Proof.ver>=67&&typeof kosEmpangAction67==="function");
+    ck("regresi-66-interaksi",!!window.__p66Proof&&window.__p66Proof.ver>=66&&typeof tgt66Scan==="function");
+    ck("regresi-65-stabilisasi2",!!window.__p65Proof&&window.__p65Proof.ver>=65&&typeof chunk65==="function");
+    ck("regresi-64-stabilisasi",!!window.__p64Proof&&typeof bootDefer64==="function");
+    ck("regresi-63-tungku",typeof tungkuNear63==="function"&&!!window.__p63Proof);
+    ck("regresi-62-alignment",typeof alignTier62==="function"&&!!window.__p62Proof);
+    ck("regresi-61-pohon-kompos",typeof g61==="function"&&typeof doCraft61==="function"&&!!window.__p61Proof);
+    ck("regresi-60-crafting-pagar",typeof doCraft60==="function"&&typeof ff60CanPlace==="function");
+    ck("regresi-59-gerbang",typeof plotGateAt==="function");
+    ck("regresi-58-watchdog",typeof trace58==="function"&&typeof wd58Tick==="function");
+    ck("regresi-57-penyembuh-lama",typeof plotHeal57==="function"&&typeof nameCheck57==="function");
+    ck("regresi-56-fondasi",typeof isSolid==="function"&&typeof currentAction==="function"&&typeof openSheet==="function"&&typeof talkNpc==="function");
+    ck("bukti-p80-terpasang",!!window.__p80Proof&&window.__p80Proof.ver>=80&&window.__p80Proof.css===true&&window.__p80Proof.danger===true&&window.__p80Proof.close===true&&window.__p80Proof.tidy===true);
+  }
+  try{
+    /* (A) versi & catatan rilis */
+    ck("versi-naik-80",PATCH_VER>=80&&PATCH_NOTES_LATEST===PATCH_NOTES_LATEST80);
+    ck("catatan-rilis-maks-4",PATCH_NOTES_LATEST80.length>=1&&PATCH_NOTES_LATEST80.length<=4);
+
+    try{ fbOk=false; }catch(e){}
+    started=true;
+    S=defaultState(); S.name="Petani Uji80"; S.faction="Shu"; S.coins=5000; S.energy=100; S.level=5; S._loaded=true;
+    S.x=SX*TS+20; S.y=SY*TS+20; S.dir="down"; S.inHome=false; S.inDun=false;
+
+    /* (B) CSS sistem tata letak terpasang */
+    var cssEl=document.getElementById("ui80css");
+    ck("css-terpasang",!!cssEl);
+    ck("css-tombol-utama-42px",!!cssEl&&cssEl.textContent.indexOf("min-height:42px")>=0);
+    ck("css-tombol-bahaya-merah",!!cssEl&&cssEl.textContent.indexOf(".btn.red")>=0&&cssEl.textContent.indexOf("#b3372a")>=0);
+    ck("css-tutup-dipaku",!!cssEl&&cssEl.textContent.indexOf("#sheetX")>=0&&!!$("sheetX"));
+
+    /* (C) hitung tombol sebelum/sesudah tidy di semua panel utama */
+    var kinds=["serba","kavling","profil","teman","pasar","misi","setel","nikah","koleksiikan","bukuresep71","bumbu78","pustaka78"];
+    var totalBefore=0, totalAfter=0, openedOk=0;
+    kinds.forEach(function(kind){
+      try{
+        openSheet(kind);
+        var B=$("sheetBody"); if(!B)return;
+        var n1=B.querySelectorAll("button").length;
+        tidy80();
+        var n2=B.querySelectorAll("button").length;
+        totalBefore+=n1; totalAfter+=n2;
+        if(n1>0)openedOk++;
+        var bolehKosong=(kind==="koleksiikan"||kind==="bukuresep71"); /* panel baca-saja memang tanpa tombol */
+        ck("tombol-utuh-"+kind,n1===n2&&(n1>0||bolehKosong));
+      }catch(e){ ck("tombol-utuh-"+kind,false); }
+    });
+    ck("semua-panel-terbuka",openedOk>=10);
+    ck("total-tombol-tidak-berkurang",totalAfter===totalBefore&&totalBefore>100);
+
+    /* (D) pengelompokan seksi pada panel panjang (Serba-Serbi) */
+    openSheet("serba");
+    tidy80();
+    var B2=$("sheetBody");
+    var secs=B2.querySelectorAll(".sec80");
+    ck("seksi-terbungkus",secs.length>=3);
+    var secBtnBefore=0; secs.forEach(function(s){ secBtnBefore+=s.querySelectorAll("button").length; });
+    tidy80(); /* jalan kedua harus idempoten — tidak membungkus ulang */
+    var secs2=B2.querySelectorAll(".sec80");
+    var secBtnAfter=0; secs2.forEach(function(s){ secBtnAfter+=s.querySelectorAll("button").length; });
+    ck("tidy-idempoten",secs2.length===secs.length&&secBtnAfter===secBtnBefore);
+    /* lipat & buka seksi lewat klik judul */
+    var firstSec=secs2[0], firstHead=firstSec.querySelector(".sec80h");
+    var wasClosed=firstSec.classList.contains("closed");
+    firstHead.dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true}));
+    ck("seksi-bisa-dilipat-dibuka",firstSec.classList.contains("closed")!==wasClosed);
+    firstHead.dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true}));
+    ck("seksi-kembali-seperti-awal",firstSec.classList.contains("closed")===wasClosed);
+    /* tombol di dalam seksi terlipat tetap ada di DOM & bisa diklik programatik */
+    ck("tombol-seksi-tetap-ada",firstSec.querySelectorAll("button").length>0);
+
+    /* (E) panel PATCH 78/79 ikut terrapikan (tidak hilang) */
+    openSheet("setel"); tidy80();
+    ck("panel79-utuh-di-setel",($("sheetBody").innerHTML||"").indexOf("PATCH 79")>=0);
+    openSheet("serba"); tidy80();
+    ck("panel78-utuh-di-serba",($("sheetBody").innerHTML||"").indexOf("Gelombang 200 Bagian 5")>=0);
+
+    regresi80();
+    return finish80();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false; regresi80(); return finish80();
+  }
+};
+</script>
+<script>
+/* ================= PATCH 81 — PROYEK KOTA JADI BANGUNAN NYATA =================
+   Melanjutkan sistem Proyek Balai Kota PATCH 46/47 (node cityHall46):
+   dulu proyek yang TUNTAS hanya memberi buff — kini TIAP jenis proyek
+   memetakan ke SATU BANGUNAN FISIK permanen di kota itu:
+     pasaraya 🏪 Balai Pasar · menara 🗼 Menara Pandang ·
+     gerbangbesi 🛡️ Balai Baja · lentera 🏮 Taman Lentera ·
+     festival 🎪 Panggung Festival · dinding 🏯 Pos Jaga.
+   • Bangunan MUNCUL dari data node kota (BK46.state) — terlihat SEMUA
+     pemain, bukan dari save pribadi; interior memakai sistem SCENE
+     yang ada & fungsinya berjalan nyata.
+   • PLAKAT peresmian: nama proyek + 3 kontributor terbesar + Wali
+     Kota saat selesai — snapshot ditulis SEKALI (set-if-absent) ke
+     subnode BARU cityHall46/{kota}/bldg81/{def}; node proyek lama
+     TIDAK disentuh, buff & Wali Kota berjalan seperti biasa.
+   • TAPAK BERSIH & TERKUNCI (perluasan pola oreForbidden60 PATCH 60):
+     tapak tetap tiap bangunan dipilih di deretan utara Balai Kota
+     (deterministik, bebas tabrakan dgn BUILDINGS statis); saat
+     bangunan berdiri, pohon/batu/semak prosedural di tapak + 1 petak
+     keliling DILARANG muncul selamanya (treePresent/orePresent/
+     forage dijaga) & sisa diff di save sendiri disapu — tak ada lagi
+     objek nyangkut di dinding/atap. Cincin keliling TETAP bisa
+     dilewati (tak ada petak solid gaib di luar tapak bangunan).
+   • Model bangunan TETAP per jenis (bangunan publik kota) — tidak
+     dicampur dengan tema rumah pribadi pemain. */
+PATCH_VER=81;
+var PATCH_SUBTITLE="Proyek Kota Jadi Bangunan Nyata — Balai Pasar, Menara Pandang, Taman Lentera, Panggung Festival, Pos Jaga & Balai Baja";
+var PATCH_NOTES_LATEST81=[
+  "🏛️ <b>Proyek kota yang TUNTAS kini jadi BANGUNAN NYATA & permanen!</b> Balai Pasar, Menara Pandang, Taman Lentera, Panggung Festival, Pos Jaga & Balai Baja berdiri di deretan utara Balai Kota — terlihat oleh semua pemain, di keempat kota.",
+  "🚪 <b>Bangunannya bisa dimasuki & dipakai:</b> kios khusus & lapak jual +10% di Balai Pasar, teropong peta & lompat antar-menara di Menara Pandang, meditasi di Taman Lentera, hadiah harian di Panggung Festival, papan Balai & barak penjaga di Pos Jaga, bahan tempa murah di Balai Baja.",
+  "📜 Tiap bangunan punya <b>plakat peresmian</b>: nama proyek, 3 kontributor terbesar & nama Wali Kota saat proyek selesai — terukir permanen di data kota.",
+  "🧹 Tapak bangunan dijamin <b>bersih & terkunci</b>: pohon, batu & semak tak akan pernah nyangkut di bangunan proyek. Buff proyek & sistem Wali Kota tetap berjalan seperti biasa."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST81; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST81); }catch(e){}
+try{
+  SYS_GUIDE.push({icon:"🏛️",title:"Bangunan Proyek Kota (PATCH 81)",where:"Deretan utara Balai Kota di Desa Awal, Luoyang, Jianye & Chengdu — bangunan muncul sesudah proyek Balai Kota kota itu TUNTAS (data kota, terlihat semua pemain).",how:"Sumbang proyek di Balai Kota seperti biasa; begitu target tercapai, bangunannya langsung berdiri permanen & diumumkan. Hadapi pintunya untuk MASUK: Balai Pasar (kios umpan/beri murah + lapak jual hasil +10%), Menara Pandang (teropong membuka kabut peta sekitar kota + lompat ke menara kota lain yang sudah berdiri), Taman Lentera (meditasi +Qi & energi, 1×/hari), Panggung Festival (hadiah harian), Pos Jaga (papan Balai Kota + barak istirahat untuk faksi pemilik kota), Balai Baja (bijih & arang harga tetap lebih murah). Di dalam tiap bangunan ada 📜 Plakat Peresmian berisi 3 kontributor terbesar & Wali Kota saat selesai.",req:"Proyek kota itu harus sudah pernah TUNTAS (mingguan/bulanan, periode mana pun); bangunan bersifat tetap & publik — yang bisa diganti-ganti hanyalah rumah pribadimu.",goto:"serba"});
+}catch(e){}
+
+/* ---------- Peta proyek → bangunan ---------- */
+var KB81_DEFS={
+  pasaraya:{icon:"🏪",name:"Balai Pasar",proj:"Pasar Raya",scene:"kb81pasaraya",draw:"toko"},
+  menara:{icon:"🗼",name:"Menara Pandang",proj:"Menara Pandang",scene:"kb81menara",draw:"house"},
+  gerbangbesi:{icon:"🛡️",name:"Balai Baja",proj:"Gerbang Besi",scene:"kb81gerbangbesi",draw:"house"},
+  lentera:{icon:"🏮",name:"Taman Lentera",proj:"Lentera Kota",scene:"kb81lentera",draw:"house"},
+  festival:{icon:"🎪",name:"Panggung Festival",proj:"Persiapan Festival",scene:"kb81festival",draw:"house"},
+  dinding:{icon:"🏯",name:"Pos Jaga",proj:"Perkuat Dinding",scene:"kb81dinding",draw:"house"}
+};
+var KB81_ORDER=["pasaraya","menara","gerbangbesi","lentera","festival","dinding"];
+var KB81_POOL=[[1,-14],[-13,-14],[6,-14],[11,-14],[-20,-14],[16,-14],[-12,-14],[-6,-14],[21,-14],[26,-14],[-27,-14],[-13,9],[18,9],[24,9],[-20,9],[-27,9],[31,-14],[3,9]];
+var KB81={spots:{},seen:{},cur:null,_sig:"",_forbid:null};
+function g81(){ if(typeof S==="undefined"||!S)return {festDay:"",medDay:"",restDay:""}; if(!S.g100)S.g100={}; if(!S.g100.p81)S.g100.p81={festDay:"",medDay:"",restDay:""}; var p=S.g100.p81; if(typeof p.festDay!=="string")p.festDay=""; if(typeof p.medDay!=="string")p.medDay=""; if(typeof p.restDay!=="string")p.restDay=""; return p; }
+function kb81DayKey(){ var d=new Date(); return d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate(); }
+
+/* ---------- Tapak tetap per kota (deterministik, bebas tabrakan) ---------- */
+function kb81SpotFree(x,y,taken){
+  for(var tx=x-1;tx<=x+4;tx++)for(var ty=y-1;ty<=y+3;ty++){ if(typeof BUILD_SET!=="undefined"&&BUILD_SET[tx+","+ty])return false; }
+  if(typeof BUILD_SET!=="undefined"&&BUILD_SET[(x+1)+","+(y+3)])return false;
+  for(var i=0;i<taken.length;i++){ var t=taken[i];
+    if(x-1<t.x+5&&x+5>t.x-1&&y-1<t.y+4&&y+4>t.y-1)return false; }
+  return true;
+}
+function kb81Spots(city){
+  if(KB81.spots[city.id])return KB81.spots[city.id];
+  var taken=[], out={};
+  KB81_ORDER.forEach(function(defId){
+    for(var i=0;i<KB81_POOL.length;i++){
+      var dx=KB81_POOL[i][0], dy=KB81_POOL[i][1], x=city.cx+dx, y=city.cy+dy;
+      if(Math.abs(dx)+4>city.R-1||Math.abs(dy)+4>city.R-1)continue;
+      if(!kb81SpotFree(x,y,taken))continue;
+      out[defId]={x:x,y:y,w:4,h:3,door:{x:x+1,y:y+3}}; taken.push(out[defId]); return;
+    }
+    out[defId]=null;
+  });
+  KB81.spots[city.id]=out; return out;
+}
+function kb81Spot(cityId,defId){ var c=bk46City(cityId); if(!c)return null; var sp=kb81Spots(c); return sp?sp[defId]:null; }
+
+/* ---------- Bangunan yang sudah berdiri (dari data node kota) ---------- */
+function kb81Built(cityId){
+  var out={}, st=(typeof BK46!=="undefined"&&BK46.state)?BK46.state[cityId]:null;
+  if(!st)return out;
+  [["w","projW"],["m","projM"]].forEach(function(pr){
+    var grp=st[pr[1]]; if(!grp)return;
+    for(var key in grp){ var node=grp[key]; if(!node||!node.done)continue;
+      var def=bk46ProjDef(pr[0],key); if(!def||!KB81_DEFS[def.id])continue;
+      var prev=out[def.id];
+      if(!prev||(node.doneTs||0)>=(prev.node.doneTs||0))out[def.id]={node:node,slot:pr[0],key:key};
+    }
+  });
+  return out;
+}
+function kb81BuiltList(cityId){ var b=kb81Built(cityId); return KB81_ORDER.filter(function(d){ return !!b[d]; }); }
+
+/* ---------- Penjaga tapak: pohon/batu/semak dilarang di tapak+keliling ---------- */
+function kb81ForbidSet(){
+  var parts=[];
+  BK46_CITIES.forEach(function(c){ parts.push(c.id+":"+kb81BuiltList(c.id).join(".")); });
+  var sig=parts.join("|");
+  if(KB81._forbid&&KB81._sig===sig)return KB81._forbid;
+  var set={};
+  BK46_CITIES.forEach(function(c){
+    var built=kb81Built(c.id), spots=kb81Spots(c);
+    KB81_ORDER.forEach(function(defId){ if(!built[defId])return; var sp=spots[defId]; if(!sp)return;
+      for(var tx=sp.x-1;tx<=sp.x+sp.w;tx++)for(var ty=sp.y-1;ty<=sp.y+sp.h;ty++)set[tx+","+ty]=1;
+    });
+  });
+  KB81._sig=sig; KB81._forbid=set; return set;
+}
+function kb81Forbidden(x,y){ return !!kb81ForbidSet()[x+","+y]; }
+function kb81RectAt(x,y){
+  var hit=null;
+  BK46_CITIES.forEach(function(c){ if(hit)return; var built=kb81Built(c.id), spots=kb81Spots(c);
+    KB81_ORDER.forEach(function(defId){ if(hit||!built[defId])return; var sp=spots[defId]; if(!sp)return;
+      if(x>=sp.x&&x<sp.x+sp.w&&y>=sp.y&&y<sp.y+sp.h)hit={city:c,defId:defId,spot:sp}; });
+  });
+  return hit;
+}
+function kb81CleanDiffs(spot){
+  if(typeof S==="undefined"||!S||!spot)return 0; var n=0;
+  [["treeDiff"],["oreDiff"],["forageDiff"]].forEach(function(kk){ var d=S[kk[0]]; if(!d)return;
+    for(var tx=spot.x-1;tx<=spot.x+spot.w;tx++)for(var ty=spot.y-1;ty<=spot.y+spot.h;ty++){ var k=tx+","+ty; if(d[k]!==undefined){ delete d[k]; n++; } } });
+  return n;
+}
+try{ var _treeP81=treePresent; treePresent=function(x,y){ if(kb81Forbidden(x,y))return false; return _treeP81(x,y); }; }catch(e){}
+try{ var _oreP81=orePresent; orePresent=function(x,y){ if(kb81Forbidden(x,y))return false; return _oreP81(x,y); }; }catch(e){}
+try{ var _faced81=facedTile; facedTile=function(){ var r=_faced81.apply(null,arguments); try{ if(r&&r.forage&&kb81Forbidden(r.x,r.y))r.forage=false; }catch(e){} return r; }; }catch(e){}
+try{ var _solid81=isSolid; isSolid=function(x,y){ if(kb81RectAt(x,y))return true; return _solid81(x,y); }; }catch(e){}
+
+/* ---------- Plakat peresmian ---------- */
+function kb81TopContrib(node){
+  var arr=[];
+  if(node&&node.contrib)for(var pid in node.contrib){ var c=node.contrib[pid]; if(c)arr.push({name:c.name||"Warga",score:c.score||0}); }
+  arr.sort(function(a,b){ return b.score-a.score; });
+  return arr.slice(0,3).map(function(e){ return e.name; });
+}
+function kb81Plaque(cityId,defId){
+  var city=bk46City(cityId), def=KB81_DEFS[defId]; if(!city||!def)return null;
+  var st=(BK46.state&&BK46.state[cityId])||{}, snap=st.bldg81&&st.bldg81[defId];
+  var b=kb81Built(cityId)[defId];
+  if(!b&&!snap)return null;
+  if(snap&&snap.top)return {icon:def.icon,name:def.name,proj:def.proj,city:city.name,mayor:snap.mayorName||"—",top:snap.top,ts:snap.ts||0,fromSnap:true};
+  var top=b?kb81TopContrib(b.node):[], mayor=null;
+  try{ var m=bk47MayorFromState(cityId); if(m&&m.name)mayor=m.name; }catch(e){}
+  if(!mayor&&top.length)mayor=top[0];
+  return {icon:def.icon,name:def.name,proj:def.proj,city:city.name,mayor:mayor||"—",top:top,ts:(b&&b.node.doneTs)||0,fromSnap:false};
+}
+function kb81EnsurePlaque(cityId,defId){
+  try{
+    var st=BK46.state[cityId]||{}; if(st.bldg81&&st.bldg81[defId])return false;
+    var pl=kb81Plaque(cityId,defId); if(!pl)return false;
+    if(typeof fbOk==="undefined"||!fbOk||typeof db==="undefined"||!db)return false;
+    var snap={name:pl.name,proj:pl.proj,mayorName:pl.mayor,top:pl.top,ts:Date.now()};
+    db.ref("cityHall46/"+cityId+"/bldg81/"+defId).transaction(function(cur){ return cur||snap; });
+    return true;
+  }catch(e){ return false; }
+}
+function kb81PlaqueToast(){
+  if(!KB81.cur)return;
+  var pl=kb81Plaque(KB81.cur.city,KB81.cur.def); if(!pl){ toast("📜 Plakatnya masih kosong — proyek ini belum tercatat selesai."); return; }
+  toast("📜 PLAKAT PERESMIAN — "+pl.icon+" "+pl.name+" ("+pl.city+") · Proyek: "+pl.proj+" · Wali Kota saat selesai: "+pl.mayor+" · Kontributor terbesar: "+(pl.top.length?pl.top.join(" · "):"—"),7000);
+}
+
+/* ---------- Peresmian: umumkan + bersihkan tapak ---------- */
+function kb81CheckNew(){
+  try{
+    BK46_CITIES.forEach(function(c){
+      var built=kb81Built(c.id), spots=kb81Spots(c);
+      KB81_ORDER.forEach(function(defId){
+        if(!built[defId])return; var kk=c.id+":"+defId;
+        if(KB81.seen[kk])return; KB81.seen[kk]=1;
+        kb81EnsurePlaque(c.id,defId);
+        var sp=spots[defId]; if(sp&&kb81CleanDiffs(sp)>0&&typeof queueSave==="function")queueSave();
+        if(typeof started!=="undefined"&&started&&typeof S!=="undefined"&&S&&S.name){
+          var def=KB81_DEFS[defId];
+          toast("🏛️🎉 PERESMIAN di "+c.name+"! "+def.icon+" "+def.name+" kini BERDIRI permanen di deretan utara Balai Kota — masuk & pakailah!",5600);
+          try{ var here=bk46CityHere(); if(here&&here.id===c.id&&typeof announceWorld==="function")announceWorld("🏛️ "+def.icon+" "+def.name+" diresmikan di "+c.name+"! Bangunan proyek kota kini nyata & bisa dimasuki — mampirlah ke deretan utara Balai Kota."); }catch(e){}
+        }
+      });
+    });
+  }catch(e){}
+}
+try{ var _checkDone81=bk46CheckDone; bk46CheckDone=function(){ _checkDone81.apply(null,arguments); kb81CheckNew(); }; }catch(e){}
+
+/* ---------- Gambar bangunan di dunia ---------- */
+try{
+  var _lm81=drawLandmarks;
+  drawLandmarks=function(camX,camY,t){
+    _lm81.apply(null,arguments);
+    try{
+      BK46_CITIES.forEach(function(c){
+        var built=kb81Built(c.id); if(!built)return; var spots=kb81Spots(c);
+        KB81_ORDER.forEach(function(defId){
+          if(!built[defId])return; var sp=spots[defId]; if(!sp)return; var def=KB81_DEFS[defId];
+          var sx=sp.x*TS-camX, sy=sp.y*TS-camY;
+          if(sx<-140||sx>VWv+140||sy<-140||sy>VHv+140)return;
+          drawBuilding({x:sp.x,y:sp.y,w:sp.w,h:sp.h,kind:def.draw,label:def.name,door:sp.door},sx,sy);
+          ctx.font="900 10.5px Trebuchet MS"; ctx.textAlign="center";
+          var label=def.icon+" "+def.name, tw=ctx.measureText(label).width+12;
+          ctx.fillStyle="rgba(20,12,4,.72)"; ctx.fillRect(sx+sp.w*TS/2-tw/2,sy-24,tw,15);
+          ctx.fillStyle="#ffeec2"; ctx.fillText(label,sx+sp.w*TS/2,sy-12.5);
+        });
+      });
+    }catch(e){}
+  };
+}catch(e){}
+
+/* ---------- Masuk bangunan (pintu di dunia) ---------- */
+function kb81DoorAction(){
+  if(typeof S==="undefined"||!S||S.inScene||S.inDun||S.inHome||S.inAula||S.sleeping)return null;
+  var gx=Math.floor(S.x/TS), gy=Math.floor((S.y+6)/TS);
+  var dx=0,dy=0; if(S.dir==="up")dy=-1; if(S.dir==="down")dy=1; if(S.dir==="left")dx=-1; if(S.dir==="right")dx=1;
+  var fx=gx+dx, fy=gy+dy, best=null, bestD=1e9;
+  BK46_CITIES.forEach(function(c){
+    var built=kb81Built(c.id); var spots=kb81Spots(c);
+    KB81_ORDER.forEach(function(defId){ if(!built[defId])return; var sp=spots[defId]; if(!sp)return;
+      if(fx===sp.door.x&&fy===sp.door.y)best={city:c,defId:defId,spot:sp};
+      var d=Math.max(Math.abs(gx-sp.door.x),Math.abs(gy-sp.door.y)); if(d<bestD){ bestD=d; }
+    });
+  });
+  if(best){ var def=KB81_DEFS[best.defId];
+    return {id:"kb81in",label:"🚪 Masuk "+def.name,hint:def.icon+" "+def.name+" · "+best.city.name+" — bangunan proyek kota yang sudah diresmikan",fn:(function(cc,dd){ return function(){ kb81Enter(cc,dd); }; })(best.city.id,best.defId)};
+  }
+  return null;
+}
+try{ var _curAct81=currentAction; currentAction=function(){ var a=kb81DoorAction(); if(a)return a; return _curAct81.apply(null,arguments); }; }catch(e){}
+function kb81Enter(cityId,defId){
+  var def=KB81_DEFS[defId]; if(!def)return;
+  if(!kb81Built(cityId)[defId]){ toast("🔒 Bangunan ini belum berdiri — proyeknya belum tuntas."); return; }
+  KB81.cur={city:cityId,def:defId};
+  var city=bk46City(cityId);
+  var hello=def.icon+" Kamu masuk ke "+def.name+" "+(city?city.name:"")+". Bangunan ini berdiri berkat gotong royong warga — plakat peresmiannya ada di dalam.";
+  var _t=toast; toast=function(m,ms){ _t(m==null?hello:m,ms); };
+  try{ enterScene(def.scene); }finally{ toast=_t; }
+}
+
+/* ---------- Fungsi nyata tiap bangunan ---------- */
+function kb81Buy(id,price){
+  if(typeof S==="undefined"||!S)return false;
+  if((S.coins||0)<price){ toast("🪙 Koinmu kurang — butuh "+price+" 🪙."); if(typeof sfx==="function")sfx("error"); return false; }
+  S.coins-=price; addBag(id,1); if(typeof sfx==="function")sfx("coin");
+  toast("🛒 Beli "+itemName(id)+" seharga "+price+" 🪙 di bangunan proyek kota."); queueSave(); return true;
+}
+function kb81SellFair(){
+  if(typeof S==="undefined"||!S)return;
+  var ids=["beri","jamur","herba","bunga"], total=0, n=0;
+  ids.forEach(function(id){ var q=S.bag[id]||0; if(q>0){ total+=Math.floor(priceOf(id)*1.1)*q; n+=q; S.bag[id]=0; } });
+  if(!n){ toast("🧺 Tasmu belum membawa beri/jamur/herba/bunga untuk dijual di lapak ini."); return; }
+  S.coins+=total; if(typeof sfx==="function")sfx("coin");
+  toast("🧺 Lapak Balai Pasar membeli "+n+" hasil kebunmu seharga "+total+" 🪙 (harga khusus +10%)!"); queueSave();
+}
+function kb81Reveal(){
+  if(typeof S==="undefined"||!S||!KB81.cur)return;
+  var c=bk46City(KB81.cur.city); if(!c)return;
+  if(!S.explored)S.explored={};
+  var ccx=Math.floor(c.cx/FOGCELL), ccy=Math.floor(c.cy/FOGCELL), n=0;
+  for(var ix=ccx-1;ix<=ccx+1;ix++)for(var iy=ccy-1;iy<=ccy+1;iy++){ var k=ix+","+iy; if(!S.explored[k]){ S.explored[k]=1; n++; } }
+  if(typeof sfx==="function")sfx("pop");
+  toast("🔭 Dari puncak Menara Pandang, kabut peta di sekitar "+c.name+" tersibak ("+n+" wilayah baru terlihat di Peta)!"); queueSave();
+}
+function kb81Teleport(){
+  if(!KB81.cur)return;
+  var others=[];
+  BK46_CITIES.forEach(function(c){ if(c.id!==KB81.cur.city&&kb81Built(c.id).menara)others.push(c); });
+  if(!others.length){ toast("🗼 Belum ada Menara Pandang lain yang berdiri — bangun dulu proyek Menara Pandang di kota lain."); return; }
+  var dest=others[0], sp=kb81Spot(dest.id,"menara"); if(!sp)return;
+  exitScene(true);
+  S.x=sp.door.x*TS+20; S.y=sp.door.y*TS+10; S.dir="up"; CAM.x=S.x; CAM.y=S.y;
+  if(typeof markExplored==="function")markExplored();
+  if(typeof presenceWrite==="function")presenceWrite(true);
+  toast("🗼 Kamu menuruni menara… dan menaiki Menara Pandang "+dest.name+" (antar-menara). Selamat datang di "+dest.name+"!"); queueSave();
+}
+function kb81Meditate(){
+  if(typeof S==="undefined"||!S)return;
+  var p=g81();
+  if(p.medDay===kb81DayKey()){ toast("🏮 Kamu sudah bermeditasi di Taman Lentera hari ini — lentera perlu diisi ulang semalam."); return; }
+  p.medDay=kb81DayKey();
+  if(S.cult){ S.cult.qi=(S.cult.qi||0)+15; }
+  S.energy=Math.min(maxEnergy(),(S.energy||0)+10);
+  if(typeof sfx==="function")sfx("pop");
+  toast("🧘 Meditasi di bawah lentera kota: +15 Qi & +10 energi. Pikiran jernih, hati tenang."); queueSave();
+}
+function kb81FestClaim(){
+  if(typeof S==="undefined"||!S)return;
+  var p=g81();
+  if(p.festDay===kb81DayKey()){ toast("🎪 Hadiah festival hari ini sudah kauambil — panggung menyiapkan yang baru besok."); return; }
+  p.festDay=kb81DayKey(); S.coins+=60; addBag("bunga",1); addBag("beri",1);
+  if(typeof sfx==="function")sfx("coin");
+  toast("🎉 Hadiah Panggung Festival: +60 🪙, +1 🌸 Bunga & +1 🫐 Beri. Terima kasih sudah meramaikan kota!"); queueSave();
+}
+function kb81Rest(){
+  if(typeof S==="undefined"||!S||!KB81.cur)return;
+  var c=bk46City(KB81.cur.city); if(!c)return;
+  if(c.owner&&c.owner!==S.faction){ toast("🏯 Barak Pos Jaga hanya untuk warga faksi pemilik kota ini ("+c.owner+")."); return; }
+  var p=g81();
+  if(p.restDay===kb81DayKey()){ toast("🛏️ Kamu sudah beristirahat di barak hari ini."); return; }
+  p.restDay=kb81DayKey(); S.energy=Math.min(maxEnergy(),(S.energy||0)+30);
+  if(typeof sfx==="function")sfx("pop");
+  toast("🛏️ Istirahat di barak Pos Jaga: +30 energi. Para penjaga mengangguk hormat."); queueSave();
+}
+
+/* ---------- Interior (SCENE) keenam bangunan ---------- */
+function kb81PlakatStation(){ return {x0:2,y0:1,x1:3,y1:1,icon:"📜",name:"Plakat Peresmian",label:"📜 Plakat",hint:"Plakat peresmian — proyek, 3 kontributor terbesar & Wali Kota saat selesai",fn:function(){ kb81PlaqueToast(); }}; }
+function kb81RegScene(defId,npc,stations,title){
+  try{
+    SCENE_DEFS[KB81_DEFS[defId].scene]={w:14,h:10,doorX:7,title:title,floor:"wood",
+      solids:[[5,3],[6,3],[7,3],[8,3]],
+      npcs:[npc],
+      stations:[kb81PlakatStation()].concat(stations)};
+  }catch(e){}
+}
+kb81RegScene("pasaraya",
+  {x:11,y:3,name:"Kasir Rong",title:"Kasir Balai Pasar",shirt:1,dir:"down",lines:["Balai Pasar ini dibangun warga, untuk warga!","Umpan & beri di kios khusus lebih murah dari pasar biasa, lho.","Lapak jual kami membeli hasil kebunmu 10% lebih mahal."]},
+  [ {x0:5,y0:1,x1:6,y1:1,icon:"🪱",name:"Kios Umpan",label:"🪱 Umpan 10 🪙",hint:"Kios khusus Balai Pasar — umpan siap pakai 10 🪙 (pasar biasa 12)",fn:function(){ kb81Buy("umpan",10); }},
+    {x0:7,y0:1,x1:8,y1:1,icon:"🫐",name:"Kios Beri",label:"🫐 Beri 10 🪙",hint:"Kios khusus Balai Pasar — beri segar 10 🪙 (pasar biasa 12)",fn:function(){ kb81Buy("beri",10); }},
+    {x0:9,y0:1,x1:11,y1:1,icon:"🧺",name:"Lapak Jual Hasil",label:"🧺 Jual +10%",hint:"Lapak Balai Pasar — jual semua beri/jamur/herba/bunga di tas dengan harga +10%",fn:function(){ kb81SellFair(); }} ],
+  "🏪 Balai Pasar — Kios Khusus & Lapak Warga");
+kb81RegScene("menara",
+  {x:11,y:3,name:"Penjaga Lian",title:"Penjaga Menara Pandang",shirt:2,dir:"down",lines:["Dari sini seluruh kota terlihat — dan kabut peta pun menyingkir.","Menara hanya bisa melompat ke menara kota lain yang sudah berdiri."]},
+  [ {x0:5,y0:1,x1:7,y1:1,icon:"🔭",name:"Teropong Menara",label:"🔭 Teropong",hint:"Teropong menara — sibak kabut peta di sekitar kota ini",fn:function(){ kb81Reveal(); }},
+    {x0:8,y0:1,x1:10,y1:1,icon:"🗼",name:"Tangga Antar-Menara",label:"🗼 Ke Menara Lain",hint:"Jalur antar-menara — pindah cepat ke Menara Pandang kota lain yang sudah berdiri",fn:function(){ kb81Teleport(); }} ],
+  "🗼 Menara Pandang — Puncak Kota");
+kb81RegScene("gerbangbesi",
+  {x:11,y:3,name:"Mandor Tie",title:"Mandor Balai Baja",shirt:4,dir:"down",lines:["Baja gerbang kota ditempa di sini — bahannya kami jual harga tetap.","Bijih & arang di sini selalu lebih murah dari harga pasar."]},
+  [ {x0:5,y0:1,x1:7,y1:1,icon:"⛏️",name:"Rak Bijih",label:"⛏️ Bijih 40 🪙",hint:"Rak bijih Balai Baja — bijih besi 40 🪙 (pasar 45)",fn:function(){ kb81Buy("bijih",40); }},
+    {x0:8,y0:1,x1:10,y1:1,icon:"⬛",name:"Rak Arang",label:"⬛ Arang 80 🪙",hint:"Rak arang Balai Baja — arang bakau 80 🪙 (pasar 90)",fn:function(){ kb81Buy("arang",80); }} ],
+  "🛡️ Balai Baja — Gudang Bahan Tempa Kota");
+kb81RegScene("lentera",
+  {x:11,y:3,name:"Nenek Deng",title:"Penjaga Taman Lentera",shirt:6,dir:"down",lines:["Lentera-lentera ini dinyalakan dari sumbangan warga, satu per satu.","Duduklah sebentar. Kota yang terang dimulai dari hati yang tenang."]},
+  [ {x0:5,y0:1,x1:8,y1:1,icon:"🧘",name:"Tikar Meditasi",label:"🧘 Meditasi",hint:"Tikar meditasi Taman Lentera — +15 Qi & +10 energi (1× sehari)",fn:function(){ kb81Meditate(); }},
+    {x0:9,y0:1,x1:11,y1:1,icon:"🏮",name:"Lentera Harapan",label:"🏮 Lentera",hint:"Lentera harapan warga — tiap cahaya adalah doa seseorang",fn:function(){ toast("🏮 Di tiap lentera tergantung kartu doa warga: panen melimpah, anak sehat, kota aman. Salah satunya mungkin doamu sendiri."); }} ],
+  "🏮 Taman Lentera — Terang Kota di Malam Hari");
+kb81RegScene("festival",
+  {x:11,y:3,name:"Pembawa Acara Hua",title:"Pembawa Acara Festival",shirt:0,dir:"down",lines:["Panggung ini berdiri karena festival warga tak pernah sepi!","Ambil hadiah harianmu — jangan sampai kelewatan!"]},
+  [ {x0:5,y0:1,x1:8,y1:1,icon:"🎁",name:"Meja Hadiah",label:"🎁 Hadiah Harian",hint:"Meja hadiah Panggung Festival — klaim hadiah harianmu di sini",fn:function(){ kb81FestClaim(); }},
+    {x0:9,y0:1,x1:11,y1:1,icon:"🎪",name:"Panggung Utama",label:"🎪 Panggung",hint:"Panggung utama festival kota",fn:function(){ toast("🎪 Dari panggung ini Wali Kota biasa berpidato tiap festival — dan anak-anak desa menari di bawah lenteranya."); }} ],
+  "🎪 Panggung Festival — Panggung Warga");
+kb81RegScene("dinding",
+  {x:11,y:3,name:"Kapten Wei",title:"Kapten Pos Jaga",shirt:3,dir:"down",lines:["Dinding kota kuat karena warga yang menjaganya.","Barak kami terbuka untuk faksi pemilik kota — beristirahatlah."]},
+  [ {x0:5,y0:1,x1:7,y1:1,icon:"🏛️",name:"Papan Balai Kota",label:"🏛️ Balai Kota",hint:"Papan Pos Jaga — buka panel Balai Kota kota ini (proyek, gerbang, kebijakan)",fn:function(){ if(KB81.cur)bk46Open(KB81.cur.city); }},
+    {x0:8,y0:1,x1:10,y1:1,icon:"🛏️",name:"Barak Penjaga",label:"🛏️ Barak",hint:"Barak Pos Jaga — istirahat +30 energi untuk faksi pemilik kota (1× sehari)",fn:function(){ kb81Rest(); }} ],
+  "🏯 Pos Jaga — Barak & Papan Kota");
+
+/* Bukti di dalam build: pekerjaan PATCH 81 terpasang. */
+window.__p81Proof={
+  ver:PATCH_VER,
+  defs:KB81_ORDER.length===6&&KB81_ORDER.every(function(d){ return !!KB81_DEFS[d]; })&&BK46_PROJ_W.every(function(p){ return !!KB81_DEFS[p.id]; })&&BK46_PROJ_M.every(function(p){ return !!KB81_DEFS[p.id]; }),
+  spots:(function(){ try{ var okAll=true; BK46_CITIES.forEach(function(c){ var sp=kb81Spots(c); KB81_ORDER.forEach(function(d){ if(!sp[d])okAll=false; }); }); return okAll; }catch(e){ return false; } })(),
+  guards:String(treePresent).indexOf("kb81Forbidden")>=0&&String(orePresent).indexOf("kb81Forbidden")>=0&&String(isSolid).indexOf("kb81RectAt")>=0&&String(bk46CheckDone).indexOf("kb81CheckNew")>=0,
+  scenes:KB81_ORDER.every(function(d){ return !!SCENE_DEFS[KB81_DEFS[d].scene]; }),
+  plaque:typeof kb81Plaque==="function"&&typeof kb81EnsurePlaque==="function"&&typeof kb81TopContrib==="function",
+  enter:typeof kb81Enter==="function"&&typeof kb81DoorAction==="function",
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* ================= SUITE REGRESI HEADLESS PATCH 81 =================
+   Pola sama seperti suite 52–80: TANPA timer pemicu & menolak jalan tanpa
+   gerbang ganda pengembang (suite52Allowed) — di build live suite ini tidak
+   pernah jalan sendiri & tidak menyentuh database asli (fbOk dimatikan /
+   db ditiru untuk skenario plakat). */
+window.__patch81TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch81Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c? "ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevStarted, prevSheet, prevPW, prevPR, prevAW, prevDb, prevState, prevCtx;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevSheet=curSheet; prevPW=profileWrite; prevPR=presenceWrite; prevAW=announceWorld; prevDb=db; prevState=BK46.state; prevCtx=ctx; }catch(e){}
+  try{ profileWrite=function(){}; presenceWrite=function(){}; announceWorld=function(){}; }catch(e){}
+  function finish81(){
+    try{ S=prevS; fbOk=prevFbOk; started=prevStarted; curSheet=prevSheet; profileWrite=prevPW; presenceWrite=prevPR; announceWorld=prevAW; db=prevDb; BK46.state=prevState; ctx=prevCtx; KB81._sig="__reset81__"; KB81._forbid=null; if(S){ S.inScene=null; } }catch(e){}
+    try{ clearTimeout(saveTimer); }catch(e){}
+    try{ closeSheet(); }catch(e){}
+    window.__patch81Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 81 (Proyek Kota Jadi Bangunan Nyata): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  function regresi81(){
+    ck("regresi-80-penataan-ui",!!window.__p80Proof&&window.__p80Proof.ver>=80&&typeof tidy80==="function");
+    ck("regresi-79-kustomisasi",!!window.__p79Proof&&window.__p79Proof.ver>=79&&typeof applyLook79==="function"&&LOOKCOST74===0);
+    ck("regresi-78-gelombang5",!!window.__p78Proof&&window.__p78Proof.ver>=78&&typeof rackPlant78==="function"&&typeof annivCheck78==="function");
+    ck("regresi-77-kelas-komunitas",!!window.__p77Proof&&window.__p77Proof.ver>=77&&typeof setClass77==="function");
+    ck("regresi-76-penyembuhan-profil",!!window.__p76Proof&&window.__p76Proof.ver>=76&&typeof profileHeal76==="function");
+    ck("regresi-75-animasi",!!window.__p75Proof&&window.__p75Proof.ver>=75&&typeof runF75==="function");
+    ck("regresi-74-variasi-karakter",!!window.__p74Proof&&window.__p74Proof.ver>=74&&typeof applyLook74==="function");
+    ck("regresi-73-gelombang4",!!window.__p73Proof&&window.__p73Proof.ver>=73&&typeof makeFlood73==="function");
+    ck("regresi-72-visual",!!window.__p72Proof&&window.__p72Proof.ver>=72&&typeof drawOreNode72==="function");
+    ck("regresi-71-gelombang3",!!window.__p71Proof&&window.__p71Proof.ver>=71&&typeof crossbreed71==="function");
+    ck("regresi-70-alignment3",!!window.__p70Proof&&window.__p70Proof.ver>=70&&typeof doExtort70==="function");
+    ck("regresi-69-skill-alignment",!!window.__p69Proof&&window.__p69Proof.ver>=69&&typeof learnSkill69==="function");
+    ck("regresi-68-bengkel-bijih",!!window.__p68Proof&&window.__p68Proof.ver>=68&&typeof forgeMatCount68==="function");
+    ck("regresi-67-kos-empang",!!window.__p67Proof&&window.__p67Proof.ver>=67&&typeof kosEmpangAction67==="function");
+    ck("regresi-66-interaksi",!!window.__p66Proof&&window.__p66Proof.ver>=66&&typeof tgt66Scan==="function");
+    ck("regresi-65-stabilisasi2",!!window.__p65Proof&&window.__p65Proof.ver>=65&&typeof chunk65==="function");
+    ck("regresi-64-stabilisasi",!!window.__p64Proof&&typeof bootDefer64==="function");
+    ck("regresi-63-tungku",typeof tungkuNear63==="function"&&!!window.__p63Proof);
+    ck("regresi-62-alignment",typeof alignTier62==="function"&&!!window.__p62Proof);
+    ck("regresi-61-pohon-kompos",typeof g61==="function"&&typeof doCraft61==="function"&&!!window.__p61Proof);
+    ck("regresi-60-crafting-pagar",typeof doCraft60==="function"&&typeof ff60CanPlace==="function"&&typeof oreForbidden60==="function");
+    ck("regresi-59-gerbang",typeof plotGateAt==="function");
+    ck("regresi-58-watchdog",typeof trace58==="function"&&typeof wd58Tick==="function");
+    ck("regresi-57-penyembuh-lama",typeof plotHeal57==="function"&&typeof nameCheck57==="function");
+    ck("regresi-56-fondasi",typeof isSolid==="function"&&typeof currentAction==="function"&&typeof openSheet==="function"&&typeof talkNpc==="function");
+    ck("bukti-p81-terpasang",!!window.__p81Proof&&window.__p81Proof.ver>=81&&window.__p81Proof.defs===true&&window.__p81Proof.spots===true&&window.__p81Proof.guards===true&&window.__p81Proof.scenes===true);
+  }
+  try{
+    regresi81();
+    /* ---------- (A) PETA PROYEK → BANGUNAN ---------- */
+    ck("enam-proyek-enam-bangunan",KB81_ORDER.length===6&&BK46_PROJ_W.every(function(p){ return !!KB81_DEFS[p.id]; })&&BK46_PROJ_M.every(function(p){ return !!KB81_DEFS[p.id]; }));
+    var spotsOk=true, spotsFree=true;
+    BK46_CITIES.forEach(function(c){ var sp=kb81Spots(c); var seen={};
+      KB81_ORDER.forEach(function(d){ var s=sp[d]; if(!s){ spotsOk=false; return; }
+        for(var tx=s.x-1;tx<=s.x+s.w;tx++)for(var ty=s.y-1;ty<=s.y+s.h;ty++){ if(seen[tx+","+ty])spotsFree=false; seen[tx+","+ty]=1; if(typeof BUILD_SET!=="undefined"&&BUILD_SET[tx+","+ty])spotsFree=false; }
+      });
+    });
+    ck("tapak-empat-kota-lengkap",spotsOk);
+    ck("tapak-bebas-tabrakan-bangunan-statis",spotsFree);
+    var spL=kb81Spot("luoyang","pasaraya");
+    ck("tapak-deterministik",!!spL&&kb81Spot("luoyang","pasaraya").x===spL.x&&kb81Spot("luoyang","pasaraya").y===spL.y);
+
+    /* ---------- (B) SIMULASI PROYEK TUNTAS (db ditiru) ---------- */
+    var tree81={};
+    function get81(p){ var o=tree81, ks=p.split("/"); for(var i=0;i<ks.length;i++){ if(o==null)return undefined; o=o[ks[i]]; } return o; }
+    function set81(p,v){ var o=tree81, ks=p.split("/"); for(var i=0;i<ks.length-1;i++){ if(o[ks[i]]==null)o[ks[i]]={}; o=o[ks[i]]; } o[ks[ks.length-1]]=v; }
+    db={ref:function(p){ return { transaction:function(fn){ var cur=get81(p); var nxt=fn(cur===undefined?null:cur); if(nxt!==undefined&&nxt!==null){ set81(p,nxt); return {committed:true}; } return {committed:false}; }, set:function(v){ set81(p,v); } }; }};
+    var mKey=null; for(var yy=2024;yy<=2028&&!mKey;yy++)for(var mm=1;mm<=12;mm++){ var k2=yy+"-"+(mm<10?"0":"")+mm; if(bk46ProjDef("m",k2).id==="pasaraya"){ mKey=k2; break; } }
+    var mKey2=null; for(var yy2=2024;yy2<=2028&&!mKey2;yy2++)for(var mm2=1;mm2<=12;mm2++){ var k3=yy2+"-"+(mm2<10?"0":"")+mm2; if(k3!==mKey&&bk46ProjDef("m",k3).id==="menara"){ mKey2=k3; break; } }
+    ck("kunci-periode-ditemukan",!!mKey&&!!mKey2);
+    var nodePasar={def:"pasaraya",done:1,doneTs:111,claimed:{},contrib:{
+      pA:{k:100,b:100,c:5000,score:90,name:"Andini",fac:"Wei"},
+      pB:{k:60,b:40,c:3000,score:50,name:"Bagus",fac:"Wei"},
+      pC:{k:30,b:20,c:1000,score:30,name:"Citra",fac:"Wei"},
+      pD:{k:5,b:5,c:100,score:10,name:"Dodi",fac:"Wei"}}};
+    var nodeMenara={def:"menara",done:1,doneTs:222,claimed:{},contrib:{pA:{k:200,b:150,c:4000,score:70,name:"Andini",fac:"Shu"}}};
+    BK46.state={ luoyang:{ projM:{} }, chengdu:{ projM:{} }, desaawal:{}, jianye:{} };
+    BK46.state.luoyang.projM[mKey]=nodePasar;
+    BK46.state.chengdu.projM[mKey2]=nodeMenara;
+    KB81._sig="__reset81__"; KB81._forbid=null;
+    var builtL=kb81Built("luoyang"), builtC=kb81Built("chengdu");
+    ck("bangunan-muncul-dari-node",!!builtL.pasaraya&&!builtL.menara);
+    ck("kota-kedua-independen",!!builtC.menara&&!builtC.pasaraya&&kb81BuiltList("desaawal").length===0&&kb81BuiltList("jianye").length===0);
+
+    /* ---------- (C) PLAKAT: kontributor & snapshot server ---------- */
+    var pl=kb81Plaque("luoyang","pasaraya");
+    ck("plakat-tiga-kontributor-terbesar",!!pl&&pl.top.length===3&&pl.top[0]==="Andini"&&pl.top[1]==="Bagus"&&pl.top[2]==="Citra");
+    fbOk=true;
+    var wrote=kb81EnsurePlaque("luoyang","pasaraya");
+    var snap81=get81("cityHall46/luoyang/bldg81/pasaraya");
+    ck("snapshot-plakat-tertulis-sekali",wrote===true&&!!snap81&&snap81.top[0]==="Andini"&&typeof snap81.mayorName==="string"&&snap81.mayorName.length>0);
+    BK46.state.luoyang.bldg81={pasaraya:snap81};
+    var pl2=kb81Plaque("luoyang","pasaraya");
+    ck("plakat-dibaca-dari-snapshot",!!pl2&&pl2.fromSnap===true&&pl2.top[1]==="Bagus");
+    ck("snapshot-tidak-ditimpa",kb81EnsurePlaque("luoyang","pasaraya")===false);
+    fbOk=false;
+
+    /* ---------- (D) TAPAK BERSIH & TERKUNCI (pola oreForbidden60) ---------- */
+    var cleanAll=true;
+    for(var tx=spL.x-1;tx<=spL.x+spL.w;tx++)for(var ty=spL.y-1;ty<=spL.y+spL.h;ty++){
+      if(!kb81Forbidden(tx,ty))cleanAll=false;
+      if(treePresent(tx,ty))cleanAll=false;
+      if(orePresent(tx,ty))cleanAll=false;
+    }
+    ck("tapak-plus-keliling-bersih-total",cleanAll);
+    var rectSolid=true;
+    for(var rx2=spL.x;rx2<spL.x+spL.w;rx2++)for(var ry2=spL.y;ry2<spL.y+spL.h;ry2++)if(!isSolid(rx2,ry2))rectSolid=false;
+    ck("tapak-bangunan-solid",rectSolid);
+    ck("pintu-bisa-diinjak",isSolid(spL.door.x,spL.door.y)===false);
+    var ringTile={x:spL.x-1,y:spL.door.y};
+    ck("keliling-tanpa-solid-gaib",kb81RectAt(ringTile.x,ringTile.y)===null&&isSolid(ringTile.x,ringTile.y)===false);
+    var treeSomewhere=false;
+    for(var sx2=SX-300;sx2<SX+300&&!treeSomewhere;sx2+=3)for(var sy2=SY-300;sy2<SY+300;sy2+=3){ if(treePresent(sx2,sy2)){ treeSomewhere=true; break; } }
+    ck("pohon-di-luar-tapak-tetap-ada",treeSomewhere);
+    S=defaultState(); S.name="Penguji81"; S.treeDiff={}; S.oreDiff={}; S.forageDiff={};
+    S.treeDiff[spL.x+","+spL.y]=1; S.oreDiff[(spL.x+1)+","+(spL.y+1)]=1;
+    var cleaned=kb81CleanDiffs(spL);
+    ck("sisa-diff-di-tapak-disapu",cleaned===2&&!S.treeDiff[spL.x+","+spL.y]);
+
+    /* ---------- (E) BANGUNAN TERGAMBAR UTUH ---------- */
+    var drawOk81=true;
+    try{
+      var cnv=document.createElement("canvas"); cnv.width=900; cnv.height=700; ctx=cnv.getContext("2d");
+      drawLandmarks(spL.x*TS-200,spL.y*TS-200,1000);
+    }catch(e){ drawOk81=false; }
+    try{ ctx=prevCtx; }catch(e){}
+    ck("bangunan-tergambar-tanpa-error",drawOk81&&String(drawLandmarks).indexOf("kb81Built")>=0);
+
+    /* ---------- (F) INTERIOR & FUNGSI BERJALAN ---------- */
+    S.coins=100; S.faction="Wei";
+    S.x=spL.door.x*TS+20; S.y=(spL.door.y+1)*TS+6; S.dir="up";
+    var act81=kb81DoorAction();
+    ck("aksi-pintu-muncul",!!act81&&act81.id==="kb81in");
+    if(act81)act81.fn();
+    ck("masuk-interior-balai-pasar",S.inScene==="kb81pasaraya"&&!!SCENE&&SCENE.stations.length>=4);
+    var buyOk81=kb81Buy("umpan",10);
+    ck("kios-khusus-berfungsi",buyOk81===true&&(S.bag.umpan||0)===1&&S.coins===90);
+    S.bag.beri=2; kb81SellFair();
+    ck("lapak-jual-plus10-berfungsi",(S.bag.beri||0)===0&&S.coins===90+Math.floor(priceOf("beri")*1.1)*2);
+    kb81PlaqueToast();
+    exitScene(true);
+    ck("keluar-interior-aman",!S.inScene);
+    var fest1=g81().festDay; kb81FestClaim();
+    ck("hadiah-festival-harian",g81().festDay===kb81DayKey()&&fest1!==kb81DayKey());
+    var coinsAfterFest=S.coins; kb81FestClaim();
+    ck("hadiah-festival-sekali-sehari",S.coins===coinsAfterFest);
+    kb81Enter("chengdu","menara");
+    ck("masuk-menara-kota-lain",S.inScene==="kb81menara"&&KB81.cur.city==="chengdu");
+    kb81Reveal();
+    ck("teropong-menara-membuka-kabut",!!S.explored[Math.floor(22600/FOGCELL)+","+Math.floor(12100/FOGCELL)]);
+    exitScene(true);
+    ck("plakat-kota-lain-independen",kb81Plaque("chengdu","menara").top[0]==="Andini"&&kb81Plaque("desaawal","pasaraya")===null);
+  }catch(err){
+    ck("suite81-tanpa-throw:"+(err&&err.message?err.message:err),false);
+  }
+  return finish81();
+};
+</script>
+
 </body>
 </html>
