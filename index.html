@@ -32263,5 +32263,374 @@ window.__patch61TestRun=function(){
   }
 };
 </script>
+<script>
+"use strict";
+/* ================= PATCH 62 — ALIGNMENT TAHAP 1: JALAN LURUS vs JALAN SESAT =================
+   Dream pemain yang disetujui penuh pemilik 4 Des 16:01 ("Gaskan semuanya").
+   Tahap 1 = FONDASI saja (skill eksklusif = tahap 2, interaksi NPC gelap =
+   tahap 3 — SENGAJA belum dibangun di patch ini):
+   (1) METER ALIGNMENT: nilai di S.cult.align, rentang −100 (Sesat) .. +100
+       (Lurus), pemain lama mulai 0 Netral tanpa kehilangan apa pun. Tampil
+       sebagai meter visual + sebutan jalan bertingkat di panel Kultivasi,
+       dan diterbitkan ringkas ke profil (align + alignTier) lewat pembungkus
+       profileWrite (menghormati gerbang nama fixture PATCH 53).
+   (2) EVENT PENYIMPANGAN QI: peluang ±8% per SESI meditasi (maks 1×/sesi,
+       diputuskan di awal sesi, muncul 12–35 detik sesudah mulai & sesudah
+       ≥10 Qi terkumpul sesi itu). Panel pilihan menulis konsekuensi SEBELUM
+       memilih; menutup panel = jalan aman TANPA bonus (devAbandon62).
+       - Baik  : Qi sesi utuh + bonus kestabilan +10% sesi, alignment +3.
+       - Jahat : JUDI 55% berhasil → bonus +150% Qi sesi; gagal → separuh
+                 Qi sesi lenyap dari kolam Qi & Cedera Penyimpangan
+                 (perolehan Qi −30% selama 30 menit, lewat pembungkus
+                 cultGainQi); alignment −4 apa pun hasilnya.
+   (3) SUMBER LAIN: klaim Misi Harian yang tuntas = +1 Lurus (dibungkus di
+       p35ClaimDaily, hanya bila klaim sungguhan berkomitmen — klaim ulang /
+       ditolak penjaga tidak memberi apa-apa). Tidak ada sumber Sesat lain
+       di tahap ini.
+   Sistem ini TIDAK menyentuh gerak/tabrak/save inti: state baru hanya
+   S.cult.align & S.cult.devInjUntil di save pemain sendiri; pelacakan sesi
+   meditasi murni variabel runtime (SES62) yang membaca S.cult.medTotal. */
+PATCH_VER=62;
+var PATCH_SUBTITLE="Alignment Tahap 1 — Jalan Lurus vs Jalan Sesat";
+var PATCH_NOTES_LATEST62=[
+  "⚖️ <b>Sistem Alignment: Jalan Lurus vs Jalan Sesat!</b> Panel Kultivasi kini punya meter Lurus ↔ Sesat (−100…+100) lengkap dengan sebutan jalanmu — dari Netral, Penempuh Lurus, sampai Penempuh Sesat. Pemain lama mulai dari 0 Netral.",
+  "🌀 <b>Event Penyimpangan Qi!</b> Saat bermeditasi, Qi bisa tiba-tiba menyimpang (peluang kecil, maks 1× per sesi): <b>tenangkan</b> untuk hasil aman + bonus kestabilan & +3 Lurus — atau <b>paksa Qi liar</b>: berhasil (55%) Qi sesimu meledak +150%, gagal separuh Qi sesi lenyap + Cedera Penyimpangan (−30% perolehan Qi, 30 menit) & −4 Sesat. Menutup panel = jalan aman tanpa bonus.",
+  "📅 Menyelesaikan <b>Misi Harian</b> kini memberi +1 Lurus — jalan lurus dibangun dari kebaikan kecil setiap hari.",
+  "👀 Alignment-mu kini tampil di <b>profil</b>, jadi pemain lain bisa melihat jalan yang sedang kau tempuh. Jurus eksklusif tiap jalan & sikap warga terhadapmu menyusul di tahap berikutnya!"
+];
+try{
+  PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3);
+  PATCH_NOTES_LATEST=PATCH_NOTES_LATEST62;
+  PATCH_NOTES_LATEST62.forEach(function(n){ PATCH_NOTES.push(n); });
+}catch(e){}
+try{
+  SYS_GUIDE.push({icon:"⚖️",title:"Alignment — Jalan Lurus vs Jalan Sesat (PATCH 62, Tahap 1)",where:"Panel 🧘 Kultivasi (meter Lurus ↔ Sesat) · Event Penyimpangan Qi muncul saat meditasi di tempat ber-Qi (termasuk Kuil Suci) · alignment juga tampil di profilmu.",how:"METER: alignment −100 (Sesat) .. +100 (Lurus), mulai 0 Netral; sebutan jalan bertingkat mengikuti nilaimu (Condong → Penempuh → Agung, di kedua arah). EVENT PENYIMPANGAN QI: saat meditasi ada peluang ±8% per sesi (maks 1×) Qi-mu menyimpang dan kau harus memilih — JALAN BAIK (tenangkan): Qi sesi utuh + bonus kestabilan +10% & +3 Lurus. JALAN JAHAT (paksa Qi liar): 55% berhasil → bonus +150% dari Qi sesi itu; gagal → separuh Qi sesi lenyap & Cedera Penyimpangan (perolehan Qi −30% selama 30 menit); apa pun hasilnya −4 Sesat. Menutup panel pilihan = jalan aman tanpa bonus & tanpa perubahan jalan. SUMBER LAIN: menyelesaikan Misi Harian memberi +1 Lurus. Belum ada sumber Sesat lain di tahap ini.",req:"Cukup bermeditasi seperti biasa — event datang sendiri. Tahap berikutnya (jurus eksklusif per jalan & interaksi warga) menyusul.",goto:"kultivasi"});
+}catch(e){}
+
+/* ---------- state alignment (di S.cult — save pemain sendiri) ---------- */
+function al62(){
+  if(typeof S==="undefined"||!S)return null;
+  if(!S.cult)S.cult={qi:0,realm:0,medTotal:0};
+  var c=S.cult;
+  if(typeof c.align!=="number"||!isFinite(c.align))c.align=0;
+  c.align=Math.max(-100,Math.min(100,c.align));
+  if(!c.devInjUntil)c.devInjUntil=0;
+  return c;
+}
+function alignVal62(){ var c=al62(); return c?c.align:0; }
+function alignTier62(a){
+  if(a>=70)return {name:"Penempuh Lurus Agung",icon:"🌟",side:"Lurus",desc:"Hatimu sebening cermin danau — teladan para kultivator jalan lurus."};
+  if(a>=35)return {name:"Penempuh Lurus",icon:"✨",side:"Lurus",desc:"Kau mantap menempuh jalan lurus; Qi-mu tenang & teratur."};
+  if(a>=10)return {name:"Condong ke Lurus",icon:"🌱",side:"Lurus",desc:"Langkahmu mulai condong ke jalan lurus."};
+  if(a<=-70)return {name:"Penempuh Sesat Agung",icon:"👹",side:"Sesat",desc:"Namamu dibisikkan dengan gentar — jalan sesat telah merasuk dalam."};
+  if(a<=-35)return {name:"Penempuh Sesat",icon:"🌑",side:"Sesat",desc:"Kau mantap menempuh jalan sesat; Qi-mu liar & tak terduga."};
+  if(a<=-10)return {name:"Condong ke Sesat",icon:"🌘",side:"Sesat",desc:"Bayangan jalan sesat mulai menarik langkahmu."};
+  return {name:"Netral",icon:"⚖️",side:"Netral",desc:"Kau belum memilih jalan — Qi-mu mengalir apa adanya."};
+}
+function alignAdd62(d){
+  var c=al62(); if(!c)return 0;
+  var before=c.align, tierBefore=alignTier62(before).name;
+  c.align=Math.max(-100,Math.min(100,c.align+d));
+  if(c.align!==before){
+    try{ addFloat(S.x,S.y-58,(d>0?"+":"")+d+(d>0?" Lurus 🌿":" Sesat 🌑"),d>0?"#8fce6a":"#ff8fa8"); }catch(e){}
+    try{ queueSave(); }catch(e){}
+    try{ profileWrite(false); }catch(e){}
+    var tierNow=alignTier62(c.align).name;
+    if(tierNow!==tierBefore)try{ toast("⚖️ Sebutan jalanmu kini: "+alignTier62(c.align).icon+" "+tierNow+" (Alignment "+(c.align>0?"+":"")+c.align+")",4200); }catch(e){}
+  }
+  return c.align;
+}
+function devInj62(){ var c=al62(); return !!(c&&c.devInjUntil>nowMs()); }
+function devInjLeft62(){ var c=al62(); if(!c)return 0; return Math.max(1,Math.ceil((c.devInjUntil-nowMs())/60000)); }
+
+/* ---------- Cedera Penyimpangan: perolehan Qi −30% (bungkus cultGainQi) ---------- */
+var _cgq62=cultGainQi, _injFrac62=0;
+cultGainQi=function(n){
+  if(n>0&&typeof S!=="undefined"&&S&&S.cult&&S.cult.devInjUntil&&S.cult.devInjUntil>nowMs()){
+    _injFrac62+=n*0.7; var w=Math.floor(_injFrac62); _injFrac62-=w;
+    if(w>0)_cgq62(w);
+    return;
+  }
+  _cgq62(n);
+};
+
+/* ---------- meter alignment di panel Kultivasi ---------- */
+function align62Html(){
+  var c=al62(); if(!c)return "";
+  var a=c.align, t=alignTier62(a), pct=Math.round((a+100)/200*100);
+  var html="<h3>⚖️ Jalan Kultivasi — Lurus vs Sesat</h3>";
+  html+='<div class="row"><div class="grow"><div class="t">'+t.icon+" "+t.name+' · Alignment '+(a>0?"+":"")+a+'</div><div class="d">'+t.desc+'</div></div></div>';
+  html+='<div style="position:relative;background:linear-gradient(90deg,#7a2436,#8a6d4a 50%,#3f7a4a);border:1.5px solid #5b4632;border-radius:8px;height:14px;margin:2px 0 4px"><div style="position:absolute;top:-3px;bottom:-3px;left:calc('+pct+'% - 2px);width:4px;background:#fff8e1;border:1px solid #5b4632;border-radius:2px"></div></div>';
+  html+='<div style="display:flex;justify-content:space-between;font-size:11px" class="mut"><span>🌑 Sesat −100</span><span>⚖️ Netral 0</span><span>Lurus +100 🌟</span></div>';
+  if(devInj62())html+='<p style="color:#b3372a"><b>💥 Cedera Penyimpangan aktif</b> — perolehan Qi −30% selama '+devInjLeft62()+' menit lagi.</p>';
+  html+="<p class='mut'>Jalanmu bergeser lewat <b>Event Penyimpangan Qi</b> saat meditasi (menenangkan Qi = +3 Lurus · memaksa Qi liar = −4 Sesat) dan menyelesaikan Misi Harian (+1 Lurus). Kelak, jalan yang kau tempuh akan membuka jurus eksklusif & mengubah sikap warga terhadapmu.</p>";
+  return html;
+}
+try{
+  var _dh62=donghuaSheetHtml;
+  donghuaSheetHtml=function(kind){
+    var html=_dh62(kind);
+    if(kind==="kultivasi"&&html)html+=align62Html();
+    return html;
+  };
+}catch(e){}
+
+/* ---------- terbitkan alignment ke profil (bungkus profileWrite, pola PATCH 25) ---------- */
+var _pwT62=0;
+try{
+  var _profileWrite62=profileWrite;
+  profileWrite=function(force){
+    _profileWrite62(force);
+    if(typeof fbOk==="undefined"||!fbOk||typeof S==="undefined"||!S||!S.name)return;
+    if(typeof fixtureName53==="function"&&fixtureName53(S.name))return; /* penjaga nama fixture PATCH 53 tetap dihormati */
+    var t=nowMs(); if(!force&&t-_pwT62<20000)return; _pwT62=t;
+    try{ var a=alignVal62(); db.ref("profiles/"+PID).update({align:a,alignTier:alignTier62(a).name}); }catch(e){}
+  };
+}catch(e){}
+
+/* ---------- Misi Harian tuntas = +1 Lurus (bungkus p35ClaimDaily) ---------- */
+try{
+  var _p35cd62=p35ClaimDaily;
+  p35ClaimDaily=function(idx){
+    var m=null;
+    try{ var dl=p35DailyEnsure(); if(dl&&dl.list&&dl.list[idx])m=dl.list[idx]; }catch(e){}
+    var wasClaimed=m?!!m.claimed:false;
+    var r=_p35cd62(idx);
+    if(m&&!wasClaimed&&r&&typeof r.then==="function"){
+      r.then(function(){ try{ if(m.claimed)alignAdd62(1); }catch(e){} });
+    }
+    return r;
+  };
+}catch(e){}
+
+/* ---------- sesi meditasi & Event Penyimpangan Qi ---------- */
+var SES62=null;
+try{
+  var _sm62=startMeditation;
+  startMeditation=function(spot){
+    _sm62(spot);
+    try{
+      if(S&&S.meditating){
+        SES62={t0:nowMs(),qi0:(S.cult&&S.cult.medTotal)||0,willHit:Math.random()<0.08,hitAfter:12000+Math.random()*23000,state:"jalan"};
+      }
+    }catch(e){}
+  };
+  var _stopM62=stopMeditation;
+  stopMeditation=function(silent){
+    _stopM62(silent);
+    try{ if(SES62&&SES62.state==="jalan")SES62=null; }catch(e){}
+  };
+}catch(e){}
+function sesQi62(){
+  if(!SES62||typeof S==="undefined"||!S||!S.cult)return 0;
+  return Math.max(0,Math.floor((S.cult.medTotal||0)-SES62.qi0));
+}
+function devEvent62Html(){
+  var q=sesQi62();
+  var html="<h2>🌀 Penyimpangan Qi!</h2>";
+  html+="<p>Qi yang kau serap tiba-tiba <b>mengamuk & menyimpang</b> dari meridianmu! Sesi meditasi ini sudah mengumpulkan <b>"+q+" Qi</b>. Pilih cara menanganinya — konsekuensinya tertulis jelas:</p>";
+  html+='<div class="row"><div class="grow"><div class="t">🌿 Jalan Baik — Tenangkan Qi</div><div class="d">AMAN: perolehan Qi sesi ini tetap utuh + bonus kestabilan <b>+10%</b> dari Qi sesi. Jalanmu bergeser <b>+3 ke Lurus</b>.</div></div><button class="btn jade" data-align62="baik">Tenangkan</button></div>';
+  html+='<div class="row"><div class="grow"><div class="t">🔥 Jalan Jahat — Paksa Qi Liar</div><div class="d">JUDI: <b>55% berhasil</b> → Qi sesi ini meledak <b>+150%</b>! <b>Gagal</b> → separuh Qi sesi ini lenyap & kau kena <b>Cedera Penyimpangan</b> (perolehan Qi −30% selama 30 menit). Jalanmu bergeser <b>−4 ke Sesat</b> apa pun hasilnya.</div></div><button class="btn" style="background:#8e2f42;color:#ffe9ec" data-align62="jahat">Paksa Qi!</button></div>';
+  html+='<p class="mut">Menutup panel ini (tombol ✕) = menempuh jalan aman TANPA bonus dan tanpa perubahan jalan. Event ini muncul maksimal sekali per sesi meditasi.</p>';
+  return html;
+}
+function devAbandon62(){ /* panel ditutup tanpa memilih = jalan aman tanpa bonus */
+  if(SES62&&SES62.state==="pilih")SES62=null;
+}
+function devResolve62(pick){
+  if(!SES62||SES62.state!=="pilih"||typeof S==="undefined"||!S||!S.cult)return;
+  var q=sesQi62();
+  SES62.state="selesai";
+  if(pick==="baik"){
+    var bonus=Math.max(3,Math.floor(q*0.10));
+    cultGainQi(bonus);
+    alignAdd62(3);
+    toast("🌿 Kau menenangkan Qi yang menyimpang — alirannya kembali jinak. +"+bonus+" Qi bonus kestabilan · Jalan +3 Lurus.",4200);
+    try{ sfx("pop"); }catch(e){}
+  } else if(pick==="jahat"){
+    alignAdd62(-4);
+    if(Math.random()<0.55){
+      var bonus2=Math.floor(q*1.5);
+      if(bonus2>0)cultGainQi(bonus2);
+      toast("🔥 Qi liar BERHASIL kau taklukkan! Perolehan sesi ini meledak +"+bonus2+" Qi! · Jalan −4 Sesat.",4600);
+      try{ sfx("levelup"); burst(S.x,S.y-20,22,"#ff5f8a",0.04); }catch(e){}
+    } else {
+      var loss=Math.min(Math.floor(S.cult.qi||0),Math.floor(q*0.5));
+      if(loss>0)S.cult.qi-=loss;
+      var c=al62(); if(c)c.devInjUntil=nowMs()+30*60000;
+      toast("💥 Qi liar lepas kendali! "+loss+" Qi sesi ini lenyap & kau kena Cedera Penyimpangan: perolehan Qi −30% selama 30 menit. · Jalan −4 Sesat.",5200);
+      try{ sfx("error"); vibrate(90); }catch(e){}
+    }
+  }
+  SES62=null;
+  try{ queueSave(); }catch(e){}
+  try{ $("sheet").classList.remove("open"); }catch(e){}
+}
+try{
+  var _os62=openSheet;
+  openSheet=function(kind){
+    if(kind==="penyimpangan62"){
+      curSheet="penyimpangan62";
+      var _cb=$("chatBox"); if(_cb)_cb.classList.remove("open");
+      var _eb=$("emoteBar"); if(_eb)_eb.style.display="none";
+      $("sheetBody").innerHTML=devEvent62Html();
+      $("sheet").classList.add("open");
+      try{ stopWardPreview(); }catch(e){}
+      return;
+    }
+    return _os62.apply(null,arguments);
+  };
+}catch(e){}
+try{
+  $("sheetBody").addEventListener("click",function(e){
+    var b=e.target.closest("button"); if(!b||typeof S==="undefined"||!S)return;
+    if(b.dataset.align62){ devResolve62(b.dataset.align62); return; }
+  });
+}catch(e){}
+/* denyut event: picu sekali per sesi & bersihkan sesi yatim / panel tertutup */
+setInterval(function(){
+  try{
+    if(typeof started==="undefined"||!started||typeof S==="undefined"||!S||!S.cult)return;
+    if(SES62&&SES62.state==="pilih"){
+      var open=$("sheet")&&$("sheet").classList.contains("open")&&curSheet==="penyimpangan62";
+      if(!open)devAbandon62();
+      return;
+    }
+    if(SES62&&!S.meditating){ SES62=null; return; }
+    if(!SES62||!SES62.willHit)return;
+    if(nowMs()-SES62.t0<SES62.hitAfter)return;
+    if(sesQi62()<10)return;
+    var sh=$("sheet"); if(sh&&sh.classList.contains("open"))return; /* panel lain terbuka — tunda, jangan menimpa */
+    SES62.state="pilih";
+    try{ sfx("error"); }catch(e){}
+    openSheet("penyimpangan62");
+  }catch(e){}
+},600);
+
+/* Bukti di dalam build: fondasi alignment PATCH 62 terpasang. */
+window.__p62Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST62.length,
+  tiers:[-100,-70,-35,-10,0,10,35,70,100].map(function(a){ return alignTier62(a).side; }).join(","),
+  eventPanel:devEvent62Html().indexOf("Penyimpangan Qi")>=0&&devEvent62Html().indexOf("55%")>=0,
+  dailyWrapped:String(p35ClaimDaily).indexOf("alignAdd62")>=0,
+  qiWrapped:String(cultGainQi).indexOf("devInjUntil")>=0,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* ================= SUITE REGRESI HEADLESS PATCH 62 =================
+   Pola sama seperti suite 52–61: TANPA timer pemicu & menolak jalan tanpa
+   gerbang ganda pengembang PATCH 52 — di build produksi suite ini mati
+   total. Skenario: (A) versi & catatan rilis 4 poin; (B) meter: pemain
+   lama mulai 0 Netral, clamp −100..+100, tingkat Lurus/Sesat bertingkat,
+   meter tampil di panel Kultivasi; (C) event jalan Baik: bonus +10% sesi
+   & +3 Lurus, tanpa cedera; (D) event jalan Jahat BERHASIL (Math.random
+   dipaksa 0,4): bonus +150% sesi & −4 Sesat; (E) jalan Jahat GAGAL
+   (dipaksa 0,9): separuh Qi sesi hilang, Cedera Penyimpangan aktif &
+   perolehan Qi −30% lewat cultGainQi, pulih normal sesudah cedera lewat;
+   (F) menutup panel (devAbandon62) = aman tanpa bonus & tanpa perubahan;
+   (G) klaim Misi Harian tuntas = +1 Lurus, klaim ulang tidak dobel;
+   (H) REGRESI 56–61 tetap utuh. State uji memakai defaultState() +
+   fbOk=false + profileWrite/presenceWrite/announceWorld dibungkam —
+   db asli tak disentuh. */
+window.__patch62TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch62Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevFbOk, prevS, prevStarted, prevSheet, prevPW, prevPR, prevAW;
+  try{ prevFbOk=fbOk; prevS=S; prevStarted=started; prevSheet=curSheet; prevPW=profileWrite; prevPR=presenceWrite; prevAW=announceWorld; }catch(e){}
+  try{ profileWrite=function(){}; presenceWrite=function(){}; announceWorld=function(){}; }catch(e){}
+  function finish62(){
+    try{ fbOk=prevFbOk; S=prevS; started=prevStarted; curSheet=prevSheet; profileWrite=prevPW; presenceWrite=prevPR; announceWorld=prevAW; SES62=null; document.getElementById("sheet").classList.remove("open"); }catch(e){}
+    window.__patch62Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 62 (Alignment Tahap 1): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  function regresi62(){
+    ck("regresi-61-pohon-kompos",typeof g61==="function"&&!!window.__p61Proof);
+    ck("regresi-60-crafting-pagar",typeof doCraft60==="function"&&typeof ff60CanPlace==="function"&&typeof oreForbidden60==="function");
+    ck("regresi-59-58-46",typeof bk46Open==="function"&&(typeof window.__p58Proof!=="undefined"||typeof window.__patch58TestRun==="function"));
+    ck("regresi-fondasi-kultivasi",typeof startMeditation==="function"&&typeof stopMeditation==="function"&&typeof qiRateAt==="function");
+    ck("bukti-p62-terpasang",!!window.__p62Proof&&window.__p62Proof.ver>=62&&window.__p62Proof.eventPanel===true);
+  }
+  try{
+    /* (A) versi & catatan rilis */
+    ck("versi-naik-62",PATCH_VER>=62&&PATCH_NOTES_LATEST===PATCH_NOTES_LATEST62);
+    ck("catatan-rilis-maks-4",PATCH_NOTES_LATEST62.length>=1&&PATCH_NOTES_LATEST62.length<=4);
+    try{ fbOk=false; }catch(e){}
+    S=defaultState(); S.name="Petani Uji62"; S.faction="Shu"; S.coins=1000; S.energy=100; S._loaded=true;
+    started=true;
+    /* (B) meter alignment */
+    ck("pemain-lama-mulai-0-netral",alignVal62()===0&&alignTier62(0).name==="Netral"&&alignTier62(0).side==="Netral");
+    var c=al62(); c.align=98; alignAdd62(3); ck("clamp-atas-100",c.align===100);
+    c.align=-98; alignAdd62(-4); ck("clamp-bawah--100",c.align===-100);
+    ck("tingkat-lurus-bertingkat",alignTier62(70).side==="Lurus"&&alignTier62(35).side==="Lurus"&&alignTier62(10).side==="Lurus"&&alignTier62(70).name!==alignTier62(10).name);
+    ck("tingkat-sesat-bertingkat",alignTier62(-70).side==="Sesat"&&alignTier62(-35).side==="Sesat"&&alignTier62(-10).side==="Sesat"&&alignTier62(-70).name!==alignTier62(-10).name);
+    ck("meter-tampil-di-panel-kultivasi",align62Html().indexOf("Alignment")>=0&&donghuaSheetHtml("kultivasi").indexOf("Lurus vs Sesat")>=0);
+    /* (C) event — jalan Baik */
+    c.align=0; S.cult.qi=0; S.cult.medTotal=0; S.cult.realm=0;
+    SES62={t0:nowMs(),qi0:0,willHit:true,hitAfter:0,state:"pilih"};
+    S.cult.medTotal=100; /* sesi ini mengumpulkan 100 Qi */
+    devResolve62("baik");
+    ck("baik-bonus-kestabilan-10persen",S.cult.medTotal===110);
+    ck("baik-align-plus3-lurus",alignVal62()===3);
+    ck("baik-tanpa-cedera",!devInj62()&&SES62===null);
+    /* (D) event — jalan Jahat BERHASIL (judi dipaksa menang) */
+    var _rnd=Math.random; Math.random=function(){ return 0.4; };
+    SES62={t0:nowMs(),qi0:S.cult.medTotal,willHit:true,hitAfter:0,state:"pilih"};
+    S.cult.medTotal+=200; /* sesi ini 200 Qi */
+    var mtJ=S.cult.medTotal;
+    devResolve62("jahat");
+    Math.random=_rnd;
+    ck("jahat-berhasil-bonus-150persen",S.cult.medTotal===mtJ+300);
+    ck("jahat-align-minus4-sesat",alignVal62()===-1);
+    ck("jahat-berhasil-tanpa-cedera",!devInj62());
+    /* (E) event — jalan Jahat GAGAL + cedera + debuff −30% */
+    Math.random=function(){ return 0.9; };
+    S.cult.realm=8; S.cult.qi=500;
+    SES62={t0:nowMs(),qi0:S.cult.medTotal,willHit:true,hitAfter:0,state:"pilih"};
+    S.cult.medTotal+=200; /* sesi ini 200 Qi → rugi separuhnya = 100 dari kolam */
+    devResolve62("jahat");
+    Math.random=_rnd;
+    ck("jahat-gagal-qi-sesi-hilang-separuh",S.cult.qi===400);
+    ck("jahat-gagal-cedera-penyimpangan-aktif",devInj62()===true);
+    ck("jahat-gagal-align-minus4",alignVal62()===-5);
+    var mtD=S.cult.medTotal; cultGainQi(100);
+    ck("cedera-perolehan-qi-minus-30persen",S.cult.medTotal===mtD+70);
+    al62().devInjUntil=0;
+    var mtE=S.cult.medTotal; cultGainQi(100);
+    ck("cedera-lewat-qi-normal-lagi",S.cult.medTotal===mtE+100&&!devInj62());
+    /* (F) menutup panel = jalan aman tanpa bonus */
+    SES62={t0:nowMs(),qi0:S.cult.medTotal,willHit:true,hitAfter:0,state:"pilih"};
+    S.cult.medTotal+=50;
+    var mtF=S.cult.medTotal, alF=alignVal62();
+    devAbandon62();
+    ck("tutup-panel-aman-tanpa-bonus",SES62===null&&S.cult.medTotal===mtF&&alignVal62()===alF);
+    /* (G) Misi Harian tuntas = +1 Lurus, klaim ulang tidak dobel */
+    var dl=p35DailyEnsure(); var m0=dl&&dl.list&&dl.list[0];
+    ck("misi-harian-tersedia",!!m0);
+    if(!m0){ regresi62(); return finish62(); }
+    if(!S.stats)S.stats={};
+    S.stats[m0.stat]=(m0.base||0)+(m0.target||0);
+    var alG=alignVal62();
+    return p35ClaimDaily(0).then(function(){
+      ck("klaim-misi-harian-plus1-lurus",alignVal62()===alG+1&&m0.claimed===1);
+      return p35ClaimDaily(0).then(function(){
+        ck("klaim-ulang-tidak-dobel-plus1",alignVal62()===alG+1);
+        regresi62();
+        return finish62();
+      });
+    });
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false; return finish62();
+  }
+};
+</script>
 </body>
 </html>
