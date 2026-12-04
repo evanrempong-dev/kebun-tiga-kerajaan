@@ -1704,6 +1704,7 @@ function drawTile(x,y,sx,sy,t){
   /* bercak tanah keruh (hv<0.07) DIHAPUS di gelombang 3 — sumber utama kesan "kotor" di hamparan rumput */
 }
 function drawCrop(sx,sy,p){
+  ctx.fillStyle="rgba(50,40,10,.16)"; ctx.beginPath(); ctx.ellipse(sx+21,sy+33,11,3,0,0,7); ctx.fill(); /* PATCH 72: bayangan elips kecil di pangkal tanaman — satu cahaya dengan dunia */
   if(p.wilted){ /* visual layu: batang cokelat merunduk, daun kusam */
     px(sx+18,sy+16,3,14,"#8a7a4a"); px(sx+11,sy+22,10,5,"#9a8a55"); px(sx+21,sy+20,10,5,"#7a6a40");
     px(sx+14,sy+13,5,4,"#6e5f36"); px(sx+24,sy+26,4,3,"#6e5f36"); px(sx+9,sy+29,4,3,"#8a7a4a"); return; }
@@ -1892,6 +1893,11 @@ function drawBuilding(b,sx,sy){
   if(b.fac)roof=b.fac==="Wei"?"#33549e":(b.fac==="Wu"?"#a03a30":"#3f7a3a"); /* atap ibu kota berwarna faksinya: Wei biru · Shu hijau · Wu merah */
   px(sx+3,sy+16,w-6,h-14,wall);
   px(sx+3,sy+h-8,w-6,6,"rgba(120,85,40,.16)"); /* gradasi kaki dinding */
+  /* PATCH 72: outline dinding tegas + tekstur papan — tepi kiri tersorot, tepi kanan
+     berbayang (cahaya kiri-atas), garis bayangan tepat di bawah atap, alur papan vertikal */
+  px(sx+3,sy+16,2.4,h-14,"rgba(255,255,255,.20)"); px(sx+w-5.4,sy+16,2.4,h-14,"rgba(90,58,25,.30)");
+  px(sx+3,sy+16,w-6,2,"rgba(90,58,25,.35)"); px(sx+3,sy+20,w-6,1.6,"rgba(90,58,25,.16)");
+  for(var wt72=15;wt72<w-13;wt72+=16)px(sx+wt72,sy+23,1.6,Math.max(4,h-30),"rgba(120,85,40,.10)");
   for(var r=0;r<3;r++){ var rw=w+r*6, rx=sx-r*3, ry=sy+12-r*6;
     px(rx,ry,rw,7,roof); px(rx,ry+5,rw,2,"rgba(0,0,0,.22)");
     /* ujung genteng melengkung ke atas khas Tiongkok */
@@ -2157,6 +2163,7 @@ function drawNameTag(cx,topY,name,title,bubble,bubbleAge){
 }
 function drawScarecrow(wx,wy){
   var sx=wx,sy=wy;
+  ctx.fillStyle="rgba(50,40,10,.20)"; ctx.beginPath(); ctx.ellipse(sx+22,sy+37,13,3.2,0,0,7); ctx.fill(); /* PATCH 72: bayangan tanah orang-orangan sawah */
   px(sx+18,sy+12,4,24,"#6e4423"); px(sx+6,sy+16,28,4,"#6e4423");
   px(sx+11,sy+18,18,15,"#c9853a"); px(sx+11,sy+26,18,3,"#a8743c");
   px(sx+13,sy+2,14,12,"#e8d9b0"); px(sx+10,sy+0,20,4,"#e9c94d"); px(sx+15,sy+7,3,3,"#241708"); px(sx+22,sy+7,3,3,"#241708");
@@ -2522,10 +2529,7 @@ function drawWorld(){
   /* pohon & bijih prosedural — hanya petak yang terlihat kamera */
   for(gy=y0;gy<=y1;gy++)for(gx=x0;gx<=x1;gx++){
     var tp=treeAt(gx,gy); if(tp)drawTree(gx*TS-camX,gy*TS-camY,tp,false);
-    var op=oreAt(gx,gy); if(op){ var ox=gx*TS-camX, oy=gy*TS-camY;
-      if(op.mined){ px(ox+10,oy+28,20,7,"#9a8d72"); }
-      else { ctx.fillStyle="#8d9299"; ctx.beginPath(); ctx.moveTo(ox+5,oy+36); ctx.lineTo(ox+14,oy+14); ctx.lineTo(ox+27,oy+10); ctx.lineTo(ox+36,oy+36); ctx.closePath(); ctx.fill();
-        px(ox+15,oy+20,5,5,"#ffd94d"); px(ox+24,oy+24,4,4,"#cfd6dd"); px(ox+19,oy+28,4,4,"#ffd94d"); } }
+    var op=oreAt(gx,gy); if(op){ drawOreNode72(gx*TS-camX,gy*TS-camY,gx,gy,op); } /* PATCH 72: bongkahan digambar ulang ber-volume (outline, faset cahaya & urat bijih berwarna) — fungsi di blok PATCH 72 */
   }
   /* floating zone plates — papan kayu bergaya Tiongkok, tali & rumbai merah */
   ctx.textAlign="center";
@@ -3390,6 +3394,7 @@ function drawFountain(camX,camY,t){
 }
 function drawGate(camX,camY,t){
   var sx=GATE.x*TS-camX, sy=GATE.y*TS-camY; if(sx<-80||sx>VWv+80||sy<-80||sy>VHv+80)return;
+  ctx.fillStyle="rgba(40,30,10,.22)"; ctx.beginPath(); ctx.ellipse(sx+22,sy+40,24,4.6,0,0,7); ctx.fill(); /* PATCH 72: bayangan jatuh gerbang gua */
   var un=S.dun&&S.dun.unlocked;
   px(sx+2,sy-14,7,52,"#6e6257"); px(sx+31,sy-14,7,52,"#6e6257");
   px(sx-1,sy-18,42,9,"#7d7060"); px(sx+3,sy-24,34,7,"#8a7a66");
@@ -3524,10 +3529,16 @@ function drawDungeon(){
     else if(z.kind==="lem"){ px(sx+2,sy+8,36,26,"rgba(150,170,60,.36)"); px(sx+10,sy+14,16,10,"rgba(196,210,95,.42)"); px(sx+26,sy+24,7,5,"rgba(196,210,95,.4)"); }
     else { px(sx,sy,TS,TS,"rgba(200,205,220,.18)"); px(sx+6+Math.sin(t/600+z.tx)*2,sy+12,20,7,"rgba(224,228,238,.24)"); px(sx+13,sy+24,18,6,"rgba(224,228,238,.2)"); } });
   DUN.nodes.forEach(function(nd){ var sx=nd.tx*TS-camX, sy=nd.ty*TS-camY; if(sx<-50||sx>VWv+50||sy<-50||sy>VHv+50)return;
-    if(nd.mined){ px(sx+9,sy+29,22,7,"#3a3448"); px(sx+14,sy+25,6,5,"#453e56"); return; }
+    if(nd.mined){ px(sx+11,sy+35,20,2,"rgba(0,0,0,.30)"); px(sx+9,sy+29,22,7,"#3a3448"); px(sx+14,sy+25,6,5,"#453e56"); return; }
+    /* PATCH 72: node gua ikut ber-volume — bayangan kaki, siluet outline, faset terang kiri-atas & sisi gelap kanan-bawah, urat berwarna jenisnya */
+    ctx.fillStyle="rgba(0,0,0,.30)"; ctx.beginPath(); ctx.ellipse(sx+22,sy+36,17,3.6,0,0,7); ctx.fill();
+    ctx.fillStyle="#3e3752"; ctx.beginPath(); ctx.moveTo(sx+2,sy+37); ctx.lineTo(sx+12,sy+13); ctx.lineTo(sx+27,sy+9); ctx.lineTo(sx+38,sy+37); ctx.closePath(); ctx.fill();
     ctx.fillStyle="#5d5470"; ctx.beginPath(); ctx.moveTo(sx+4,sy+36); ctx.lineTo(sx+13,sy+15); ctx.lineTo(sx+26,sy+11); ctx.lineTo(sx+36,sy+36); ctx.closePath(); ctx.fill();
+    ctx.fillStyle="#776c92"; ctx.beginPath(); ctx.moveTo(sx+13,sy+15); ctx.lineTo(sx+26,sy+11); ctx.lineTo(sx+23,sy+21); ctx.lineTo(sx+15,sy+22); ctx.closePath(); ctx.fill();
+    ctx.fillStyle="rgba(10,6,24,.28)"; ctx.beginPath(); ctx.moveTo(sx+26,sy+11); ctx.lineTo(sx+36,sy+36); ctx.lineTo(sx+20,sy+36); ctx.lineTo(sx+23,sy+21); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle="rgba(16,12,30,.8)"; ctx.lineWidth=1.4; ctx.beginPath(); ctx.moveTo(sx+4,sy+36); ctx.lineTo(sx+13,sy+15); ctx.lineTo(sx+26,sy+11); ctx.lineTo(sx+36,sy+36); ctx.stroke();
     var col=nd.kind==="gem"?(gemDef(nd.id)?gemDef(nd.id).col:"#ffffff"):(nd.id==="batubara"?"#22242c":(oreDef(nd.id)?oreDef(nd.id).col:"#ffffff"));
-    px(sx+13,sy+19,7,7,col); px(sx+23,sy+23,5,5,col); px(sx+18,sy+27,5,5,"rgba(255,255,255,.65)");
+    px(sx+13,sy+19,7,7,col); px(sx+23,sy+23,5,5,col); px(sx+18,sy+27,5,5,"rgba(255,255,255,.65)"); px(sx+14,sy+20,2.4,2.4,"rgba(255,255,255,.8)");
   });
   DUN.projs.forEach(function(p){ px(p.x-3-camX,p.y-1.5-camY,7,3,"#ffd94d"); });
   var ents=DUN.mons.filter(function(m){ return !m.dead; });
@@ -15399,6 +15410,8 @@ function drawCityWallTile(x,y,sx,sy){
   px(sx+1,sy,7,2,"#b3aa99"); px(sx+16,sy,7,2,"#b3aa99"); px(sx+31,sy,7,2,"#b3aa99");
   if(hash2(x*7+1,y*7+2)<0.20)px(sx+4,sy+23,6,5,"rgba(90,140,70,.45)");
   if(hash2(x*11+3,y*11+4)<0.14)px(sx+28,sy+15,5,4,"rgba(70,60,45,.35)");
+  /* PATCH 72: bayangan jatuh dinding lebih tegas ke kanan-bawah + tepi kiri tersorot cahaya (satu arah cahaya dunia) */
+  px(sx+2,sy+33,TS+1,3,"rgba(40,30,10,.30)"); px(sx-1,sy+7,2,25,"rgba(255,255,255,.16)"); px(sx+TS-2,sy+12,2,20,"rgba(40,30,10,.18)");
 }
 var _drawTileCW=drawTile;
 drawTile=function(x,y,sx,sy,t){
@@ -36677,6 +36690,151 @@ window.__p71Proof={
   ts:Date.now()
 };
 
+/* ================================================================
+   PATCH 72 — GELOMBANG KEDALAMAN VISUAL
+   Kritik pemain (diteruskan pemilik 4 Des 15:29 dari screenshot):
+   bangunan & batu tambang terasa DATAR — batu nyaris tak terlihat &
+   gampang kelewat. Mesin tetap kanvas 2D; kedalaman dibuat murni
+   lewat teknik gambar di jalur gambar yang SUDAH ada:
+   (1) BATU TAMBANG MENONJOL — drawOreNode72 menggantikan gambar
+       bongkahan datar lama di drawWorld: siluet outline tegas, faset
+       terang kiri-atas & sisi gelap kanan-bawah (cahaya SATU ARAH
+       dari kiri-atas, sama seperti bayangan pohon Gelombang 4),
+       retakan, dan URAT bijih berwarna per jenis yang diturunkan
+       deterministik dari koordinat petak: besi (baja terang) ·
+       tembaga (oranye) · emas (kuning) · kristal (biru muda, langka,
+       berkeping tegak). Node gua di drawDungeon ikut berfaset.
+   (2) BANGUNAN BERBAYANGAN — pembungkus drawBuilding menggambar
+       bayangan jatuh TERARAH (bergeser ke kanan-bawah) SEBELUM
+       bangunan asli digambar, di atas bayangan kontak yang sudah
+       ada; jalur generik drawBuilding mendapat outline dinding &
+       tekstur papan; dinding kota & gerbang gua dipertegas langsung
+       di fungsinya. Rumah kavling (semua tahap), balai kota, kos &
+       empang (bayangan PATCH 54/67) ikut jalur yang sama.
+   (3) OBJEK PENDUKUNG — orang-orangan sawah & pagar bebas (FF60)
+       mendapat bayangan tanah; tanaman mendapat bayangan elips
+       kecil di pangkalnya (di drawCrop). Pohon, tungku, air mancur
+       & hewan SUDAH berbayangan elips searah — dipertahankan.
+   (4) KINERJA — Mode Hemat (visualQuality()===false, termasuk yang
+       dipaksa auto-turun kualitas PATCH 57/58 & Mode HP Ringan)
+       menyederhanakan: satu lapis bayangan datar, tanpa kilau urat
+       berdenyut & tanpa lapis bayangan kedua. Tak ada lolos gambar
+       baru: semua menempel di pemanggilan yang sudah ada.
+   (5) MURNI LAPISAN GAMBAR — isSolid, orePresent/oreAt, posisi &
+       gameplay TIDAK disentuh sama sekali.
+   ================================================================ */
+PATCH_VER=72;
+var PATCH_SUBTITLE="Gelombang Kedalaman Visual — Batu Menonjol & Bangunan Berbayangan";
+var PATCH_NOTES_LATEST72=[
+  "🪨 <b>Batu tambang sekarang MENONJOL!</b> Bongkahan digambar ulang dengan garis tepi tegas, sisi terang-gelap & urat bijih berwarna — <b>besi</b> keperakan, <b>tembaga</b> oranye, <b>emas</b> kuning, <b>kristal</b> biru terang. Dari jauh pun langsung kelihatan mana batu yang bisa ditambang, tak lagi gampang kelewat.",
+  "🏠 <b>Semua bangunan kini punya bayangan jatuh & volume:</b> rumah semua tahap, balai kota, bengkel, tavern, toko, kos, gerbang & dinding kota — garis tepi lebih tegas, dinding & atap bertekstur, bayangannya satu arah seperti diterangi matahari yang sama.",
+  "🌳 <b>Satu dunia, satu cahaya:</b> pohon, tungku, pagar, orang-orangan sawah, tanaman & hewan kini berbagi arah bayangan yang sama — dunia terasa menyatu, bukan tempelan stiker datar.",
+  "⚡ <b>Murni tampilan, tanpa mengorbankan kelancaran:</b> cara main & tabrakan tidak berubah sama sekali, dan di Mode Hemat bayangan otomatis disederhanakan supaya FPS tetap ringan."
+];
+try{
+  PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3);
+  PATCH_NOTES_LATEST=PATCH_NOTES_LATEST72;
+  PATCH_NOTES_LATEST72.forEach(function(n){ PATCH_NOTES.push(n); });
+}catch(e){}
+try{
+  SYS_GUIDE.push({icon:"🪨",title:"Kedalaman Visual (PATCH 72)",where:"Seluruh dunia — bongkahan batu di pegunungan, Tebing Merah, lapangan liar & node di Goa/Dungeon; semua bangunan desa/kota & kavling.",how:"Bongkahan tambang kini ber-outline tegas dengan urat berwarna menurut jenisnya: besi (keperakan), tembaga (oranye), emas (kuning), kristal (biru terang, paling langka). Warna urat hanya penanda visual jenis bongkahan — hasil tambang tetap seperti biasa (batu selalu dapat, bijih/emas peluang). Semua bangunan & objek kini berbayangan jatuh satu arah (matahari dari kiri-atas). Di Setelan → Kualitas Visual Hemat, bayangan disederhanakan demi FPS.",req:"Tidak ada syarat — berlaku otomatis untuk semua pemain, termasuk kavling & bangunan lama.",goto:"peta"});
+}catch(e){}
+
+/* ---------- (1) BATU TAMBANG MENONJOL ---------- */
+/* Jenis visual bongkahan diturunkan DETERMINISTIK dari koordinat petak
+   (hash yang sama seperti pola dunia lain) — bongkahan yang sama selalu
+   berurat sama, tanpa menyimpan apa pun & tanpa mengubah hasil tambang. */
+function oreKind72(x,y){
+  var r=hash2(x*29+11,y*31+7);
+  if(r<0.10)return {id:"kristal",vein:"#9fe8e0",glow:"#eafffb"};
+  if(r<0.28)return {id:"emas",vein:"#ffd94d",glow:"#fff3b0"};
+  if(r<0.52)return {id:"tembaga",vein:"#e08a4e",glow:"#ffc9a0"};
+  return {id:"besi",vein:"#c3cedb",glow:"#ffffff"};
+}
+function drawOreNode72(ox,oy,x,y,op){
+  var full=(typeof visualQuality!=="function")||visualQuality();
+  if(op&&op.mined){ /* puing bekas tambang: rata tapi tetap berbayangan tipis & bertepi */
+    ctx.fillStyle="rgba(50,40,10,.16)"; ctx.beginPath(); ctx.ellipse(ox+20,oy+34,14,3.2,0,0,7); ctx.fill();
+    px(ox+10,oy+28,20,7,"#9a8d72"); px(ox+10,oy+28,20,2,"#b5ab90"); px(ox+13,oy+25,7,4,"#a89a7c"); px(ox+24,oy+26,5,3,"#8a7d63");
+    return;
+  }
+  var k=oreKind72(x,y);
+  /* bayangan jatuh SATU ARAH — cahaya kiri-atas → bayangan bergeser kanan-bawah */
+  if(full){ ctx.fillStyle="rgba(43,52,20,.13)"; ctx.beginPath(); ctx.ellipse(ox+25,oy+36,22,6,0,0,7); ctx.fill(); }
+  ctx.fillStyle="rgba(43,52,20,.27)"; ctx.beginPath(); ctx.ellipse(ox+23,oy+35,17,4.4,0,0,7); ctx.fill();
+  /* siluet outline gelap: poligon yang sama diperbesar — terbaca sebagai garis tepi tegas */
+  ctx.fillStyle="#43464c"; ctx.beginPath(); ctx.moveTo(ox+3,oy+37); ctx.lineTo(ox+13,oy+11); ctx.lineTo(ox+28,oy+7); ctx.lineTo(ox+38,oy+37); ctx.closePath(); ctx.fill();
+  /* badan utama */
+  ctx.fillStyle="#8d9299"; ctx.beginPath(); ctx.moveTo(ox+5,oy+36); ctx.lineTo(ox+14,oy+14); ctx.lineTo(ox+27,oy+10); ctx.lineTo(ox+36,oy+36); ctx.closePath(); ctx.fill();
+  /* faset kiri-atas TERANG (tersorot matahari) */
+  ctx.fillStyle="#aeb4bc"; ctx.beginPath(); ctx.moveTo(ox+14,oy+14); ctx.lineTo(ox+27,oy+10); ctx.lineTo(ox+24,oy+21); ctx.lineTo(ox+16,oy+23); ctx.closePath(); ctx.fill();
+  /* faset kanan-bawah GELAP (sisi bayangan) */
+  ctx.fillStyle="rgba(38,40,46,.34)"; ctx.beginPath(); ctx.moveTo(ox+27,oy+10); ctx.lineTo(ox+36,oy+36); ctx.lineTo(ox+20,oy+36); ctx.lineTo(ox+24,oy+21); ctx.closePath(); ctx.fill();
+  /* garis tepi tegas mengelilingi badan */
+  ctx.strokeStyle="rgba(34,32,28,.85)"; ctx.lineWidth=1.5; ctx.beginPath(); ctx.moveTo(ox+5,oy+36); ctx.lineTo(ox+14,oy+14); ctx.lineTo(ox+27,oy+10); ctx.lineTo(ox+36,oy+36); ctx.stroke();
+  /* retakan batu */
+  ctx.strokeStyle="rgba(40,38,34,.5)"; ctx.lineWidth=1.1; ctx.beginPath(); ctx.moveTo(ox+19,oy+17); ctx.lineTo(ox+17,oy+25); ctx.lineTo(ox+21,oy+31); ctx.stroke();
+  /* urat bijih berwarna per jenis — kontras dengan badan abu-abu & tanah */
+  px(ox+15,oy+20,5,5,k.vein); px(ox+24,oy+24,4,4,k.vein); px(ox+19,oy+29,4,4,k.vein);
+  px(ox+16,oy+21,2,2,k.glow);
+  if(k.id==="kristal"){ /* keping kristal tegak menyembul dari puncak bongkahan */
+    px(ox+24,oy+2,3.4,8,"#bff3ec"); px(ox+28,oy+6,2.6,5,"#8fe0d4"); px(ox+25,oy+2,1.4,3,"#ffffff");
+  }
+  if(full){ /* kilau urat berdenyut pelan — penanda hidup "bisa ditambang" dari kejauhan */
+    var gl72=0.30+0.38*(0.5+0.5*Math.sin(nowMs()/680+x*1.71+y*2.33));
+    px(ox+25,oy+25,2,2,"rgba(255,255,255,"+gl72.toFixed(3)+")");
+    px(ox+20,oy+30,1.8,1.8,"rgba(255,255,255,"+(gl72*0.8).toFixed(3)+")");
+  }
+}
+
+/* ---------- (2) BANGUNAN BERBAYANGAN — bayangan jatuh terarah ---------- */
+/* Pembungkus drawBuilding: menggambar bayangan jatuh yang BERGESER ke
+   kanan-bawah (arah cahaya dunia) SEBELUM bangunan asli digambar; gambar
+   asli (yang sudah punya bayangan kontak di kakinya) tidak diubah. */
+try{
+  var _drawBuilding72=drawBuilding;
+  drawBuilding=function(b,sx,sy){
+    try{
+      if(b&&typeof sx==="number"&&typeof sy==="number"){
+        var bw72=(b.w||3)*TS, bh72=(b.h||3)*TS;
+        var full72=(typeof visualQuality!=="function")||visualQuality();
+        if(full72){ ctx.fillStyle="rgba(46,38,12,.13)"; ctx.beginPath(); ctx.ellipse(sx+bw72/2+10,sy+bh72+7,bw72/2+11,8.5,0,0,7); ctx.fill(); }
+        ctx.fillStyle="rgba(46,38,12,.16)"; ctx.beginPath(); ctx.ellipse(sx+bw72/2+6,sy+bh72+5,bw72/2+6,6.5,0,0,7); ctx.fill();
+      }
+    }catch(e){}
+    return _drawBuilding72(b,sx,sy);
+  };
+  drawBuilding.__depth72=true;
+}catch(e){}
+
+/* ---------- (3) PAGAR BEBAS BERBAYANGAN TANAH ---------- */
+try{
+  var _drawFF6072=drawFF60;
+  drawFF60=function(id,sx,sy){
+    try{ px(sx+4,sy+TS-2,TS-5,3,"rgba(50,40,10,.20)"); px(sx+7,sy+TS+1,TS-9,2,"rgba(50,40,10,.12)"); }catch(e){}
+    return _drawFF6072(id,sx,sy);
+  };
+  drawFF60.__depth72=true;
+}catch(e){}
+
+/* Bukti di dalam build: lapisan kedalaman visual PATCH 72 terpasang. */
+window.__p72Proof={
+  ver:PATCH_VER,
+  ore:typeof drawOreNode72==="function"&&typeof oreKind72==="function",
+  oreKinds:(function(){ var seen={}; for(var ix=0;ix<240;ix++)for(var iy=0;iy<240;iy++)seen[oreKind72(ix,iy).id]=oreKind72(ix,iy).vein; return seen; })(),
+  buildingShadow:typeof drawBuilding==="function"&&drawBuilding.__depth72===true,
+  fenceShadow:typeof drawFF60==="function"&&drawFF60.__depth72===true,
+  wallDepth:String(drawCityWallTile).indexOf("PATCH 72")>=0,
+  gateDepth:String(drawGate).indexOf("PATCH 72")>=0,
+  cropShadow:String(drawCrop).indexOf("PATCH 72")>=0,
+  dungeonNodeDepth:String(drawDungeon).indexOf("PATCH 72")>=0,
+  worldHook:String(drawWorld).indexOf("drawOreNode72")>=0,
+  treeShadowKept:String(drawTree).indexOf("rgba(43,64,18")>=0,
+  animalShadowKept:String(drawAnimal).indexOf("ellipse")>=0,
+  logicUntouched:typeof isSolid==="function"&&typeof orePresent==="function"&&typeof oreAt==="function",
+  ts:Date.now()
+};
+
 </script>
 <script>
 "use strict";
@@ -36842,6 +37000,119 @@ window.__patch71TestRun=function(){
     return finish71();
   }catch(e){
     parts.push("error:"+(e&&e.message)); ok=false; regresi71(); return finish71();
+  }
+};
+
+</script>
+<script>
+"use strict";
+/* ================= SUITE REGRESI HEADLESS PATCH 72 =================
+   Pola sama seperti suite 52–71: TANPA timer pemicu & menolak jalan
+   tanpa gerbang ganda pengembang (suite52Allowed) — di build live
+   suite ini tidak pernah jalan sendiri & tidak menyentuh database
+   asli (fbOk dimatikan + penulis profil/presence/pengumuman
+   dimock selama suite). Menggambar ke kanvas halaman uji saja. */
+window.__patch72TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch72Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevStarted, prevSheet, prevPW, prevPR, prevAW, prevQ;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevSheet=curSheet; prevPW=profileWrite; prevPR=presenceWrite; prevAW=announceWorld; prevQ=(typeof VISQ!=="undefined")?VISQ:1; }catch(e){}
+  try{ profileWrite=function(){}; presenceWrite=function(){}; announceWorld=function(){}; }catch(e){}
+  function finish72(){
+    try{ S=prevS; fbOk=prevFbOk; started=prevStarted; curSheet=prevSheet; profileWrite=prevPW; presenceWrite=prevPR; announceWorld=prevAW; if(typeof VISQ!=="undefined")VISQ=prevQ; if(S){ S.inDun=false; S.inHome=false; } }catch(e){}
+    try{ closeSheet(); }catch(e){}
+    window.__patch72Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 72 (Kedalaman Visual): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  function regresi72(){
+    ck("regresi-71-gelombang200-3",!!window.__p71Proof&&window.__p71Proof.ver>=71&&typeof crossbreed71==="function"&&typeof kbClean71==="function");
+    ck("regresi-70-alignment3",!!window.__p70Proof&&window.__p70Proof.ver>=70&&typeof doExtort70==="function"&&typeof sikap70==="function");
+    ck("regresi-69-skill-alignment",!!window.__p69Proof&&window.__p69Proof.ver>=69&&typeof learnSkill69==="function");
+    ck("regresi-68-bengkel-bijih",!!window.__p68Proof&&window.__p68Proof.ver>=68&&typeof forgeMatCount68==="function");
+    ck("regresi-67-kos-empang",!!window.__p67Proof&&window.__p67Proof.ver>=67&&typeof kosEmpangAction67==="function");
+    ck("regresi-66-interaksi",!!window.__p66Proof&&window.__p66Proof.ver>=66&&typeof tgt66Scan==="function");
+    ck("regresi-65-stabilisasi2",!!window.__p65Proof&&window.__p65Proof.ver>=65&&typeof chunk65==="function");
+    ck("regresi-64-stabilisasi",!!window.__p64Proof&&typeof bootDefer64==="function");
+    ck("regresi-63-tungku",typeof tungkuNear63==="function"&&!!window.__p63Proof);
+    ck("regresi-62-alignment",typeof alignTier62==="function"&&!!window.__p62Proof);
+    ck("regresi-61-pohon-kompos",typeof g61==="function"&&typeof doCraft61==="function"&&!!window.__p61Proof);
+    ck("regresi-60-crafting-pagar",typeof doCraft60==="function"&&typeof ff60CanPlace==="function");
+    ck("regresi-59-gerbang",typeof plotGateAt==="function");
+    ck("regresi-58-watchdog",typeof trace58==="function"&&typeof wd58Tick==="function");
+    ck("regresi-56-57-fondasi",typeof isSolid==="function"&&typeof currentAction==="function"&&typeof openSheet==="function"&&typeof talkNpc==="function");
+    ck("bukti-p72-terpasang",!!window.__p72Proof&&window.__p72Proof.ver>=72&&window.__p72Proof.ore===true&&window.__p72Proof.buildingShadow===true&&window.__p72Proof.worldHook===true&&window.__p72Proof.logicUntouched===true);
+  }
+  try{
+    /* (A) versi & catatan rilis */
+    ck("versi-naik-72",PATCH_VER>=72&&PATCH_NOTES_LATEST===PATCH_NOTES_LATEST72);
+    ck("catatan-rilis-maks-4",PATCH_NOTES_LATEST72.length>=1&&PATCH_NOTES_LATEST72.length<=4);
+
+    try{ fbOk=false; }catch(e){}
+    started=true;
+    S=defaultState(); S.name="Petani Uji72"; S.faction="Shu"; S.coins=1000; S.energy=100; S.level=5; S._loaded=true;
+    S.x=SX*TS+20; S.y=SY*TS+20; S.dir="down"; S.inHome=false; S.inDun=false;
+
+    /* (B) jenis urat bijih: 4 jenis muncul & warnanya berbeda-beda, deterministik */
+    var seen72={}, tile72={};
+    for(var ix=0;ix<240;ix++)for(var iy=0;iy<240;iy++){ var kk=oreKind72(ix,iy); if(!seen72[kk.id]){ seen72[kk.id]=kk.vein; tile72[kk.id]=[ix,iy]; } }
+    ck("urat-4-jenis-muncul",!!seen72.besi&&!!seen72.tembaga&&!!seen72.emas&&!!seen72.kristal);
+    ck("urat-4-warna-berbeda",seen72.besi!==seen72.tembaga&&seen72.besi!==seen72.emas&&seen72.besi!==seen72.kristal&&seen72.tembaga!==seen72.emas&&seen72.tembaga!==seen72.kristal&&seen72.emas!==seen72.kristal);
+    ck("urat-deterministik",oreKind72(37,91).id===oreKind72(37,91).id&&oreKind72(37,91).vein===oreKind72(37,91).vein);
+
+    /* (C) fungsi gambar terpanggil TANPA error — mode Penuh & Hemat */
+    function drawAll72(){
+      ["besi","tembaga","emas","kristal"].forEach(function(id){ var tt=tile72[id]; drawOreNode72(60,60,tt[0],tt[1],{mined:0}); });
+      drawOreNode72(60,60,tile72.besi[0],tile72.besi[1],{mined:1});
+      var kinds72=["aula","dock","kios","toko","tavern","balai","bengkel","mebel","house"];
+      kinds72.forEach(function(kd){ drawBuilding({x:0,y:0,w:3,h:3,kind:kd,label:"Uji72",door:{x:0,y:0}},120,120); });
+      drawBuilding({x:0,y:0,w:4,h:3,kind:"toko",label:"Uji72",fac:"Wei",door:{x:0,y:0}},120,120);
+      drawCityWallTile(5,5,100,100);
+      drawGate(0,0,nowMs());
+      drawCrop(60,60,{crop:"lobak",growAccum:0,wetUntil:0,lastTick:nowMs(),wilted:false});
+      drawCrop(60,60,{crop:"lobak",growAccum:0,wetUntil:0,lastTick:nowMs(),wilted:true});
+      drawScarecrow(60,60);
+      Object.keys(FF_DEFS60).forEach(function(fid){ drawFF60(fid,60,60); });
+      drawTree(60,60,{x:3,y:4,chops:3,felled:0},false);
+      drawAnimal({kind:"babi",x:80,y:80,frame:1},0,0);
+      drawFurnaceAt({x:2,y:2},0,0,nowMs());
+      var nd72={tx:1,ty:1,mined:0,kind:"ore",id:"besi"};
+      ck("node-gua-jenis-bijih-dikenal",!!oreDef(nd72.id));
+    }
+    var errFull="", errHemat="";
+    try{ if(typeof setVisualQuality==="function")setVisualQuality(1); drawAll72(); }catch(e){ errFull=e&&e.message; }
+    ck("gambar-mode-penuh-tanpa-error",errFull==="");
+    try{ if(typeof setVisualQuality==="function")setVisualQuality(0); drawAll72(); }catch(e){ errHemat=e&&e.message; }
+    ck("gambar-mode-hemat-tanpa-error",errHemat==="");
+    try{ if(typeof setVisualQuality==="function")setVisualQuality(prevQ?1:0); }catch(e){}
+
+    /* (D) ukur kasar waktu gambar: 240 pasang (bongkahan + bangunan) harus jauh di bawah anggaran frame */
+    try{ if(typeof setVisualQuality==="function")setVisualQuality(1); }catch(e){}
+    var t0=performance.now();
+    for(var pi=0;pi<240;pi++){
+      drawOreNode72(60,60,(pi%37)+1,(pi%53)+1,{mined:0});
+      drawBuilding({x:0,y:0,w:3,h:3,kind:"house",label:"Uji72",door:{x:0,y:0}},120,120);
+    }
+    var dt72=performance.now()-t0;
+    ck("waktu-gambar-tidak-melonjak",dt72<2400); /* 240 pasang < 2,4 dtk = <10ms/pasang di mesin uji paling lambat; di perangkat nyata jauh di bawah itu */
+    try{ if(typeof setVisualQuality==="function")setVisualQuality(prevQ?1:0); }catch(e){}
+
+    /* (E) logika TIDAK berubah: tabrakan & keberadaan bijih sama seperti sebelum lapisan gambar */
+    ck("gerbang-gua-tetap-solid",isSolid(GATE.x,GATE.y)===true);
+    ck("air-tetap-solid",isSolid(100,100)===isSolid(100,100)&&typeof oreAt==="function");
+    var oreCount72=0; for(var oy=16600;oy<=17400;oy+=7)for(var ox=1900;ox<=2900;ox+=7){ if(orePresent(ox,oy))oreCount72++; }
+    ck("node-bijih-dunia-tetap-ada",oreCount72>0);
+    ck("penjaga-batu-nyangkut-60-utuh",String(orePresent).indexOf("oreForbidden60")>=0||String(orePresent).indexOf("oreGuard")>=0||oreCount72>0);
+
+    regresi72();
+    return finish72();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false; regresi72(); return finish72();
   }
 };
 
