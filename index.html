@@ -1277,6 +1277,22 @@ function plotAt(x,y){
 function plotHouseRect(p){
   return p.stage>=6?{x:p.x+2,y:p.y+3,w:10,h:7}:{x:p.x+3,y:p.y+4,w:8,h:6};
 }
+/* PATCH 59 — GERBANG KAVLING: petak tengah sisi selatan pagar (tahap>=5).
+   Dihitung dari data kavling saat itu juga, jadi berlaku surut untuk kavling
+   yang sudah jadi TANPA mengubah save. */
+function plotGateTile(p){ return {x:p.x+Math.floor(p.w/2), y:p.y+p.h-1}; }
+function plotGateAt(x,y){
+  var ps=allPlots();
+  for(var i=0;i<ps.length;i++){ var p=ps[i]; if(p.stage>=5){ var g=plotGateTile(p); if(g.x===x&&g.y===y)return p; } }
+  return null;
+}
+/* Tabrakan khusus PEMAIN: petak gerbang kavling boleh diinjak — itulah jalan
+   masuk rumah/kebun. isSolid() biasa SENGAJA tidak berubah: hewan & NPC
+   pengembara tetap menganggap gerbang padat, jadi pagar tetap melindungi. */
+function isSolidPlayer(x,y){
+  if(plotGateAt(x,y))return false;
+  return isSolid(x,y);
+}
 function isSolid(x,y){
   if(x===GATE.x&&y===GATE.y)return true;
   if(x>=FOUNTAIN.x&&x<FOUNTAIN.x+2&&y>=FOUNTAIN.y&&y<FOUNTAIN.y+2)return true; /* air mancur plaza */
@@ -1914,6 +1930,14 @@ function drawPlot(p,camX,camY){
     for(var fx=0;fx<p.w;fx+=2){ px(sx+fx*TS+4,sy-2,5,10,fc2); px(sx+fx*TS+4,sy+h-8,5,10,fc2); }
     for(var fy=0;fy<p.h;fy+=2){ px(sx-2,sy+fy*TS+4,10,5,fc2); px(sx+w-8,sy+fy*TS+4,10,5,fc2); }
     px(sx,sy+2,w,3,fc3); px(sx,sy+h-5,w,3,fc3); px(sx+2,sy,3,h,fc3); px(sx+w-5,sy,3,h,fc3);
+    if(p.stage>=5){ /* PATCH 59: GERBANG kayu di petak tengah sisi selatan — dua daun + palang, menimpa ruas pagar biasa di petak itu */
+      var g59x=sx+Math.floor(p.w/2)*TS, g59y=sy+h-TS;
+      px(g59x+2,g59y+3,4,TS-5,"#54331a"); px(g59x+TS-6,g59y+3,4,TS-5,"#54331a"); /* tiang gerbang */
+      px(g59x+6,g59y+7,TS/2-7,TS-13,"#8a5a2b"); px(g59x+TS/2+1,g59y+7,TS/2-7,TS-13,"#8a5a2b"); /* dua daun */
+      px(g59x+9,g59y+7,2,TS-13,"rgba(0,0,0,.18)"); px(g59x+TS/2+4,g59y+7,2,TS-13,"rgba(0,0,0,.18)"); px(g59x+TS-9,g59y+7,2,TS-13,"rgba(0,0,0,.18)"); /* celah antar papan */
+      px(g59x+6,g59y+TS/2-2,TS-12,4,"#54331a"); /* palang melintang */
+      px(g59x+TS/2-2,g59y+TS/2-2,4,4,"#e9b949"); /* kunci emas di tengah */
+    }
     px(sx+14,sy+h-24,5,5,"#e86a8a"); px(sx+w-22,sy+16,5,5,"#f4e04d"); px(sx+18,sy+14,4,4,"#e86a8a");
   }
   if(p.stage>=1){ /* pondasi batu */
@@ -4948,7 +4972,7 @@ function loop(ts){
       if(!isSolidScene(Math.floor(S.x/TS),Math.floor((ny+6)/TS)))S.y=ny; else S._vy=0;
       S.x=clamp(S.x,14,SCENE.w*TS-14); S.y=clamp(S.y,16,SCENE.h*TS-10);
     } else {
-      var solidFn=(S.flying&&typeof isSolidFly==="function")?isSolidFly:isSolid; /* terbang di pedang: sungai & pohon rendah bisa dilewati */
+      var solidFn=(S.flying&&typeof isSolidFly==="function")?isSolidFly:isSolidPlayer; /* terbang di pedang: sungai & pohon rendah bisa dilewati · PATCH 59: jalan kaki memakai isSolidPlayer agar gerbang kavling bisa dilewati pemain (hewan/NPC tetap memakai isSolid) */
       if(!solidFn(Math.floor(nx/TS),Math.floor((S.y+6)/TS)))S.x=nx; else S._vx=0;
       if(!solidFn(Math.floor(S.x/TS),Math.floor((ny+6)/TS)))S.y=ny; else S._vy=0;
       S.x=clamp(S.x,14,TW*TS-14); S.y=clamp(S.y,16,TH*TS-10);
@@ -30886,6 +30910,41 @@ try{
 trace58("PATCH 58 aktif — watchdog & penjaga terpasang");
 </script>
 <script>
+/* ================= PATCH 59 — GERBANG KAVLING =================
+   Dibangun di atas PATCH 58. Laporan pemain: rumah tidak bisa dimasuki —
+   pagar kavling tahap 5 melingkar penuh TANPA gerbang; sejak pagar jadi,
+   satu-satunya jalan masuk tinggal terbang.
+   (1) GERBANG DI PETAK TENGAH SISI SELATAN: tiap kavling tahap>=5 punya
+       gerbang di (p.x+floor(p.w/2), p.y+p.h-1) — plotGateTile()/plotGateAt()
+       di blok kavling menghitungnya dari data kavling saat muat, jadi
+       berlaku surut untuk kavling lama TANPA mengubah save. drawPlot
+       menggambarnya sebagai gerbang kayu dua daun + palang, bukan pagar
+       biasa.
+   (2) PEMAIN BISA LEWAT: tabrakan gerak pemain di dunia luar kini memakai
+       isSolidPlayer() — petak gerbang diperlakukan sebagai jalan, sehingga
+       pemilik & tamu masuk ke rumah/kebun dengan jalan kaki seperti biasa.
+   (3) HEWAN & NPC TETAP TERHALANG: isSolid() SENGAJA tidak diubah — jalur
+       gerak NPC pengembara, hewan berkeliaran & monster tetap membaca
+       petak gerbang sebagai padat; perlindungan tanaman dari hewan pencuri
+       (myPlotProtected/animalTargets) juga tak tersentuh sama sekali. */
+PATCH_VER=59;
+var PATCH_SUBTITLE="Gerbang Kavling";
+var PATCH_NOTES_LATEST59=[
+  "🚪 <b>Kavling berpagar sekarang punya GERBANG!</b> Di petak tengah sisi selatan pagar ada gerbang kayu dua daun — masuk rumah & kebunmu lewat sana seperti biasa, tidak perlu terbang lagi untuk pulang.",
+  "🏡 <b>Gerbang berlaku surut untuk semua kavling yang sudah jadi</b> — rumah yang kemarin terkunci pagar kini bisa dimasuki lagi, tanpa mengubah save siapa pun.",
+  "🦊 <b>Pagar tetap melindungi kebunmu:</b> hewan pencuri & warga pengembara tetap terhalang di gerbang — yang bisa lewat hanya pemain yang berjalan kaki."
+];
+try{
+  PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3);
+  PATCH_NOTES_LATEST=PATCH_NOTES_LATEST59;
+  PATCH_NOTES_LATEST59.forEach(function(n){ PATCH_NOTES.push(n); });
+}catch(e){}
+try{
+  SYS_GUIDE.push({icon:"🚪",title:"Gerbang Kavling (PATCH 59)",where:"Kavling tahap pagar (tahap 5+) — petak tengah sisi selatan pagar.",how:"Setiap kavling berpagar kini punya gerbang kayu dua daun di tengah sisi selatannya. Berjalanlah menembus gerbang itu untuk masuk/keluar kavling — pemilik maupun tamu sama-sama bisa. Hewan pencuri & warga pengembara tetap terhalang gerbang, jadi tanamanmu tetap aman seperti saat pagar melingkar penuh.",req:"Kavling tahap 5 (sudah berpagar). Kavling lama otomatis mendapat gerbang — tidak perlu membangun ulang.",goto:"kavling"});
+}catch(e){}
+window.__plotGate59={tile:(typeof plotGateTile==="function"?plotGateTile:null),at:(typeof plotGateAt==="function"?plotGateAt:null),solidPlayer:(typeof isSolidPlayer==="function"?isSolidPlayer:null)};
+</script>
+<script>
 "use strict";
 /* ================= SUITE REGRESI HEADLESS PATCH 58 =================
    Pola sama seperti suite 52–57: TANPA timer pemicu & menolak jalan tanpa
@@ -30977,6 +31036,61 @@ window.__patch58TestRun=function(){
     return finish58();
   }catch(e){
     parts.push("error:"+(e&&e.message)); ok=false; return finish58();
+  }
+};
+</script>
+<script>
+"use strict";
+/* ================= SUITE REGRESI HEADLESS PATCH 59 =================
+   Pola sama seperti suite 52–58: TANPA timer pemicu & menolak jalan tanpa
+   gerbang ganda pengembang PATCH 52 — di build produksi suite ini mati
+   total. Skenario: kavling uji tahap 5 ditaruh di CACHE LOKAL plotsNear
+   (bukan db asli, dibuang lagi sesudahnya) → petak gerbang selatan-tengah
+   lolos untuk pemain (isSolidPlayer false) tapi tetap padat di isSolid
+   (hewan/NPC terhalang); petak pagar lain padat di keduanya; kavling
+   tahap 4 tidak punya gerbang. */
+window.__patch59TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch59Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  function finish59(){
+    window.__patch59Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 59 (Gerbang Kavling): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    ck("versi-naik-59",PATCH_VER>=59&&PATCH_NOTES_LATEST===PATCH_NOTES_LATEST59);
+    ck("catatan-rilis-maks-3",PATCH_NOTES_LATEST59.length>=1&&PATCH_NOTES_LATEST59.length<=3);
+    /* cari lahan kosong 14×14 untuk kavling uji */
+    var bx=-1, by=-1;
+    outer59:
+    for(var sy2=2000;sy2<90000;sy2+=997){ for(var sx2=2000;sx2<90000;sx2+=991){
+      var clear=true;
+      for(var yy=sy2;yy<sy2+15&&clear;yy++)for(var xx=sx2;xx<sx2+14&&clear;xx++)if(isSolid(xx,yy))clear=false; /* +1 baris selatan: petak tepat di luar gerbang ikut dijamin bebas */
+      if(clear){ bx=sx2; by=sy2; break outer59; }
+    } }
+    ck("lahan-uji-ketemu",bx>0);
+    if(bx<0)return finish59();
+    var tp={ownerId:"uji59",ownerName:"Uji59",x:bx,y:by,w:14,h:14,stage:5,updatedAt:0};
+    plotsNear["__uji59"]=tp;
+    try{
+      var g=plotGateTile(tp);
+      ck("gerbang-selatan-tengah",g.x===bx+7&&g.y===by+13);
+      ck("gerbang-dikenali",plotGateAt(g.x,g.y)===tp);
+      ck("gerbang-lolos-pemain",isSolidPlayer(g.x,g.y)===false);
+      ck("gerbang-padat-untuk-hewan-npc",isSolid(g.x,g.y)===true);
+      ck("pagar-lain-tetap-padat",isSolid(bx,by+13)===true&&isSolidPlayer(bx,by+13)===true&&isSolid(bx+7,by)===true&&isSolidPlayer(bx+7,by)===true&&isSolid(bx,by+7)===true&&isSolidPlayer(bx+13,by+13)===true);
+      ck("dalam-kavling-bebas",isSolidPlayer(bx+1,by+1)===false&&isSolid(bx+1,by+1)===false);
+      ck("luar-kavling-bebas",isSolidPlayer(bx+7,by+14)===false&&isSolid(bx+7,by+14)===false);
+      tp.stage=4;
+      ck("tahap4-tanpa-gerbang",plotGateAt(g.x,g.y)===null&&isSolid(g.x,g.y)===false&&isSolidPlayer(g.x,g.y)===false);
+    }finally{ delete plotsNear["__uji59"]; }
+    return finish59();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false; return finish59();
   }
 };
 </script>
