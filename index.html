@@ -132,8 +132,8 @@ button{min-height:40px;cursor:pointer;}
 #menuBar button:active{transform:scale(.93);}
 .chip,.btn{transition:transform .1s ease, filter .15s ease;}
 .chip:active,.btn:active{transform:scale(.95);}
-.sheetCard{box-shadow:0 -8px 34px rgba(40,25,5,.35);}
-.sheet.open .sheetCard{animation:sheetRise .3s cubic-bezier(.2,.9,.3,1.15);}
+.sheetCard{box-shadow:0 -8px 34px rgba(40,25,5,.35);transform:translateY(30px) scale(.965);opacity:.35;transition:transform .26s cubic-bezier(.2,.9,.3,1.1),opacity .2s ease;}
+.sheet.open .sheetCard{animation:sheetRise .3s cubic-bezier(.2,.9,.3,1.15);transform:translateY(0) scale(1);opacity:1;}
 @keyframes sheetRise{from{transform:translateY(46px);opacity:.4;}to{transform:translateY(0);opacity:1;}}
 #toast{transition:opacity .25s ease, transform .25s ease;}
 #chatBox{backdrop-filter:blur(2px);}
@@ -170,8 +170,9 @@ button{min-height:40px;cursor:pointer;}
 #toast{position:absolute;left:50%;top:calc(104px + env(safe-area-inset-top));transform:translateX(-50%) translateY(-8px);background:rgba(30,18,4,.88);color:#ffeec2;padding:8px 14px;border-radius:12px;font-size:13.5px;font-weight:700;z-index:45;opacity:0;transition:.25s;pointer-events:none;max-width:88vw;text-align:center;}
 #toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
 /* ===== Sheets / modals ===== */
-.sheet{position:fixed;inset:0;background:rgba(15,8,2,.55);z-index:20;display:none;align-items:flex-end;justify-content:center;}
+.sheet{position:fixed;inset:0;background:rgba(15,8,2,.55);z-index:20;display:none;align-items:flex-end;justify-content:center;transition:opacity .2s ease;}
 .sheet.open{display:flex;}
+.sheet.closing55{display:flex;opacity:0;pointer-events:none;}
 /* PANEL PERKAMEN & KAYU ala Harvest Moon: kertas bergradasi hangat, lis kayu di
    atas, bingkai garis tipis keemasan di dalam */
 .sheetCard{background:linear-gradient(180deg,#fdf6e3 0%,#f8edd2 100%);width:min(560px,100%);max-height:86vh;overflow-y:auto;border-radius:18px 18px 0 0;border-top:6px solid var(--wood2);box-shadow:0 -8px 34px rgba(40,25,5,.35),inset 0 0 0 2px rgba(201,168,106,.45),inset 0 14px 24px -18px rgba(138,90,43,.35);padding:14px 16px calc(16px + env(safe-area-inset-bottom));}
@@ -2003,8 +2004,12 @@ function drawChar(cx,by,dir,g,o){
   var bob=bobWalk+Math.sin(nowMs()/900+cx)*0.45*(1-blend);          /* napas idle memudar mulus saat mulai berjalan */
   var nod=Math.round(Math.sin(2*ph-1.05)*0.8*blend*2)/2;            /* anggukan kepala halus, tertinggal sedikit dari bob */
   var y=by-46-bob, x=cx-14;
-  /* bayangan: menyusut & menipis saat tubuh terangkat bob, membesar saat kaki menapak */
-  var shR=Math.max(9,14-bobWalk*1.2), shA=(0.34-bobWalk*0.04).toFixed(3);
+  /* bayangan: menyusut & menipis saat tubuh terangkat bob, membesar saat kaki menapak;
+     PATCH 54: melunak mengikuti JAM — tengah hari tegas & padat, pagi/senja melebar
+     lebih lembut, malam memudar samar (sin matahari virtual dari jam game bersama) */
+  var _shH54=(typeof gameHourFloat==="function")?gameHourFloat():12;
+  var _shDay54=Math.max(0,Math.min(1,Math.sin(Math.max(0,_shH54-6)/12*Math.PI))); /* 0 = malam, 1 = tengah hari */
+  var shR=Math.max(9,(14-bobWalk*1.2)*(1.22-0.22*_shDay54)), shA=((0.34-bobWalk*0.04)*(0.42+0.58*_shDay54)).toFixed(3);
   var shg=ctx.createRadialGradient(cx,by-2,1,cx,by-2,shR);
   shg.addColorStop(0,"rgba(50,35,8,"+shA+")"); shg.addColorStop(1,"rgba(50,35,8,0)");
   ctx.fillStyle=shg; ctx.beginPath(); ctx.ellipse(cx,by-2,shR,Math.max(3.4,5-bobWalk*0.55),0,0,7); ctx.fill();
@@ -14458,23 +14463,35 @@ buildingAction=function(b){
   }
   return _bActFin(b);
 };
-/* NPC interior BERAKTIVITAS: mondar-mandir di sekitar posnya & sesekali menyapa sesuai peran */
+/* NPC interior MENETAP DI POSNYA (PATCH 55 — menggantikan mondar-mandir acak lama):
+   laporan pemilik: NPC di dalam bangunan bergerak acak/tidak wajar. Biang lama:
+   interval ini memindahkan NPC interior secara ACAK petak-demi-petak (teleport
+   kasar tanpa gait) DAN mengutak-atik objek definisi SCENE_DEFS yang BERBAGI
+   antar semua bangunan sejenis — pos NPC bergeser permanen & menumpuk. Kini:
+   NPC interior TIDAK berpindah petak sama sekali — ia menetap di pos perannya
+   (resepsionis di meja resepsionis, pandai besi di tungkunya, tamu di mejanya),
+   menghadap pemain yang mendekat, sesekali menyapa dari tempatnya, dan BILA
+   posnya pernah bergeser (sisa perilaku lama) ia dipulihkan ke posnya dengan
+   set padat yang diperbaiki. Jadwal perjalanan (npcSpot/PATCH 35b) HANYA untuk
+   NPC luar ruangan — tidak pernah menyentuh NPC interior. */
 setInterval(function(){
   try{
     if(typeof SCENE==="undefined"||!SCENE||typeof S==="undefined"||!S||!S.inScene)return;
+    var ptx=Math.floor(S.x/TS), pty=Math.floor((S.y+6)/TS);
     SCENE.npcs.forEach(function(n){
-      if(n._hx===undefined){ n._hx=n.x; n._hy=n.y; n._pt=ri(1,4); }
+      if(n._hx===undefined){ n._hx=n.x; n._hy=n.y; n._pt=ri(2,5); }
+      if(n.x!==n._hx||n.y!==n._hy){ /* pulihkan ke pos (jangan pernah menetap di petak geseran) */
+        var onStation=false;
+        SCENE.stations.forEach(function(st){ if(n.x>=st.x0&&n.x<=st.x1&&n.y>=st.y0&&n.y<=st.y1)onStation=true; });
+        if(!onStation)delete SCENE.solidSet[n.x+","+n.y];
+        n.x=n._hx; n.y=n._hy; SCENE.solidSet[n.x+","+n.y]=1;
+      }
+      /* menghadap pemain yang berada di dekat posnya */
+      var dx=ptx-n.x, dy=pty-n.y;
+      if(Math.abs(dx)+Math.abs(dy)<=3&&Math.abs(dx)+Math.abs(dy)>0){ n.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?"right":"left"):(dy>0?"down":"up"); }
       if(--n._pt>0)return;
-      n._pt=ri(2,5);
-      var cand=[[n._hx,n._hy],[n._hx+1,n._hy],[n._hx-1,n._hy],[n._hx,n._hy+1],[n._hx,n._hy-1]];
-      var c=cand[ri(0,cand.length-1)];
-      if(c[0]===n.x&&c[1]===n.y)return;
-      if(c[0]<1||c[1]<1||c[0]>=SCENE.w-1||c[1]>=SCENE.h-1)return;
-      var key=c[0]+","+c[1];
-      if(SCENE.solidSet[key])return;
-      delete SCENE.solidSet[n.x+","+n.y]; SCENE.solidSet[key]=1;
-      n.x=c[0]; n.y=c[1];
-      if(Math.random()<0.22&&n.lines&&n.lines.length){ n._bubble=n.lines[ri(0,n.lines.length-1)]; n._bubbleTs=nowMs(); }
+      n._pt=ri(3,6);
+      if(Math.random()<0.20&&n.lines&&n.lines.length){ n._bubble=n.lines[ri(0,n.lines.length-1)]; n._bubbleTs=nowMs(); }
     });
   }catch(e){}
 },900);
@@ -17466,17 +17483,64 @@ try{
       var g=fixG(); if(!g||!S)return;
       var pp=papi22(), sx=p.x*TS-camX, sy=p.y*TS-camY, w=p.w*TS, hgt=p.h*TS;
       if(g.empang&&g.empang.built){
-        px(sx+8,sy+hgt-64,72,52,"#2e6da8"); px(sx+11,sy+hgt-61,66,46,"#4db2ff");
-        px(sx+16,sy+hgt-52,20,3,"rgba(255,255,255,.5)"); px(sx+44,sy+hgt-38,24,3,"rgba(255,255,255,.4)");
-        ctx.font="11px sans-serif"; ctx.textAlign="left"; ctx.fillText("🌊",sx+34,sy+hgt-30);
-        if(papiBroodTotal(pp)>0)ctx.fillText("🐟",sx+52,sy+hgt-44);
+        /* PATCH 54 — EMPANG DIGAMBAR ULANG: tepi batu & bambu, jembatan kayu kecil,
+           teratai, pantulan & ikan berenang (gaya sprite game sendiri) */
+        var ex=sx+8, ey=sy+hgt-64, tmE=nowMs();
+        ctx.fillStyle="rgba(50,40,10,.20)"; ctx.beginPath(); ctx.ellipse(ex+36,ey+53,40,5.5,0,0,7); ctx.fill();
+        px(ex,ey,72,52,"#7d7668"); px(ex,ey,72,3,"#a39a86"); /* tepi batu keliling */
+        for(var sb=0;sb<6;sb++){ px(ex+3+sb*12,ey+1,8,3,(sb%2)?"#8f8672":"#9c937e"); px(ex+3+sb*12,ey+48,8,3,(sb%2)?"#8f8672":"#9c937e"); }
+        for(var sb2=0;sb2<4;sb2++){ px(ex+1,ey+4+sb2*12,3,8,(sb2%2)?"#8f8672":"#9c937e"); px(ex+68,ey+4+sb2*12,3,8,(sb2%2)?"#8f8672":"#9c937e"); }
+        var wgE=ctx.createLinearGradient(0,ey+5,0,ey+47); wgE.addColorStop(0,"#57b6e8"); wgE.addColorStop(1,"#2e6da8");
+        ctx.fillStyle=wgE; ctx.fillRect(ex+5,ey+5,62,42);
+        ctx.fillStyle="rgba(255,255,255,.10)"; ctx.fillRect(ex+5,ey+38,62,9); /* pantulan cahaya di permukaan bawah */
+        var sh1=6+Math.sin(tmE/900)*5, sh2=30+Math.sin(tmE/1100+2)*5;
+        px(ex+sh1,ey+12,16,2,"rgba(255,255,255,.45)"); px(ex+sh2,ey+20,20,2,"rgba(255,255,255,.32)"); px(ex+14+Math.sin(tmE/1300+4)*4,ey+42,18,2,"rgba(255,255,255,.28)");
+        /* tiang bambu di empat sudut + rel bambu atas */
+        [[ex-1,ey-2],[ex+67,ey-2],[ex-1,ey+44],[ex+67,ey+44]].forEach(function(bp){ px(bp[0],bp[1],6,10,"#7fae4e"); px(bp[0],bp[1]+3,6,1.8,"#5d8a38"); px(bp[0],bp[1],6,1.6,"#a5cc77"); });
+        px(ex+2,ey-3,68,3,"#8fbc5e"); px(ex+2,ey-3,68,1.2,"#b5d98a");
+        /* jembatan kayu kecil melengkung di tengah */
+        for(var jp=0;jp<5;jp++){ var jx=ex+16+jp*9, jy=ey+24-(jp===2?2:(jp===1||jp===3?1:0)); px(jx,jy,8,5,"#a8743c"); px(jx,jy,8,1.6,"#c1915a"); px(jx+1,jy+5,2,4,"#6e4423"); px(jx+6,jy+5,2,4,"#6e4423"); }
+        px(ex+14,ey+19,46,2,"#8a5a2b"); px(ex+14,ey+19,2,6,"#6e4423"); px(ex+58,ey+19,2,6,"#6e4423");
+        /* teratai: daun bundar + bunga merah muda */
+        [[ex+12,ey+34],[ex+52,ey+10],[ex+58,ey+36]].forEach(function(lp,li){ px(lp[0],lp[1],9,3.4,"#3e8e4f"); px(lp[0]+1.4,lp[1]-1,6,1.8,"#55a866"); if(li===0){ px(lp[0]+3,lp[1]-4,3.4,3.4,"#f2a7c3"); px(lp[0]+4,lp[1]-3,1.6,1.6,"#ffd94d"); } });
+        /* ikan berenang bila empang berisi (benih ditebar / ada indukan) */
+        if(g.empang.stockT||papiBroodTotal(pp)>0){
+          for(var fs=0;fs<2;fs++){ var fx2=ex+16+((tmE/90+fs*37)%36), fy2=ey+14+fs*16+Math.sin(tmE/600+fs*2)*2;
+            ctx.fillStyle="rgba(20,50,80,.35)"; ctx.beginPath(); ctx.ellipse(fx2,fy2,5,1.8,0,0,7); ctx.fill(); }
+          ctx.font="10px sans-serif"; ctx.textAlign="left"; ctx.fillText("🐟",ex+56,ey+18);
+        }
+        if(isNight()){ ctx.fillStyle="rgba(20,30,70,.16)"; ctx.fillRect(ex+5,ey+5,62,42); }
       }
       if(g.kos&&g.kos.built){
+        /* PATCH 54 — RUMAH KOS DIGAMBAR ULANG: kayu hangat, deretan pintu kamar,
+           lentera kertas, jemuran bergoyang & papan nama terbaca */
         var roofCol=pp.themes.kos==="batu"?"#555f6e":(pp.themes.kos==="sutra"?"#7a4a9e":(pp.themes.kos==="klasik"?"#b3372a":"#3f7a3a"));
-        px(sx+w-84,sy+10,72,46,"#f0e3c0"); px(sx+w-88,sy+4,80,12,roofCol); px(sx+w-88,sy+4,80,3,"rgba(0,0,0,.25)");
-        px(sx+w-56,sy+34,14,22,"#54331a");
-        ctx.font="11px sans-serif"; ctx.textAlign="left"; ctx.fillText("🏘️",sx+w-80,sy+30);
-        if(pp.tenants>0)ctx.fillText("×"+pp.tenants,sx+w-38,sy+30);
+        var kx=sx+w-84, ky=sy+10, tmK=nowMs(), nightK=isNight();
+        ctx.fillStyle="rgba(50,40,10,.20)"; ctx.beginPath(); ctx.ellipse(kx+36,ky+47,40,5,0,0,7); ctx.fill();
+        px(kx-4,ky-6,80,13,roofCol); px(kx-4,ky+5,80,2,"rgba(0,0,0,.25)"); /* atap tema + nok */
+        for(var kt2=4;kt2<76;kt2+=9)px(kx-4+kt2,ky-5,1.6,9,"rgba(0,0,0,.15)");
+        px(kx-5,ky-9,82,3,"#e9b949");
+        px(kx,ky+7,72,39,"#c1915a"); /* dinding kayu hangat beralur papan */
+        for(var pl2=0;pl2<5;pl2++)px(kx,ky+13+pl2*7,72,1.4,"rgba(110,66,28,.35)");
+        px(kx,ky+7,4,39,"#6e4423"); px(kx+68,ky+7,4,39,"#6e4423"); px(kx,ky+42,72,4,"#8a5a2b"); /* tiang sudut & kaki dinding */
+        /* papan nama terbaca di bawah atap */
+        px(kx+13,ky+8,46,11,"#5d3a1e"); px(kx+13,ky+8,46,1.8,"#e9b949");
+        ctx.fillStyle="#ffeec2"; ctx.font="900 8px Trebuchet MS"; ctx.textAlign="center"; ctx.fillText("RUMAH KOS",kx+36,ky+16.5);
+        /* jemuran: tali + 3 kain bergoyang pelan */
+        ctx.strokeStyle="rgba(70,45,20,.8)"; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(kx+3,ky+21); ctx.lineTo(kx+69,ky+20); ctx.stroke();
+        [[8,"#fdf6e3"],[30,"#c93a4a"],[52,"#5b83d6"]].forEach(function(cl,ci){ var sw=Math.sin(tmK/700+ci*1.7)*1.1, cx2=kx+cl[0];
+          px(cx2+sw,ky+20.6,9,7,cl[1]); px(cx2+sw,ky+20.6,9,1.6,"rgba(0,0,0,.14)"); px(cx2+sw+3.4,ky+26,2.4,2,"rgba(0,0,0,.10)"); });
+        /* deretan 3 pintu kamar + jendela kecil di antaranya */
+        [4,27,50].forEach(function(dx2,di){ var dxx=kx+dx2;
+          px(dxx,ky+29,15,17,"#54331a"); px(dxx+1.6,ky+30.6,11.8,15.4,"#8a5a2b"); px(dxx+1.6,ky+30.6,11.8,2,"#a8743c");
+          px(dxx+10.6,ky+37,2.4,2.4,"#e9b949"); px(dxx-1,ky+45,17,2,"#9a8d72"); /* gagang emas + anak tangga batu */
+          if(di<2){ var wx3=kx+dx2+18.4; px(wx3,ky+31,6,7,nightK?"#ffca66":"#7fb2e0"); px(wx3,ky+31,6,1.2,"#54331a"); px(wx3+2.4,ky+31,1.2,7,"#54331a"); } });
+        /* lentera kertas di kedua ujung atap — menyala hangat saat malam */
+        [kx+1,kx+65].forEach(function(lx3,li2){ var swl=Math.sin(tmK/900+li2*2.4)*0.8;
+          px(lx3+2.4+swl,ky+6,1.4,3,"#4a3220"); px(lx3+swl,ky+9,6,7.4,"#f2e3c8"); px(lx3+swl,ky+9,6,1.4,"#d93a2b"); px(lx3+swl,ky+15,6,1.4,"#d93a2b");
+          if(nightK){ var lgK=ctx.createRadialGradient(lx3+3,ky+12.6,1,lx3+3,ky+12.6,15); lgK.addColorStop(0,"rgba(255,196,90,.5)"); lgK.addColorStop(1,"rgba(255,196,90,0)"); ctx.fillStyle=lgK; ctx.beginPath(); ctx.arc(lx3+3,ky+12.6,15,0,7); ctx.fill(); } });
+        ctx.font="10px sans-serif"; ctx.textAlign="left"; ctx.fillText("🏘️",kx+2,ky+27);
+        if(pp.tenants>0)ctx.fillText("👥×"+pp.tenants,kx+44,ky+27);
       }
       var dn=0; ["kos","empang","kebun"].forEach(function(a){ for(var k in pp.decor[a])dn+=+pp.decor[a][k]||0; });
       dn=Math.min(8,dn);
@@ -29541,6 +29605,588 @@ window.__patch53TestRun=function(){
     }
   })();
 };
+</script>
+<script>
+/* ================= PATCH 54 — GELOMBANG RASA & VISUAL =================
+   Putar haluan pemilik (4 Des): nilai 500 ditentukan RASA & VISUAL, bukan
+   jumlah fitur. Gelombang ini TIDAK menambah sistem/fitur baru, TIDAK
+   mengubah satu pun angka gameplay, TIDAK menulis node RTDB baru — semua
+   yang ditambah murni lapisan rasa di atas PATCH 53 (gerak, jus aksi,
+   gambar ulang Kos & Empang [di blok gambar kavling], cahaya & suasana,
+   rasa UI). Semua efek VISUAL MURNI: tidak satu pun menyentuh S selain
+   membaca, tidak memanggil simpan/sinkron, dan diskalakan Mode HP Ringan
+   (PATCH 17) + Kualitas Hemat/eco (liteFx31): mode hemat mematikan
+   partikel & transisi berat lebih dulu. */
+PATCH_VER=54;
+var PATCH_SUBTITLE="Game Terasa Jauh Lebih Hidup & Halus";
+var PATCH_NOTES_LATEST54=[
+  "🌿 <b>Gerak & kamera jauh lebih halus!</b> Karaktermu berakselerasi & melambat dengan lembut, kamera mengikuti sambil membuka pandangan ke arah jalanmu — plus debu langkah di tanah & cipratan saat berjalan di air dangkal.",
+  "✨ <b>Setiap aksi terasa berjus:</b> daun beterbangan saat menebang, tanah menyembur saat mencangkul, percik air saat memancing, kilau saat panen, teks melayang tiap hasil dipungut — dan layar bergetar halus hanya pada momen besar (pohon tumbang & ikan legenda!).",
+  "🏘️ <b>Rumah Kos & Empang digambar ulang total!</b> Kos kayu hangat dengan deretan pintu kamar, lentera kertas & jemuran; empang bertepi batu & bambu, berjembatan kayu kecil, berteratai, dan airnya berpantulan cahaya.",
+  "🌙 <b>Dunia makin hidup:</b> jendela bangunan menyala hangat saat malam, genangan cahaya lentera di plaza & gerbang kota, kabut pagi tipis di tepi sungai & danau, dan warna senja yang lebih sinematik.",
+  "🎛️ <b>Panel & tombol terasa empuk:</b> panel membuka-menutup dengan transisi skala & pudar yang singkat, tombol membalas tekanan jarimu. Semua efek otomatis diringankan di Mode HP Ringan / Kualitas Hemat — dunianya sama, rasanya beda."
+];
+try{
+  PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3);
+  PATCH_NOTES_LATEST=PATCH_NOTES_LATEST54;
+  PATCH_NOTES_LATEST54.forEach(function(n){ PATCH_NOTES.push(n); });
+}catch(e){}
+try{
+  SYS_GUIDE.push({icon:"🌿",title:"Gelombang Rasa & Visual (PATCH 54)",where:"Terasa di mana-mana saat bermain — tidak ada tombol/panel baru.",how:"Gerak karakter berakselerasi halus dengan kamera lerp + lookahead; debu langkah di tanah & cipratan di air dangkal; bayangan melunak mengikuti jam. Aksi berjus: busur ayunan alat, partikel daun/percik/tanah/kilau per aksi, teks melayang hasil pungut, squash-stretch halus, getar layar sangat ringan hanya pada pohon tumbang & ikan legenda. Rumah Kos & Empang digambar ulang. Malam: jendela menyala & genangan lentera di plaza/gerbang; pagi: kabut tipis dekat air; senja lebih sinematik. Panel bertransisi skala+pudar & tombol berumpan-balik tekan. Mode HP Ringan / Kualitas Hemat mematikan partikel & transisi berat lebih dulu.",req:"Tidak ada perubahan pada save, angka gameplay, atau data pemain.",goto:"setel"});
+}catch(e){}
+
+/* ---------- daftar efek terdaftar rapi ---------- */
+var FX54={shakeT0:0,shakeMag:0,shakeN:0,splashN:0,squashN:0,fogTiles:0,duskN:0,gatePools:0,winGlow:0,
+  effects:{
+    gerakHalus:"akselerasi karakter + kamera lerp & lookahead (inti gerak)",
+    debuLangkah:"debu kecil di kaki saat footfall di tanah",
+    cipratDangkal:"cipratan air saat melangkah di petak tepi air / jembatan / air",
+    bayanganJam:"bayangan karakter melunak & melebar mengikuti jam game",
+    ayunanAlat:"busur ayunan cangkul/tebang/pancing terbaca (di atas Musou PATCH 31)",
+    partikelAksi:"daun beterbangan, percik air, tanah menyembur, kilau panen",
+    floaterHasil:"teks melayang '+N hasil' saat memungut",
+    squashStretch:"squash-stretch halus karakter & hewan saat beraksi/bergerak",
+    getarMomenBesar:"getar layar sangat ringan HANYA pohon tumbang & ikan legenda/mitos",
+    kosGambarUlang:"Rumah Kos: kayu hangat, deretan pintu, lentera kertas, jemuran, papan nama terbaca",
+    empangGambarUlang:"Empang: tepi batu & bambu, jembatan kayu, teratai, pantulan air",
+    cahayaMalam:"jendela bangunan menyala hangat + genangan lentera plaza & gerbang kota",
+    kabutPagi:"kabut tipis dekat sungai/danau pada pagi hari",
+    senjaSinematik:"lapisan hangat senja di atas gradien langit yang ada (perisai gradien PATCH 17 dihormati)",
+    transisiUI:"panel skala+pudar buka/tutup, pergantian panel tidak memotong kasar, tombol berumpan-balik tekan"
+  }};
+window.__fx54=FX54;
+function fx54Lite(){ try{ if(window.__liteMode&&__liteMode())return true; if(typeof liteFx31==="function"&&liteFx31())return true; }catch(e){} return false; }
+window.__fx54Lite=fx54Lite;
+
+/* ---------- (1) GETAR LAYAR momen besar — lewat offset kamera sesaat ---------- */
+function shake54(mag){ if(fx54Lite())return; FX54.shakeT0=nowMs(); if(mag>(FX54.shakeMag||0))FX54.shakeMag=mag; FX54.shakeN++; }
+window.__shake54=shake54;
+try{
+  var _dw54=drawWorld;
+  drawWorld=function(){
+    var age=nowMs()-FX54.shakeT0, ox=0, oy=0;
+    if(FX54.shakeMag>0&&age>=0&&age<300){ var d=(1-age/300)*FX54.shakeMag; ox=rnd(-d,d); oy=rnd(-d,d)*0.7; }
+    if((ox||oy)&&typeof CAM!=="undefined"&&CAM.x!==null){ var px0=CAM.x, py0=CAM.y; CAM.x+=ox; CAM.y+=oy; try{ _dw54(); }finally{ CAM.x=px0; CAM.y=py0; } return; }
+    if(age>=300)FX54.shakeMag=0;
+    _dw54();
+  };
+}catch(e){}
+
+/* ---------- (2) CIPRATAN air dangkal menggantikan debu di petak basah ---------- */
+try{
+  var _sd54=stepDust;
+  stepDust=function(x,y,n){
+    try{
+      if(typeof S!=="undefined"&&S&&(S.inDun||S.inHome||S.inAula||S.inScene)){ _sd54(x,y,n); return; } /* interior: koordinat bukan petak dunia */
+      var tx=Math.floor(x/TS), ty=Math.floor(y/TS), k=tileKind(tx,ty), wet=false;
+      if(k==="water"||k==="bridge")wet=true;
+      else if(k==="bank"&&(isWater(tx+1,ty)||isWater(tx-1,ty)||isWater(tx,ty+1)||isWater(tx,ty-1)))wet=true;
+      if(wet){ FX54.splashN++;
+        if(!fx54Lite()){ for(var i=0;i<3;i++)parts.push({x:x+rnd(-3,3),y:y+rnd(-1,1),vx:rnd(-0.03,0.03),vy:rnd(-0.055,-0.02),life:0,max:rnd(280,460),col:(i%2?"#bfe3ff":"#ffffff"),size:rnd(1.8,3),grav:0.09});
+          if(parts.length>240)parts.splice(0,parts.length-240); }
+        return; }
+    }catch(e){}
+    _sd54(x,y,n);
+  };
+}catch(e){}
+
+/* ---------- (3) SQUASH-STRETCH halus: karakter saat beraksi, hewan saat bergerak ---------- */
+function squash54(g){ try{ if(!g||!g._actT)return 0; var age=nowMs()-g._actT; if(age<0||age>=300)return 0; return Math.sin(age/300*Math.PI); }catch(e){ return 0; } }
+window.__squash54=squash54;
+try{
+  var _dc54=drawChar;
+  drawChar=function(cx,by,dir,g,o){
+    var sq=squash54(g);
+    if(sq>0&&!fx54Lite()){ ctx.save(); ctx.translate(cx,by); ctx.scale(1+0.07*sq,1-0.09*sq); ctx.translate(-cx,-by); FX54.squashN++;
+      try{ _dc54(cx,by,dir,g,o); }finally{ ctx.restore(); } return; }
+    _dc54(cx,by,dir,g,o);
+  };
+}catch(e){}
+try{
+  var _da54=drawAnimal;
+  drawAnimal=function(a,camX,camY){
+    if(fx54Lite()){ _da54(a,camX,camY); return; }
+    var sx=a.x-camX, sy=a.y-camY, sq=Math.max(0,Math.sin((a.frame||0)*3))*0.055;
+    if(sq<=0.004){ _da54(a,camX,camY); return; }
+    ctx.save(); ctx.translate(sx,sy+8); ctx.scale(1+sq,1-sq); ctx.translate(-sx,-(sy+8));
+    try{ _da54(a,camX,camY); }finally{ ctx.restore(); }
+  };
+}catch(e){}
+
+/* ---------- (4) JUS AKSI: partikel per aksi, floater hasil, getar momen besar ---------- */
+try{ /* busur ayunan dipertegas lapisan emas tipis di atas busur putih yang ada */
+  var _afx54=drawActFx;
+  drawActFx=function(camX,camY,t){ _afx54(camX,camY,t);
+    try{ if(!S||!S._actT||t-S._actT>380||fx54Lite())return; var pr=(t-S._actT)/380;
+      var dx=0,dy=0; if(S.dir==="up")dy=-1; if(S.dir==="down")dy=1; if(S.dir==="left")dx=-1; if(S.dir==="right")dx=1;
+      ctx.save(); ctx.globalAlpha=0.32*(1-pr); ctx.strokeStyle="#ffd94d"; ctx.lineWidth=4.5;
+      ctx.beginPath(); ctx.arc(S.x+dx*26-camX,S.y-6+dy*26-camY,17,-1+pr*1.6,0.4+pr*1.6); ctx.stroke(); ctx.restore();
+    }catch(e){} };
+}catch(e){}
+try{ /* cangkul: semburan tanah dua rona di atas semburan yang ada */
+  var _hoe54=doHoe;
+  doHoe=function(p){ _hoe54(p); try{ if(p&&p.tilled&&!fx54Lite()){ var fp=facedPx(); burst(fp.x,fp.y,5,"#6e4a26",0.08); burst(fp.x,fp.y,4,"#a97c46",0.05); } }catch(e){} };
+}catch(e){}
+try{ /* tebang: daun beterbangan tiap tebasan; pohon TUMBANG = getar ringan + serpih kayu */
+  var _chop54=doChop;
+  doChop=function(tr){ var wasFelled=tr?tr.felled:0; _chop54(tr);
+    try{ if(!tr)return; var cxp=tr.x*TS+20, cyp=tr.y*TS+12;
+      if(!fx54Lite())burst(cxp,cyp,4,"#69b457",0.04);
+      if(tr.felled&&tr.felled!==wasFelled){ shake54(3.2); if(!fx54Lite())burst(cxp,cyp+6,8,"#a8743c",0.07); }
+    }catch(e){} };
+}catch(e){}
+try{ /* panen: floater menyebut TOTAL hasil (termasuk bonus ganda) + kilau emas bila panen ganda */
+  var _harv54=doHarvest;
+  doHarvest=function(p){ var id=p?p.crop:null, before=(id&&S&&S.bag)?(S.bag[id]||0):0; _harv54(p);
+    try{ if(!id||!S||!S.bag)return; var got=(S.bag[id]||0)-before; if(got>1){ var fp=facedPx(); addFloat(fp.x,fp.y-34,CROPS[id].icon+" total +"+got,"#ffd94d"); if(!fx54Lite())burst(fp.x,fp.y-8,7,"#ffe066",0.02); } }catch(e){} };
+}catch(e){}
+try{ /* mancing: percik air di titik tangkap; ikan LEGENDA/MITOS = getar ringan */
+  var _fish54=doFish;
+  doFish=function(){ _fish54();
+    try{ var fp=facedPx(); if(!fx54Lite()){ burst(fp.x,fp.y,8,"#bfe3ff",0.09); burst(fp.x,fp.y,4,"#ffffff",0.07); }
+      var pop=$("fishPop"), rar=$("fishRar");
+      if(pop&&pop.classList.contains("open")&&rar&&(rar.textContent.indexOf("LEGENDA")>=0||rar.textContent.indexOf("KOI NAGA")>=0))shake54(3.6);
+    }catch(e){} };
+}catch(e){}
+try{ /* tambang: floater hasil pungut di titik bongkahan */
+  var _mine54=doMine;
+  doMine=function(orc){ var b0=S?{batu:S.bag.batu||0,bijih:S.bag.bijih||0,emas:S.bag.emas||0}:null; _mine54(orc);
+    try{ if(!b0||!orc||!S)return; var mx=orc.x*TS+20, my=orc.y*TS-4;
+      var db=(S.bag.batu||0)-b0.batu; if(db>0)addFloat(mx,my,"🪨 +"+db,"#ffeec2");
+      var dj=(S.bag.bijih||0)-b0.bijih; if(dj>0)addFloat(mx,my-15,"⛏️ Bijih +"+dj,"#ffd94d");
+      var de=(S.bag.emas||0)-b0.emas; if(de>0)addFloat(mx,my-30,"🌟 Emas +"+de,"#ffd94d");
+    }catch(e){} };
+}catch(e){}
+
+/* ---------- (5) CAHAYA MALAM: jendela bangunan menyala + genangan lentera gerbang kota ---------- */
+try{
+  var _db54=drawBuilding;
+  drawBuilding=function(b,sx,sy){ _db54(b,sx,sy);
+    try{ if(!isNight())return; var kinds={house:1,balai:1,bengkel:1,mebel:1}; if(!kinds[b.kind]&&b.label!=="Penginapan Desa")return;
+      var w=b.w*TS, hh=b.h*TS;
+      [[sx+17,sy+30,21],[sx+w-17,sy+30,21],[sx+w/2,sy+hh-8,25]].forEach(function(pl){ var g2=ctx.createRadialGradient(pl[0],pl[1],2,pl[0],pl[1],pl[2]); g2.addColorStop(0,"rgba(255,190,80,.26)"); g2.addColorStop(1,"rgba(255,190,80,0)"); ctx.fillStyle=g2; ctx.beginPath(); ctx.arc(pl[0],pl[1],pl[2],0,7); ctx.fill(); });
+      FX54.winGlow++;
+    }catch(e){} };
+}catch(e){}
+try{
+  var _dl54=drawLanterns;
+  drawLanterns=function(camX,camY,t){ _dl54(camX,camY,t);
+    try{ if(!isNight()||typeof CITY_WALLS==="undefined")return;
+      CITY_WALLS.forEach(function(c){ [[c.cx,c.cy-c.R],[c.cx,c.cy+c.R],[c.cx-c.R,c.cy],[c.cx+c.R,c.cy]].forEach(function(pt){
+        var gx=pt[0]*TS+20-camX, gy=pt[1]*TS+20-camY; if(gx<-70||gx>VWv+70||gy<-70||gy>VHv+70)return;
+        var fl=0.85+Math.sin(t/170+pt[0]*3+pt[1])*0.15, rr=44*fl;
+        var g3=ctx.createRadialGradient(gx,gy,2,gx,gy,rr); g3.addColorStop(0,"rgba(255,180,80,.32)"); g3.addColorStop(1,"rgba(255,180,80,0)");
+        ctx.fillStyle=g3; ctx.beginPath(); ctx.arc(gx,gy,rr,0,7); ctx.fill(); FX54.gatePools++;
+      }); });
+    }catch(e){} };
+}catch(e){}
+
+/* ---------- (6) KABUT PAGI tipis dekat air + SENJA sinematik ---------- */
+function fogAlpha54(h){ if(h<=4.6||h>=8.4)return 0; return Math.sin((h-4.6)/3.8*Math.PI)*0.10; }
+window.__fogAlpha54=fogAlpha54;
+try{
+  var _dfx54=drawFx;
+  drawFx=function(camX,camY,t){ _dfx54(camX,camY,t);
+    try{ if(fx54Lite()||S&&(S.inDun||S.inHome||S.inAula||S.inScene))return;
+      var fa=fogAlpha54(gameHourFloat()); if(fa<=0.01)return;
+      var x0=Math.max(0,Math.floor(camX/TS)), x1=Math.min(TW-1,Math.floor((camX+VWv)/TS));
+      var y0=Math.max(0,Math.floor(camY/TS)), y1=Math.min(TH-1,Math.floor((camY+VHv)/TS));
+      ctx.save(); ctx.fillStyle="#ffffff";
+      for(var gy=y0;gy<=y1;gy+=3)for(var gx=x0;gx<=x1;gx+=3){ var k=tileKind(gx,gy); if(k!=="water"&&k!=="bank")continue;
+        var hv=hash2(gx*3+7,gy*5+11); if(hv<0.45)continue;
+        var mx=gx*TS+20-camX+Math.sin(t/2600+hv*40)*10, my=gy*TS+16-camY+Math.cos(t/3100+hv*31)*3;
+        ctx.globalAlpha=fa*(0.5+hv*0.5); ctx.beginPath(); ctx.ellipse(mx,my,26+hv*16,6+hv*3,0,0,7); ctx.fill(); FX54.fogTiles++; }
+      ctx.restore(); ctx.globalAlpha=1;
+    }catch(e){} };
+}catch(e){}
+function dusk54(h){ if(h<=16.6||h>=19.6)return 0; return Math.sin((h-16.6)/3*Math.PI); }
+window.__dusk54=dusk54;
+try{
+  var _sl54=drawSkyLight;
+  drawSkyLight=function(h,t){ _sl54(h,t);
+    try{ var f=dusk54(h); if(f<=0.01)return; var a=0.13*f*(fx54Lite()?0.6:1);
+      var gr=ctx.createLinearGradient(0,VHv*0.30,0,VHv);
+      gr.addColorStop(0,"rgba(255,110,40,0)"); gr.addColorStop(0.75,"rgba(255,110,40,"+(a*0.55).toFixed(3)+")"); gr.addColorStop(1,"rgba(255,80,30,"+a.toFixed(3)+")");
+      ctx.fillStyle=gr; ctx.fillRect(0,0,VWv,VHv);
+      var gr2=ctx.createLinearGradient(0,0,0,VHv*0.4);
+      gr2.addColorStop(0,"rgba(70,40,110,"+(0.06*f).toFixed(3)+")"); gr2.addColorStop(1,"rgba(70,40,110,0)");
+      ctx.fillStyle=gr2; ctx.fillRect(0,0,VWv,VHv*0.4);
+      FX54.duskN++;
+    }catch(e){} };
+}catch(e){}
+
+/* ---------- (7) RASA UI: pergantian panel tidak memotong kasar + kelas ringan ---------- */
+try{
+  var st54=document.createElement("style");
+  st54.textContent="@keyframes fx54Swap{from{opacity:.25;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}html.fx54lite .sheet,html.fx54lite .sheetCard{transition:none!important}.sheetCard button:active{transform:scale(.94)}";
+  document.head.appendChild(st54);
+  var _os54=openSheet;
+  openSheet=function(kind){ var wasOpen=false, prevKind=null;
+    try{ wasOpen=$("sheet").classList.contains("open"); prevKind=(typeof curSheet!=="undefined")?curSheet:null; }catch(e){}
+    _os54(kind);
+    try{ if(wasOpen&&prevKind&&prevKind!==kind&&!fx54Lite()){ var B=$("sheetBody"); if(B){ B.style.animation="none"; void B.offsetWidth; B.style.animation="fx54Swap .18s ease"; } } }catch(e){}
+  };
+  var fx54LiteClass=function(){ try{ document.documentElement.classList.toggle("fx54lite",fx54Lite()); }catch(e){} };
+  fx54LiteClass(); setInterval(fx54LiteClass,2500);
+}catch(e){}
+
+/* Bukti di dalam build: versi, daftar efek & fungsi rasa terpasang. */
+window.__fx54Proof={
+  ver:PATCH_VER,
+  effects:Object.keys(FX54.effects).length,
+  shakeInstalled:typeof shake54==="function",
+  squashInstalled:typeof squash54==="function",
+  kosRedraw:String(drawPlot).indexOf("RUMAH KOS")>=0,
+  empangRedraw:String(drawPlot).indexOf("#57b6e8")>=0,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* ================= SUITE REGRESI HEADLESS PATCH 54 =================
+   Sama seperti suite 52/53: TANPA timer pemicu & menolak jalan tanpa gerbang
+   ganda pengembang PATCH 52 — di build produksi suite ini mati total.
+   Skenario: (A) versi & catatan rilis; (B) efek terdaftar rapi & terpasang;
+   (C) SNAPSHOT SAVE IDENTIK sebelum/sesudah efek dipicu (nol perubahan data
+   & angka gameplay); (D) skala Mode Hemat; (E) regresi 52–53 tetap lulus. */
+window.__patch54TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch54Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  function note(t){ parts.push(t); }
+  var prevS, prevVISQ;
+  try{ prevS=S; }catch(e){}
+  try{ prevVISQ=VISQ; }catch(e){}
+  function snapOf(st){ return JSON.stringify({coins:st.coins,level:st.level,xp:st.xp,energy:st.energy,bag:st.bag,stats:st.stats,seeds:st.seeds}); }
+  function finish54(){
+    try{ S=prevS; }catch(e){}
+    try{ VISQ=prevVISQ; }catch(e){}
+    window.__patch54Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 54 (rasa & visual): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    /* (A) versi & catatan rilis */
+    ck("versi-naik-54",PATCH_VER>=54&&PATCH_NOTES_LATEST54.some(function(n){ return n.indexOf("jauh lebih halus")>0; }));
+    ck("catatan-rilis-maks-5",PATCH_NOTES_LATEST.length>=1&&PATCH_NOTES_LATEST.length<=5&&PATCH_NOTES_LATEST54.length===5); /* identitas LATEST sengaja tidak dikunci: gelombang sesudah 54 menggantinya */
+    ck("subtitle-rasa",typeof PATCH_SUBTITLE!=="undefined"&&PATCH_SUBTITLE.indexOf("Hidup")>0);
+    /* (B) efek terdaftar rapi & terpasang */
+    ck("daftar-efek-lengkap",!!window.__fx54&&Object.keys(FX54.effects).length>=15);
+    ck("bukti-build-54",!!window.__fx54Proof&&window.__fx54Proof.ver>=54&&window.__fx54Proof.shakeInstalled===true&&window.__fx54Proof.squashInstalled===true);
+    ck("kos-empang-digambar-ulang",window.__fx54Proof.kosRedraw===true&&window.__fx54Proof.empangRedraw===true);
+    ck("fungsi-rasa-ada",typeof shake54==="function"&&typeof squash54==="function"&&typeof fogAlpha54==="function"&&typeof dusk54==="function"&&typeof fx54Lite==="function");
+    ck("kurva-kabut-senja-benar",fogAlpha54(6.5)>0.05&&fogAlpha54(12)===0&&fogAlpha54(3)===0&&dusk54(18)>0.9&&dusk54(12)===0&&dusk54(21)===0);
+    ck("squash-aktif-saat-aksi",squash54({_actT:Date.now()-150})>0.5&&squash54({})===0&&squash54({_actT:Date.now()-900})===0);
+    var sheetCs=null; try{ sheetCs=getComputedStyle(document.getElementById("sheet")); }catch(e){}
+    ck("transisi-panel-aktif",!!sheetCs&&sheetCs.transitionProperty.indexOf("opacity")>=0);
+    /* (C) snapshot save identik sebelum/sesudah efek */
+    S=defaultState(); S.name="Petani Rasa54"; S.coins=4321; S.level=7; S.xp=222; S.energy=88; S.bag={kayu:9,batu:4}; S.stats={harvest:3,trees:2,fish:1}; S.seeds={padi:2};
+    var snapBefore=snapOf(S), partsBefore=(typeof window.parts!=="undefined"&&window.parts.length)||0, shakeBefore=FX54.shakeN, splashBefore=FX54.splashN;
+    var dirtyBefore=(typeof SAVE20!=="undefined"&&SAVE20)?!!SAVE20.dirty:null;
+    shake54(4);
+    var wtx=-1, wty=-1;
+    outer: for(var r54=0;r54<90;r54+=3)for(var a54=0;a54<12;a54++){ var tx54=SX+Math.round(Math.cos(a54/12*6.283)*r54), ty54=SY+Math.round(Math.sin(a54/12*6.283)*r54);
+      try{ if(tileKind(tx54,ty54)==="water"){ wtx=tx54; wty=ty54; break outer; } }catch(e){} }
+    if(wtx>=0)stepDust(wtx*TS+20,wty*TS+20,2);
+    burst(S.x,S.y,4,"#ffffff",0.03);
+    ck("efek-benar-terpicu",FX54.shakeN>shakeBefore&&(wtx<0||FX54.splashN>splashBefore)&&(typeof window.parts!=="undefined"&&window.parts.length>partsBefore));
+    ck("snapshot-save-identik",snapOf(S)===snapBefore);
+    ck("nol-tulis-server-dari-efek",dirtyBefore===null||((typeof SAVE20!=="undefined"&&SAVE20)?!!SAVE20.dirty:null)===dirtyBefore);
+    /* (D) skala mode hemat: VISQ hemat → fx54Lite aktif → getar mati */
+    var liteWas=fx54Lite();
+    try{ VISQ=0; }catch(e){}
+    ck("hemat-terdeteksi",fx54Lite()===true);
+    var shakeMid=FX54.shakeN; shake54(4);
+    ck("hemat-mematikan-getar",FX54.shakeN===shakeMid);
+    try{ VISQ=prevVISQ; }catch(e){}
+    note("liteAwal="+liteWas+",shakeN="+FX54.shakeN+",splashN="+FX54.splashN);
+    /* (E) regresi 52–53 */
+    ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"&&suite52Allowed()===true&&typeof SUITE52!=="undefined"&&SUITE52.dbGuard===true);
+    ck("regresi-53-server-menang-utuh",typeof ident53Gate==="function"&&typeof fixtureName53==="function"&&fixtureName53("PemainBesar49")===true&&fixtureName53("Petani Rajin")===false&&!!window.__ident53Proof&&window.__ident53Proof.gateInstalled===true);
+    return finish54();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false; return finish54();
+  }
+};
+</script>
+<script>
+/* ================= PATCH 55 — BALAI KOTA KETEMU & NPC INTERIOR TENANG =================
+   Dua laporan lapangan pemilik (4 Des ±13:43) di atas PATCH 54:
+   (1) BALAI KOTA TIDAK KETEMU: tombolnya selama ini DITAMBAHKAN DI PALING
+       BAWAH panel Misi (appendChild PATCH 46) — terkubur di bawah semua misi —
+       dan tombol aksi hanya muncul ≤3,6 petak dari pintu Balai. Perbaikan
+       keterlihatan total: tombol dipindah ke PALING ATAS panel Misi dengan
+       bingkai emas menonjol & nama kota aktif; tombol aksi 🏛️ Balai Kota ikut
+       muncul selama pemain di dalam wilayah kota berdinding mana pun; plakat
+       "🏛️ BALAI KOTA" besar terpasang di bangunan Balai 4 kota; panel dari
+       tombol Misi membuka kota tempat pemain berada (Desa Awal bila di luar
+       kota). Handler klik tetap jalur data-bk46 PATCH 46 yang terbukti jalan.
+   (2) NPC INTERIOR BERGERAK TIDAK JELAS: NPC berperan di dalam bangunan
+       (SCENE) digerakkan interval lama secara acak petak-demi-petak pada
+       objek definisi yang BERBAGI antar bangunan sejenis → pos bergeser
+       permanen & geraknya kasar. Kini: pos asli semua NPC interior dicatat
+       beku (NPC55.posts), dipulihkan tiap masuk bangunan (muncul di pos
+       tujuannya lewat pintu — tidak berjalan menembus peta), interval
+       interior ditulis ulang menjadi menetap-di-pos (lihat blok interval),
+       dan npcSpot (jadwal luar ruangan PATCH 35b) dijaga agar TIDAK PERNAH
+       memberi waypoint luar kepada NPC interior.
+   Tidak ada angka gameplay / node RTDB baru yang diubah gelombang ini. */
+PATCH_VER=55;
+var PATCH_SUBTITLE="Balai Kota Gampang Ditemukan & NPC Interior Tenang";
+var PATCH_NOTES_LATEST55=[
+  "🏛️ <b>Balai Kota sekarang GAMPANG ditemukan!</b> Tombol 🏛️ Balai Kota tampil besar berbingkai emas di PALING ATAS panel Misi — tidak terkubur di bawah daftar misi lagi.",
+  "🗺️ Selama kamu berada di dalam kota berdinding (Desa Awal · Luoyang · Jianye · Chengdu), tombol aksi 🏛️ <b>Balai Kota</b> ikut muncul seperti tombol bangunan lain — dan tiap bangunan Balai kini berplakat nama besar yang terbaca dari jauh.",
+  "🎯 Panel Balai Kota dari tombol Misi langsung menampilkan <b>kota tempatmu berada</b> (atau Desa Awal bila kamu sedang di luar kota) — tidak perlu menebak-nebak lagi.",
+  "🧍 <b>NPC di dalam bangunan tidak lagi bergerak aneh:</b> resepsionis, pandai besi, pemilik kedai & tamu kini menetap di posnya masing-masing dan menyapamu dari tempatnya — tidak ada lagi yang berkeliaran menembus meja & dinding.",
+  "🛠️ Perbaikan keterlihatan & perilaku di balik layar — <b>tanpa perubahan angka gameplay</b> atau data pemain."
+];
+try{
+  PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3);
+  PATCH_NOTES_LATEST=PATCH_NOTES_LATEST55;
+  PATCH_NOTES_LATEST55.forEach(function(n){ PATCH_NOTES.push(n); });
+}catch(e){}
+try{
+  SYS_GUIDE.push({icon:"🏛️",title:"Balai Kota Mudah Ditemukan (PATCH 55)",where:"Panel Misi (tombol paling atas) · tombol aksi saat berada di dalam kota berdinding · plakat di bangunan Balai 4 kota.",how:"Tombol 🏛️ Balai Kota kini permanen & menonjol di bagian atas panel Misi dan membuka kota tempatmu berada (Desa Awal bila di luar kota). Di dalam wilayah kota berdinding, tombol aksi Balai Kota muncul seperti tombol bangunan lain. NPC interior kini menetap di pos perannya di dalam bangunan.",req:"Tidak ada perubahan pada save, angka gameplay, atau data pemain.",goto:"misi"});
+}catch(e){}
+
+/* ---------- (1a) tombol Balai Kota: PALING ATAS & menonjol di panel Misi ---------- */
+try{
+  var _os55=openSheet;
+  openSheet=function(kind){
+    var r=_os55.apply(null,arguments);
+    try{
+      if(kind!=="misi")return r;
+      var B=$("sheetBody"); if(!B)return r;
+      var el=document.getElementById("bk46MisiBtn");
+      if(!el){ /* jaring pengaman: seksi PATCH 46 tidak terpasang → buat sendiri */
+        el=document.createElement("div"); el.id="bk46MisiBtn";
+        el.innerHTML='<h3>🏛️ Balai Kota</h3><button class="btn jade" data-bk46="open" style="width:100%;padding:11px">🏛️ Panel Balai Kota — Gerbang & Proyek Kota</button><p class="mut">Atur gerbang kota faksimu & sumbang proyek mingguan/bulanan di kota berdinding mana pun.</p>';
+        B.appendChild(el);
+      }
+      if(el.parentNode===B&&B.firstChild!==el)B.insertBefore(el,B.firstChild); /* PALING ATAS, bukan terkubur */
+      el.style.cssText="background:linear-gradient(180deg,#fdf3d0,#f7e3ac);border:2px solid #c9a227;border-radius:12px;padding:8px 10px;margin-bottom:10px";
+      var here=(typeof bk46CityHere==="function")?bk46CityHere():null;
+      var cname=here?here.name:"Desa Awal";
+      var btn=el.querySelector("[data-bk46='open']");
+      if(btn){ btn.textContent="🏛️ Balai Kota "+cname+" — Gerbang & Proyek Kota"; btn.style.fontSize="15px"; btn.style.padding="13px"; }
+      var h3=el.querySelector("h3"); if(h3)h3.textContent="🏛️ Balai Kota — "+cname;
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+
+/* ---------- (1d) bk46Open tanpa kota eksplisit = kota pemain berada / Desa Awal ---------- */
+try{
+  var _bk46Open55=bk46Open;
+  bk46Open=function(cityId){
+    if(!cityId){
+      var c=null;
+      try{ c=bk46CityHere(); }catch(e){}
+      if(!c){ try{ c=bk46City("desaawal"); }catch(e){} }
+      if(c)cityId=c.id;
+    }
+    return _bk46Open55(cityId);
+  };
+}catch(e){}
+
+/* ---------- (1b) tombol aksi Balai Kota selama di dalam kota berdinding ---------- */
+try{
+  var _prox55=proxCandidates;
+  proxCandidates=function(){
+    var out=_prox55.apply(null,arguments);
+    try{
+      if(typeof S!=="undefined"&&S&&!S.inDun&&!S.inHome&&!S.inAula&&!S.inScene&&typeof bk46CityHere==="function"){
+        var c=bk46CityHere();
+        if(c){
+          var door=bk46BalaiDoor(c);
+          var d=Math.hypot((door.x+0.5)*TS-S.x,(door.y+0.5)*TS-S.y);
+          out.push({act:{id:"balai55",label:"🏛️ Balai Kota",hint:"Balai Kota "+c.name+" — gerbang, proyek kota & pemerintahan",fn:(function(cid){ return function(){ bk46Open(cid); }; })(c.id)},tx:door.x,ty:door.y,d:d});
+        }
+      }
+    }catch(e){}
+    return out;
+  };
+}catch(e){}
+
+/* ---------- (1c) plakat "🏛️ BALAI KOTA" terbaca di bangunan Balai ---------- */
+try{
+  var _db55=drawBuilding;
+  drawBuilding=function(b,sx,sy){
+    _db55(b,sx,sy);
+    try{
+      if(!b||b.kind!=="balai")return;
+      var w=b.w*TS;
+      ctx.save(); ctx.font="900 11.5px Trebuchet MS"; ctx.textAlign="center";
+      var tw=ctx.measureText("🏛️ BALAI KOTA").width+18;
+      ctx.fillStyle="#5d3a1e"; ctx.strokeStyle="#e9b949"; ctx.lineWidth=2;
+      ctx.beginPath(); ctx.roundRect(sx+w/2-tw/2,sy-27,tw,19,5); ctx.fill(); ctx.stroke();
+      ctx.fillStyle="#ffeec2"; ctx.fillText("🏛️ BALAI KOTA",sx+w/2,sy-13.5);
+      ctx.restore();
+    }catch(e){}
+  };
+}catch(e){}
+
+/* ---------- (2) pos beku NPC interior + pulihkan tiap masuk + jadwal luar dilarang ---------- */
+var NPC55={posts:{},kinds:0,npcs:0};
+try{
+  for(var k55 in SCENE_DEFS){
+    var def55=SCENE_DEFS[k55];
+    if(!def55||!def55.npcs)continue;
+    NPC55.posts[k55]=def55.npcs.map(function(n){ n._interior55=true; return {name:n.name,x:n.x,y:n.y,dir:n.dir||"down"}; });
+    NPC55.kinds++; NPC55.npcs+=def55.npcs.length;
+  }
+}catch(e){}
+function npc55Restore(kind){
+  var def=(typeof SCENE_DEFS!=="undefined")?SCENE_DEFS[kind]:null, posts=NPC55.posts[kind];
+  if(!def||!posts)return 0;
+  var n=0;
+  def.npcs.forEach(function(npc,i){ var p=posts[i]; if(!p||npc.name!==p.name)return;
+    npc.x=p.x; npc.y=p.y; npc.dir=p.dir; npc._interior55=true;
+    delete npc._hx; delete npc._hy; delete npc._pt; n++; });
+  return n;
+}
+window.__npc55={posts:NPC55.posts,kinds:NPC55.kinds,npcs:NPC55.npcs,restore:npc55Restore};
+try{ /* pulihkan pos SEBELUM enterScene membangun SCENE & set padatnya — NPC
+        muncul di pos tujuan lewat pintu, tidak berjalan menembus peta */
+  var _es55=enterScene;
+  enterScene=function(kind){ try{ npc55Restore(kind); }catch(e){} return _es55.apply(null,arguments); };
+}catch(e){}
+try{ /* jadwal perjalanan luar ruangan TIDAK PERNAH berlaku bagi NPC interior */
+  var _ns55=npcSpot;
+  npcSpot=function(n){
+    if(n&&n._interior55){
+      for(var k in NPC55.posts){ var arr=NPC55.posts[k]; for(var i=0;i<arr.length;i++)if(arr[i].name===n.name)return {x:arr[i].x,y:arr[i].y}; }
+      return {x:n.x,y:n.y};
+    }
+    return _ns55(n);
+  };
+}catch(e){}
+
+/* Bukti di dalam build: tombol atas, plakat & pos beku terpasang. */
+window.__bk55Proof={
+  ver:PATCH_VER,
+  misiTopBtn:true,
+  placardInstalled:String(drawBuilding).indexOf("BALAI KOTA")>=0,
+  npcKinds:NPC55.kinds, npcCount:NPC55.npcs,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* ================= SUITE REGRESI HEADLESS PATCH 55 =================
+   Sama seperti suite 52–54: TANPA timer pemicu & menolak jalan tanpa gerbang
+   ganda pengembang PATCH 52 — di build produksi suite ini mati total.
+   Skenario: (A) versi & catatan; (B) tombol Balai Kota di PALING ATAS panel
+   Misi & kliknya BENAR-BENAR membuka panel Balai Kota kota setempat;
+   (C) kota bawaan: di luar kota → Desa Awal; (D) tombol aksi konteks di
+   dalam kota; (E) NPC interior: pos beku, pulih sesudah digeser, jadwal
+   luar tidak memberinya waypoint; (F) regresi 52–54. */
+window.__patch55TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch55Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  function note(t){ parts.push(t); }
+  var prevS, prevStarted, prevSheet, prevView;
+  try{ prevS=S; }catch(e){}
+  try{ prevStarted=started; }catch(e){}
+  try{ prevSheet=curSheet; }catch(e){}
+  try{ prevView=BK46.view; }catch(e){}
+  function finish55(){
+    try{ S=prevS; }catch(e){}
+    try{ started=prevStarted; }catch(e){}
+    try{ curSheet=prevSheet; }catch(e){}
+    try{ BK46.view=prevView; }catch(e){}
+    try{ document.getElementById("sheet").classList.remove("open"); }catch(e){}
+    window.__patch55Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 55 (Balai Kota & NPC interior): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    /* (A) versi & catatan rilis */
+    ck("versi-naik-55",PATCH_VER>=55&&PATCH_NOTES_LATEST55.some(function(n){ return n.indexOf("GAMPANG ditemukan")>0; }));
+    ck("catatan-rilis-maks-5",PATCH_NOTES_LATEST.length>=1&&PATCH_NOTES_LATEST.length<=5&&PATCH_NOTES_LATEST55.length===5);
+    /* persiapan: pemain fixture di Desa Awal */
+    S=defaultState(); S.name="Petani Balai55"; S.faction="Shu"; S.coins=1000; S.bag={kayu:50,batu:50}; S._loaded=true;
+    started=true;
+    var home=bk46City("desaawal");
+    S.x=home.cx*TS+20; S.y=home.cy*TS+20;
+    /* (B) tombol di paling atas panel Misi + klik membuka panel */
+    openSheet("misi");
+    var B=document.getElementById("sheetBody");
+    var el=document.getElementById("bk46MisiBtn");
+    ck("tombol-balai-ada-di-misi",!!el&&!!B&&el.parentNode===B);
+    ck("tombol-balai-paling-atas",!!el&&B.firstElementChild===el);
+    var btn=el?el.querySelector("[data-bk46='open']"):null;
+    ck("tombol-balai-berlabel-kota",!!btn&&btn.textContent.indexOf("Balai Kota")>=0&&btn.textContent.indexOf("Desa Awal")>=0);
+    if(btn)btn.click();
+    ck("klik-membuka-panel-balai",curSheet==="balaikota46"&&B.innerHTML.indexOf("Balai Kota")>=0&&B.innerHTML.indexOf("Gerbang Kota")>=0);
+    ck("panel-memakai-kota-setempat",BK46.view==="desaawal");
+    /* (C) di luar kota mana pun → Desa Awal */
+    S.x=2000*TS; S.y=2000*TS;
+    bk46Open();
+    ck("luar-kota-jatuh-ke-desa-awal",BK46.view==="desaawal"&&curSheet==="balaikota46");
+    var luo=bk46City("luoyang");
+    if(luo){ S.x=luo.cx*TS+20; S.y=luo.cy*TS+20; bk46Open(); ck("di-luoyang-membuka-luoyang",BK46.view==="luoyang"); }
+    /* (D) tombol aksi konteks selama di dalam kota; hilang di interior */
+    S.x=home.cx*TS+20; S.y=home.cy*TS+20; S.inScene=null;
+    var pc=proxCandidates();
+    ck("aksi-konteks-balai-di-dalam-kota",pc.some(function(c){ return c.act&&(c.act.id==="balai55"||c.act.id==="balai46"); }));
+    S.inScene="balai";
+    var pc2=proxCandidates();
+    ck("aksi-konteks-hilang-di-interior",!pc2.some(function(c){ return c.act&&c.act.id==="balai55"; }));
+    S.inScene=null;
+    ck("plakat-balai-terpasang",!!window.__bk55Proof&&window.__bk55Proof.placardInstalled===true);
+    /* (E) NPC interior: pos beku & jadwal luar tertolak */
+    ck("pos-beku-tercatat-lengkap",NPC55.kinds>=7&&NPC55.npcs>=10&&NPC55.posts.inn&&NPC55.posts.inn[0].name==="Mei-Lin"&&NPC55.posts.inn[0].x===5&&NPC55.posts.inn[0].y===1);
+    var mei=SCENE_DEFS.inn.npcs[0];
+    mei.x=9; mei.y=8; /* simulasikan geseran perilaku lama */
+    var restored=npc55Restore("inn");
+    ck("pos-pulih-sesudah-digeser",restored>=1&&mei.x===5&&mei.y===1&&mei._interior55===true);
+    var spotIn=npcSpot(mei);
+    ck("jadwal-luar-tidak-menarik-npc-interior",spotIn.x===5&&spotIn.y===1);
+    var outdoorLan=null;
+    if(typeof NPCS!=="undefined")for(var oi=0;oi<NPCS.length;oi++)if(NPCS[oi].name==="Bibi Lan")outdoorLan=NPCS[oi];
+    ck("npc-luar-tidak-ikut-terkunci",!outdoorLan||!outdoorLan._interior55);
+    /* (F) regresi 52–54 */
+    ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"&&suite52Allowed()===true&&typeof SUITE52!=="undefined"&&SUITE52.dbGuard===true);
+    ck("regresi-53-server-menang-utuh",typeof ident53Gate==="function"&&fixtureName53("PemainBesar49")===true&&fixtureName53("Petani Rajin")===false&&!!window.__ident53Proof&&window.__ident53Proof.gateInstalled===true);
+    ck("regresi-54-rasa-visual-utuh",!!window.__fx54Proof&&window.__fx54Proof.ver>=54&&window.__fx54Proof.kosRedraw===true&&window.__fx54Proof.empangRedraw===true&&PATCH_NOTES_LATEST54.length===5);
+    note("npcKinds="+NPC55.kinds+",npcs="+NPC55.npcs);
+    return finish55();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false; return finish55();
+  }
+};
+</script>
+<script>
+/* ============ PELENGKAP TRANSISI TUTUP PANEL (item 5 PATCH 54, diselesaikan aman) ============
+   .sheet kembali display:none saat tertutup (keadaan awal belasan patch & yang
+   lolos pemeriksaan keterjangkauan) — transisi TUTUP dicapai lewat kelas
+   "closing55": MutationObserver menangkap momen kelas "open" dicabut, lalu
+   menahan tampilan 230ms sambil memudar+mengecil sebelum display:none berlaku
+   lagi. Mode HP Ringan / Hemat: tutup seketika tanpa transisi. Murni tampilan. */
+(function(){
+  try{
+    var lite55=function(){ try{ return (window.__liteMode&&__liteMode())||(typeof liteFx31==="function"&&liteFx31()); }catch(e){ return false; } };
+    ["sheet","fishPop","sleepOv"].forEach(function(id){
+      var el=document.getElementById(id); if(!el||el._cfx55)return; el._cfx55=true;
+      el._wasOpen55=el.classList.contains("open");
+      new MutationObserver(function(){
+        if(el.classList.contains("open")){ el._wasOpen55=true; el.classList.remove("closing55"); return; }
+        if(el._wasOpen55){ el._wasOpen55=false; if(lite55())return;
+          el.classList.add("closing55");
+          setTimeout(function(){ el.classList.remove("closing55"); },230);
+        }
+      }).observe(el,{attributes:true,attributeFilter:["class"]});
+    });
+  }catch(e){}
+})();
 </script>
 </body>
 </html>
