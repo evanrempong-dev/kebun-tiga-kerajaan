@@ -9641,8 +9641,8 @@ $("sheetBody").addEventListener("click",function(e){
   if(d.paintroof){ if(!pay(100))return; plotSave({roofCol:d.paintroof}); toast("🎨 Atap rumah dicat ulang!"); openSheet("kavling"); return; }
   if(d.plotname!==undefined){ var pn=(($("plotNameIn")||{}).value||"").trim().slice(0,20); plotSave({name:pn}); toast(pn?("🏷️ Gerbang kavlingmu kini bernama “"+pn+"”."):"Nama gerbang dihapus."); openSheet("kavling"); return; }
   if(d.massharvest!==undefined){ g.massHarvest=!g.massHarvest; toast("🌾 Panen massal 3×3 "+(g.massHarvest?"AKTIF":"nonaktif")+"."); queueSave(); openSheet("kavling"); return; }
-  if(d.rodup){ var tgt=+d.rodup; if(tgt===2){ if(!pay(300))return; if(!S.dun.mat||(S.dun.mat.besi||0)<3){ S.coins+=300; toast("Butuh 3 Besi (bahan forge dari dungeon/goa)."); return; } S.dun.mat.besi-=3; }
-    if(tgt===3){ if(!pay(800))return; if(!S.dun.mat||(S.dun.mat.emas||0)<2){ S.coins+=800; toast("Butuh 2 Emas (bahan forge)."); return; } S.dun.mat.emas-=2; }
+  if(d.rodup){ var tgt=+d.rodup; if(tgt===2){ if(!pay(300))return; if(matCount("besi")<3){ S.coins+=300; toast("Butuh 3 Besi (bahan forge — ⛏️ Bijih Besi di tas ikut terhitung)."); return; } forgeConsume68("besi",3); }
+    if(tgt===3){ if(!pay(800))return; if(matCount("emas")<2){ S.coins+=800; toast("Butuh 2 Emas (bahan forge — 🌟 Emas Puncak di tas ikut terhitung)."); return; } forgeConsume68("emas",2); }
     g.rod=tgt; toast("🎣 Joran naik ke Tingkat "+tgt+"!"); sfx("levelup"); queueSave(); openSheet("bengkel"); return; }
   if(d.artbuy){ var defs={giok:["ametis",800],akar:["peridot",700],persik:["topas",900]}; var df=defs[d.artbuy]; if(!df)return;
     if(!S.dun.mat||(S.dun.mat[df[0]]||0)<1){ toast("Butuh 1 "+itemName(df[0])+" (bahan forge dari dungeon/goa)."); return; } if(!pay(df[1]))return;
@@ -14656,7 +14656,10 @@ function stackNormalize(){
       path.forEach(function(k){ o=o?o[k]:null; }); if(!o||typeof o!=="object")return;
       if(Array.isArray(o)){ var m={}; o.forEach(function(id){ if(typeof id==="string")m[id]=(m[id]|0)+1; });
         var host=S; for(var i=0;i<path.length-1;i++)host=host[path[i]]; host[path[path.length-1]]=m; return; }
-      for(var id in o){ var v=o[id]; if(typeof v!=="number"||!(v>0))delete o[id]; else o[id]=Math.floor(v); }
+      for(var id in o){ var v=o[id], n=(typeof v==="number")?v:(typeof v==="string")?parseFloat(v):(v&&typeof v==="object"&&!Array.isArray(v))?(+v.qty||+v.count||+v.n||+v.jumlah||+v.amount||0):NaN;
+        /* PATCH 68: nilai berbentuk objek tumpukan {qty} / string angka DIKONVERSI jadi angka,
+           BUKAN dihapus — dulu entri non-angka langsung delete = barang pemain hilang diam-diam. */
+        if(!(n>0))delete o[id]; else o[id]=Math.floor(n); }
     });
   }catch(e){}
 }
@@ -33888,6 +33891,1247 @@ window.__patch65TestRun=function(){
       return finish65();
     }catch(e){
       parts.push("error:"+(e&&e.message)); ok=false; regresi65(); return finish65();
+    }
+  })();
+};
+</script>
+<script>
+"use strict";
+/* ================= PATCH 66 — BEDAH INTERAKSI: AUTO-TARGET RADIUS =================
+   Dibangun di atas PATCH 65. Laporan pemain 4 Des 16:54: interaksi dengan
+   bangunan, panel, NPC dll SANGAT SUSAH — harus posisi & sudut yang persis
+   baru bisa, apalagi pas mancing. Akarnya: sebagian besar aksi selama ini
+   hanya menilai PETAK PERSIS DI HADAPAN karakter (facedTile) — geser
+   sedikit saja, target hilang. Jalur proksimitas lama (proxCandidates,
+   bicara NPC radius 2,5, hook kultivasi) memang ada, tetapi berjalan
+   SESUDAH petak hadapan dan urutannya tetap: pintu bangunan radius 3,1
+   petak selalu mengalahkan warga yang berdiri 1 petak di sebelah pemain,
+   dan mancing hanya muncul bila petak hadapan persis petak "bank".
+
+   PERBAIKAN (pola pembungkus seperti patch-patch sebelumnya — rantai
+   currentAction TIDAK ditulis ulang, hanya dibungkus di paling luar):
+   (1) AUTO-TARGET RADIUS: sesudah rantai lama menghasilkan aksi, PATCH 66
+       memindai kandidat interaksi valid di sekitar pemain (petak ±2:
+       NPC, pintu bangunan, gerbang, papan, batu teleport, titik menarik,
+       orang-orangan, bijih, pohon, semak petik, tanaman ladang/kebun,
+       tepi air "bank" buat mancing — ditambah kandidat proxCandidates &
+       NPC dalam radius bicara 2,5 petak), lalu memilih yang TERDEKAT.
+       Seri: kandidat di petak yang sedang DIHADAPI didahulukan (bonus
+       jarak). Aksi bawaan dari petak hadapan selalu dipertahankan —
+       prioritas lama (termasuk PATCH 63 soal tungku) tidak berubah;
+       kandidat radius hanya menang bila aksi bawaan BUKAN dari petak
+       hadapan dan kandidat jelas lebih dekat (selisih > 0,2 petak).
+       Bila rantai lama tak memberi aksi apa pun, kandidat terdekat
+       menjadi tombol aksi. Di luar radius, perilaku lama utuh.
+   (2) PENANDA TARGET: target terpilih ditulis ke PROX_MARK — cincin emas
+       berdenyut + panah memantul yang SUDAH digambar drawWorld — dan
+       nama target tampil di keterangan tombol aksi (actHint bawaan).
+       Untuk aksi petak-hadapan yang dulu tak bertanda (tambang, tebang,
+       panen, mancing, bicara), penanda kini ikut dipasang di petaknya.
+   (3) MANCING DILONGKARKAN: petak "bank" mana pun dalam radius ±2 petak
+       menawarkan aksi mancing (fn tetap doFish bawaan — aturan spot ikan,
+       umpan & lemparan tidak berubah sama sekali).
+   (4) KINERJA: pemindaian hanya 5×5 petak di sekitar pemain + daftar
+       pendek NPC/bangunan, dan hasilnya DIINGAT (memo) selama posisi
+       petak & arah hadap tak berubah atau 150ms — tidak memindai peta
+       besar & tidak menambah beban berarti ke loop utama (pelajaran
+       PATCH 58/64/65). */
+PATCH_VER=66;
+var PATCH_SUBTITLE="Bedah Interaksi — Target Terdekat Otomatis & Mancing Lebih Longgar";
+var PATCH_NOTES_LATEST66=[
+  "🎯 <b>Interaksi jauh lebih gampang!</b> Tombol aksi kini otomatis memilih target valid <b>terdekat</b> dalam radius 2 petak — bangunan & pintunya, warga, tungku, tanaman siap panen, titik meditasi, sampai tepi air buat mancing. Tak perlu lagi berdiri & menghadap dengan sudut yang persis.",
+  "✨ <b>Targetmu terlihat jelas:</b> benda yang sedang jadi target ditandai cincin emas berdenyut di petaknya, dan nama targetnya tertulis di keterangan tombol aksi — kamu tahu persis apa yang akan terpicu sebelum menekan.",
+  "🎣 <b>Mancing dilonggarkan:</b> berdiri di tepi air mana pun dalam radius itu sudah bisa melempar kail — tak perlu lagi berburu titik & sudut yang sempurna di pinggir sungai atau danau."
+];
+try{
+  PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3);
+  PATCH_NOTES_LATEST=PATCH_NOTES_LATEST66;
+  PATCH_NOTES_LATEST66.forEach(function(n){ PATCH_NOTES.push(n); });
+}catch(e){}
+try{
+  SYS_GUIDE.push({icon:"🎯",title:"Bedah Interaksi — Auto-Target Radius (PATCH 66)",where:"Berlaku otomatis di seluruh dunia — tombol aksi (tombol besar di kanan bawah) & penanda cincin emas di petak target.",how:"Dekati saja benda atau warga yang mau kamu ajak interaksi (dalam ±2 petak): tombol aksi otomatis menampilkan target valid yang paling dekat denganmu, petaknya ditandai cincin emas berdenyut, dan nama target tertulis di keterangan tombol. Bila kamu sedang menghadap tepat ke sebuah benda, benda itulah yang selalu dipilih. Mancing: cukup berdiri di tepi air mana pun dalam radius itu — tombol 🎣 Mancing muncul tanpa perlu sudut yang sempurna; tahan tombol sampai penuh seperti biasa.",req:"Tanpa syarat — berlaku untuk semua pemain & semua tempat (di luar rumah, aula, adegan khusus & dungeon, cara lama tetap dipakai persis).",goto:"peta"});
+}catch(e){}
+
+/* ---------- pemindai kandidat radius ±2 petak (dengan memo) ---------- */
+var TGT66={key:"",at:0,cands:null,scans:0};
+window.__tgt66=TGT66;
+function tgt66FacedTile(){
+  var gx=Math.floor(S.x/TS), gy=Math.floor((S.y+6)/TS);
+  var dx=0,dy=0; if(S.dir==="up")dy=-1; else if(S.dir==="down")dy=1; else if(S.dir==="left")dx=-1; else if(S.dir==="right")dx=1;
+  return {gx:gx,gy:gy,x:gx+dx,y:gy+dy};
+}
+/* Fakta satu petak — cermin facedTile(), TANPA efek samping: entri plot
+   ladang/kebun yang belum ada TIDAK dibuat (hanya plot yang sudah ada di
+   S.plots yang bisa jadi kandidat radius; mencangkul petak kosong tetap
+   lewat petak hadapan persis seperti sebelumnya). */
+function tgt66TileInfo(tx,ty){
+  var info={x:tx,y:ty,kind:tileKind(tx,ty)};
+  var pk=plotKey(tx,ty);
+  if(info.kind==="farm"){ info.plot=S.plots[pk]||null; }
+  else if(myPlot&&tx>=myPlot.x&&tx<myPlot.x+myPlot.w&&ty>=myPlot.y&&ty<myPlot.y+myPlot.h){
+    var hrG=plotHouseRect(myPlot);
+    var onFence=(myPlot.stage>=5||myPlot.fenced)&&(tx===myPlot.x||tx===myPlot.x+myPlot.w-1||ty===myPlot.y||ty===myPlot.y+myPlot.h-1);
+    if(!onFence&&!(tx>=hrG.x&&tx<hrG.x+hrG.w&&ty>=hrG.y&&ty<hrG.y+hrG.h)){ info.plot=S.plots[pk]||null; info.myGarden=true; }
+  }
+  info.tree=treeAt(tx,ty);
+  info.ore=oreAt(tx,ty);
+  /* petak Tungku Pil tetap dimiliki tungkunya: pohon/bijih prosedural yang
+     kebetulan tumbuh di petak yang sama tidak jadi kandidat radius (aksi
+     hadapan persis lewat facedTile bawaan tidak berubah sama sekali) */
+  if(typeof PILL_FURNACES!=="undefined")for(var fi9=0;fi9<PILL_FURNACES.length;fi9++){ if(PILL_FURNACES[fi9].x===tx&&PILL_FURNACES[fi9].y===ty){ info.tree=null; info.ore=null; } }
+  for(var i=0;i<BUILDINGS.length;i++){ var b=BUILDINGS[i]; if(b.door.x===tx&&b.door.y===ty)info.building=b; }
+  if(tx===GATE.x&&ty===GATE.y)info.gate=true;
+  for(var j=0;j<SCARECROWS.length;j++){ if(SCARECROWS[j].x===tx&&SCARECROWS[j].y===ty)info.scare=true; }
+  if((info.kind==="grass"||info.kind==="flower"||info.kind==="swamp")&&S){
+    var hv2=hash2(tx*13+5,ty*17+9);
+    var fthr=info.kind==="flower"?0.55:(info.kind==="swamp"?0.82:0.90);
+    if(hv2>fthr){ var fd=S.forageDiff?S.forageDiff[tx+","+ty]:0; if(!fd||nowMs()-fd>1800000)info.forage=true; }
+  }
+  for(i=0;i<NPCS.length;i++){ var n=NPCS[i]; if(Math.floor(n.x/TS)===tx&&Math.floor(n.y/TS)===ty)info.npc=n; }
+  for(var sgi=0;sgi<SIGNS.length;sgi++){ if(SIGNS[sgi].x===tx&&SIGNS[sgi].y===ty)info.sign=SIGNS[sgi]; }
+  for(var sti=0;sti<TPSTONES.length;sti++){ if(TPSTONES[sti].x===tx&&TPSTONES[sti].y===ty)info.tpstone=TPSTONES[sti]; }
+  for(var lmi=0;lmi<LANDMARKS.length;lmi++){ if(LANDMARKS[lmi].x===tx&&LANDMARKS[lmi].y===ty)info.landmark=LANDMARKS[lmi]; }
+  if(info.kind==="bank")info.fish=true;
+  return info;
+}
+/* Aksi untuk satu petak — urutan prioritas PERSIS cabang petak di
+   currentAction bawaan (NPC → bangunan → gerbang → teleport → papan →
+   titik menarik → tambang → mancing → petik → tebang → ladang → orang-orangan). */
+function tgt66TileAction(info){
+  if(info.npc){ var n=info.npc; return {id:"talk",label:"Bicara",hint:n.name+" · "+n.title,fn:(function(n2){ return function(){ talkNpc(n2); }; })(n)}; }
+  if(info.building){ var ba=buildingAction(info.building); if(ba)return ba; }
+  if(info.gate){
+    if(S.dun&&S.dun.unlocked)return {id:"dun",label:"🌀 Dungeon",hint:"Gerbang Gua Bawah Tanah · rekor lantaimu: L"+(S.dun.maxFloor||1),fn:function(){openSheet("gua");}};
+    return {id:"dun",label:"🔒 Gerbang",hint:"Gerbang dungeon di dinding Balai Desa — masih terkunci rapat",fn:function(){openSheet("gua");}};
+  }
+  if(info.tpstone){ var tp=info.tpstone; return {id:"tpstone",label:"🌀 Teleport",hint:"Batu Teleport "+tp.name+" — pindah cepat ke titik yang sudah ditemukan",fn:function(){openSheet("teleport");}}; }
+  if(info.sign)return {id:"sign",label:"🪧 Baca Papan",hint:"Papan penunjuk arah — desa & tempat menarik terdekat dari sini",fn:function(){openSheet("papan");}};
+  if(info.landmark){ var lm=info.landmark; return {id:"lmark",label:lm.icon+" "+lm.short,hint:lm.name,fn:(function(l2){ return function(){ landmarkAct(l2); }; })(lm)}; }
+  if(info.ore&&!info.ore.mined){ var o=info.ore; return {id:"mine",label:"⛏️ Tambang",hint:"Bongkahan tambang — bijih besi / emas",fn:(function(o2){ return function(){ doMine(o2); }; })(o)}; }
+  if(info.fish)return {id:"fish",label:"🎣 Mancing",hold:buffActive("gigit")?1150:1600,hint:"Tepi air di dekatmu — TAHAN tombol sampai penuh, lalu lepas!"+((S.bag.umpan||0)>0?" · 🪱 Umpan terpasang ×"+S.bag.umpan+" — peluang ikan langka naik!":""),fn:doFish};
+  if(info.forage){ var fx2=info.x, fy2=info.y; return {id:"forage",label:"🌿 Petik",hint:"Semak liar — petik herba, jamur, bunga, atau beri",fn:function(){ doForage({x:fx2,y:fy2}); }}; }
+  if(info.tree&&!info.tree.felled){ var tr=info.tree; return {id:"chop",label:"🪓 Tebang",hint:"Pohon hutan — dapat kayu",fn:(function(t2){ return function(){ doChop(t2); }; })(tr)}; }
+  if(info.tree&&info.tree.felled)return null;
+  if(info.plot&&(info.kind==="farm"||info.myGarden)){
+    var p=info.plot;
+    if(p.crop&&p.wilted)return {id:"clearwilt",label:"🥀 Bersihkan",hint:CROPS[p.crop].name+" LAYU kena cuaca buruk — bersihkan petaknya",fn:(function(p2){ return function(){ doClearWilt(p2); }; })(p)};
+    if(p.crop&&cropReady(p))return {id:"harvest",label:"🌾 Panen",hint:CROPS[p.crop].name+" siap panen!"+(info.myGarden?" (kebun pribadimu)":""),fn:(function(p2){ return function(){ doHarvest(p2); }; })(p)};
+    if(p.crop)return {id:"water",label:"💧 Siram",hint:CROPS[p.crop].name+" tumbuh "+Math.floor(cropProgress(p)*100)+"% — siram biar lanjut tumbuh",fn:(function(p2){ return function(){ doWater(p2); }; })(p)};
+    if(p.tilled)return {id:"plant",label:"🌱 Tanam",hint:"Tanam "+(CROPS[S.selSeed]?CROPS[S.selSeed].name:"")+" · ganti benih di Tas",fn:(function(p2){ return function(){ doPlant(p2); }; })(p)};
+    if(info.kind==="farm")return {id:"hoe",label:"⛏️ Cangkul",hint:"Cangkul petak ini",fn:(function(p2){ return function(){ doHoe(p2); }; })(p)};
+    return null;
+  }
+  if(info.scare)return {id:"scare",label:"Orang-orangan",hint:"Penjaga ladang setia sejak zaman Shu.",fn:function(){toast("🌾 Orang-orangan sawah: burung gagak minggat semua!");}};
+  return null;
+}
+/* NPC terdekat dalam radius bicara 2,5 petak (cermin cadangan bawaan) */
+function tgt66NpcNear(){
+  var best=null, bd=2.5*TS;
+  for(var ni=0;ni<NPCS.length;ni++){ var nn=NPCS[ni]; var d=Math.hypot(nn.x-S.x,nn.y-S.y); if(d<bd){ bd=d; best=nn; } }
+  return best?{npc:best,d:bd}:null;
+}
+/* Kumpulkan semua kandidat radius, urut dari yang paling dekat.
+   Kandidat petak hadapan dapat bonus jarak (yang dihadapi menang seri). */
+function tgt66Scan(){
+  var now=nowMs();
+  var f=tgt66FacedTile();
+  var key=f.gx+","+f.gy+"|"+S.dir;
+  if(TGT66.cands&&TGT66.key===key&&now-TGT66.at<150)return TGT66.cands;
+  TGT66.scans++;
+  var out=[];
+  function has(tx,ty,id){ for(var q=0;q<out.length;q++)if(out[q].tx===tx&&out[q].ty===ty&&out[q].act.id===id)return true; return false; }
+  for(var dy=-2;dy<=2;dy++)for(var dx=-2;dx<=2;dx++){
+    var tx=f.gx+dx, ty=f.gy+dy;
+    var act=tgt66TileAction(tgt66TileInfo(tx,ty));
+    if(!act)continue;
+    var d=Math.hypot((tx+0.5)*TS-S.x,(ty+0.5)*TS-S.y);
+    var faced=(tx===f.x&&ty===f.y);
+    out.push({act:act,tx:tx,ty:ty,d:d,eff:faced?Math.max(0,d-0.9*TS):d,faced:faced});
+  }
+  /* NPC dalam radius bicara — posisi piksel NPC (bisa di petak mana pun) */
+  for(var ni=0;ni<NPCS.length;ni++){ var nn=NPCS[ni]; var nd=Math.hypot(nn.x-S.x,nn.y-S.y);
+    if(nd<=2.5*TS){ var ntx=Math.floor(nn.x/TS), nty=Math.floor(nn.y/TS);
+      if(!has(ntx,nty,"talk"))out.push({act:{id:"talk",label:"Bicara",hint:nn.name+" · "+nn.title+" (dalam jangkauan bicara)",fn:(function(n2){ return function(){ talkNpc(n2); }; })(nn)},tx:ntx,ty:nty,d:nd,eff:nd,faced:false});
+    } }
+  /* kandidat proksimitas bawaan (bangunan besar, air mancur, festival, stan
+     pasar malam, bos dunia, tungku luar halaman, dst.) ikut diperbandingkan */
+  if(typeof proxCandidates==="function"){ var pc=proxCandidates();
+    for(var pi=0;pi<pc.length;pi++){ var c0=pc[pi];
+      if(!has(c0.tx,c0.ty,c0.act.id))out.push({act:c0.act,tx:c0.tx,ty:c0.ty,d:c0.d,eff:c0.d,faced:(c0.tx===f.x&&c0.ty===f.y)});
+    } }
+  /* kandidat kultivasi: Tungku Pil tetap, Pohon Persik & titik meditasi —
+     dinilai dengan jaraknya sendiri supaya tak kalah oleh kandidat
+     proksimitas yang jauh (mis. plakat Balai Kota radius bebas PATCH 55),
+     dengan aturan PATCH 63 yang persis: tungku dalam klaim dekat
+     (≤1,6 petak) mengunci wilayahnya (titik meditasi TIDAK ditawarkan
+     sebagai kandidat), di luar itu titik Qi — yang dinilai dari posisi
+     pemain sendiri — adalah target terdekat yang sah. */
+  var nearFu=null, nearFuD=1e18;
+  if(typeof PILL_FURNACES!=="undefined")for(var fi2=0;fi2<PILL_FURNACES.length;fi2++){ var fu2=PILL_FURNACES[fi2]; var fd2=Math.hypot((fu2.x+0.5)*TS-S.x,(fu2.y+0.5)*TS-S.y); if(fd2<nearFuD){ nearFuD=fd2; nearFu=fu2; } }
+  if(nearFu&&nearFuD<=3.1*TS&&!has(nearFu.x,nearFu.y,"tungku")){
+    out.push({act:{id:"tungku",label:"⚗️ Tungku Pil",hint:"Tungku Pil "+nearFu.name+" — ramu pil kultivasi dari herba & temuan",fn:(function(){ return function(){ openSheet("tungku"); }; })()},tx:nearFu.x,ty:nearFu.y,d:nearFuD,eff:nearFuD,faced:false});
+  }
+  if(typeof cultActionHook==="function"&&typeof PEACH_TREE!=="undefined"){
+    var hk=null; try{ hk=cultActionHook(); }catch(e){}
+    if(hk&&(hk.id==="peach"||hk.id==="peachinfo")){
+      var dp2=Math.hypot((PEACH_TREE.x+0.5)*TS-S.x,(PEACH_TREE.y+0.5)*TS-S.y);
+      if(!has(PEACH_TREE.x,PEACH_TREE.y,hk.id))out.push({act:hk,tx:PEACH_TREE.x,ty:PEACH_TREE.y,d:dp2,eff:dp2,faced:false});
+    }
+  }
+  var spot66=(typeof qiRateAt==="function")?qiRateAt():null;
+  if(spot66&&!(nearFu&&nearFuD<=1.6*TS)){
+    var pTx=Math.floor(S.x/TS), pTy=Math.floor((S.y+6)/TS);
+    if(!has(pTx,pTy,"med"))out.push({act:{id:"med",label:"🧘 Meditasi",hint:"Tempat ber-Qi tinggi: "+spot66.name+" — duduk bersila & serap Qi",fn:(function(sp){ return function(){ startMeditation(sp); }; })(spot66)},tx:pTx,ty:pTy,d:0.1*TS,eff:0.1*TS,faced:false});
+  }
+  out.sort(function(a,b){ return a.eff-b.eff; });
+  TGT66.cands=out; TGT66.key=key; TGT66.at=now;
+  return out;
+}
+try{
+  var _ca66=currentAction;
+  currentAction=function(){
+    var a=_ca66.apply(null,arguments);
+    try{
+      if(typeof S==="undefined"||!S||S.inHome||S.inAula||S.inScene||S.inDun||S.sleeping||S.meditating||S.flying)return a;
+      if(typeof FF60!=="undefined"&&FF60.tata)return a; /* mode Tata Pagar PATCH 60: jangan diganggu */
+      var f=tgt66FacedTile();
+      var cands=tgt66Scan();
+      if(a){
+        /* (i) aksi dari petak HADAPAN selalu dipertahankan — prioritas lama
+           & PATCH 63 utuh; sekalian pasang penanda di petaknya bila belum ada */
+        for(var i=0;i<cands.length;i++)if(cands[i].faced&&cands[i].act.id===a.id){ if(!PROX_MARK)PROX_MARK={x:f.x,y:f.y}; return a; }
+        /* aksi posisional (berdiri di kavling/pintu/kolam) tak pernah digeser kandidat radius */
+        if(a.id==="build"||a.id==="claim"||a.id==="plotinfo"||a.id==="enterhome"||a.id==="lempar"||a.id==="gronk")return a;
+        /* PATCH 63: klaim dekat Tungku Pil (≤1,6 petak) mutlak — jangan digeser */
+        if(a.id==="tungku"&&typeof tungkuNear63==="function"){ var nf0=tungkuNear63(); if(nf0&&nf0.d<=1.6*TS)return a; }
+        /* jarak aksi bawaan — hanya yang bisa diukur yang boleh digeser */
+        var da=Infinity;
+        if(PROX_MARK)da=Math.hypot((PROX_MARK.x+0.5)*TS-S.x,(PROX_MARK.y+0.5)*TS-S.y);
+        else if(a.id==="talk"){ var nn3=tgt66NpcNear(); if(nn3)da=nn3.d; }
+        else if(a.id==="tungku"&&typeof tungkuNear63==="function"){ var nf3=tungkuNear63(); if(nf3)da=nf3.d; }
+        else if(a.id==="med")da=0.1*TS; /* titik Qi dinilai dari posisi pemain sendiri */
+        else if(a.id==="peach"||a.id==="peachinfo")da=Math.hypot((PEACH_TREE.x+0.5)*TS-S.x,(PEACH_TREE.y+0.5)*TS-S.y);
+        if(!isFinite(da))return a;
+        var best=cands.length?cands[0]:null;
+        if(best&&best.act.id!==a.id&&best.eff<da-0.2*TS){ PROX_MARK={x:best.tx,y:best.ty}; return best.act; }
+        return a;
+      }
+      /* (ii) rantai lama tak memberi aksi → target radius terdekat tampil */
+      if(cands.length){ var b0=cands[0]; PROX_MARK={x:b0.tx,y:b0.ty}; return b0.act; }
+      return a;
+    }catch(e){ return a; }
+  };
+}catch(e){}
+
+/* Bukti di dalam build: PATCH 66 terpasang. */
+window.__p66Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST66.length,
+  wrapped:String(currentAction).indexOf("tgt66")>=0,
+  scan:typeof tgt66Scan==="function",
+  tile:typeof tgt66TileAction==="function",
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* ================= SUITE REGRESI HEADLESS PATCH 66 =================
+   Pola sama seperti suite 52–65: TANPA timer pemicu & menolak jalan tanpa
+   gerbang ganda pengembang PATCH 52 — di build produksi suite ini mati
+   total. Skenario: (A) versi & catatan rilis maks 4 poin; (B) MANCING
+   RADIUS: berdiri 2 petak dari tepi air "bank" TANPA menghadapnya → aksi
+   🎣 Mancing tampil & penanda di petak air; mundur sampai tak ada tepi
+   air dalam radius ±2 → mancing hilang (perilaku lama di luar radius);
+   (C) TARGET TERDEKAT: warga 1 petak di samping pemain mengalahkan pintu
+   bangunan ±2 petak yang selama ini menang lewat jalur proksimitas;
+   (D) HADAPAN MENANG SERI: menghadap pohon dengan warga sama dekatnya
+   di belakang → aksi tetap Tebang & penanda di petak pohon; (E) PANEN
+   RADIUS: tanaman siap panen 2 petak dari pemain tanpa dihadapi → aksi
+   Panen tampil & penanda tepat; (F) REGRESI 63: di depan tungku tetap
+   Tungku Pil, di titik Qi samping tungku tetap Meditasi; (G) KINERJA:
+   40× currentAction di titik sama memakai memo (pemindaian ulang ≤3×);
+   (H) REGRESI 56–65 utuh. Semua NPC diparkir jauh & dikembalikan,
+   myPlot dipalsukan jauh agar cek klaim tanah tak mengganggu (bukan
+   kavling sungguhan — myPlotId tetap null), plot uji dihapus lagi,
+   fbOk=false — db asli tak disentuh. */
+window.__patch66TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch66Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevFbOk, prevS, prevStarted, prevMyPlot, prevNpcPos=null, testPlotKey=null;
+  try{ prevFbOk=fbOk; prevS=S; prevStarted=started; prevMyPlot=myPlot; }catch(e){}
+  function finish66(){
+    try{ fbOk=prevFbOk; S=prevS; started=prevStarted; myPlot=prevMyPlot;
+      if(prevNpcPos)for(var ri=0;ri<NPCS.length;ri++){ NPCS[ri].x=prevNpcPos[ri][0]; NPCS[ri].y=prevNpcPos[ri][1]; }
+      TGT66.key=""; TGT66.cands=null;
+    }catch(e){}
+    window.__patch66Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 66 (Bedah Interaksi): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  function regresi66(){
+    ck("regresi-65-stabilisasi2",!!window.__p65Proof&&window.__p65Proof.ver>=65&&typeof chunk65==="function");
+    ck("regresi-64-stabilisasi",!!window.__p64Proof&&typeof bootDefer64==="function"&&typeof slice64==="function");
+    ck("regresi-63-tungku",typeof tungkuNear63==="function"&&!!window.__p63Proof&&window.__p63Proof.wrapped===true);
+    ck("regresi-62-alignment",typeof alignTier62==="function"&&typeof devResolve62==="function"&&!!window.__p62Proof);
+    ck("regresi-61-pohon-kompos",typeof g61==="function"&&!!window.__p61Proof);
+    ck("regresi-60-crafting-pagar",typeof doCraft60==="function"&&typeof ff60CanPlace==="function"&&typeof oreForbidden60==="function");
+    ck("regresi-59-gerbang",typeof plotGateAt==="function");
+    ck("regresi-58-watchdog",typeof trace58==="function"&&typeof wd58Tick==="function");
+    ck("regresi-56-57-fondasi",typeof isSolid==="function"&&typeof currentAction==="function"&&typeof openSheet==="function");
+    ck("bukti-p66-terpasang",!!window.__p66Proof&&window.__p66Proof.ver>=66&&window.__p66Proof.wrapped===true);
+  }
+  /* pemain di petak (tx,ty) menghadap dir: petak hadapan bersih total,
+     petak sendiri tanpa aksi petak, tanpa titik Qi/hook kultivasi */
+  function spotOk66(tx,ty,dir){
+    S.x=tx*TS+20; S.y=ty*TS+14; S.dir=dir;
+    var f=facedTile();
+    if(f.npc||f.building||f.gate||f.ore||f.forage||f.tree||f.plot||f.sign||f.tpstone||f.landmark||f.fish||f.scare||f.fallPool)return false;
+    if(plotAt(tx,ty))return false;
+    if(tgt66TileAction(tgt66TileInfo(tx,ty)))return false;
+    if(qiRateAt())return false;
+    if(cultActionHook())return false;
+    return true;
+  }
+  function scanOnly66(ids){
+    var cs=tgt66Scan(); if(!cs.length)return false;
+    for(var i=0;i<cs.length;i++)if(ids.indexOf(cs[i].act.id)<0)return false;
+    return true;
+  }
+  try{
+    /* (A) versi & catatan rilis */
+    ck("versi-naik-66",PATCH_VER>=66&&PATCH_NOTES_LATEST===PATCH_NOTES_LATEST66);
+    ck("catatan-rilis-maks-4",PATCH_NOTES_LATEST66.length>=1&&PATCH_NOTES_LATEST66.length<=4);
+    try{ fbOk=false; }catch(e){}
+    S=defaultState(); S.name="Petani Uji66"; S.faction="Shu"; S.coins=1000; S.energy=100; S._loaded=true;
+    started=true;
+    myPlot={x:-1000,y:-1000,w:14,h:14,stage:0,ownerId:"uji66",ownerName:"Uji66"}; /* cegah cek klaim tanah; myPlotId tetap null jadi bukan kavling sungguhan */
+    prevNpcPos=NPCS.map(function(n){ return [n.x,n.y]; });
+    for(var pi=0;pi<NPCS.length;pi++){ NPCS[pi].x=60000*TS; NPCS[pi].y=60000*TS; }
+
+    /* (B) MANCING RADIUS — cari tepi air "bank" di sekitar danau dermaga */
+    var bank=null;
+    for(var by=10384-160;by<10384+160&&!bank;by++)for(var bx=15459-160;bx<15459+160;bx++){ if(tileKind(bx,by)==="bank"){ bank={x:bx,y:by}; break; } }
+    ck("tepi-air-ditemukan",!!bank);
+    var fishSpot=null, fishDirs=["up","down","left","right"], ring2=[[2,0],[-2,0],[0,2],[0,-2],[2,1],[1,2],[-2,1],[1,-2],[2,-1],[-1,2],[-2,-1],[-1,-2],[2,2],[-2,2],[2,-2],[-2,-2],[1,0],[-1,0],[0,1],[0,-1]];
+    if(bank){
+      for(var oi=0;oi<ring2.length&&!fishSpot;oi++)for(var di=0;di<4;di++){
+        var sx2=bank.x+ring2[oi][0], sy2=bank.y+ring2[oi][1];
+        if(tileKind(sx2,sy2)==="water"||tileKind(sx2,sy2)==="bank")continue;
+        if(!spotOk66(sx2,sy2,fishDirs[di]))continue;
+        if(proxCandidates().length)continue;
+        if(!scanOnly66(["fish"]))continue;
+        fishSpot={x:sx2,y:sy2,dir:fishDirs[di]};
+      }
+    }
+    ck("posisi-tepi-air-bersih-ditemukan",!!fishSpot);
+    if(fishSpot){
+      spotOk66(fishSpot.x,fishSpot.y,fishSpot.dir);
+      ck("hadap-bukan-ke-air",!facedTile().fish);
+      var aB=currentAction();
+      ck("mancing-muncul-tanpa-sudut-sempurna",!!aB&&aB.id==="fish");
+      ck("penanda-target-di-petak-tepi-air",!!PROX_MARK&&tileKind(PROX_MARK.x,PROX_MARK.y)==="bank");
+      /* mundur: posisi tanpa tepi air dalam radius ±2 → mancing tak ditawarkan */
+      var farOk=false, farDirs=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]];
+      for(var fi=0;fi<farDirs.length&&!farOk;fi++)for(var dj=0;dj<4;dj++){
+        var fx3=fishSpot.x+farDirs[fi][0]*3, fy3=fishSpot.y+farDirs[fi][1]*3;
+        var hasBank=false;
+        for(var ky=-2;ky<=2;ky++)for(var kx=-2;kx<=2;kx++)if(tileKind(fx3+kx,fy3+ky)==="bank")hasBank=true;
+        if(hasBank)continue;
+        if(!spotOk66(fx3,fy3,fishDirs[dj]))continue;
+        var csF=tgt66Scan(), fishIn=false;
+        for(var ci=0;ci<csF.length;ci++)if(csF[ci].act.id==="fish")fishIn=true;
+        if(fishIn)continue;
+        var aF=currentAction();
+        if(!aF||aF.id!=="fish")farOk=true;
+      }
+      ck("di-luar-radius-mancing-hilang",farOk);
+    } else { ck("hadap-bukan-ke-air",false); ck("mancing-muncul-tanpa-sudut-sempurna",false); ck("penanda-target-di-petak-tepi-air",false); ck("di-luar-radius-mancing-hilang",false); }
+
+    /* (C) TARGET TERDEKAT — warga 1 petak mengalahkan pintu bangunan ±2 petak */
+    var B0=BUILDINGS[0], D66={x:B0.door.x,y:B0.door.y}, talkSpot=null;
+    var ringC=[[2,0],[-2,0],[0,2],[0,-2],[2,1],[1,2],[-2,1],[1,-2],[2,-1],[-1,2],[-2,-1],[-1,-2],[2,2],[-2,2],[2,-2],[-2,-2]];
+    for(var co=0;co<ringC.length&&!talkSpot;co++)for(var cd=0;cd<4;cd++){
+      var px2=D66.x+ringC[co][0], py2=D66.y+ringC[co][1], dirC=fishDirs[cd];
+      if(!spotOk66(px2,py2,dirC))continue;
+      var pcC=proxCandidates(), doorD=-1;
+      for(var pj=0;pj<pcC.length;pj++)if(pcC[pj].tx===D66.x&&pcC[pj].ty===D66.y)doorD=pcC[pj].d;
+      if(doorD<1.8*TS)continue; /* pintu harus jelas lebih jauh dari warga (1 petak) */
+      var fC=tgt66FacedTile();
+      var adjC=[[1,0],[-1,0],[0,1],[0,-1]], aTile=null;
+      for(var aj=0;aj<4;aj++){ var ax2=px2+adjC[aj][0], ay2=py2+adjC[aj][1];
+        if(ax2===fC.x&&ay2===fC.y)continue; if(ax2===D66.x&&ay2===D66.y)continue; aTile={x:ax2,y:ay2}; break; }
+      if(!aTile)continue;
+      talkSpot={x:px2,y:py2,dir:dirC,nx:aTile.x,ny:aTile.y};
+    }
+    ck("posisi-uji-warga-vs-pintu-ditemukan",!!talkSpot);
+    if(talkSpot){
+      var npcC=NPCS[0]; npcC.x=talkSpot.nx*TS+20; npcC.y=talkSpot.ny*TS+20;
+      spotOk66(talkSpot.x,talkSpot.y,talkSpot.dir);
+      var aC=currentAction();
+      ck("warga-terdekat-menang-atas-pintu",!!aC&&aC.id==="talk");
+      ck("penanda-target-di-petak-warga",!!PROX_MARK&&PROX_MARK.x===talkSpot.nx&&PROX_MARK.y===talkSpot.ny);
+      npcC.x=60000*TS; npcC.y=60000*TS;
+    } else { ck("warga-terdekat-menang-atas-pintu",false); ck("penanda-target-di-petak-warga",false); }
+
+    /* (D) HADAPAN MENANG SERI — hadap pohon, warga sama dekat di belakang */
+    var treeT=null, treeCenters=[[SX-520,SY],[SX+540,SY-80],[SX,SY-260]];
+    for(var tc=0;tc<treeCenters.length&&!treeT;tc++)
+      for(var ty2=treeCenters[tc][1]-70;ty2<treeCenters[tc][1]+70&&!treeT;ty2++)
+        for(var tx2=treeCenters[tc][0]-70;tx2<treeCenters[tc][0]+70;tx2++){ var tr2=treeAt(tx2,ty2); if(tr2&&!tr2.felled){ treeT={x:tx2,y:ty2}; break; } }
+    ck("pohon-uji-ditemukan",!!treeT);
+    var chopOk=false, markOk=false;
+    if(treeT){
+      var sides=[[1,0,"left"],[-1,0,"right"],[0,1,"up"],[0,-1,"down"]];
+      for(var sd=0;sd<4&&!chopOk;sd++){
+        var pxT=treeT.x+sides[sd][0], pyT=treeT.y+sides[sd][1];
+        S.x=pxT*TS+20; S.y=pyT*TS+14; S.dir=sides[sd][2];
+        if(plotAt(pxT,pyT))continue;
+        var npcD=NPCS[1]; npcD.x=(pxT+sides[sd][0])*TS+20; npcD.y=(pyT+sides[sd][1])*TS+20; /* 1 petak di BELAKANG pemain (lawan arah hadap) */
+        PROX_MARK=null;
+        var aD=currentAction();
+        if(aD&&aD.id==="chop"){ chopOk=true; markOk=!!PROX_MARK&&PROX_MARK.x===treeT.x&&PROX_MARK.y===treeT.y; }
+        npcD.x=60000*TS; npcD.y=60000*TS;
+      }
+    }
+    ck("hadapan-menang-saat-seri",chopOk);
+    ck("penanda-target-di-petak-pohon",markOk);
+
+    /* (E) PANEN RADIUS — tanaman siap panen 2 petak tanpa dihadapi */
+    var farmT=null;
+    for(var fy4=SY-60;fy4<SY+60&&!farmT;fy4++)for(var fx4=SX-60;fx4<SX+60;fx4++){ if(tileKind(fx4,fy4)==="farm"){ farmT={x:fx4,y:fy4}; break; } }
+    ck("petak-ladang-ditemukan",!!farmT);
+    var harvSpot=null;
+    if(farmT){
+      testPlotKey=plotKey(farmT.x,farmT.y);
+      S.plots[testPlotKey]={tilled:true,crop:"lobak",growAccum:(CROPS.lobak?CROPS.lobak.grow:60000)+1000,wetUntil:0,lastTick:0,wilted:false};
+      for(var ho=0;ho<ring2.length&&!harvSpot;ho++)for(var hd=0;hd<4;hd++){
+        var hx2=farmT.x+ring2[ho][0], hy2=farmT.y+ring2[ho][1];
+        if(hx2===farmT.x&&hy2===farmT.y)continue;
+        if(!spotOk66(hx2,hy2,fishDirs[hd]))continue;
+        /* facedTile() selama pencarian bisa membuat entri plot kosong di
+           petak ladang tetangga — bersihkan agar tak jadi kandidat saingan */
+        for(var kk2 in S.plots)if(kk2!==testPlotKey)delete S.plots[kk2];
+        TGT66.key=""; TGT66.cands=null;
+        var csH=tgt66Scan();
+        if(!csH.length||csH[0].act.id!=="harvest"||csH[0].tx!==farmT.x||csH[0].ty!==farmT.y)continue;
+        /* kandidat proksimitas bawaan tak boleh lebih dekat dari panen ini */
+        var pcH=proxCandidates(), proxFar=true;
+        for(var ph=0;ph<pcH.length;ph++)if(pcH[ph].d<=csH[0].eff+0.2*TS)proxFar=false;
+        if(!proxFar)continue;
+        harvSpot={x:hx2,y:hy2,dir:fishDirs[hd]};
+      }
+    }
+    ck("posisi-panen-radius-ditemukan",!!harvSpot);
+    if(harvSpot){
+      for(var kk in S.plots)if(kk!==testPlotKey)delete S.plots[kk];
+      spotOk66(harvSpot.x,harvSpot.y,harvSpot.dir);
+      var aE=currentAction();
+      ck("panen-muncul-dalam-radius",!!aE&&aE.id==="harvest");
+      ck("penanda-target-di-petak-panen",!!PROX_MARK&&PROX_MARK.x===farmT.x&&PROX_MARK.y===farmT.y);
+      if(testPlotKey){ delete S.plots[testPlotKey]; testPlotKey=null; }
+    } else { ck("panen-muncul-dalam-radius",false); ck("penanda-target-di-petak-panen",false); }
+
+    /* (F) REGRESI 63 — tungku dekat mutlak & titik Qi samping tungku.
+       Catatan lingkungan: sejak PATCH 55, proxCandidates di sekitar plaza
+       tak pernah kosong (plakat Balai Kota radius bebas) — jadi invarian
+       63 diuji langsung pada hasil akhirnya, bukan pada kekosongan prox:
+       berdiri menempel tungku → Tungku Pil yang tampil (bukan plakat
+       jauh); berdiri 2–3 petak di titik Qi samping tungku → Meditasi. */
+    var F66=PILL_FURNACES[0], adj66=[[1,0,"right"],[-1,0,"left"],[0,1,"down"],[0,-1,"up"]], tungOk=false;
+    if(!S.forageDiff)S.forageDiff={};
+    for(var fz1=-3;fz1<=3;fz1++)for(var fz2=-3;fz2<=3;fz2++)S.forageDiff[(F66.x+fz1)+","+(F66.y+fz2)]=nowMs(); /* semak sekitar tungku dianggap baru dipetik — isolasi invarian tungku dari kandidat petik */
+    for(var ai2=0;ai2<4&&!tungOk;ai2++){
+      S.x=(F66.x+adj66[ai2][0])*TS+20; S.y=(F66.y+adj66[ai2][1])*TS+14; S.dir=adj66[ai2][2];
+      var fF=facedTile();
+      if(fF.npc||fF.building||fF.gate||fF.ore||fF.forage||fF.tree||fF.plot||fF.sign||fF.tpstone||fF.landmark||fF.fish||fF.scare||fF.fallPool)continue;
+      var nfT=tungkuNear63(); if(!nfT||nfT.d>1.6*TS)continue;
+      TGT66.key=""; TGT66.cands=null;
+      var csT=tgt66Scan(); if(!csT.length||csT[0].act.id!=="tungku")continue;
+      var aT=currentAction(); if(aT&&aT.id==="tungku")tungOk=true;
+    }
+    ck("regresi-63-di-depan-tungku-tetap-tungku",tungOk);
+    var far66=[[3,0],[-3,0],[0,3],[0,-3],[2,2],[-2,2],[2,-2],[-2,-2],[3,1],[1,3]], medOk=false;
+    for(var fi3=0;fi3<far66.length&&!medOk;fi3++){
+      S.x=(F66.x+far66[fi3][0])*TS+20; S.y=(F66.y+far66[fi3][1])*TS+14; S.dir="down";
+      var fM=facedTile();
+      if(fM.npc||fM.building||fM.gate||fM.ore||fM.forage||fM.tree||fM.plot||fM.sign||fM.tpstone||fM.landmark||fM.fish||fM.scare||fM.fallPool)continue;
+      var nfM=tungkuNear63(); if(!nfM||nfM.d<=1.6*TS||nfM.d>3.1*TS)continue;
+      if(!qiRateAt())continue;
+      TGT66.key=""; TGT66.cands=null;
+      var csM=tgt66Scan(); if(!csM.length||csM[0].act.id!=="med")continue;
+      var aM=currentAction(); if(aM&&aM.id==="med")medOk=true;
+    }
+    ck("regresi-63-titik-qi-samping-tungku-tetap-meditasi",medOk);
+
+    /* (G) KINERJA — memo menahan pemindaian ulang di titik yang sama */
+    var scansBefore=TGT66.scans, t0g=Date.now();
+    for(var g=0;g<40;g++)currentAction();
+    var dtg=Date.now()-t0g;
+    ck("memo-40-panggilan-pindaian-irit",(TGT66.scans-scansBefore)<=3);
+    ck("40-panggilan-di-bawah-1500ms",dtg<1500);
+
+    regresi66();
+    return finish66();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false; regresi66(); return finish66();
+  }
+};
+</script>
+<script>
+"use strict";
+/* ================= PATCH 67 — BEDAH KOS & EMPANG =================
+   Audit data produksi 4 Des 17:17: dari 4 kavling di node plots TIDAK ADA
+   satu pun bangunan kos/empang (termasuk kavling tahap 5 yang memenuhi
+   syarat tahap 3+); field kos semua save berisi nilai bawaan
+   (tenants 0, kosDue 0, kosLoad 0); node kosRatings41 kosong total —
+   padahal kode kos (PATCH 20), kelola ala Papi Kos (PATCH 22) & rating
+   (PATCH 41) sudah lama ada. Bedah ini menemukan TIGA akar putusnya:
+
+   (1) TAK ADA CERMIN KE KAVLING. Kos & empang hanya hidup di save
+       pemilik (S.g100) dan TIDAK PERNAH ditulis ke node plots — beda
+       dengan sumur, tungku luar, kandang & furnitur yang semuanya
+       memakai plotSave. Akibatnya bangunan tak tercatat di data
+       kavling, dan gambar dunia PATCH 22 MENOLAK menggambar kavling
+       orang lain (penjaga ownerId===PID + membaca save lokal), jadi
+       bagi pengunjung — dan bagi audit data — kos/empang seperti
+       tidak pernah ada.
+   (2) TAMU NPC TIDAK PERNAH WUJUD. "Penghuni" cuma angka tenants di
+       g100.papi: tak ada sosok yang digambar, tak ada nama, tak ada
+       yang berkeliaran. Kedatangannya pun murni dadu per periode —
+       sesudah membangun, kos bisa kosong berkepanjangan walau toast
+       PATCH 20 menjanjikan "penghuni pertama sudah mengetuk pintu".
+   (3) TAK ADA PINTU DI DUNIA. Satu-satunya jalan membangun adalah
+       seksi paling bawah panel Kavling yang sangat panjang; sistem
+       tombol aksi (termasuk auto-target PATCH 66) tidak mengenal
+       kos/empang sama sekali — pemain yang memenuhi syarat praktis
+       tak pernah menemukan tombol bangunnya.
+
+   PERBAIKAN PATCH 67:
+   (a) CERMIN PLOT — tiap perubahan kos/empang (bangun, tebar, panen,
+       klaim, penyelesaian periode) kini ditulis ke node plots lewat
+       plotSave: {kos:{built,tenants,quality,rating}, empang:{built,
+       stocked,brood}}. Cermin juga menyelaraskan diri berkala & saat
+       panel Kavling dibuka, jadi pemain lama yang sudah memenuhi
+       syarat langsung bisa membangun & tercatat — tanpa reset apa pun.
+   (b) GAMBAR UNTUK SEMUA + SOSOK TAMU — drawPlot dibungkus lagi:
+       kavling pemain lain yang record-nya punya kos/empang kini
+       DIGAMBAR dari record plot itu; sosok tamu NPC (maks 3)
+       berkeliaran pelan di depan kos pada semua kavling berkos —
+       di kos sendiri lengkap dengan NAMANYA.
+   (c) TAMU PERTAMA PASTI + NAMA TAMU — membangun kos langsung
+       mendatangkan penghuni pertama (janji toast PATCH 20 kini
+       benar); tiap tamu punya nama tersimpan (g100.papi.tNames),
+       tampil di panel Kavling, dan ikut bertambah/berkurang mengikuti
+       aturan kedatangan & kepergian PATCH 22.
+   (d) TOMBOL AKSI KONTEKS — currentAction dibungkus (pola PATCH 66):
+       berdiri di kavling sendiri kini menawarkan aksi yang sedang
+       relevan — Panen Empang & Ambil Sewa Kos menggantikan tombol
+       umum "Bangun" bila keduanya sedang menunggu; Bangun Kos /
+       Bangun Empang / Tebar Benih tampil bila rantai lama tak
+       memberi aksi. Aksi lama lain tidak digeser sama sekali.
+   (e) RATING IKUT TERBIT — cermin plot membawa rata-rata bintang
+       kos (PATCH 41) dan flag profil kos41 yang sudah diterbitkan
+       PATCH 41 kini benar-benar punya kos untuk dinilai: pengunjung
+       membuka Kartu Warga pemilik → bintang tersimpan ke
+       kosRatings41 seperti dirancang PATCH 41. */
+PATCH_VER=67;
+var PATCH_SUBTITLE="Bedah Kos & Empang — Tamu NPC Nyata, Cermin Kavling & Tombol Aksi di Kavling";
+var PATCH_NOTES_LATEST67=[
+  "🏘️ <b>Kos & Empang KINI BENAR-BENAR BERFUNGSI!</b> Bangun Rumah Kos (rumah tahap 3+) atau Empang (tahap 2+) dari panel Kavling — bangunannya kini <b>tercatat di kavlingmu & terlihat oleh pengunjung</b> yang lewat, bukan cuma di catatanmu sendiri.",
+  "👥 <b>Tamu NPC sekarang beneran datang & menetap!</b> Penghuni pertama langsung masuk sesudah kos berdiri; penghuni berikutnya datang berkala, <b>terlihat berkeliaran di depan kos dengan namanya</b>, membayar sewa tiap ±10 menit, dan bisa pergi bila kosmu tak terurus.",
+  "🎯 <b>Lebih gampang dijangkau:</b> berdiri di kavlingmu sendiri kini memunculkan tombol aksi yang pas — 🎣 Panen Empang, 💰 Ambil Sewa, 🐟 Tebar Benih, sampai 🏘️ Bangun Kos — tak perlu lagi menggulir panel panjang.",
+  "⭐ <b>Rating kos hidup lagi:</b> pengunjung bisa menilai kosmu 1–5 bintang dari Kartu Wargamu — kos berating tinggi sewanya makin mahal, persis seperti yang dijanjikan dulu."
+];
+try{
+  PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3);
+  PATCH_NOTES_LATEST=PATCH_NOTES_LATEST67;
+  PATCH_NOTES_LATEST67.forEach(function(n){ PATCH_NOTES.push(n); });
+}catch(e){}
+try{
+  SYS_GUIDE.push({icon:"🏘️",title:"Kos & Empang Hidup — Tamu NPC, Cermin Kavling & Rating (PATCH 67)",where:"Panel 🏠 Kavling (seksi Bangunan Tambahan & Kelola Properti) + tombol aksi saat berdiri di kavlingmu sendiri.",how:"BANGUN: Rumah Kos butuh rumah tahap 3+ (🪵30 🪨18 🪙800), Empang tahap 2+ (🪵12 🪨20 🪙400). TAMU: penghuni pertama langsung menetap sesudah kos berdiri; berikutnya datang berkala sesuai harga & kualitas kos (aturan Papi Kos) — mereka terlihat berkeliaran di depan kos, namanya tertulis di panel Kavling, dan sewanya menumpuk di kas kos + sewa dasar untuk diambil. EMPANG: tebar 3 benih Ikan Mas Kecil → panen 4–7 ikan sesudah ±10 menit; indukan & lapak tetap lewat Kelola Properti. Bangunan & penghunimu tercatat di data kavling — pengunjung melihat kos/empangmu dan bisa memberi rating 1–5★ dari Kartu Wargamu.",req:"Kavling milik sendiri; kos tahap rumah 3+, empang tahap 2+. Pemain lama yang sudah memenuhi syarat bisa langsung membangun — tanpa reset.",goto:"kavling"});
+}catch(e){}
+
+/* ---------- (c) NAMA TAMU ---------- */
+var TENANT_NAMES67=["A-Gui","Mei-Lin","Bao-Zhu","Kakek Rong","Bibi Sari","Dedi Kurnia","Lao Chen","Sinta","Pak Umar","Nona Fang","Rudi Hartono","Tio Tek","Wen-Qing","Sari Wulandari","Ah-Lan","Bambang Sutrisno"];
+function tenantNames67(){
+  var p=papi22(); if(!Array.isArray(p.tNames))p.tNames=[];
+  while(p.tNames.length<p.tenants){ var nm=TENANT_NAMES67[p.tNames.length%TENANT_NAMES67.length]; if(p.tNames.indexOf(nm)>=0)nm=nm+"-"+(p.tNames.length+1); p.tNames.push(nm); }
+  if(p.tNames.length>p.tenants)p.tNames.length=p.tenants;
+  return p.tNames;
+}
+
+/* ---------- (a) CERMIN PLOT ---------- */
+function kosEmpangMirror67(){
+  var g=fixG(), p=papi22(), kos=null, emp=null;
+  if(g.kos&&g.kos.built)kos={built:1,tenants:p.tenants,quality:Math.round(p.quality||100),rating:((typeof C41!=="undefined"&&C41.myKosAvg)||0)};
+  if(g.empang&&g.empang.built)emp={built:1,stocked:g.empang.stockT?1:0,brood:papiBroodTotal(p)};
+  return {kos:kos,empang:emp};
+}
+function kosEmpangSyncPlot67(){
+  try{
+    if(!S||!myPlot||!myPlotId)return false;
+    tenantNames67();
+    var m=kosEmpangMirror67();
+    if(JSON.stringify(myPlot.kos||null)===JSON.stringify(m.kos)&&JSON.stringify(myPlot.empang||null)===JSON.stringify(m.empang))return true; /* sudah sama — jangan tulis ulang */
+    plotSave({kos:m.kos,empang:m.empang});
+    return true;
+  }catch(e){ return false; }
+}
+/* tampang kos/empang sebuah record kavling (milik siapa pun) untuk gambar dunia */
+function kosPlotView67(p){
+  if(!p)return null;
+  var k=p.kos, e=p.empang;
+  if(!(k&&k.built)&&!(e&&e.built))return null;
+  return {kosBuilt:!!(k&&k.built),tenants:(k&&+k.tenants)||0,empBuilt:!!(e&&e.built),stocked:!!(e&&e.stocked)};
+}
+
+/* ---------- bungkus aksi-aksi lama: cermin + tamu pertama ---------- */
+function wrap67(name,after){
+  try{
+    var f=window[name]; if(typeof f!=="function")return;
+    window[name]=function(){ var r=f.apply(null,arguments); try{ after(); }catch(e){} return r; };
+  }catch(e){}
+}
+wrap67("kosBuild20",function(){
+  var g=fixG();
+  if(g.kos&&g.kos.built){
+    var p=papi22();
+    if(p.tenants<1)p.tenants=1; /* penghuni pertama BENAR-BENAR mengetuk pintu */
+    p.lastTick=Date.now();
+    tenantNames67(); kosEmpangSyncPlot67();
+    try{ queueSave(); }catch(e){}
+  }
+});
+wrap67("empangBuild20",function(){ kosEmpangSyncPlot67(); });
+wrap67("empangStock20",function(){ kosEmpangSyncPlot67(); });
+wrap67("empangHarvest20",function(){ kosEmpangSyncPlot67(); });
+wrap67("kosRentClaim20",function(){ kosEmpangSyncPlot67(); });
+wrap67("papiClaimKos22",function(){ kosEmpangSyncPlot67(); });
+wrap67("papiClaimEmp22",function(){ kosEmpangSyncPlot67(); });
+wrap67("papiApplyPeriods",function(){ tenantNames67(); kosEmpangSyncPlot67(); });
+wrap67("papiSettle22",function(){ tenantNames67(); kosEmpangSyncPlot67(); });
+/* penyelarasan berkala: pemain lama & perubahan di luar panel ikut tercermin */
+setInterval(function(){ try{ if(typeof started!=="undefined"&&started&&myPlot&&myPlotId)kosEmpangSyncPlot67(); }catch(e){} },45000);
+
+/* ---------- (d) TOMBOL AKSI KONTEKS DI KAVLING SENDIRI ---------- */
+function kosEmpangAction67(){
+  if(!myPlot)return null;
+  var g=fixG(), p=papi22();
+  var kxT=myPlot.x+myPlot.w-2, kyT=myPlot.y+1, exT=myPlot.x+1, eyT=myPlot.y+myPlot.h-2;
+  if(g.empang&&g.empang.built&&g.empang.stockT&&Date.now()>=g.empang.stockT+EMPANG20.growMs)
+    return {id:"empangpanen67",label:"🎣 Panen Empang",hint:"Empang Ikanmu siap panen — jaring mereka sekarang!",tx:exT,ty:eyT,fn:function(){ empangHarvest20(); }};
+  var due20=(typeof kosRentDue20==="function")?kosRentDue20():0;
+  if(g.kos&&g.kos.built&&(due20>0||p.kosDue>=1))
+    return {id:"sewakos67",label:"💰 Ambil Sewa Kos",hint:"Sewa penghuni siap diambil: ±"+(due20+Math.floor(p.kosDue))+" 🪙 menumpuk",tx:kxT,ty:kyT,fn:function(){ if(kosRentDue20()>0)kosRentClaim20(); if(papi22().kosDue>=1)papiClaimKos22(); }};
+  if(g.empang&&g.empang.built&&!g.empang.stockT&&(S.bag[EMPANG20.seedId]||0)>=EMPANG20.seedN)
+    return {id:"empangtebar67",label:"🐟 Tebar Benih Empang",hint:"Empang kosong — tebar "+EMPANG20.seedN+" benih Ikan Mas Kecil",tx:exT,ty:eyT,fn:function(){ empangStock20(); }};
+  if(!(g.kos&&g.kos.built)&&myPlot.stage>=KOS20.minStage)
+    return {id:"bangunkos67",label:"🏘️ Bangun Rumah Kos",hint:"Syarat kos terpenuhi (rumah tahap "+myPlot.stage+") — buka panel Kavling untuk membangun (🪵"+KOS20.cost.kayu+" 🪨"+KOS20.cost.batu+" 🪙"+KOS20.cost.coins+")",tx:kxT,ty:kyT,fn:function(){ openSheet("kavling"); }};
+  if(!(g.empang&&g.empang.built)&&myPlot.stage>=EMPANG20.minStage)
+    return {id:"bangunempang67",label:"🌊 Bangun Empang",hint:"Buka panel Kavling untuk menggali empang (🪵"+EMPANG20.cost.kayu+" 🪨"+EMPANG20.cost.batu+" 🪙"+EMPANG20.cost.coins+")",tx:exT,ty:eyT,fn:function(){ openSheet("kavling"); }};
+  return null;
+}
+try{
+  var _ca67=currentAction;
+  currentAction=function(){
+    var a=_ca67.apply(null,arguments);
+    try{
+      if(typeof S==="undefined"||!S||S.inHome||S.inAula||S.inScene||S.inDun||S.sleeping||S.meditating||S.flying)return a;
+      if(typeof FF60!=="undefined"&&FF60.tata)return a;
+      if(!myPlot)return a;
+      var tx=Math.floor(S.x/TS), ty=Math.floor((S.y+6)/TS);
+      if(tx<myPlot.x||tx>=myPlot.x+myPlot.w||ty<myPlot.y||ty>=myPlot.y+myPlot.h)return a;
+      var mine=kosEmpangAction67(); if(!mine)return a;
+      /* Panen & Ambil Sewa (yang sedang menunggu) menggantikan tombol umum
+         "Bangun"; aksi lain hanya tampil bila rantai lama tak memberi aksi */
+      if(!a||(a.id==="build"&&(mine.id==="empangpanen67"||mine.id==="sewakos67"))){
+        PROX_MARK={x:mine.tx,y:mine.ty};
+        return {id:mine.id,label:mine.label,hint:mine.hint,fn:mine.fn};
+      }
+    }catch(e){}
+    return a;
+  };
+}catch(e){}
+
+/* ---------- (b) GAMBAR: kavling orang lain + sosok tamu ---------- */
+try{
+  var _drawPlot67=drawPlot;
+  drawPlot=function(p,camX,camY){
+    _drawPlot67(p,camX,camY);
+    try{
+      if(!p||typeof ctx==="undefined")return;
+      var own=(typeof PID!=="undefined"&&p.ownerId===PID), view=null, names=null;
+      if(own){
+        var g=fixG(); if(!g||!S)return;
+        if(g.kos&&g.kos.built){ view={kosBuilt:true,tenants:papi22().tenants,empBuilt:!!(g.empang&&g.empang.built),stocked:!!(g.empang&&g.empang.stockT)}; names=tenantNames67(); }
+        else if(g.empang&&g.empang.built)view={kosBuilt:false,tenants:0,empBuilt:true,stocked:!!g.empang.stockT};
+      } else view=kosPlotView67(p);
+      if(!view)return;
+      var sx=p.x*TS-camX, sy=p.y*TS-camY, w=p.w*TS, hgt=p.h*TS, tm=nowMs();
+      /* empang pengunjung: gambar ringkas dari record plot */
+      if(view.empBuilt&&!own){
+        var ex=sx+8, ey=sy+hgt-64;
+        ctx.fillStyle="rgba(50,40,10,.20)"; ctx.beginPath(); ctx.ellipse(ex+36,ey+53,40,5.5,0,0,7); ctx.fill();
+        px(ex,ey,72,52,"#7d7668"); px(ex,ey,72,3,"#a39a86");
+        px(ex+5,ey+5,62,42,"#2e6da8"); px(ex+5,ey+5,62,10,"#57b6e8");
+        if(view.stocked){ ctx.font="10px sans-serif"; ctx.textAlign="left"; ctx.fillText("🐟",ex+52,ey+20); }
+      }
+      /* kos pengunjung: gambar ringkas dari record plot */
+      var kx=sx+w-84, ky=sy+10;
+      if(view.kosBuilt&&!own){
+        ctx.fillStyle="rgba(50,40,10,.20)"; ctx.beginPath(); ctx.ellipse(kx+36,ky+47,40,5,0,0,7); ctx.fill();
+        px(kx-4,ky-6,80,13,"#3f7a3a"); px(kx-5,ky-9,82,3,"#e9b949");
+        px(kx,ky+7,72,39,"#c1915a");
+        px(kx+13,ky+8,46,11,"#5d3a1e");
+        ctx.fillStyle="#ffeec2"; ctx.font="900 8px Trebuchet MS"; ctx.textAlign="center"; ctx.fillText("RUMAH KOS",kx+36,ky+16.5);
+        [4,27,50].forEach(function(dx2){ px(kx+dx2,ky+29,15,17,"#54331a"); px(kx+dx2+1.6,ky+30.6,11.8,15.4,"#8a5a2b"); });
+      }
+      /* sosok tamu berkeliaran di depan kos (semua kavling berkos) */
+      if(view.kosBuilt&&view.tenants>0){
+        var shirts67=["#b3372a","#33549e","#e08b2d","#2e7d6b"];
+        var n67=Math.min(3,view.tenants);
+        for(var ti=0;ti<n67;ti++){
+          var fx67=kx+8+ti*22+Math.sin(tm/1600+ti*2.2)*6, fy67=ky+52;
+          ctx.fillStyle="rgba(50,40,10,.25)"; ctx.beginPath(); ctx.ellipse(fx67+5,fy67+17,7,2.2,0,0,7); ctx.fill();
+          px(fx67+2,fy67+11,2.6,5,"#3c3c46"); px(fx67+5.4,fy67+11,2.6,5,"#3c3c46");
+          px(fx67+1,fy67+2,8,9,shirts67[ti%shirts67.length]);
+          px(fx67+2,fy67-4,6,6,"#f2c79b"); px(fx67+2,fy67-4,6,2,"#3a2a18");
+          if(names&&names[ti]){ ctx.font="700 8px sans-serif"; ctx.textAlign="center"; ctx.lineWidth=2.4; ctx.strokeStyle="rgba(30,20,8,.65)"; ctx.strokeText(names[ti],fx67+5,fy67-7); ctx.fillStyle="#fff6df"; ctx.fillText(names[ti],fx67+5,fy67-7); }
+        }
+      }
+    }catch(e){}
+  };
+}catch(e){}
+
+/* ---------- seksi penghuni di panel Kavling + selaraskan cermin ---------- */
+function kos67Html(){
+  var g=fixG(), p=papi22(), h="<h3>👥 Penghuni Kos & Cermin Kavling</h3>";
+  if(g.kos&&g.kos.built){
+    var names=tenantNames67();
+    h+='<div class="row"><div class="grow"><div class="t">🛏️ Penghuni saat ini: '+p.tenants+" / "+PAPI22.rooms+' kamar</div><div class="d">'+(names.length?("Yang menetap: <b>"+names.map(function(n){ return esc(n); }).join(", ")+"</b> — mereka terlihat berkeliaran di depan kosmu & membayar sewa tiap ±10 menit (kas kos di seksi Kelola Properti + sewa dasar di seksi Bangunan Tambahan)."):"Kamar masih kosong — penghuni dalam perjalanan, harga & kualitas kos menentukan seberapa cepat mereka datang.")+"<br>Kos & empangmu kini <b>tercatat di data kavling</b>: pengunjung yang lewat melihat bangunannya & penghuninya, dan bisa menilai kosmu dari Kartu Wargamu.</div></div></div>";
+  } else {
+    h+='<p class="mut">Bangun Rumah Kos lewat seksi Bangunan Tambahan di panel ini — penghuni NPC akan benar-benar datang, menetap, terlihat berkeliaran di kavlingmu, dan membayar sewa berkala.</p>';
+  }
+  return h;
+}
+try{
+  var _os67=openSheet;
+  openSheet=function(kind){
+    var r=_os67.apply(null,arguments);
+    try{
+      if(kind==="kavling"&&typeof myPlot!=="undefined"&&myPlot){
+        kosEmpangSyncPlot67();
+        var B=$("sheetBody");
+        if(B&&!document.getElementById("kos67")){ var d=document.createElement("div"); d.id="kos67"; d.innerHTML=kos67Html(); B.appendChild(d); }
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+
+/* Bukti di dalam build: PATCH 67 terpasang. */
+window.__p67Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST67.length,
+  sync:typeof kosEmpangSyncPlot67==="function",
+  view:typeof kosPlotView67==="function",
+  names:typeof tenantNames67==="function",
+  action:String(currentAction).indexOf("kosEmpangAction67")>=0,
+  draw:String(drawPlot).indexOf("kosPlotView67")>=0,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* ================= SUITE REGRESI HEADLESS PATCH 67 =================
+   Pola sama seperti suite 52–66: TANPA timer pemicu & menolak jalan tanpa
+   gerbang ganda pengembang PATCH 52 — di build produksi suite ini mati
+   total. Skenario membuktikan alur ujung-ke-ujung dengan data rintisan
+   (db SUNGGUHAN tak disentuh: fbOk=false, kecuali segmen rating yang
+   memakai db PALSU in-memory penuh):
+   (A) versi & catatan rilis maks 4 poin;
+   (B) BANGUN KOS pemain tahap 5 → biaya terpotong → bangunan ada →
+       CERMIN tertulis ke record kavling (myPlot.kos) → penghuni
+       pertama PASTI masuk & bernama;
+   (C) SIMPAN → MUAT ULANG (snapshot JSON round-trip): kos, penghuni
+       & nama tamu utuh;
+   (D) TAMU & SEWA: 20 periode berbiji → tenants & kosDue bergerak →
+       klaim kas kos masuk koin; sewa dasar PATCH 20 ikut menumpuk;
+   (E) EMPANG: bangun → cermin → tebar → cermin stocked → tombol aksi
+       konteks menawarkan Panen → panen lewat aksi itu → 4–7 ikan;
+   (F) RECORD PENGUNJUNG: kosPlotView67 membaca record kavling orang
+       lain (kos+empang+tenants) untuk gambar dunia;
+   (G) RATING: profil pemilik terbit flag kos41=1 (db palsu) → penilai
+       lain memberi 5★ → tersimpan di kosRatings41 & rata-rata = 5;
+   (H) REGRESI 56–66 utuh. */
+window.__patch67TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch67Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevDb, prevStarted, prevPlot, prevPlotId, prevSheet, prevPID;
+  try{ prevS=S; prevFbOk=fbOk; prevDb=db; prevStarted=started; prevPlot=myPlot; prevPlotId=myPlotId; prevSheet=curSheet; prevPID=PID; }catch(e){}
+  function finish67(){
+    try{ S=prevS; fbOk=prevFbOk; db=prevDb; started=prevStarted; myPlot=prevPlot; myPlotId=prevPlotId; curSheet=prevSheet; PID=prevPID; }catch(e){}
+    try{ closeSheet(); }catch(e){}
+    window.__patch67Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 67 (Bedah Kos & Empang): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  function regresi67(){
+    ck("regresi-66-interaksi",!!window.__p66Proof&&window.__p66Proof.ver>=66&&typeof tgt66Scan==="function");
+    ck("regresi-65-stabilisasi2",!!window.__p65Proof&&window.__p65Proof.ver>=65&&typeof chunk65==="function");
+    ck("regresi-64-stabilisasi",!!window.__p64Proof&&typeof bootDefer64==="function"&&typeof slice64==="function");
+    ck("regresi-63-tungku",typeof tungkuNear63==="function"&&!!window.__p63Proof&&window.__p63Proof.wrapped===true);
+    ck("regresi-62-alignment",typeof alignTier62==="function"&&typeof devResolve62==="function"&&!!window.__p62Proof);
+    ck("regresi-61-pohon-kompos",typeof g61==="function"&&!!window.__p61Proof);
+    ck("regresi-60-crafting-pagar",typeof doCraft60==="function"&&typeof ff60CanPlace==="function"&&typeof oreForbidden60==="function");
+    ck("regresi-59-gerbang",typeof plotGateAt==="function");
+    ck("regresi-58-watchdog",typeof trace58==="function"&&typeof wd58Tick==="function");
+    ck("regresi-56-57-fondasi",typeof isSolid==="function"&&typeof currentAction==="function"&&typeof openSheet==="function");
+    ck("regresi-20-22-41-fungsi-kos",typeof kosBuild20==="function"&&typeof empangBuild20==="function"&&typeof papiApplyPeriods==="function"&&typeof c41RateKos==="function"&&typeof c41KosAvg==="function");
+    ck("bukti-p67-terpasang",!!window.__p67Proof&&window.__p67Proof.ver>=67&&window.__p67Proof.action===true&&window.__p67Proof.draw===true);
+  }
+  return (async function(){
+    try{
+      /* (A) versi & catatan rilis */
+      ck("versi-naik-67",PATCH_VER>=67&&PATCH_NOTES_LATEST===PATCH_NOTES_LATEST67);
+      ck("catatan-rilis-maks-4",PATCH_NOTES_LATEST67.length>=1&&PATCH_NOTES_LATEST67.length<=4);
+
+      /* pemain rintisan: rumah tahap 5 (sudah memenuhi syarat kos) */
+      try{ fbOk=false; }catch(e){}
+      S=defaultState(); S.name="Petani Uji67"; S.faction="Shu"; S.coins=5000; S.energy=100; S._loaded=true;
+      S.bag={kayu:99,batu:99,ikan0:5}; S.plots={};
+      started=true;
+      myPlot={ownerId:PID,ownerName:S.name,x:20000,y:30000,w:14,h:14,stage:5,updatedAt:nowMs()};
+      myPlotId="p_"+PID; plotsNear[myPlotId]=myPlot;
+      S.x=(20000+1)*TS+20; S.y=(30000+1)*TS+14; S.dir="down";
+      var g=fixG(); delete g.kos; delete g.empang; delete g.papi;
+
+      /* (B) bangun kos → cermin → tamu pertama */
+      var coins0=S.coins;
+      kosBuild20();
+      ck("kos-terbangun-biaya-terpotong",!!(g.kos&&g.kos.built)&&S.coins===coins0-KOS20.cost.coins&&(S.bag.kayu||0)===99-KOS20.cost.kayu);
+      ck("cermin-kos-tertulis-ke-kavling",!!(myPlot.kos&&myPlot.kos.built===1));
+      var p=papi22();
+      ck("tamu-pertama-pasti-masuk",p.tenants>=1);
+      ck("tamu-punya-nama",tenantNames67().length===p.tenants&&tenantNames67()[0].length>=3);
+      ck("cermin-membawa-jumlah-tamu",!!(myPlot.kos&&myPlot.kos.tenants===p.tenants));
+
+      /* (C) simpan → muat ulang */
+      var snap=JSON.parse(JSON.stringify(snapshot()));
+      ck("snapshot-membawa-kos",!!(snap.g100&&snap.g100.kos&&snap.g100.kos.built));
+      S=defaultState(); S.name="Petani Uji67"; S.faction="Shu"; S._loaded=true;
+      Object.keys(snap).forEach(function(k){ S[k]=snap[k]; });
+      g=fixG(); p=papi22();
+      ck("kos-utuh-sesudah-muat-ulang",!!(g.kos&&g.kos.built)&&p.tenants>=1&&tenantNames67().length===p.tenants);
+
+      /* (D) tamu & sewa berkala */
+      var dueBefore=p.kosDue||0;
+      papiApplyPeriods(20,papiRng(7));
+      ck("periode-berjalan-tamu-bertahan",p.tenants>=1);
+      ck("kas-sewa-bergerak",p.kosDue>dueBefore);
+      var coinsB=S.coins, dueSnap=Math.floor(p.kosDue);
+      papiClaimKos22();
+      ck("klaim-sewa-masuk-koin",S.coins===coinsB+dueSnap&&p.kosDue===0);
+      g.kos.last=Date.now()-61*60000;
+      ck("sewa-dasar-20-menumpuk",kosRentDue20()>=6*KOS20.rent);
+      var coinsC=S.coins; kosRentClaim20();
+      ck("sewa-dasar-terklaim",S.coins>coinsC&&kosRentDue20()===0);
+
+      /* (E) empang ujung-ke-ujung + tombol aksi konteks */
+      empangBuild20();
+      ck("empang-terbangun-cermin",!!(g.empang&&g.empang.built)&&!!(myPlot.empang&&myPlot.empang.built===1));
+      S.bag.ikan0=3; empangStock20();
+      ck("empang-tertebar-cermin-stocked",!!(g.empang&&g.empang.stockT)&&!!(myPlot.empang&&myPlot.empang.stocked===1));
+      g.empang.stockT=Date.now()-EMPANG20.growMs-1000; kosEmpangSyncPlot67();
+      var act67=kosEmpangAction67();
+      ck("aksi-konteks-tawarkan-panen",!!act67&&act67.id==="empangpanen67");
+      S.x=(20000+1)*TS+20; S.y=(30000+1)*TS+14; S.dir="down";
+      var liveAct=null; try{ liveAct=currentAction(); }catch(e){}
+      ck("tombol-aksi-dunia-jadi-panen-empang",!!liveAct&&liveAct.id==="empangpanen67");
+      var fishBefore=(S.bag.ikan0||0)+(S.bag.ikan1||0)+(S.bag.ikan2||0);
+      if(liveAct&&liveAct.fn)liveAct.fn();
+      var fishAfter=(S.bag.ikan0||0)+(S.bag.ikan1||0)+(S.bag.ikan2||0);
+      ck("panen-lewat-tombol-aksi-4-7-ikan",fishAfter-fishBefore>=4&&fishAfter-fishBefore<=7&&!g.empang.stockT);
+      ck("cermin-stocked-kembali-0",!!(myPlot.empang&&myPlot.empang.stocked===0));
+
+      /* (F) record pengunjung terbaca untuk gambar dunia */
+      var view=kosPlotView67({ownerId:"pemilikLain",kos:{built:1,tenants:3,quality:90},empang:{built:1,stocked:1}});
+      ck("record-pengunjung-terbaca",!!view&&view.kosBuilt&&view.tenants===3&&view.empBuilt&&view.stocked===true);
+      ck("record-kosong-tak-digambar",kosPlotView67({ownerId:"x"})===null&&kosPlotView67(null)===null);
+
+      /* (G) rating kos lewat db palsu */
+      var tree67={};
+      function get67(path){ var cur=tree67; var a=path.split("/"); for(var i=0;i<a.length;i++){ if(cur===null||typeof cur!=="object")return null; cur=cur[a[i]]; if(cur===undefined)return null; } return cur; }
+      function set67(path,v){ var a=path.split("/"), cur=tree67; for(var i=0;i<a.length-1;i++){ if(typeof cur[a[i]]!=="object"||cur[a[i]]===null)cur[a[i]]={}; cur=cur[a[i]]; } if(v===null||v===undefined)delete cur[a[a.length-1]]; else cur[a[a.length-1]]=JSON.parse(JSON.stringify(v)); }
+      function ref67(path){
+        var r={
+          once:function(){ return Promise.resolve({val:function(){ var v=get67(path); return v===undefined?null:JSON.parse(JSON.stringify(v)); },key:path.split("/").pop()}); },
+          set:function(v){ if(path)set67(path,v); else tree67=JSON.parse(JSON.stringify(v||{})); return Promise.resolve(); },
+          update:function(o){ for(var k in o){ var pp2=path?(path+"/"+k):k; if(o[k]===null)set67(pp2,null); else set67(pp2,o[k]); } return Promise.resolve(); },
+          remove:function(){ if(path)set67(path,null); return Promise.resolve(); },
+          push:function(v){ var key="k"+Math.random().toString(36).slice(2,9); set67(path+"/"+key,v); var rr=ref67(path+"/"+key); rr.key=key; return rr; },
+          transaction:function(fn){ var cur2=get67(path); var cc=cur2===undefined?null:JSON.parse(JSON.stringify(cur2)); var nv=fn(cc); if(nv===undefined)return Promise.resolve({committed:false}); set67(path,nv); return Promise.resolve({committed:true}); },
+          on:function(){ return r; },
+          limitToLast:function(){ return r; },
+          orderByChild:function(){ return {equalTo:function(){ return {on:function(){}}; }}; }
+        };
+        return r;
+      }
+      db={ref:function(pp3){ return ref67(pp3||""); }}; fbOk=true;
+      var ownerPid=PID;
+      try{ profileWrite(true); }catch(e){}
+      var prof67=get67("profiles/"+ownerPid)||{};
+      ck("flag-kos41-terbit-di-profil",prof67.kos41===1);
+      PID="penilai67"; curSheet=null;
+      var rateOk67=c41RateKos(ownerPid,5);
+      await new Promise(function(r){ setTimeout(r,30); });
+      PID=ownerPid;
+      var savedRating=get67("kosRatings41/"+ownerPid+"/penilai67");
+      ck("rating-tersimpan-ke-kosRatings41",rateOk67===true&&!!savedRating&&savedRating.stars===5);
+      ck("rata-rata-rating-5",c41KosAvg(get67("kosRatings41/"+ownerPid)).avg===5);
+      try{ fbOk=false; }catch(e){}
+
+      regresi67();
+      return finish67();
+    }catch(e){
+      parts.push("error:"+(e&&e.message)); ok=false; regresi67(); return finish67();
+    }
+  })();
+};
+</script>
+<script>
+/* ================= PATCH 68 — DETEKSI BIJIH BESI DI BENGKEL =================
+   Laporan pemain 4 Des 17:32: resep PELAT BESI di Bengkel Pandai Besi membaca
+   bijih besi NOL padahal pemain PUNYA bijih besi di tas. Audit rantai lengkap
+   menemukan TIGA titik putus:
+   (1) ID GANDA: tambang bongkahan batu di dunia memberi id "bijih" ke TAS
+       (itemName = "⛏️ Bijih Besi", laku jual 45) — sedangkan resep Pelat Besi
+       membaca id "besi" di GUDANG FORGE (S.dun.mat, dari node dungeon/goa).
+       Dua barang bernama sama, dua laci berbeda → panel membaca laci yang
+       kosong. Pola sama laten di EMAS: tas "emas" (🌟 Emas Puncak) vs forge
+       "emas". Batu bara TIDAK punya padanan tas (item "arang" adalah barang
+       dagang berbeda nama & fungsi) → tidak disatukan, memang bukan bug.
+   (2) PENGHITUNG RAPUH: matCount/plateCount lama mengembalikan nilai mentah
+       save; entri berbentuk objek tumpukan {qty:n} / string angka (bentuk
+       yang beredar di ekosistem save & etalase) terbaca rusak — dan
+       stackNormalize lama MENGHAPUS entri non-angka dari dun.mat = bahan
+       hilang diam-diam (sudah diperbaiki di tempatnya: kini dikonversi).
+   (3) KUNCI ALIAS: gudang forge bisa menyimpan kunci alias "bijih" (id tas)
+       dari jalur lama — tak pernah terbaca resep yang mencari "besi".
+   PERBAIKAN (tanpa menghilangkan barang siapa pun):
+   - forgeQty68: pembaca jumlah toleran (angka, string angka, objek
+     {qty/count/n/jumlah/amount}, larik daftar id).
+   - matCount/plateCount diganti versi kanonis: besi = forge "besi" +
+     alias "bijih" di forge + tas "bijih"; emas = forge "emas" + tas "emas";
+     bahan lain murni dari gudang forge (dibaca toleran). Tas bijih/emas
+     TETAP barang tas sah (bisa dijual/dihadiahkan seperti biasa) — resep
+     hanya ikut MENGHITUNGNYA, dan konsumsi mengambil dari gudang forge
+     dulu, baru dari tas.
+   - migrateForge68 (idempoten, jalan saat muat berkala + tiap panel
+     Bengkel/Tas dibuka): normalkan mat/plates ke angka polos, lipat alias
+     "bijih"→"besi", dan pindahkan id forge yang nyasar sebagai kunci tas
+     (besi/batubara/permata/bijih forge lain — BUKAN "bijih"/"emas" tas yang
+     sah) ke gudang forge.
+   - doPlate ditulis ulang memakai penghitung & konsumsi kanonis; upgrade
+     joran (rodup) ikut memakai jalur yang sama (edit di tempat). */
+PATCH_VER=68;
+var PATCH_SUBTITLE="Bijih Besi di Tas Kini Terdeteksi di Bengkel";
+var PATCH_NOTES_LATEST68=[
+  "🔩 <b>Bug Pelat Besi DIPERBAIKI!</b> ⛏️ Bijih Besi hasil menambang bongkahan batu yang ada di <b>TAS</b>-mu sekarang terdeteksi & bisa dipakai menempa <b>Pelat Besi</b> di Bengkel — tidak lagi terbaca nol. 🌟 Emas Puncak di tas juga ikut terhitung untuk Pelat Emas.",
+  "🧮 <b>Semua bahan bengkel kini terbaca benar:</b> bijih, permata, batu bara & pelat tetap terbaca walau tersimpan dalam bentuk tumpukan lama di save-mu — dan tidak ada lagi bahan yang hilang diam-diam saat save dimuat.",
+  "🎣 <b>Upgrade joran ikut diperbaiki:</b> Besi & Emas dari tas sekarang diterima juga untuk menaikkan tingkat joran di Bengkel, sama seperti resep pelat."
+];
+try{
+  PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3);
+  PATCH_NOTES_LATEST=PATCH_NOTES_LATEST68;
+  PATCH_NOTES_LATEST68.forEach(function(n){ PATCH_NOTES.push(n); });
+}catch(e){}
+try{
+  SYS_GUIDE.push({icon:"🔩",title:"Bijih Besi Tas = Bahan Pelat Besi (PATCH 68)",where:"Bengkel Pandai Besi (Zhang Fei), Desa Awal — seksi Tempa Pelat.",how:"⛏️ Bijih Besi dari menambang bongkahan batu di dunia (yang tampil di Tas) dan Bijih Besi forge dari node Dungeon/Goa adalah bahan yang sama untuk Zhang Fei: keduanya terhitung untuk resep Pelat Besi (2 bijih + 1 batu bara). Panel menampilkan jumlah gabungan; saat menempa, stok gudang forge dipakai dulu, lalu stok tas. 🌟 Emas Puncak di tas berlaku sama untuk Pelat Emas. Bijih/emas di tas tetap bisa dijual atau dihadiahkan seperti biasa bila tidak dipakai menempa.",req:"Buka panel Bengkel — jumlah bahan di-refresh & diselaraskan otomatis tiap panel dibuka.",goto:"bengkel"});
+}catch(e){}
+
+/* ---------- pembaca jumlah toleran ---------- */
+function forgeQty68(v){
+  if(typeof v==="number")return (isFinite(v)&&v>0)?Math.floor(v):0;
+  if(typeof v==="string"){ var n=parseFloat(v); return (isFinite(n)&&n>0)?Math.floor(n):0; }
+  if(Array.isArray(v))return v.length;
+  if(v&&typeof v==="object"){ var ks=["qty","count","n","jumlah","amount","value","total"];
+    for(var i=0;i<ks.length;i++){ var x=v[ks[i]];
+      if(typeof x==="number"&&isFinite(x))return x>0?Math.floor(x):0;
+      if(typeof x==="string"){ var p=parseFloat(x); if(isFinite(p))return p>0?Math.floor(p):0; } }
+    return 0; }
+  return 0;
+}
+/* kunci alias di gudang forge → id kanonis */
+var FORGE_ALIAS68={bijih:"besi"};
+/* id forge → id tas yang merupakan bijih fisik yang sama (barang tas sah, ikut terhitung) */
+var FORGE_BAG68={besi:"bijih",emas:"emas"};
+
+function forgeMatCount68(id){
+  if(typeof S==="undefined"||!S)return 0;
+  var n=0, mat=(S.dun&&S.dun.mat)||null;
+  if(Array.isArray(mat)){ mat.forEach(function(x){ if(x===id)n++; }); }
+  else if(mat&&typeof mat==="object"){
+    n+=forgeQty68(mat[id]);
+    for(var a in FORGE_ALIAS68)if(FORGE_ALIAS68[a]===id&&a!==id)n+=forgeQty68(mat[a]);
+  }
+  var bagId=FORGE_BAG68[id];
+  if(bagId&&S.bag)n+=forgeQty68(S.bag[bagId]);
+  return n;
+}
+function forgePlateCount68(id){
+  if(typeof S==="undefined"||!S||!S.dun||!S.dun.plates)return 0;
+  if(Array.isArray(S.dun.plates)){ var n=0; S.dun.plates.forEach(function(x){ if(x===id)n++; }); return n; }
+  return forgeQty68(S.dun.plates[id]);
+}
+
+/* ---------- migrasi representasi (idempoten, tanpa menghilangkan barang) ---------- */
+function migrateForge68(){
+  try{
+    if(typeof S==="undefined"||!S)return false;
+    if(!S.dun)S.dun=defDun();
+    var changed=false;
+    ["mat","plates"].forEach(function(store){
+      var o=S.dun[store];
+      if(Array.isArray(o)){ var m={}; o.forEach(function(x){ if(typeof x==="string")m[x]=(m[x]|0)+1; }); S.dun[store]=m; o=m; changed=true; }
+      if(!o||typeof o!=="object"){ S.dun[store]={}; changed=true; return; }
+      for(var id in o){ var n=forgeQty68(o[id]);
+        if(n>0){ if(o[id]!==n){ o[id]=n; changed=true; } }
+        else if(o[id]!==undefined){ delete o[id]; changed=true; } }
+    });
+    /* lipat kunci alias gudang forge: "bijih" → "besi" */
+    for(var a in FORGE_ALIAS68){ var tgt=FORGE_ALIAS68[a];
+      if(S.dun.mat[a]){ S.dun.mat[tgt]=(S.dun.mat[tgt]||0)+S.dun.mat[a]; delete S.dun.mat[a]; changed=true; } }
+    /* id forge yang nyasar sebagai kunci TAS dipindah ke gudang forge.
+       "bijih" & "emas" tas adalah barang tas SAH (Bijih Besi & Emas Puncak)
+       → tidak dipindah, hanya ikut terhitung lewat FORGE_BAG68. */
+    if(S.bag&&typeof S.bag==="object"){
+      var forgeIds={batubara:1};
+      if(typeof ORES!=="undefined")ORES.forEach(function(o){ forgeIds[o.id]=1; });
+      if(typeof GEMS!=="undefined")GEMS.forEach(function(g){ forgeIds[g.id]=1; });
+      var bagSah={}; for(var f in FORGE_BAG68)bagSah[FORGE_BAG68[f]]=1;
+      for(var bid in forgeIds){ if(bagSah[bid])continue;
+        if(S.bag[bid]!==undefined){ var q=forgeQty68(S.bag[bid]);
+          if(q>0){ S.dun.mat[bid]=(S.dun.mat[bid]||0)+q; changed=true; }
+          delete S.bag[bid]; } }
+    }
+    if(changed){ try{ queueSave(); }catch(e){} }
+    return changed;
+  }catch(e){ return false; }
+}
+/* konsumsi kanonis: gudang forge dulu (id kanonis lalu alias), baru tas */
+function forgeConsume68(id,n){
+  try{
+    if(typeof S==="undefined"||!S||!(n>0))return true;
+    migrateForge68();
+    if(!S.dun)S.dun=defDun(); if(!S.dun.mat)S.dun.mat={};
+    var need=n, mat=S.dun.mat;
+    var fm=Math.min(forgeQty68(mat[id]),need);
+    if(fm>0){ mat[id]-=fm; if(mat[id]<=0)delete mat[id]; need-=fm; }
+    if(need>0)for(var a in FORGE_ALIAS68){ if(FORGE_ALIAS68[a]!==id)continue;
+      var av=forgeQty68(mat[a]); if(av>0){ var tk=Math.min(av,need); mat[a]-=tk; if(mat[a]<=0)delete mat[a]; need-=tk; } }
+    if(need>0){ var bagId=FORGE_BAG68[id];
+      if(bagId&&S.bag){ var bv=forgeQty68(S.bag[bagId]), take=Math.min(bv,need);
+        if(take>0){ if(typeof addBag==="function")addBag(bagId,-take);
+          else { S.bag[bagId]-=take; if(S.bag[bagId]<=0)delete S.bag[bagId]; } need-=take; } } }
+    return need<=0;
+  }catch(e){ return false; }
+}
+
+/* ---------- pasang penghitung & aksi kanonis ---------- */
+try{
+  matCount=function(id){ return forgeMatCount68(id); };
+  plateCount=function(id){ return forgePlateCount68(id); };
+}catch(e){}
+try{
+  doPlate=function(oid){
+    migrateForge68();
+    if(forgeMatCount68(oid)<2||forgeMatCount68("batubara")<1){ toast("Bahan kurang: butuh 2 bijih & 1 batu bara."); return; }
+    forgeConsume68(oid,2); forgeConsume68("batubara",1);
+    if(!S.dun.plates)S.dun.plates={};
+    S.dun.plates[oid]=forgeQty68(S.dun.plates[oid])+1;
+    sfx("forge"); toast("🔥 Pelat "+oreDef(oid).name+" ditempa!"); gainXp(4); queueSave(); openSheet("bengkel");
+  };
+}catch(e){}
+try{
+  var _forgeHtml68=forgeHtml;
+  forgeHtml=function(){
+    migrateForge68();
+    var h=_forgeHtml68();
+    var bij=(typeof S!=="undefined"&&S&&S.bag)?forgeQty68(S.bag.bijih):0,
+        ems=(typeof S!=="undefined"&&S&&S.bag)?forgeQty68(S.bag.emas):0;
+    if(bij>0||ems>0){
+      var note='<p class="mut">🎒 Di tasmu: '+(bij>0?("⛏️ Bijih Besi ×"+bij+" — ikut terhitung untuk Pelat Besi"):"")+((bij>0&&ems>0)?" · ":"")+(ems>0?("🌟 Emas Puncak ×"+ems+" — ikut terhitung untuk Pelat Emas"):"")+"</p>";
+      h=h.replace("<h3>🔥 Tempa Pelat",note+"<h3>🔥 Tempa Pelat");
+    }
+    return h;
+  };
+}catch(e){}
+try{
+  var _openSheet68=openSheet;
+  openSheet=function(id){
+    if(id==="bengkel"||id==="tas"){ try{ migrateForge68(); }catch(e){} }
+    return _openSheet68.apply(null,arguments);
+  };
+}catch(e){}
+/* penyelarasan berkala ringan: hanya bekerja bila tanda tangan representasi berubah */
+var _forge68Sig=null;
+function forgeSig68(){
+  if(typeof S==="undefined"||!S||!S.dun)return "";
+  var parts=[];
+  ["mat","plates"].forEach(function(st){ var o=S.dun[st];
+    if(!o){ parts.push(st+":x"); return; }
+    if(Array.isArray(o)){ parts.push(st+":arr"+o.length); return; }
+    parts.push(st+":"+Object.keys(o).map(function(k){ return k+":"+typeof o[k]; }).join(",")); });
+  if(S.bag&&typeof S.bag==="object"){ var fk=[];
+    for(var k in S.bag){ if(k==="besi"||k==="batubara"||k==="bijih")fk.push(k+":"+typeof S.bag[k]); }
+    parts.push("bag:"+fk.join(",")); }
+  return parts.join("|");
+}
+setInterval(function(){ try{
+  if(typeof S==="undefined"||!S||!S.dun)return;
+  var sg=forgeSig68();
+  if(sg!==_forge68Sig){ migrateForge68(); _forge68Sig=forgeSig68(); }
+}catch(e){} },2000);
+window.__p68Proof={ver:68,count:typeof forgeMatCount68==="function",migrate:typeof migrateForge68==="function",consume:typeof forgeConsume68==="function",qty:typeof forgeQty68==="function",ts:Date.now()};
+</script>
+<script>
+"use strict";
+/* ================= SUITE REGRESI HEADLESS PATCH 68 =================
+   Pola sama seperti suite 52–67: TANPA timer pemicu & menolak jalan tanpa
+   gerbang ganda pengembang PATCH 52 — di build produksi suite ini mati
+   total. Data rintisan penuh (fbOk=false, db tak disentuh). Skenario =
+   persis laporan pemain: tas berisi bijih besi dalam BERBAGAI bentuk
+   representasi save lama → panel bengkel menampilkan jumlah benar →
+   pelat besi bisa dibuat → bahan berkurang & pelat masuk. */
+window.__patch68TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch68Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevStarted, prevSheet;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevSheet=curSheet; }catch(e){}
+  function finish68(){
+    try{ S=prevS; fbOk=prevFbOk; started=prevStarted; curSheet=prevSheet; }catch(e){}
+    try{ closeSheet(); }catch(e){}
+    window.__patch68Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 68 (Deteksi Bijih Besi Bengkel): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  function regresi68(){
+    ck("regresi-67-kos-empang",!!window.__p67Proof&&window.__p67Proof.ver>=67&&typeof kosEmpangAction67==="function");
+    ck("regresi-66-interaksi",!!window.__p66Proof&&window.__p66Proof.ver>=66&&typeof tgt66Scan==="function");
+    ck("regresi-65-stabilisasi2",!!window.__p65Proof&&window.__p65Proof.ver>=65&&typeof chunk65==="function");
+    ck("regresi-64-stabilisasi",!!window.__p64Proof&&typeof bootDefer64==="function"&&typeof slice64==="function");
+    ck("regresi-63-tungku",typeof tungkuNear63==="function"&&!!window.__p63Proof&&window.__p63Proof.wrapped===true);
+    ck("regresi-62-alignment",typeof alignTier62==="function"&&typeof devResolve62==="function"&&!!window.__p62Proof);
+    ck("regresi-61-pohon-kompos",typeof g61==="function"&&!!window.__p61Proof);
+    ck("regresi-60-crafting-pagar",typeof doCraft60==="function"&&typeof ff60CanPlace==="function"&&typeof oreForbidden60==="function");
+    ck("regresi-59-gerbang",typeof plotGateAt==="function");
+    ck("regresi-58-watchdog",typeof trace58==="function"&&typeof wd58Tick==="function");
+    ck("regresi-56-57-fondasi",typeof isSolid==="function"&&typeof currentAction==="function"&&typeof openSheet==="function");
+    ck("bukti-p68-terpasang",!!window.__p68Proof&&window.__p68Proof.ver>=68&&window.__p68Proof.count===true&&window.__p68Proof.migrate===true&&window.__p68Proof.consume===true);
+  }
+  function plateBtnEnabled(html,oid){
+    var i=html.indexOf('data-plate="'+oid+'"'); if(i<0)return false;
+    var seg=html.slice(Math.max(0,i-40),i+30);
+    return seg.indexOf("disabled")<0;
+  }
+  return (async function(){
+    try{
+      /* (A) versi & catatan rilis */
+      ck("versi-naik-68",PATCH_VER>=68&&PATCH_NOTES_LATEST===PATCH_NOTES_LATEST68);
+      ck("catatan-rilis-maks-3",PATCH_NOTES_LATEST68.length>=1&&PATCH_NOTES_LATEST68.length<=3);
+
+      try{ fbOk=false; }catch(e){}
+      started=true;
+
+      /* (B) LAPORAN ASLI: bijih besi HANYA di tas (hasil tambang dunia) */
+      S=defaultState(); S.name="Petani Uji68"; S.coins=1000; S._loaded=true;
+      S.bag={bijih:5}; S.dun.mat={batubara:1}; S.dun.plates={};
+      ck("tas-bijih-terdeteksi-5",matCount("besi")===5);
+      var h1=forgeHtml();
+      ck("panel-tampil-bijih-punya-5",h1.indexOf("Bijih punya ×5")>=0);
+      ck("tombol-tempa-pelat-besi-aktif",plateBtnEnabled(h1,"besi"));
+      doPlate("besi");
+      ck("pelat-besi-terbuat-dari-tas",plateCount("besi")===1);
+      ck("bijih-tas-berkurang-2",forgeQty68(S.bag.bijih)===3);
+      ck("batubara-terpakai",matCount("batubara")===0);
+
+      /* (C) representasi objek tumpukan {qty} di gudang forge */
+      S=defaultState(); S.name="Petani Uji68"; S._loaded=true;
+      S.bag={}; S.dun.mat={besi:{qty:4},batubara:{qty:1}}; S.dun.plates={besi:{qty:2}};
+      ck("objek-qty-terbaca-toleran",matCount("besi")===4&&plateCount("besi")===2);
+      doPlate("besi");
+      ck("tempa-dari-objek-qty-jalan",plateCount("besi")===3&&matCount("besi")===2&&matCount("batubara")===0);
+
+      /* (D) kunci alias "bijih" di gudang forge + string angka */
+      S=defaultState(); S.name="Petani Uji68"; S._loaded=true;
+      S.bag={bijih:1}; S.dun.mat={bijih:3,batubara:"2"}; S.dun.plates={};
+      ck("alias-bijih-ikut-terhitung",matCount("besi")===4);
+      migrateForge68();
+      ck("alias-terlipat-ke-besi",S.dun.mat.bijih===undefined&&S.dun.mat.besi===3&&matCount("batubara")===2);
+
+      /* (E) gudang forge berbentuk larik daftar id (save sangat lama) */
+      S=defaultState(); S.name="Petani Uji68"; S._loaded=true;
+      S.bag={}; S.dun.mat=["besi","besi","batubara"]; S.dun.plates=[];
+      migrateForge68();
+      ck("larik-mat-jadi-peta-hitung",matCount("besi")===2&&matCount("batubara")===1);
+      doPlate("besi");
+      ck("tempa-dari-larik-jalan",plateCount("besi")===1);
+
+      /* (F) EMAS pola sama: tas Emas Puncak + forge emas digabung */
+      S=defaultState(); S.name="Petani Uji68"; S._loaded=true;
+      S.bag={emas:2}; S.dun.mat={emas:1,batubara:1}; S.dun.plates={};
+      ck("emas-gabungan-terdeteksi-3",matCount("emas")===3);
+      doPlate("emas");
+      ck("pelat-emas-terbuat-forge-dulu",plateCount("emas")===1&&matCount("emas")===1&&forgeQty68(S.bag.emas)===1);
+
+      /* (G) id forge nyasar di tas dipindah, barang tas sah TIDAK dipindah */
+      S=defaultState(); S.name="Petani Uji68"; S._loaded=true;
+      S.bag={besi:4,batubara:2,bijih:7,emas:3,kayu:9}; S.dun.mat={}; S.dun.plates={};
+      migrateForge68();
+      ck("id-forge-nyasar-pindah-ke-gudang",S.dun.mat.besi===4&&S.dun.mat.batubara===2&&S.bag.besi===undefined&&S.bag.batubara===undefined);
+      ck("barang-tas-sah-utuh",S.bag.bijih===7&&S.bag.emas===3&&S.bag.kayu===9);
+      ck("hitung-sesudah-migrasi-benar",matCount("besi")===11&&matCount("emas")===3&&matCount("batubara")===2);
+
+      /* (H) stackNormalize tidak lagi menghapus entri objek/string */
+      S=defaultState(); S.name="Petani Uji68"; S._loaded=true;
+      S.bag={kayu:{qty:7},batu:"5"}; S.dun.mat={tembaga:{qty:3}};
+      stackNormalize();
+      ck("stacknormalize-konversi-bukan-hapus",S.bag.kayu===7&&S.bag.batu===5&&S.dun.mat.tembaga===3);
+
+      /* (I) simpan → muat ulang (round-trip JSON): jumlah & tempa tetap benar */
+      S=defaultState(); S.name="Petani Uji68"; S._loaded=true;
+      S.bag={bijih:6}; S.dun.mat={batubara:2}; S.dun.plates={};
+      var snap=JSON.parse(JSON.stringify(S)); S=snap;
+      ck("roundtrip-jumlah-tetap",matCount("besi")===6&&matCount("batubara")===2);
+      doPlate("besi"); doPlate("besi");
+      ck("roundtrip-bisa-tempa-2x",plateCount("besi")===2&&forgeQty68(S.bag.bijih)===2&&matCount("batubara")===0);
+
+      /* (J) bahan lain tak berubah perilaku: tembaga murni dari forge */
+      S=defaultState(); S.name="Petani Uji68"; S._loaded=true;
+      S.bag={kayu:50}; S.dun.mat={tembaga:2,batubara:1}; S.dun.plates={};
+      doPlate("tembaga");
+      ck("tembaga-forge-murni-tetap-jalan",plateCount("tembaga")===1&&matCount("tembaga")===0);
+
+      regresi68();
+      return finish68();
+    }catch(e){
+      parts.push("error:"+(e&&e.message)); ok=false; regresi68(); return finish68();
     }
   })();
 };
