@@ -20259,5 +20259,491 @@ setTimeout(function(){
   }catch(e){}
 },75000);
 </script>
+<script>
+"use strict";
+/* ================= PATCH 33 — TAMU JADI AKUN PERMANEN ALA ROBLOX =================
+   Perintah pemilik: pemain tamu SUDAH punya nama karakter — jadikan nama itu
+   identitas akunnya, seperti Roblox (nama = akun, progres mengikuti nama).
+
+   KUNCI DESAIN — SAVE TIDAK DIPINDAH SAMA SEKALI:
+   Jalur Daftar lama membuat playerId BARU ("a_...") lalu MEMIGRASIKAN save
+   tamu ke sana (migrateGuestSave) — ada risiko & riwayat bug di jalur pindah
+   itu. Klaim PATCH 33 berbeda: akun baru dibuat MENUNJUK playerId tamu yang
+   SEDANG dipakai (accounts/{user} = {passHash, salt, playerId: PID tamu,
+   charName, createdAt, claimedFromGuest:1}), jadi saves/presence/profiles/
+   plots TIDAK berubah satu byte pun — nol risiko kehilangan progres.
+   Penanda klaim ganda:
+   • accountClaims/{playerId} = {user, ts} — ditulis TRANSAKSIONAL: satu
+     playerId hanya bisa diklaim SEKALI; klaim kedua dibatalkan transaksi.
+   • field accountUser di dalam save (lewat pembungkus snapshot) — terbaca
+     kembali saat save termuat, jadi status "sudah diamankan" ikut save-nya.
+   Ketersediaan nama pengguna dicek TRANSAKSIONAL di node accounts — pola
+   yang sama persis dengan Daftar Baru (transaksi batal bila sudah ada).
+   Kata sandi: hashPassword() yang sama (SHA-256 bergaram, 120 iterasi).
+   Sesudah klaim, sesi berubah tamu → akun TANPA ganti PID (accSessionStart
+   dengan pid yang sama), dan masuk dari perangkat lain pakai nama pengguna
+   + kata sandi itu memuat save yang sama persis lewat jalur Masuk biasa.
+   Jalur Google & akun lama tidak disentuh; pemain berakun tidak melihat
+   ajakan ini sama sekali. */
+PATCH_VER=33;
+var PATCH_SUBTITLE="Tamu Jadi Akun Permanen";
+var PATCH_NOTES_LATEST33=[
+  "🔐 <b>Karakter tamu sekarang bisa diamankan jadi akun permanen</b> — seperti Roblox, namamu jadi akunmu: buat nama pengguna + kata sandi lewat spanduk 🔐 atau panel Profil, dan progresmu ikut terus — bisa dibuka di HP lain. Save-mu tidak dipindah sama sekali; akun barumu menunjuk karakter yang sama persis."
+];
+try{
+  PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3);
+  PATCH_NOTES_LATEST=PATCH_NOTES_LATEST33;
+  PATCH_NOTES_LATEST33.forEach(function(n){ PATCH_NOTES.push(n); });
+}catch(e){}
+try{
+  SYS_GUIDE.push({icon:"🔐",title:"Amankan Karakter Tamu Jadi Akun Permanen",where:"Spanduk 🔐 di layar desa (khusus tamu), panel Profil, atau panel Setelan → Akun.",how:"Ketuk 🔐 Amankan → konfirmasi nama pengguna (terisi otomatis dari nama karaktermu; bila sudah dipakai orang lain, buat variasi) → buat kata sandi → Amankan. Akun barumu menunjuk karakter & save yang SAMA — tidak dipindah, tidak di-reset. Sesudah itu masuk dari perangkat mana pun pakai nama pengguna + kata sandi itu untuk melanjutkan karakter yang sama persis.",req:"Hanya untuk pemain tamu yang belum berakun; satu karakter hanya bisa diamankan satu kali. Ingat nama pengguna & sandimu — tidak ada email pemulihan.",goto:"profil"});
+}catch(e){}
+
+var CLAIM33={user:null,checkedPid:null,busy:false,dismissed:false};
+function claimSecured33(){
+  if(typeof GAME_ACC!=="undefined"&&GAME_ACC)return true;
+  if(CLAIM33.user)return true;
+  if(typeof S!=="undefined"&&S&&S.accountUser)return true;
+  return false;
+}
+function claimUserSuggest33(){
+  var base=(typeof S!=="undefined"&&S&&S.name)?String(S.name):"petani";
+  base=base.toLowerCase().replace(/\s+/g,"_").replace(/[^a-z0-9_]/g,"").slice(0,16);
+  if(base.length<3)base=(base+"_petani").slice(0,16);
+  return base;
+}
+/* status klaim dibaca dari server sekali per PID (penanda accountClaims) —
+   menutup kasus "sudah klaim lalu keluar akun": sesi kembali tamu, tapi
+   karakternya SUDAH diamankan sehingga ajakan tidak menagih lagi. */
+function claimRefresh33(){
+  if(typeof S!=="undefined"&&S&&S.accountUser&&!CLAIM33.user)CLAIM33.user=S.accountUser;
+  if(!fbOk||typeof GAME_ACC==="undefined"||GAME_ACC||CLAIM33.user)return;
+  if(CLAIM33.checkedPid===PID)return;
+  CLAIM33.checkedPid=PID;
+  var pidAt=PID;
+  try{
+    db.ref("accountClaims/"+PID).once("value").then(function(snap){
+      if(pidAt!==PID)return;
+      var v=snap.val();
+      if(v){ CLAIM33.user=(typeof v==="string")?v:(v.user||null); if(CLAIM33.user&&typeof S!=="undefined"&&S)S.accountUser=CLAIM33.user; claimBannerSync33(); }
+    }).catch(function(){});
+  }catch(e){}
+}
+/* save ditandai didukung akun: field accountUser ikut ditulis snapshot() */
+var _snapshot33=snapshot;
+snapshot=function(){
+  var s=_snapshot33();
+  if(s){ var u=CLAIM33.user||(typeof S!=="undefined"&&S?S.accountUser:null); if(u)s.accountUser=u; }
+  return s;
+};
+
+/* ---------- ALUR KLAIM ---------- */
+function claimGo33(){
+  if(CLAIM33.busy)return;
+  var msg=$("claimMsg33");
+  function cm(t,ok){ if(msg){ msg.style.display="block"; msg.style.color=ok?"#2e7d32":"#b3372a"; msg.textContent=t; } }
+  if(typeof GAME_ACC!=="undefined"&&GAME_ACC){ cm("Kamu sudah masuk dengan akun — karakter ini sudah aman. 🎉",true); return; }
+  if(claimSecured33()){ cm("Karakter ini sudah diamankan sebagai akun @"+(CLAIM33.user||(S&&S.accountUser)||"")+" — masuk lewat panel Akun di layar awal ya.",true); return; }
+  if(!S||!S.name){ cm("Karaktermu belum termuat — masuk desa dulu ya.",false); return; }
+  if(!fbOk){ cm("Sambungan ke desa sedang terputus — periksa internetmu lalu coba lagi.",false); return; }
+  var user=(($("claimUser33")||{}).value||"").trim().toLowerCase();
+  var pass=(($("claimPass33")||{}).value||"");
+  var pass2=(($("claimPass233")||{}).value||"");
+  if(!accUsernameValid(user)){ cm("Nama pengguna harus 3–16 karakter: huruf kecil, angka, atau garis bawah (_) saja.",false); return; }
+  if(pass.length<6){ cm("Kata sandi minimal 6 karakter ya.",false); return; }
+  if(pass!==pass2){ cm("Konfirmasi kata sandi tidak sama — periksa lagi penulisannya ya.",false); return; }
+  CLAIM33.busy=true; cm("⏳ Mengamankan karaktermu…",true);
+  var pidAt=PID, charName=S.name;
+  var salt="s"+Math.random().toString(36).slice(2,12)+Date.now().toString(36);
+  hashPassword(salt,pass).then(function(hash){
+    /* 1) kunci klaim per playerId — SATU playerId hanya boleh diklaim SEKALI */
+    var cref=db.ref("accountClaims/"+pidAt);
+    return cref.transaction(function(cur){
+      if(cur)return undefined; /* sudah pernah diklaim — batalkan */
+      return {user:user,ts:nowMs()};
+    }).then(function(res){
+      if(!res.committed)throw {code33:"already-claimed"};
+      /* 2) ketersediaan nama pengguna — transaksional, pola Daftar Baru */
+      var aref=db.ref("accounts/"+user);
+      return aref.transaction(function(cur){
+        if(cur)return undefined; /* nama sudah dipakai orang lain — batalkan */
+        return {passHash:hash,salt:salt,playerId:pidAt,charName:charName,createdAt:nowMs(),claimedFromGuest:1};
+      }).then(function(res2){
+        if(!res2.committed){
+          try{ var rb=cref.remove(); if(rb&&rb.catch)rb.catch(function(){}); }catch(e){}
+          throw {code33:"name-taken"};
+        }
+        /* 3) verifikasi baca balik: akun BENAR-BENAR menunjuk playerId yang sama */
+        return aref.once("value").then(function(snap){
+          var acc=snap.val();
+          if(!acc||acc.playerId!==pidAt)throw {code33:"verify-failed"};
+          return acc;
+        });
+      });
+    });
+  }).then(function(){
+    CLAIM33.busy=false;
+    CLAIM33.user=user;
+    if(S)S.accountUser=user;
+    /* sesi tamu → akun TANPA berpindah PID: save tidak dipindah sama sekali */
+    return accSessionStart(user,pidAt,charName).then(function(){
+      try{ queueSave(); }catch(e){}
+      cm("🎉 Berhasil! Karaktermu sekarang akun permanen @"+user+" — progresmu TIDAK dipindah & TIDAK berubah; akun ini menunjuk karakter yang sama persis. Di HP lain, masuk pakai nama pengguna + kata sandi ini untuk melanjutkan karaktermu.",true);
+      try{ sfx("levelup"); }catch(e){}
+      claimBannerSync33();
+      toast("🔐 Karaktermu diamankan sebagai akun @"+user+"!");
+    });
+  }).catch(function(err){
+    CLAIM33.busy=false;
+    var code=err&&err.code33;
+    if(code==="already-claimed")cm("Karakter ini sudah pernah diamankan jadi akun — masuk lewat panel Akun di layar awal ya.",false);
+    else if(code==="name-taken")cm("Nama pengguna @"+user+" sudah dipakai pemain lain — coba variasi lain ya (mis. tambah angka di belakang).",false);
+    else if(code==="verify-failed")cm("Verifikasi di server gagal — coba lagi sebentar ya.",false);
+    else cm("Gagal mengamankan — sambungan bermasalah, coba lagi ya.",false);
+    try{ sfx("error"); }catch(e){}
+  });
+}
+
+/* ---------- PANEL KLAIM + AJAKAN DI PROFIL/SETELAN ---------- */
+function claimSheetHtml33(){
+  if(typeof GAME_ACC!=="undefined"&&GAME_ACC)return "<h2>🔐 Karakter Sudah Aman</h2><div class='row'><div class='grow'><div class='t'>✅ Masuk sebagai "+(GAME_ACC.google?("akun Google "+esc(GAME_ACC.u)):("akun @"+esc(GAME_ACC.u)))+"</div><div class='d'>Karaktermu sudah terikat ke akun permanen — progresmu aman & bisa dibuka di perangkat lain.</div></div></div>";
+  if(claimSecured33())return "<h2>🔐 Karakter Sudah Diamankan</h2><div class='row'><div class='grow'><div class='t'>✅ Akun @"+esc(CLAIM33.user||(S&&S.accountUser)||"")+"</div><div class='d'>Karakter ini sudah diamankan jadi akun permanen. Masuk dari perangkat mana pun pakai nama pengguna itu + kata sandimu untuk melanjutkan karakter yang sama.</div></div></div>";
+  var h="<h2>🔐 Amankan Karakter — Jadikan Akun Permanen</h2>";
+  h+='<div class="row"><div class="grow"><div class="t">🎭 Kamu bermain sebagai TAMU — '+esc(S?S.name:"")+" · Lv."+((S&&S.level)||1)+"</div><div class='d'>🪙 "+((S&&S.coins)||0)+" koin & seluruh progresmu saat ini tersimpan sebagai tamu di perangkat ini saja — ganti HP / reset browser = progres bisa hilang.</div></div></div>";
+  h+='<p class="mut">Seperti <b>Roblox</b>: namamu jadi akunmu. Buat nama pengguna + kata sandi di bawah — akun barumu menunjuk karakter &amp; save yang <b>SAMA PERSIS</b> (tidak dipindah, tidak di-reset, tidak berubah satu pun). Sesudah ini kamu bisa masuk dari HP/perangkat lain dan melanjutkan karakter yang sama.</p>';
+  h+='<label style="display:block;font-weight:800;margin:8px 0 3px">Nama pengguna</label><input id="claimUser33" type="text" maxlength="16" autocomplete="username" value="'+esc(claimUserSuggest33())+'" style="width:100%;box-sizing:border-box;padding:11px;border:2px solid var(--wood);border-radius:11px;font-size:16px;background:#fffdf4">';
+  h+='<p class="mut" style="margin:4px 0 0">Terisi otomatis dari nama karaktermu — boleh diganti selama belum dipakai pemain lain.</p>';
+  h+='<label style="display:block;font-weight:800;margin:10px 0 3px">Kata sandi baru</label><input id="claimPass33" type="password" maxlength="64" autocomplete="new-password" placeholder="Minimal 6 karakter" style="width:100%;box-sizing:border-box;padding:11px;border:2px solid var(--wood);border-radius:11px;font-size:16px;background:#fffdf4">';
+  h+='<label style="display:block;font-weight:800;margin:10px 0 3px">Ulangi kata sandi</label><input id="claimPass233" type="password" maxlength="64" autocomplete="new-password" placeholder="Ketik ulang kata sandi yang sama" style="width:100%;box-sizing:border-box;padding:11px;border:2px solid var(--wood);border-radius:11px;font-size:16px;background:#fffdf4">';
+  h+='<button class="btn jade" data-claimgo33="1" style="width:100%;padding:12px;margin-top:12px">🔐 Amankan Karakterku</button>';
+  h+='<p id="claimMsg33" style="display:none;margin:9px 0 0;font-size:12.5px;font-weight:700;line-height:1.45"></p>';
+  h+='<p class="mut" style="margin:8px 0 0;color:#b3372a;font-weight:700">⚠️ Jangan pakai kata sandi pentingmu — ini akun game. Ingat baik-baik nama pengguna &amp; sandimu: tidak ada email pemulihan.</p>';
+  return h;
+}
+function claimDecor33(kind){
+  var B=$("sheetBody"); if(!B)return;
+  if(typeof GAME_ACC!=="undefined"&&GAME_ACC)return; /* pemain berakun tidak melihat ajakan ini */
+  var h="";
+  if(claimSecured33()){
+    h='<h3>🔐 Akun</h3><div class="row"><div class="grow"><div class="t">✅ Karakter ini sudah diamankan — akun @'+esc(CLAIM33.user||(S&&S.accountUser)||"")+'</div><div class="d">Progres karakter ini terikat ke akun permanen itu. Masuk dari perangkat mana pun pakai nama pengguna + kata sandinya untuk melanjutkan karakter yang sama persis.</div></div></div>';
+  } else {
+    h='<h3>🔐 Amankan Karakter</h3><div class="row"><div class="grow"><div class="t">Jadikan namamu akun permanen</div><div class="d">Kamu bermain sebagai <b>tamu</b> — jadikan namamu akun permanen biar progresmu tidak hilang &amp; bisa dibuka di HP lain. Save-mu tidak dipindah sama sekali; akun barumu menunjuk karakter yang sama persis.</div></div><button class="btn jade" data-claimopen33="1" style="white-space:nowrap">🔐 Amankan</button></div>';
+  }
+  B.innerHTML+=h;
+}
+var _openSheet33=openSheet;
+openSheet=function(kind){
+  _openSheet33(kind);
+  try{
+    if(kind==="klaim33"){
+      curSheet="klaim33";
+      $("sheetBody").innerHTML=claimSheetHtml33();
+      ["claimUser33","claimPass33","claimPass233"].forEach(function(id){ var el=$(id); if(el)el.addEventListener("keydown",function(e){ e.stopPropagation(); }); });
+    }
+    else if(kind==="profil"||kind==="setel")claimDecor33(kind);
+  }catch(e){}
+};
+
+/* ---------- SPANDUK KECIL MENETAP (khusus tamu, hilang sesudah diamankan) ---------- */
+function claimBannerBuild33(){
+  if(document.getElementById("claimBanner33"))return document.getElementById("claimBanner33");
+  var st=document.createElement("style");
+  st.textContent="#claimBanner33{position:absolute;top:calc(58px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:9;width:max-content;max-width:min(94vw,600px);background:#fff8e1;border:2px solid #b8860b;border-radius:14px;box-shadow:0 6px 22px rgba(0,0,0,.30);padding:8px 10px 8px 13px;font-size:12.5px;font-weight:700;color:#4a3205;line-height:1.4;display:none;align-items:center;gap:9px;}"
+    +"#claimBanner33 .cbTxt{flex:1 1 auto;min-width:0;}"
+    +"#claimBanner33 .cbGo{flex:0 0 auto;background:#2e7d4f;color:#fff;border:none;border-radius:10px;font-weight:900;font-size:12.5px;padding:8px 12px;cursor:pointer;min-height:40px;}"
+    +"#claimBanner33 .cbX{flex:0 0 auto;background:none;border:none;font-size:15px;cursor:pointer;color:#8a6d1a;padding:6px;min-height:40px;}";
+  document.head.appendChild(st);
+  var d=document.createElement("div");
+  d.id="claimBanner33";
+  d.innerHTML='<span class="cbTxt">🔐 <b>Amankan Karakter</b> — jadikan namamu akun permanen biar progresmu tidak hilang &amp; bisa dibuka di HP lain.</span><button class="cbGo" data-claimopen33="1">🔐 Amankan</button><button class="cbX" data-claimclose33="1" aria-label="Sembunyikan ajakan">✕</button>';
+  var stage=document.getElementById("stage");
+  (stage||document.body).appendChild(d);
+  return d;
+}
+function claimBannerSync33(){
+  try{
+    var b=document.getElementById("claimBanner33")||claimBannerBuild33();
+    var setupEl=$("setup");
+    var show=!!(typeof started!=="undefined"&&started&&setupEl&&setupEl.style.display==="none"
+      &&!(typeof GAME_ACC!=="undefined"&&GAME_ACC)&&!claimSecured33()&&!CLAIM33.dismissed
+      &&typeof S!=="undefined"&&S&&S.name);
+    b.style.display=show?"flex":"none";
+  }catch(e){}
+}
+setInterval(function(){ try{ claimRefresh33(); claimBannerSync33(); }catch(e){} },1600);
+document.addEventListener("click",function(e){
+  var t=e.target&&e.target.closest?e.target.closest("[data-claimopen33],[data-claimgo33],[data-claimclose33]"):null;
+  if(!t)return;
+  var d=t.dataset;
+  if(d.claimclose33!==undefined){ CLAIM33.dismissed=true; claimBannerSync33(); return; }
+  e.preventDefault(); e.stopPropagation();
+  if(d.claimopen33!==undefined){ try{ sfx("click"); }catch(e2){} openSheet("klaim33"); return; }
+  if(d.claimgo33!==undefined){ claimGo33(); return; }
+},true);
+</script>
+<script>
+"use strict";
+/* ================= PATCH 33 — SUITE UJI REGRESI ================= */
+window.__patch33TestRun=function(){
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  function wait(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+  var prevS=S, prevDb=db, prevFbOk=fbOk, prevPID=PID, prevAcc=GAME_ACC, prevStarted=started, prevGuest=GUEST_PID,
+      prevClaim={user:CLAIM33.user,checkedPid:CLAIM33.checkedPid,busy:CLAIM33.busy,dismissed:CLAIM33.dismissed},
+      prevSetupDisp=($("setup")||{}).style?$("setup").style.display:"", prevLsPid=null, prevLsAcc=null;
+  try{ prevLsPid=localStorage.getItem("k3ko_pid"); prevLsAcc=localStorage.getItem("k3ko_account"); }catch(e){}
+  function makeStub33(){
+    var store={};
+    function node(path){ var cur=store; path.split("/").forEach(function(p){ if(cur[p]===undefined)cur[p]={}; cur=cur[p]; }); return cur; }
+    function parentOf(path){ var a=path.split("/"), last=a.pop(); var cur=store; a.forEach(function(p){ if(cur[p]===undefined)cur[p]={}; cur=cur[p]; }); return {o:cur,k:last}; }
+    function snapOf(v){ return {val:function(){ return v===undefined?null:JSON.parse(JSON.stringify(v)); },key:null}; }
+    function ref(path){
+      return {
+        set:function(v){ var p=parentOf(path); p.o[p.k]=JSON.parse(JSON.stringify(v)); return Promise.resolve(); },
+        update:function(v){ var n=node(path); for(var k in v){ if(v[k]===null)delete n[k]; else n[k]=JSON.parse(JSON.stringify(v[k])); } return Promise.resolve(); },
+        push:function(v){ var n=node(path); var key="k"+Math.random().toString(36).slice(2,10); n[key]=JSON.parse(JSON.stringify(v)); var r=ref(path+"/"+key); r.key=key; return r; },
+        remove:function(){ var p=parentOf(path); delete p.o[p.k]; return Promise.resolve(); },
+        once:function(){ return Promise.resolve(snapOf(node(path))); },
+        on:function(ev,cb){ if(typeof cb==="function")cb(snapOf(node(path))); },
+        off:function(){},
+        transaction:function(fn){ var p=parentOf(path); var cur=p.o[p.k]===undefined?null:JSON.parse(JSON.stringify(p.o[p.k])); var nxt=fn(cur); if(nxt===undefined)return Promise.resolve({committed:false}); p.o[p.k]=nxt; return Promise.resolve({committed:true}); }
+      };
+    }
+    return {ref:ref,store:store};
+  }
+  function finish(){
+    S=prevS; db=prevDb; fbOk=prevFbOk; PID=prevPID; GAME_ACC=prevAcc; started=prevStarted; GUEST_PID=prevGuest;
+    CLAIM33.user=prevClaim.user; CLAIM33.checkedPid=prevClaim.checkedPid; CLAIM33.busy=prevClaim.busy; CLAIM33.dismissed=prevClaim.dismissed;
+    try{ if($("setup"))$("setup").style.display=prevSetupDisp; }catch(e){}
+    try{
+      if(prevLsPid===null)localStorage.removeItem("k3ko_pid"); else localStorage.setItem("k3ko_pid",prevLsPid);
+      if(prevLsAcc===null)localStorage.removeItem("k3ko_account"); else localStorage.setItem("k3ko_account",prevLsAcc);
+    }catch(e){}
+    try{ closeSheet(); }catch(e){}
+    try{ claimBannerSync33(); }catch(e){}
+    window.__patch33Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 33 (Tamu Jadi Akun Permanen): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    try{ localStorage.setItem("k3ko_suites_v","33"); }catch(e){}
+    return ok;
+  }
+  (async function(){
+    try{
+      ck("versi-naik-33",PATCH_VER>=33);
+      ck("catatan-rilis-klaim",PATCH_NOTES_LATEST.length>=1&&PATCH_NOTES_LATEST.length<=5&&PATCH_NOTES_LATEST[0].indexOf("diamankan jadi akun")>0);
+      var stub=makeStub33(); db=stub; fbOk=true;
+      /* ---------- tamu berprogres khas: Lv.9, 5.378 koin, item khas di tas ---------- */
+      GAME_ACC=null; PID="p_tamu33"; GUEST_PID="p_tamu33";
+      CLAIM33.user=null; CLAIM33.checkedPid=null; CLAIM33.busy=false; CLAIM33.dismissed=false;
+      S=defaultState(); S.name="Inspector33"; S.level=9; S.coins=5378; S.faction="Shu";
+      S.bag={pusaka33:1,lobak:7}; S._loaded=true; S._pid32=PID;
+      saveNow(); await wait(30);
+      ck("save-tamu-awal-tersimpan",!!(stub.store.saves||{})["p_tamu33"]&&stub.store.saves["p_tamu33"].coins===5378);
+      /* spanduk tampil untuk tamu yang belum diamankan */
+      started=true; if($("setup"))$("setup").style.display="none";
+      claimBannerSync33();
+      var bn=document.getElementById("claimBanner33");
+      ck("spanduk-tamu-tampil",!!bn&&bn.style.display==="flex");
+      /* ---------- KLAIM: nama terisi otomatis dari nama karakter ---------- */
+      openSheet("klaim33"); await wait(30);
+      ck("panel-klaim-terbuka",!!$("claimUser33"));
+      ck("nama-terisi-dari-karakter",$("claimUser33").value==="inspector33");
+      $("claimPass33").value="rahasia33"; $("claimPass233").value="rahasia33";
+      claimGo33(); await wait(500);
+      var acc=(stub.store.accounts||{})["inspector33"];
+      ck("akun-terbuat-menunjuk-pid-tamu-yang-sama",!!acc&&acc.playerId==="p_tamu33"&&acc.claimedFromGuest===1);
+      ck("penanda-klaim-tercatat",!!(stub.store.accountClaims||{})["p_tamu33"]&&stub.store.accountClaims["p_tamu33"].user==="inspector33");
+      ck("sesi-berubah-jadi-akun-tanpa-ganti-pid",!!GAME_ACC&&GAME_ACC.u==="inspector33"&&GAME_ACC.pid==="p_tamu33"&&PID==="p_tamu33");
+      ck("progres-utuh-saat-klaim",S.level===9&&S.coins===5378&&S.bag.pusaka33===1&&S.bag.lobak===7);
+      saveNow(); await wait(30);
+      var saveKeys=Object.keys(stub.store.saves||{});
+      ck("save-tidak-dipindah-sama-sekali",saveKeys.length===1&&saveKeys[0]==="p_tamu33"&&stub.store.saves["p_tamu33"].level===9&&stub.store.saves["p_tamu33"].coins===5378&&stub.store.saves["p_tamu33"].bag.pusaka33===1);
+      ck("save-ditandai-akun",stub.store.saves["p_tamu33"].accountUser==="inspector33");
+      claimBannerSync33();
+      ck("spanduk-hilang-sesudah-diamankan",bn.style.display==="none");
+      /* ---------- PERANGKAT LAIN: sandi salah ditolak, sandi benar memuat save yang sama ---------- */
+      GAME_ACC=null; PID="p_lain33"; GUEST_PID="p_lain33"; S=null;
+      $("inUser").value="inspector33"; $("inPass").value="salahbanget";
+      $("btnLogin").click(); await wait(500);
+      ck("sandi-salah-ditolak",!GAME_ACC&&PID==="p_lain33");
+      $("inPass").value="rahasia33";
+      $("btnLogin").click(); await wait(600);
+      if(!S||!S._loaded)await loadPrefill(false);
+      await wait(60);
+      ck("perangkat-lain-masuk-pid-sama",!!GAME_ACC&&GAME_ACC.pid==="p_tamu33"&&PID==="p_tamu33");
+      ck("perangkat-lain-save-identik",!!S&&S.name==="Inspector33"&&S.level===9&&S.coins===5378&&!!S.bag&&S.bag.pusaka33===1&&S.bag.lobak===7);
+      /* ---------- nama yang sudah dipakai orang lain ditolak ---------- */
+      GAME_ACC=null; PID="p_penicu33"; GUEST_PID="p_penicu33";
+      CLAIM33.user=null; CLAIM33.checkedPid=null;
+      S=defaultState(); S.name="Penicu33"; S.level=3; S.coins=100; S._loaded=true; S._pid32=PID; delete S.accountUser;
+      openSheet("klaim33"); await wait(30);
+      $("claimUser33").value="inspector33"; $("claimPass33").value="cobacoba1"; $("claimPass233").value="cobacoba1";
+      claimGo33(); await wait(500);
+      ck("nama-dipakai-ditolak",!GAME_ACC&&!(stub.store.accountClaims||{})["p_penicu33"]&&stub.store.accounts["inspector33"].playerId==="p_tamu33");
+      ck("pesan-variasi-muncul",($("claimMsg33")||{}).textContent.indexOf("sudah dipakai")>=0);
+      /* ---------- klaim kedua untuk playerId yang sama ditolak ---------- */
+      PID="p_tamu33"; GUEST_PID="p_tamu33";
+      CLAIM33.user=null; CLAIM33.checkedPid="p_tamu33";
+      S=defaultState(); S.name="Inspector33"; S.level=9; S.coins=5378; S._loaded=true; S._pid32=PID; delete S.accountUser;
+      openSheet("klaim33"); await wait(30);
+      $("claimUser33").value="inspector33x"; $("claimPass33").value="cobacoba1"; $("claimPass233").value="cobacoba1";
+      claimGo33(); await wait(500);
+      ck("klaim-kedua-ditolak",!GAME_ACC&&!(stub.store.accounts||{})["inspector33x"]&&stub.store.accountClaims["p_tamu33"].user==="inspector33");
+      finish();
+    }catch(e){
+      parts.push("error:"+(e&&e.message)); ok=false; finish();
+    }
+  })();
+};
+setTimeout(function(){
+  try{
+    var done33=false, dbg33=false;
+    try{ done33=parseInt(localStorage.getItem("k3ko_suites_v")||"0",10)>=33; dbg33=(typeof SUITE32!=="undefined"&&SUITE32.debug); }catch(e){}
+    if(done33&&!dbg33){ window.__patch33Test={skipped:true,ts:Date.now()}; return; }
+    window.__patch33TestRun();
+  }catch(e){}
+},79000);
+</script>
+<script>
+"use strict";
+/* ================= PATCH 34 — KEBERSIHAN PELAPOR BUG (perbaikan senyap) =================
+   Dari 18 laporan di node bugs, 3 terbaru (ver 31, pagi 4 Des) satu keluarga:
+   penolakan janji IndexedDB yang tak tertangani — "Database deleted by request
+   of the user" & "The transaction was aborted, so the request cannot be
+   fulfilled." Itu gangguan penyimpanan lokal BROWSER pemain (basis data lokal
+   Firebase/Auth dihapus/diinterupsi browser — mode privat, bersih-bersih
+   penyimpanan, dsb.), BUKAN crash game — tapi membanjiri tab Bug pemilik.
+   Tiga lapis perbaikan:
+   (1) Penolakan dari lapisan persistensi lokal (Firebase/IndexedDB) DITANGANI
+       di sumbernya: pendengar unhandledrejection tambahan memanggil
+       preventDefault() untuk pola jinak itu, jadi tidak mengambang sebagai
+       penolakan tak tertangani sama sekali.
+   (2) reportBug() — satu-satunya pintu ke node bugs (termasuk jalur buffer
+       dini di <head> yang disiram interval) — kini MENYARING pola pesan jinak
+       yang dikenal: tidak dikirim ke node bugs, tidak menghabiskan kuota
+       5 laporan/sesi untuk hal yang bukan bug.
+   (3) "Script error." generik (lintas-origin, tanpa berkas/baris — memang
+       tidak bisa dilacak lebih jauh dari browser) tetap DICATAT, tapi kini
+       diberi konteks FASE permainan (detik sejak muat, layar-masuk/bermain,
+       panel terbuka, zona pemain) bila tersedia, agar pemilik bisa
+       mengkorelasikannya dengan kejadian lain.
+   Tanpa catatan rilis — perbaikan senyap; PATCH_NOTES_LATEST tetap milik 33. */
+PATCH_VER=34;
+var BUGIGNORE34=[
+  /database deleted by request of the user/i,
+  /the transaction was aborted, so the request cannot be fulfilled/i
+];
+function bugBenign34(msg){
+  var m=String(msg||"");
+  for(var i=0;i<BUGIGNORE34.length;i++)if(BUGIGNORE34[i].test(m))return true;
+  return false;
+}
+function bugPhase34(){
+  var p=[];
+  try{
+    p.push("t+"+Math.round(performance.now()/1000)+"s");
+    var su=$("setup");
+    if(typeof started!=="undefined"&&started)p.push("fase:bermain");
+    else if(su&&su.style.display!=="none")p.push("fase:layar-masuk");
+    else p.push("fase:muat");
+    if(typeof curSheet!=="undefined"&&curSheet)p.push("panel:"+curSheet);
+    if(typeof S!=="undefined"&&S&&S.name)p.push("zona:"+(S.inDun?"dungeon":(S.inScene?("interior:"+S.inScene):(S.inHome?"rumah":(S.inAula?"aula":"dunia")))));
+  }catch(e){}
+  return p.join(" ");
+}
+var _reportBug34=reportBug;
+reportBug=function(msg,src){
+  if(bugBenign34(msg))return; /* pola jinak dikenal — jangan kirim ke node bugs */
+  var m=String(msg||"");
+  if(/^Script error\./.test(m)&&m.indexOf("fase:")<0){
+    var ph=bugPhase34();
+    if(ph)m=(m+" || "+ph).slice(0,300);
+  }
+  return _reportBug34(m,src);
+};
+/* (1) tangani di sumber: penolakan persistensi lokal tidak mengambang */
+window.addEventListener("unhandledrejection",function(e){
+  try{
+    var r=e&&e.reason;
+    var m=String((r&&(r.message||r))||"");
+    if(bugBenign34(m)&&e&&e.preventDefault)e.preventDefault();
+  }catch(_e){}
+});
+</script>
+<script>
+"use strict";
+/* ================= PATCH 34 — SUITE UJI REGRESI ================= */
+window.__patch34TestRun=function(){
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  function wait(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+  var prevDb=db, prevFbOk=fbOk, prevSeen=BUGREP.seen, prevN=BUGREP.n;
+  function makeStub34(){
+    var store={};
+    function node(path){ var cur=store; path.split("/").forEach(function(p){ if(cur[p]===undefined)cur[p]={}; cur=cur[p]; }); return cur; }
+    function parentOf(path){ var a=path.split("/"), last=a.pop(); var cur=store; a.forEach(function(p){ if(cur[p]===undefined)cur[p]={}; cur=cur[p]; }); return {o:cur,k:last}; }
+    function snapOf(v){ return {val:function(){ return v===undefined?null:JSON.parse(JSON.stringify(v)); },key:null}; }
+    function ref(path){
+      return {
+        set:function(v){ var p=parentOf(path); p.o[p.k]=JSON.parse(JSON.stringify(v)); return Promise.resolve(); },
+        update:function(v){ var n=node(path); for(var k in v){ if(v[k]===null)delete n[k]; else n[k]=JSON.parse(JSON.stringify(v[k])); } return Promise.resolve(); },
+        push:function(v){ var n=node(path); var key="k"+Math.random().toString(36).slice(2,10); n[key]=JSON.parse(JSON.stringify(v)); var r=ref(path+"/"+key); r.key=key; return r; },
+        remove:function(){ var p=parentOf(path); delete p.o[p.k]; return Promise.resolve(); },
+        once:function(){ return Promise.resolve(snapOf(node(path))); },
+        on:function(ev,cb){ if(typeof cb==="function")cb(snapOf(node(path))); },
+        off:function(){},
+        transaction:function(fn){ var p=parentOf(path); var cur=p.o[p.k]===undefined?null:JSON.parse(JSON.stringify(p.o[p.k])); var nxt=fn(cur); if(nxt===undefined)return Promise.resolve({committed:false}); p.o[p.k]=nxt; return Promise.resolve({committed:true}); }
+      };
+    }
+    return {ref:ref,store:store};
+  }
+  function bugCount(stub){ return Object.keys((stub.store||{}).bugs||{}).length; }
+  function bugMsgs(stub){ var b=(stub.store||{}).bugs||{}; return Object.keys(b).map(function(k){ return b[k].msg||""; }); }
+  function finish(){
+    db=prevDb; fbOk=prevFbOk; BUGREP.seen=prevSeen; BUGREP.n=prevN;
+    window.__patch34Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 34 (Kebersihan Pelapor Bug): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    try{ localStorage.setItem("k3ko_suites_v","34"); }catch(e){}
+    return ok;
+  }
+  (async function(){
+    try{
+      ck("versi-naik-34",PATCH_VER>=34);
+      ck("filter-dua-pola-jinak",bugBenign34("Database deleted by request of the user")&&bugBenign34("The transaction was aborted, so the request cannot be fulfilled.")&&!bugBenign34("TypeError: Cannot read properties of undefined"));
+      var stub=makeStub34(); db=stub; fbOk=true;
+      BUGREP.seen={}; BUGREP.n=0;
+      /* (2) laporan langsung berpola jinak → TIDAK masuk node bugs */
+      reportBug("Janji tak tertangani: Database deleted by request of the user","promise");
+      reportBug("Janji tak tertangani: The transaction was aborted, so the request cannot be fulfilled.","promise");
+      await wait(30);
+      ck("pola-jinak-tidak-terkirim",bugCount(stub)===0&&BUGREP.n===0);
+      /* (1) penolakan IndexedDB tiruan yang BENAR-BENAR mengambang → ditangani & tidak menghasilkan entri bugs */
+      Promise.reject(new Error("Database deleted by request of the user"));
+      Promise.reject(new Error("The transaction was aborted, so the request cannot be fulfilled."));
+      await wait(250);
+      ck("penolakan-idb-tiruan-tanpa-entri-bugs",bugCount(stub)===0);
+      /* pelapor tetap hidup: error asli tetap tercatat */
+      reportBug("Error uji34: sesuatu yang asli rusak","runtime");
+      await wait(30);
+      ck("error-asli-tetap-tercatat",bugCount(stub)===1&&bugMsgs(stub)[0].indexOf("asli rusak")>0);
+      /* (3) "Script error." generik tetap dicatat + membawa konteks fase */
+      reportBug("Script error.","runtime");
+      await wait(30);
+      var msgs=bugMsgs(stub);
+      ck("script-error-tercatat-dengan-fase",bugCount(stub)===2&&msgs.some(function(m){ return m.indexOf("Script error.")===0&&m.indexOf("fase:")>0; }));
+      finish();
+    }catch(e){
+      parts.push("error:"+(e&&e.message)); ok=false; finish();
+    }
+  })();
+};
+setTimeout(function(){
+  try{
+    var done34=false, dbg34=false;
+    try{ done34=parseInt(localStorage.getItem("k3ko_suites_v")||"0",10)>=34; dbg34=(typeof SUITE32!=="undefined"&&SUITE32.debug); }catch(e){}
+    if(done34&&!dbg34){ window.__patch34Test={skipped:true,ts:Date.now()}; return; }
+    window.__patch34TestRun();
+  }catch(e){}
+},83000);
+</script>
 </body>
 </html>
