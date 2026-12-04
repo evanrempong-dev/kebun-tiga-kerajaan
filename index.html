@@ -35537,5 +35537,469 @@ window.__patch69TestRun=function(){
   }
 };
 </script>
+<script>
+"use strict";
+/* ================= PATCH 70 — ALIGNMENT TAHAP 3: INTERAKSI NPC BERBASIS JALAN =================
+   Menuntaskan sistem Lurus vs Sesat (Tahap 1 meter+event PATCH 62, Tahap 2
+   skill eksklusif PATCH 69) — meter, sebutan, event & skill 62/69 TIDAK
+   diubah; patch ini hanya MEMBACA alignment yang sama.
+   (1) SIKAP NPC mengikuti watak yang SUDAH ada di data NPC (nama/judul/
+       hidden): warga baik/netral (pedagang, warga desa, pertapa, tabib…)
+       DINGIN & waspada pada pemain Sesat dalam (≤−30) — sapaan berubah,
+       hadiah ditolak sopan; sosok gelap/abu-abu (Penjaga Bayangan jalur
+       Iblis, Mo Ye pandai bawah tanah, semua NPC hidden) justru AKRAB.
+       Pemain Lurus dalam (≥+30) menerima kebalikannya + bonus kecil
+       sekali sehari (hati +1 dari warga baik, bisikan Qi +15 dari sosok
+       gelap). Netral = semua dialog seperti biasa. Harga dasar & layanan
+       inti TIDAK disentuh; pasangan (tunangan/suami-istri) selalu normal —
+       sistem nikah & dialog berpaginasi (PATCH 45) utuh.
+   (2) OPSI GELAP di panel dialog (hanya alignment ≤−20): MEMERAS —
+       peluang dari kedalaman Sesat & level; gagal = NPC marah (hati −4),
+       alignment −1, dan 75% dilaporkan → desanya waspada 3 menit.
+       MENCURI — WAJIB prasyarat jurus Sesat PATCH 69 (Curi Qi Langit /
+       Panen Jiwa terpelajari); tanpa prasyarat opsinya TIDAK MUNCUL sama
+       sekali. Gagal ketahuan = denda koin nyata, hati −6, alignment −3,
+       dan SELURUH desa NPC itu waspada 5 menit (semua NPC-nya dingin).
+   (3) Semua hasil tercatat di Jejak Perbuatan (S.cult.pathLog70, maks 8)
+       yang tampil di panel Kultivasi; perbuatan gelap per NPC dibatasi
+       cooldown 10 menit (S.cult.darkCd70); kewaspadaan desa di
+       S.cult.alert70. */
+PATCH_VER=70;
+var PATCH_SUBTITLE="Alignment Tahap 3 — Warga Menilai Jalanmu";
+var PATCH_NOTES_LATEST70=[
+  "⚖️ <b>Warga kini menilai jalanmu!</b> Pemain <b>Sesat dalam</b> disambut dingin & waspada oleh warga baik — tapi sosok bawah tanah (Penjaga Bayangan, Mo Ye) justru akrab. Pemain <b>Lurus dalam</b> sebaliknya: warga baik lebih hangat, sosok gelap menjaga jarak.",
+  "🌑 <b>Opsi gelap di dialog warga</b> untuk pemain Sesat (alignment ≤−20): <b>Memeras</b> demi koin, dan <b>Mencuri</b> — khusus yang sudah mempelajari jurus Sesat tertentu. Gagal memeras bisa membuatmu dilaporkan; ketahuan mencuri berarti denda & satu desa waspada padamu beberapa menit!",
+  "📜 <b>Jejak Perbuatan</b> tercatat di panel Kultivasi — jalan yang kau tempuh kini terlihat dari perbuatanmu, yang gelap maupun yang terang.",
+  "⏳ Warga yang sudah kau peras/curi tak bisa jadi korban berulang: ada cooldown per warga, jadi pikir baik-baik sebelum berbuat gelap."
+];
+try{
+  PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3);
+  PATCH_NOTES_LATEST=PATCH_NOTES_LATEST70;
+  PATCH_NOTES_LATEST70.forEach(function(n){ PATCH_NOTES.push(n); });
+}catch(e){}
+try{
+  SYS_GUIDE.push({icon:"🌑",title:"Alignment Tahap 3 — Sikap Warga, Memeras & Mencuri (PATCH 70)",where:"Panel dialog warga (Bicara) · Jejak Perbuatan di panel 🧘 Kultivasi di bawah Pohon Skill Dua Jalan.",how:"SIKAP: warga baik/netral DINGIN pada Sesat ≤−30 (sapaan waspada, hadiah ditolak sopan) & HANGAT pada Lurus ≥+30 (+1 poin hati sekali sehari per warga). Sosok gelap (Penjaga Bayangan, Mo Ye, NPC tersembunyi) AKRAB pada Sesat ≤−30 (+15 Qi bisikan gelap sekali sehari) & dingin pada Lurus ≥+30. Pasanganmu selalu bersikap normal. MEMERAS (alignment ≤−20): peluang = 40% + 0,4% per poin Sesat + 0,8% per level; berhasil dapat 25 + 6×level + acak 0–35 🪙, hati warga −2, alignment −2. Gagal: hati −4, alignment −1, 75% DILAPORKAN → desanya waspada 3 menit. MENCURI (≤−20 + WAJIB sudah belajar jurus Curi Qi Langit / Panen Jiwa): peluang 50% + 0,5% per level; berhasil dapat 1 barang + 15–50 🪙, hati −1, alignment −2. KETAHUAN: denda 100 + 10×level 🪙, hati −6, alignment −3, SELURUH desa waspada 5 menit. Cooldown perbuatan gelap: 10 menit per warga.",req:"Alignment ≤−20 untuk opsi gelap; Mencuri juga butuh jurus Sesat Curi Qi Langit / Panen Jiwa (PATCH 69).",goto:"kultivasi"});
+}catch(e){}
+
+/* ---------- state tahap 3 (di S.cult, menumpang wadah alignment 62) ---------- */
+function st70(){
+  var c=(typeof al62==="function")?al62():null; if(!c)return null;
+  if(!c.darkCd70||typeof c.darkCd70!=="object")c.darkCd70={};
+  if(!c.alert70||typeof c.alert70!=="object")c.alert70={};
+  if(!Array.isArray(c.pathLog70))c.pathLog70=[];
+  if(!c.warm70||typeof c.warm70!=="object")c.warm70={};
+  return c;
+}
+function logPath70(txt){
+  var c=st70(); if(!c)return;
+  c.pathLog70.unshift({t:nowMs(),txt:txt});
+  if(c.pathLog70.length>8)c.pathLog70.length=8;
+  try{ queueSave(); }catch(e){}
+}
+
+/* ---------- watak, desa & sikap ---------- */
+var DARK70={"Penjaga Bayangan":1,"Mo Ye":1};
+function npcWatak70(n){
+  if(!n)return "baik";
+  if(DARK70[n.name])return "gelap";
+  if(n.hidden)return "gelap"; /* sosok tersembunyi = tokoh bawah tanah */
+  if(/iblis|bayangan/i.test(n.title||""))return "gelap";
+  return "baik";
+}
+function desaNpc70(n){
+  if(!n)return "Liar";
+  var hx=(typeof n.hx==="number")?n.hx:Math.floor((n.x||0)/TS),
+      hy=(typeof n.hy==="number")?n.hy:Math.floor((n.y||0)/TS);
+  var cand=[{x:SX,y:SY,name:"Desa Awal"}];
+  if(typeof VILLAGES!=="undefined")cand=cand.concat(VILLAGES);
+  var best=null,bd=1e18;
+  cand.forEach(function(v){ var d=Math.hypot(v.x-hx,v.y-hy); if(d<bd){bd=d;best=v;} });
+  return (best&&bd<=900)?best.name:"Liar";
+}
+function villageAlerted70(n){ var c=st70(); if(!c||!n)return false; return (c.alert70[desaNpc70(n)]||0)>nowMs(); }
+function alertVillage70(n,min){ var c=st70(); if(!c||!n)return ""; var d=desaNpc70(n); c.alert70[d]=nowMs()+min*60000; return d; }
+function spouse70(n){
+  try{
+    if(!n||typeof M27!=="function")return false;
+    var m=M27();
+    return !!(m&&m.kind==="npc"&&m.name===n.name&&(m.status==="engaged"||m.status==="married"));
+  }catch(e){ return false; }
+}
+function sikap70(n){
+  if(!n||!n.name||typeof S==="undefined"||!S)return "biasa";
+  if(spouse70(n))return "biasa"; /* pasangan tak pernah dingin — relasi & nikah utuh */
+  if(villageAlerted70(n))return "waspada"; /* desa yang waspada: SEMUA warganya dingin */
+  var a=alignVal62(), w=npcWatak70(n);
+  if(w==="gelap"){ if(a<=-30)return "akrab"; if(a>=30)return "dingin"; return "biasa"; }
+  if(a<=-30)return "dingin";
+  if(a>=30)return "hangat";
+  return "biasa";
+}
+
+/* ---------- sapaan menurut sikap ---------- */
+var GREET70={
+  dinginBaik:["…K-kau mau apa? Aku… aku tidak punya apa-apa untukmu.","Orang desa berbisik soal jalan gelapmu. Maaf — jaga jarak dulu dariku.","Wajahmu membuatku gentar. Bicaralah seperlunya saja, lalu pergilah."],
+  dinginGelap:["Cahaya di sekelilingmu menyilaukan. Pergi, orang lurus — tempat ini bukan untukmu.","Kau terlalu bersih untuk duduk di sini."],
+  waspada:["Desa sedang waspada — ada laporan orang mencurigakan berkeliaran. Semua warga diminta menjaga jarak… termasuk darimu."],
+  hangat:["Ah, penempuh jalan lurus! Wajahmu membawa tenang. Silakan, silakan — desa ini beruntung kau singgah.","Kabar kebaikanmu sampai ke sini lebih dulu darimu. Senang bertemu, orang baik."],
+  akrab:["Heh… akhirnya wajah yang sepaham. Duduk — di sini tak ada yang menghakimi jalanmu.","Qi-mu berbau gelap yang sama denganku. Kita bicara sebagai kawan, bukan orang asing."]
+};
+function greetLine70(n,sk){
+  var pool=null;
+  if(sk==="dingin")pool=(npcWatak70(n)==="gelap")?GREET70.dinginGelap:GREET70.dinginBaik;
+  else if(sk==="waspada")pool=GREET70.waspada;
+  else if(sk==="hangat")pool=GREET70.hangat;
+  else if(sk==="akrab")pool=GREET70.akrab;
+  if(!pool||!pool.length)return null;
+  return pool[ri(0,pool.length-1)];
+}
+function warmBonus70(n){
+  var c=st70(); if(!c||!n)return;
+  var day=new Date().toDateString();
+  if(c.warm70[n.name]===day)return;
+  c.warm70[n.name]=day;
+  if(npcWatak70(n)==="gelap"){
+    try{ cultGainQi(15); }catch(e){}
+    try{ toast("🌑 "+n.name+" berbagi bisikan jalan gelap: +15 Qi (sekali sehari)."); }catch(e){}
+    logPath70("🤝 Akrab dengan "+n.name+" — bisikan bawah tanah memberimu +15 Qi.");
+  } else {
+    if(!S.hearts)S.hearts={};
+    S.hearts[n.name]=(S.hearts[n.name]||0)+1;
+    try{ toast("🌿 "+n.name+" terkesan pada jalan lurusmu: +1 poin hati (sekali sehari)."); }catch(e){}
+    logPath70("🌿 Warga terkesan: "+n.name+" memberimu +1 poin hati atas keteladananmu.");
+  }
+  try{ queueSave(); }catch(e){}
+}
+function npcSay70(n,txt){
+  if(!n)return;
+  n._bubble=txt; n._bubbleTs=nowMs();
+  try{ if(typeof curSheet!=="undefined"&&curSheet==="npc"&&typeof curNpc!=="undefined"&&curNpc===n)curNpcLine=txt; }catch(e){}
+}
+function refreshNpcSheet70(){
+  try{ if(typeof curSheet!=="undefined"&&(curSheet==="npc"||curSheet==="iblis"||curSheet==="pusaka"))openSheet(curSheet); }catch(e){}
+}
+
+/* sapaan berubah menurut sikap — bungkus talkNpc PALING LUAR (sesudah semua
+   pembungkus lama jalan; panel khusus Mo Ye/Penjaga Bayangan tetap menang
+   karena gelembung sikap diterapkan pada sosoknya, bukan panelnya) */
+try{
+  var _talkNpc70=talkNpc;
+  talkNpc=function(n){
+    _talkNpc70(n);
+    try{
+      if(!n||typeof S==="undefined"||!S||!S.cult)return;
+      var sk=sikap70(n);
+      if(sk==="biasa")return;
+      var line=greetLine70(n,sk);
+      if(line){
+        n._bubble=line; n._bubbleTs=nowMs();
+        if(typeof curSheet!=="undefined"&&curSheet==="npc"&&typeof curNpc!=="undefined"&&curNpc===n){ curNpcLine=line; openSheet("npc"); }
+      }
+      if(sk==="hangat"||sk==="akrab")warmBonus70(n);
+    }catch(e){}
+  };
+}catch(e){}
+
+/* warga dingin/waspada menolak hadiah dengan sopan — layanan inti lain utuh */
+try{
+  var _gg70=giveGift;
+  giveGift=function(itemId){
+    var n=(typeof curNpc!=="undefined")?curNpc:null;
+    if(n&&(sikap70(n)==="dingin"||sikap70(n)==="waspada")){
+      try{ toast("🙏 "+n.name+" menolak dengan sopan: “Maaf… aku sedang tidak bisa menerima apa-apa darimu.”"); sfx("error"); }catch(e){}
+      npcSay70(n,"Maaf… aku sedang tidak bisa menerima apa-apa darimu.");
+      return;
+    }
+    _gg70(itemId);
+  };
+}catch(e){}
+
+/* ---------- opsi gelap: Memeras & Mencuri ---------- */
+function darkCdLeft70(name){ var c=st70(); if(!c)return 0; return Math.max(0,Math.ceil(((c.darkCd70[name]||0)-nowMs())/60000)); }
+function extortChance70(){ var a=alignVal62(); return Math.max(0.25,Math.min(0.9,0.40+(-a)*0.004+(((typeof S!=="undefined"&&S&&S.level)||1)*0.008))); }
+function stealChance70(){ return Math.max(0.3,Math.min(0.85,0.5+(((typeof S!=="undefined"&&S&&S.level)||1)*0.005))); }
+function stealPrereq70(){
+  try{ return (typeof skill69Learned==="function")&&(skill69Learned("curi")||skill69Learned("jiwa")); }
+  catch(e){ return false; }
+}
+function doExtort70(){
+  var n=(typeof curNpc!=="undefined")?curNpc:null;
+  if(!n||typeof S==="undefined"||!S||!S.cult)return false;
+  if(alignVal62()>-20)return false;
+  if(spouse70(n)){ try{ toast("💍 Dia pasanganmu — jalan sesat pun punya batas."); sfx("error"); }catch(e){} return false; }
+  if(darkCdLeft70(n.name)>0){ try{ toast("⏳ "+n.name+" masih trauma oleh perbuatanmu — cooldown "+darkCdLeft70(n.name)+" menit lagi."); sfx("error"); }catch(e){} return false; }
+  var c=st70(); c.darkCd70[n.name]=nowMs()+10*60000;
+  if(!S.hearts)S.hearts={};
+  if(Math.random()<extortChance70()){
+    var gain=25+((S.level||1)*6)+ri(0,35);
+    S.coins=(S.coins||0)+gain;
+    if(S.stats)S.stats.earned=(S.stats.earned||0)+gain;
+    S.hearts[n.name]=Math.max(0,(S.hearts[n.name]||0)-2);
+    alignAdd62(-2);
+    npcSay70(n,"A-ambil saja! Jangan sakiti aku…");
+    logPath70("😠 Memeras "+n.name+": berhasil, +"+gain+" 🪙 (hatinya −2).");
+    try{ toast("😠 Kau mengancam "+n.name+" sampai wajahnya pucat — ia menyerahkan "+gain+" 🪙 dengan tangan gemetar. (−2 Sesat)",3600); sfx("coin"); }catch(e){}
+  } else {
+    S.hearts[n.name]=Math.max(0,(S.hearts[n.name]||0)-4);
+    alignAdd62(-1);
+    var reported=Math.random()<0.75, dv="";
+    if(reported)dv=alertVillage70(n,3);
+    npcSay70(n,"TOLONG! Orang ini memeras! Jauhi dia!");
+    logPath70("😠 Memeras "+n.name+": GAGAL"+(reported?(" — dilaporkan, warga "+dv+" waspada 3 menit."):" — ia marah besar."));
+    try{ toast("😠 "+n.name+" berteriak memanggil warga! Pemerasanmu GAGAL — hatinya padamu −4"+(reported?(", dan kau DILAPORKAN: warga "+dv+" waspada padamu 3 menit!"):"!"),3800); sfx("error"); vibrate(60); }catch(e){}
+  }
+  try{ queueSave(); }catch(e){}
+  refreshNpcSheet70();
+  return true;
+}
+function doSteal70(){
+  var n=(typeof curNpc!=="undefined")?curNpc:null;
+  if(!n||typeof S==="undefined"||!S||!S.cult)return false;
+  if(alignVal62()>-20||!stealPrereq70())return false; /* tanpa prasyarat: tak jalan sama sekali */
+  if(spouse70(n)){ try{ toast("💍 Dia pasanganmu — jalan sesat pun punya batas."); sfx("error"); }catch(e){} return false; }
+  if(darkCdLeft70(n.name)>0){ try{ toast("⏳ "+n.name+" masih waspada padamu — cooldown "+darkCdLeft70(n.name)+" menit lagi."); sfx("error"); }catch(e){} return false; }
+  var c=st70(); c.darkCd70[n.name]=nowMs()+10*60000;
+  if(!S.hearts)S.hearts={};
+  if(Math.random()<stealChance70()){
+    var table=["herba","jamur","beri","bunga","mantou","kayu","batu","bijih"];
+    var id=table[ri(0,table.length-1)], coinG=15+ri(0,35), gotItem=true;
+    if(typeof bagCount==="function"&&bagCount()>=12&&!(S.bag&&S.bag[id]))gotItem=false;
+    if(gotItem)addBag(id,1);
+    S.coins=(S.coins||0)+coinG;
+    if(S.stats)S.stats.earned=(S.stats.earned||0)+coinG;
+    S.hearts[n.name]=Math.max(0,(S.hearts[n.name]||0)-1);
+    alignAdd62(-2);
+    npcSay70(n,"Hmm… perasaanku ada yang hilang. Ah, mungkin hanya angin.");
+    logPath70("🫳 Mencuri dari "+n.name+": berhasil"+(gotItem?(", dapat "+itemName(id)):"")+" & +"+coinG+" 🪙.");
+    try{ toast("🫳 Tanganmu bergerak lebih cepat dari mata "+n.name+": dapat "+(gotItem?itemName(id)+" & ":"")+coinG+" 🪙 tanpa ketahuan. (−2 Sesat)",3600); sfx("coin"); }catch(e){}
+  } else {
+    var fine=Math.min(S.coins||0,100+((S.level||1)*10));
+    S.coins=(S.coins||0)-fine;
+    S.hearts[n.name]=Math.max(0,(S.hearts[n.name]||0)-6);
+    alignAdd62(-3);
+    var dv=alertVillage70(n,5);
+    npcSay70(n,"PENCURI! TANGKAP DIA!");
+    logPath70("🫳 Mencuri dari "+n.name+": KETAHUAN — denda "+fine+" 🪙, warga "+dv+" waspada 5 menit.");
+    try{ toast("🚨 KETAHUAN! Warga menangkap basah tanganmu di saku "+n.name+". Denda "+fine+" 🪙 dibayar di tempat, hatinya −6, dan SELURUH warga "+dv+" kini waspada padamu selama 5 menit! (−3 Sesat)",4600); sfx("error"); vibrate(80); }catch(e){}
+  }
+  try{ queueSave(); }catch(e){}
+  refreshNpcSheet70();
+  return true;
+}
+
+/* ---------- seksi sikap & jalan gelap di panel dialog ---------- */
+function sikapBanner70Html(n){
+  var sk=sikap70(n); if(sk==="biasa"||!n)return "";
+  var txt={
+    dingin:"🥶 <b>"+esc(n.name)+" tampak dingin & menjaga jarak</b> — jalanmu membuat warga ini tidak nyaman. Hadiah darimu akan ditolak dengan sopan.",
+    waspada:"🚨 <b>Desa ini sedang waspada padamu</b> — warga diminta menjaga jarak dari orang mencurigakan. Hadiah darimu akan ditolak dengan sopan.",
+    hangat:"🌿 <b>"+esc(n.name)+" menyambutmu dengan hangat</b> — jalan lurusmu membuatnya terkesan (bonus kecil sekali sehari).",
+    akrab:"🌑 <b>"+esc(n.name)+" menerimamu sebagai kawan segelap jalan</b> — di sini kau tak perlu menyembunyikan siapa dirimu (bisikan khusus sekali sehari)."
+  }[sk];
+  return '<div class="row"><div class="grow"><div class="d" style="font-size:13px">'+txt+'</div></div></div>';
+}
+function darkSection70Html(n){
+  if(!n||typeof S==="undefined"||!S||alignVal62()>-20||spouse70(n))return "";
+  var cd=darkCdLeft70(n.name), dis=cd>0;
+  var h="<h3>🌑 Jalan Gelap</h3>";
+  h+='<div class="row"><div class="grow"><div class="t">😠 Memeras</div><div class="d">Intimidasi '+esc(n.name)+' demi koin. Peluang berhasil ±'+Math.round(extortChance70()*100)+'% — dipengaruhi kedalaman Sesat & levelmu. Gagal: ia marah, hatinya jatuh, dan kau bisa <b>dilaporkan</b> ke warga desanya.</div></div>'+(dis?'<button class="btn" disabled>⏳ '+cd+' mnt</button>':'<button class="btn red" data-extort70="1">Memeras</button>')+'</div>';
+  if(stealPrereq70()){
+    h+='<div class="row"><div class="grow"><div class="t">🫳 Mencuri</div><div class="d">Tanganmu terlatih oleh jurus jalan Sesat. Peluang ±'+Math.round(stealChance70()*100)+'%. <b>KETAHUAN</b> = denda koin, alignment makin Sesat, dan seluruh desa ini waspada padamu 5 menit.</div></div>'+(dis?'<button class="btn" disabled>⏳ '+cd+' mnt</button>':'<button class="btn red" data-steal70="1">Mencuri</button>')+'</div>';
+  }
+  if(dis)h+='<p class="mut">⏳ Warga ini masih trauma oleh perbuatan gelapmu — cooldown '+cd+' menit lagi.</p>';
+  return h;
+}
+try{
+  var _os70=openSheet;
+  openSheet=function(kind){
+    _os70(kind);
+    try{
+      if((kind==="npc"||kind==="iblis"||kind==="pusaka")&&typeof curNpc!=="undefined"&&curNpc&&typeof S!=="undefined"&&S){
+        var html=sikapBanner70Html(curNpc)+darkSection70Html(curNpc);
+        if(html){ var sec=document.createElement("div"); sec.innerHTML=html; $("sheetBody").appendChild(sec); }
+      }
+    }catch(e){}
+  };
+}catch(e){}
+try{
+  $("sheetBody").addEventListener("click",function(e){
+    var b=e.target.closest("button"); if(!b||typeof S==="undefined"||!S)return;
+    if(b.dataset.extort70){ doExtort70(); return; }
+    if(b.dataset.steal70){ doSteal70(); return; }
+  });
+}catch(e){}
+
+/* ---------- Jejak Perbuatan di panel Kultivasi ---------- */
+function pathLog70Html(){
+  var c=st70(); if(!c||!c.pathLog70.length)return "";
+  var h="<h3>📜 Jejak Perbuatan — Jalan yang Kau Tempuh</h3>";
+  h+="<p class='mut'>Perbuatanmu berbicara lebih keras dari meter di atas: warga mengingat yang kau lakukan pada mereka.</p>";
+  c.pathLog70.forEach(function(en){
+    h+='<div class="row"><div class="grow"><div class="d" style="font-size:13px">'+esc(en.txt)+' <span class="mut">· '+new Date(en.t||nowMs()).toLocaleTimeString("id-ID")+'</span></div></div></div>';
+  });
+  return h;
+}
+try{
+  var _dh70=donghuaSheetHtml;
+  donghuaSheetHtml=function(kind){
+    var html=_dh70(kind);
+    if(kind==="kultivasi"&&html)html+=pathLog70Html(); /* sesudah meter 62 & pohon skill 69 */
+    return html;
+  };
+}catch(e){}
+
+/* Bukti di dalam build: interaksi NPC berbasis jalan PATCH 70 terpasang. */
+window.__p70Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST70.length,
+  watak:typeof npcWatak70==="function",
+  sikap:typeof sikap70==="function",
+  extort:typeof doExtort70==="function",
+  steal:typeof doSteal70==="function",
+  prereq:typeof stealPrereq70==="function",
+  log:typeof logPath70==="function",
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* ================= SUITE REGRESI HEADLESS PATCH 70 =================
+   Pola sama seperti suite 52–69: TANPA timer pemicu & menolak jalan tanpa
+   gerbang ganda pengembang PATCH 52 — di build produksi suite ini mati
+   total. Skenario: (A) versi & catatan rilis ≤4 poin; (B) MATRIKS SIKAP:
+   NPC baik & gelap × alignment −50/0/+50; (C) sapaan talkNpc berubah
+   (dingin untuk Sesat, utuh untuk Netral, hangat + bonus hati untuk
+   Lurus); (D) hadiah: netral jalan, ditolak sopan saat dingin;
+   (E) memeras berhasil (koin naik, cooldown jalan, jejak tercatat) &
+   gagal (hati jatuh); cooldown menolak pengulangan; (F) mencuri: tanpa
+   prasyarat opsi TAK MUNCUL & fungsi menolak; sesudah belajar Curi Qi
+   opsi muncul, berhasil dapat barang/koin; gagal → denda terpotong,
+   desa waspada & NPC sedesa ikut dingin (waspada); (G) simpan→muat
+   utuh; (H) REGRESI 56–69 utuh. State uji memakai defaultState() +
+   fbOk=false + profileWrite/presenceWrite/announceWorld dibungkam —
+   db asli tak disentuh. */
+window.__patch70TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch70Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevStarted, prevSheet, prevPW, prevPR, prevAW, prevRnd, prevNpc;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevSheet=curSheet; prevPW=profileWrite; prevPR=presenceWrite; prevAW=announceWorld; prevRnd=Math.random; prevNpc=curNpc; }catch(e){}
+  try{ profileWrite=function(){}; presenceWrite=function(){}; announceWorld=function(){}; }catch(e){}
+  function finish70(){
+    try{ S=prevS; fbOk=prevFbOk; started=prevStarted; curSheet=prevSheet; profileWrite=prevPW; presenceWrite=prevPR; announceWorld=prevAW; Math.random=prevRnd; curNpc=prevNpc; }catch(e){}
+    try{ closeSheet(); }catch(e){}
+    window.__patch70Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 70 (Alignment Tahap 3): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  function regresi70(){
+    ck("regresi-69-skill-alignment",!!window.__p69Proof&&window.__p69Proof.ver>=69&&typeof learnSkill69==="function"&&typeof useSkill69==="function");
+    ck("regresi-68-bengkel-bijih",!!window.__p68Proof&&window.__p68Proof.ver>=68&&typeof forgeMatCount68==="function");
+    ck("regresi-67-kos-empang",!!window.__p67Proof&&window.__p67Proof.ver>=67&&typeof kosEmpangAction67==="function");
+    ck("regresi-66-interaksi",!!window.__p66Proof&&window.__p66Proof.ver>=66&&typeof tgt66Scan==="function");
+    ck("regresi-65-stabilisasi2",!!window.__p65Proof&&window.__p65Proof.ver>=65&&typeof chunk65==="function");
+    ck("regresi-64-stabilisasi",!!window.__p64Proof&&typeof bootDefer64==="function"&&typeof slice64==="function");
+    ck("regresi-63-tungku",typeof tungkuNear63==="function"&&!!window.__p63Proof&&window.__p63Proof.wrapped===true);
+    ck("regresi-62-alignment",typeof alignTier62==="function"&&typeof devResolve62==="function"&&!!window.__p62Proof&&window.__p62Proof.eventPanel===true);
+    ck("regresi-61-pohon-kompos",typeof g61==="function"&&!!window.__p61Proof);
+    ck("regresi-60-crafting-pagar",typeof doCraft60==="function"&&typeof ff60CanPlace==="function"&&typeof oreForbidden60==="function");
+    ck("regresi-59-gerbang",typeof plotGateAt==="function");
+    ck("regresi-58-watchdog",typeof trace58==="function"&&typeof wd58Tick==="function");
+    ck("regresi-56-57-fondasi",typeof isSolid==="function"&&typeof currentAction==="function"&&typeof openSheet==="function"&&typeof giveGift==="function"&&typeof talkNpc==="function");
+    ck("bukti-p70-terpasang",!!window.__p70Proof&&window.__p70Proof.ver>=70&&window.__p70Proof.watak===true&&window.__p70Proof.sikap===true&&window.__p70Proof.extort===true&&window.__p70Proof.steal===true);
+  }
+  try{
+    /* (A) versi & catatan rilis */
+    ck("versi-naik-70",PATCH_VER>=70&&PATCH_NOTES_LATEST===PATCH_NOTES_LATEST70);
+    ck("catatan-rilis-maks-4",PATCH_NOTES_LATEST70.length>=1&&PATCH_NOTES_LATEST70.length<=4);
+
+    try{ fbOk=false; }catch(e){}
+    started=true;
+    S=defaultState(); S.name="Petani Uji70"; S.faction="Shu"; S.coins=100000; S.energy=100; S.level=5; S._loaded=true;
+    S.cult.qi=10000; S.cult.realm=0; S.cult.medTotal=0;
+    var c=st70();
+    var baik70={name:"Warga Baik70",title:"Warga Desa",hx:SX,hy:SY,lines:["Halo."]};
+    var gelap70={name:"Penjaga Bayangan",title:"Sosok di Balik Air Terjun",hidden:true,hx:5560,hy:15694,lines:["…"]};
+
+    /* (B) matriks sikap: watak × alignment −50/0/+50 */
+    c.align=-50;
+    ck("matriks-baik-sesat-dingin",sikap70(baik70)==="dingin"&&npcWatak70(baik70)==="baik");
+    ck("matriks-gelap-sesat-akrab",sikap70(gelap70)==="akrab"&&npcWatak70(gelap70)==="gelap");
+    c.align=0;
+    ck("matriks-netral-biasa",sikap70(baik70)==="biasa"&&sikap70(gelap70)==="biasa");
+    c.align=50;
+    ck("matriks-baik-lurus-hangat",sikap70(baik70)==="hangat");
+    ck("matriks-gelap-lurus-dingin",sikap70(gelap70)==="dingin");
+    ck("desa-npc-terpetakan",desaNpc70(baik70)==="Desa Awal"&&desaNpc70(gelap70)==="Jianye");
+
+    /* (C) sapaan talkNpc pada NPC asli (Bibi Rong, warga Desa Awal) */
+    var br=null; for(var i70=0;i70<NPCS.length;i70++)if(NPCS[i70].name==="Bibi Rong")br=NPCS[i70];
+    ck("npc-bibi-rong-ada",!!br);
+    c.align=-50; talkNpc(br);
+    ck("sapaan-sesat-jadi-dingin",GREET70.dinginBaik.indexOf(curNpcLine)>=0&&br._bubble===curNpcLine);
+    c.align=0; talkNpc(br);
+    ck("sapaan-netral-utuh",br.lines.indexOf(curNpcLine)>=0);
+    var hatiB=(S.hearts&&S.hearts["Bibi Rong"])||0;
+    c.align=50; talkNpc(br);
+    ck("sapaan-lurus-jadi-hangat",GREET70.hangat.indexOf(curNpcLine)>=0);
+    ck("bonus-hangat-hati-plus1",((S.hearts&&S.hearts["Bibi Rong"])||0)===hatiB+1);
+    try{ closeSheet(); }catch(e){}
+
+    /* (D) hadiah: netral jalan, Sesat ditolak sopan */
+    var uji70={name:"Warga Uji70",title:"Warga Desa",hx:SX,hy:SY,lines:["Halo."]};
+    curNpc=uji70; S.bag={herba:3}; S.hearts={}; S.gifts={};
+    c.align=0; giveGift("herba");
+    ck("hadiah-netral-jalan",S.bag.herba===2&&(S.hearts["Warga Uji70"]||0)===1);
+    c.align=-50; giveGift("herba");
+    ck("hadiah-ditolak-saat-dingin",S.bag.herba===2&&(S.hearts["Warga Uji70"]||0)===1);
+
+    /* (E) memeras: berhasil → gagal → cooldown */
+    curNpc=uji70; S.level=5; c.align=-50;
+    var coinB=S.coins;
+    Math.random=function(){ return 0; };
+    ck("memeras-berhasil-koin-naik",doExtort70()===true&&S.coins>coinB);
+    ck("memeras-cooldown-jalan",darkCdLeft70("Warga Uji70")>0&&doExtort70()===false);
+    ck("memeras-tercatat-di-jejak",c.pathLog70.length>0&&c.pathLog70[0].txt.indexOf("Memeras")>=0);
+    c.darkCd70["Warga Uji70"]=0; S.hearts["Warga Uji70"]=10;
+    Math.random=function(){ return 0.99; };
+    var coinF=S.coins;
+    ck("memeras-gagal-hati-jatuh",doExtort70()===true&&S.coins===coinF&&(S.hearts["Warga Uji70"]||0)===6);
+    Math.random=prevRnd;
+
+    /* (F) mencuri: prasyarat → opsi → berhasil → gagal (denda + desa waspada) */
+    c.align=-50;
+    ck("curi-tanpa-prasyarat-fungsi-menolak",stealPrereq70()===false&&doSteal70()===false);
+    ck("curi-tanpa-prasyarat-opsi-tak-muncul",darkSection70Html(uji70).indexOf("Memeras")>=0&&darkSection70Html(uji70).indexOf("Mencuri")<0);
+    ck("belajar-curi-qi-lolos",learnSkill69("curi")===true&&stealPrereq70()===true);
+    ck("curi-dengan-prasyarat-opsi-muncul",darkSection70Html(uji70).indexOf("Mencuri")>=0);
+    c.darkCd70["Warga Uji70"]=0;
+    Math.random=function(){ return 0; };
+    var coinS=S.coins, herbaS=S.bag.herba||0;
+    ck("curi-berhasil-dapat-hasil",doSteal70()===true&&(S.coins>coinS||(S.bag.herba||0)>herbaS));
+    Math.random=prevRnd;
+    c.darkCd70["Warga Uji70"]=0; S.coins=1000;
+    Math.random=function(){ return 0.99; };
+    ck("curi-gagal-denda-terpotong",doSteal70()===true&&S.coins===1000-(100+S.level*10));
+    Math.random=prevRnd;
+    ck("curi-gagal-desa-waspada",villageAlerted70(uji70)===true&&sikap70(baik70)==="waspada"&&sikap70(br)==="waspada");
+    var htmlK=donghuaSheetHtml("kultivasi");
+    ck("jejak-perbuatan-tampil-di-kultivasi",htmlK.indexOf("Jejak Perbuatan")>=0&&htmlK.indexOf("KETAHUAN")>=0);
+
+    /* (G) simpan → muat utuh */
+    var snap=JSON.parse(JSON.stringify(S)); S=snap;
+    var c2=st70();
+    ck("roundtrip-state-70-utuh",!!c2&&typeof c2.darkCd70["Warga Uji70"]==="number"&&(c2.alert70["Desa Awal"]||0)>0&&c2.pathLog70.length>0&&alignVal62()<=-20);
+
+    regresi70();
+    return finish70();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false; regresi70(); return finish70();
+  }
+};
+</script>
 </body>
 </html>
