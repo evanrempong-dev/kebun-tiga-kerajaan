@@ -22448,5 +22448,416 @@ setTimeout(function(){
   }catch(e){}
 },110000);
 </script>
+<script>
+"use strict";
+/* ================= PATCH 37 — OBAT TIGA PENYAKIT IDENTITAS & POSISI =================
+   Dari kritik pemain (InspectorGame) yang diteruskan pemilik:
+   (1) LINGKARAN PENYELAMATAN POSISI — toast "Posisi simpananmu tidak wajar…
+       dipindahkan ke titik aman di Penginapan Desa" terpicu BERULANG walau
+       posisi pemain normal di dekat spawn desa. Akar-akarnya di PATCH 20:
+       (a) titik aman hasil koreksi TIDAK pernah diperiksa ulang dengan
+           posValid20 — untuk pemilik rumah, titik "depan rumah" bisa jatuh
+           persis di petak pagar (stage>=5) / petak rumah yang oleh isSolid
+           sendiri dinyatakan PADAT → koreksi mendarat di petak terlarang →
+           pemeriksaan berikutnya menyelamatkan lagi → lingkaran tanpa ujung;
+       (b) hasil koreksi tidak pernah DISIMPAN PAKSA — save server tetap
+           memegang posisi lama, jadi tiap masuk permainan lingkaran berulang;
+       (c) snapshot() menulis koordinat interior MENTAH bila pemain di dalam
+           scene/rumah TANPA _sceneDoorPx (mis. jalur masuk tertentu) — save
+           terisi koordinat ruang interior yang di dunia luar memang tidak
+           wajar, memberi makan lingkaran itu dari sisi lain.
+       Obat: titik aman dipilih dari kandidat yang LOLOS posValid20 (pindai
+       spiral bila perlu), status interior dibersihkan, hasil koreksi ditulis
+       ke server SAAT ITU JUGA (update posisi + sinkron penuh), keadaan tidak
+       wajar yang sama tidak diselamatkan berulang (maks 2× per sesi, toast
+       hanya yang pertama — lingkaran diputus), dan snapshot() jatuh ke titik
+       aman bila interior tanpa posisi pintu.
+   (2) STATUS SINKRON MENGGANTUNG — bila tulis sinkron ditolak anti-timpa /
+       macet (SAVE20.busy tidak pernah lepas, dirty tidak pernah bersih),
+       game berhenti menyimpan diam-diam & progres sesi menguap. Obat:
+       PENGAWAS SINKRON — busy macet >15 dtk dilepas paksa; dirty menggantung
+       >20 dtk memicu PEMULIHAN TERLIHAT: baca keadaan server, GABUNGKAN aman
+       (server diadopsi, perolehan sah sesi — koin/EXP/item/statistik yang
+       lebih tinggi dari server — TIDAK dibuang), lalu tulis ulang langsung.
+       Indikator sinkron jujur: menampilkan "⚠️ Menyambung ulang…" selama
+       pemulihan, dan selalu pulih ke "☁️ Tersinkron" sesudah tulis berhasil.
+   (3) BAWA PROGRES TAMU KE AKUN — pemain yang progres besarnya di karakter
+       TAMU lalu masuk Google/nama pengguna mendapat karakter Lv.1 terpisah
+       (migrateGuestSave lama diam saja karena akun "sudah punya data").
+       Obat: sesudah masuk Google/nama pengguna, bila perangkat ini menyimpan
+       karakter tamu BERNAMA SAMA dengan level jauh lebih tinggi, pemain
+       ditawari SEKALI dengan bahasa sederhana untuk memindahkannya utuh.
+       Pindah memakai transaksi server (anti dobel: penanda carriedFrom37),
+       save tamu TIDAK dihapus — hanya ditandai sudah dipindah. */
+PATCH_VER=37;
+var PATCH_SUBTITLE="Obat Identitas & Posisi";
+var PATCH_NOTES_LATEST37=[
+  "🧭 <b>Tidak akan dipindah paksa lagi</b> — bug posisi yang melemparmu balik ke Penginapan Desa berulang-ulang sudah diberantas: titik amanmu kini diperiksa dulu sebelum dipakai & langsung tersimpan betul.",
+  "☁️ <b>Penanda simpanan tidak menggantung lagi</b> — bila sinkron sempat tertahan, game sekarang memulihkan diri: progres server & progres sesimu digabung dengan aman lalu ditulis ulang, bukan berhenti menyimpan diam-diam.",
+  "🎒 <b>Progres tamu bisa dibawa ke akun Google</b> — bila karakter tamumu di perangkat ini jauh lebih tinggi dari akunmu, kamu akan ditawari memindahkannya utuh ke akun Google / nama penggunamu. Sekali pindah, tidak dobel.",
+  "🚪 <b>Posisi dari dalam ruangan diperbaiki</b> — simpanan yang tertulis saat kamu berada di dalam bangunan kini mencatat posisi pintunya, bukan koordinat interior yang nyasar."
+];
+try{
+  PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3);
+  PATCH_NOTES_LATEST=PATCH_NOTES_LATEST37;
+  PATCH_NOTES_LATEST37.forEach(function(n){ PATCH_NOTES.push(n); });
+}catch(e){}
+try{
+  SYS_GUIDE.push({icon:"🎒",title:"Bawa Progres Tamu ke Akun",where:"Muncul sendiri (sekali) sesudah kamu masuk dengan Google / nama pengguna, bila perangkat ini punya karakter tamu bernama sama yang levelnya jauh lebih tinggi.",how:"Karakter tamu dan karakter akun adalah dua save terpisah. Bila kamu terlanjur membangun progres besar sebagai tamu lalu masuk pakai akun dan mendapat karakter Lv.1, game menawari: 'Progresmu yang Lv.(X) mau dipindahkan ke akun ini?' — pilih Ya dan seluruh progres tamu (level, koin, tas, kavling, cerita) pindah utuh ke akunmu. Save tamu lama TIDAK dihapus, hanya ditandai sudah dipindah, dan pemindahan dijaga transaksi server agar tidak bisa dobel.",req:"Ditawarkan sekali per akun di perangkat ini; nama karakter tamu & akun harus sama dan level tamu jauh lebih tinggi.",goto:"akun"});
+}catch(e){}
+
+/* ================= (1) PENYELAMATAN POSISI — TITIK AMAN TERPERIKSA + SIMPAN PAKSA + ANTI LINGKARAN ================= */
+var POS37={bySig:{},rescued:0,forced:0};
+window.__pos37=POS37;
+function pos37SafePoint(){
+  var cands=[];
+  if(typeof myPlot!=="undefined"&&myPlot&&myPlot.stage>=3){ try{ var hr=plotHouseRect(myPlot); cands.push({x:(hr.x+Math.floor(hr.w/2))*TS+20,y:(hr.y+hr.h)*TS+16}); }catch(e){} }
+  cands.push({x:(SX-15)*TS+20,y:(SY-9)*TS});   /* depan pintu Penginapan Desa */
+  cands.push({x:(SX-15)*TS+20,y:(SY-8)*TS});   /* satu petak di selatannya */
+  cands.push({x:SX*TS+20,y:SY*TS});            /* titik awal desa */
+  var i;
+  for(i=0;i<cands.length;i++){ if(posValid20(cands[i].x,cands[i].y))return cands[i]; }
+  /* semua kandidat gugur (mis. depan rumah = petak pagar): pindai spiral di
+     sekitar pintu penginapan sampai ketemu petak yang LOLOS pemeriksaan —
+     titik aman hasil koreksi WAJIB lolos pemeriksaan itu sendiri. */
+  for(var r=1;r<=14;r++){
+    for(var dx=-r;dx<=r;dx++)for(var dy=-r;dy<=r;dy++){
+      if(Math.max(Math.abs(dx),Math.abs(dy))!==r)continue;
+      var px=(SX-15+dx)*TS+20, py=(SY-9+dy)*TS+20;
+      if(posValid20(px,py))return {x:px,y:py};
+    }
+  }
+  return {x:SX*TS+20,y:SY*TS};
+}
+posFix20=function(){
+  if(!S||!S.name)return;
+  if(S.inDun||S.inHome||S.inScene||S.inAula||S.sleeping||S.flying)return; /* koordinat interior/dungeon = ruang terpisah; terbang di atas air itu sah */
+  if(posValid20(S.x,S.y))return;
+  var sig=Math.floor(S.x/TS)+","+Math.floor(S.y/TS);
+  var n=(POS37.bySig[sig]||0)+1; POS37.bySig[sig]=n;
+  if(n>2)return; /* keadaan tidak wajar yang SAMA sudah diselamatkan 2× sesi ini — jangan picu lingkaran; pemain tetap bisa berjalan pergi sendiri */
+  var sp=pos37SafePoint();
+  S.x=sp.x; S.y=sp.y; S.dir="down";
+  /* status interior yang bersih: sisa bendera ruang terpisah dibuang, supaya
+     keadaan terkoreksi konsisten & lolos pemeriksaan berikutnya */
+  S.inDun=false; S.inHome=false; S.inScene=null; S.inAula=false; S.sleeping=false;
+  try{ SCENE=null; }catch(e){}
+  try{ CAM.x=S.x; CAM.y=S.y; }catch(e){}
+  try{ POS20.x=null; POS20.y=null; }catch(e){}
+  POS37.rescued++;
+  /* SIMPAN PAKSA saat itu juga: posisi terkoreksi ditulis langsung ke server
+     (update ringan — tidak bisa ditolak anti-timpa) + sinkron penuh dijadwalkan,
+     supaya login berikutnya TIDAK mengulang penyelamatan yang sama. */
+  if(typeof fbOk!=="undefined"&&fbOk&&typeof db!=="undefined"&&db&&typeof PID!=="undefined"&&PID){
+    try{ db.ref("saves/"+PID).update({x:sp.x,y:sp.y,dir:"down"}); POS37.forced++; }catch(e){}
+  }
+  try{ if(typeof scheduleSync24==="function")scheduleSync24(); else if(typeof queueSave==="function")queueSave(); }catch(e){}
+  if(n===1)toast("🧭 Posisi simpananmu tidak wajar (kemungkinan sisa koordinat interior dari sesi lama) — kamu dipindahkan ke titik aman di Penginapan Desa, bukan ke ujung dunia.",4600);
+};
+/* akar umpan lingkaran: snapshot interior tanpa posisi pintu → titik aman */
+try{
+  var _snap37=snapshot;
+  snapshot=function(){
+    var s=_snap37();
+    try{
+      var interior=!!(S&&(S.inDun||S.inHome||S.inAula||S.inScene));
+      var doorKnown=!!(S&&(S.inDun||(S.inHome&&S._homeDoorPx)||(S.inAula&&S._aulaDoorPx)||(S.inScene&&S._sceneDoorPx)));
+      if(interior&&!doorKnown){ var sp37=pos37SafePoint(); s.x=sp37.x; s.y=sp37.y; }
+    }catch(e){}
+    return s;
+  };
+}catch(e){}
+
+/* ================= (2) PENGAWAS & PEMULIHAN SINKRON ================= */
+var SYNC37={dirtySince:0,busySince:0,lastRecovery:0,recoveries:0,running:false};
+window.__sync37=SYNC37;
+/* gabung aman: server diadopsi, perolehan sah sesi yang LEBIH TINGGI dari
+   server (koin/EXP/level/cerita/item/statistik) dipertahankan — tidak ada
+   progres sesi yang dibuang diam-diam */
+function sync37MergeAdopt(v){
+  var ses={level:S.level||1,xp:S.xp||0,coins:S.coins||0,storyIdx:S.storyIdx||0,bag:{},seeds:{},stats:{}};
+  var k;
+  for(k in (S.bag||{}))ses.bag[k]=S.bag[k];
+  for(k in (S.seeds||{}))ses.seeds[k]=S.seeds[k];
+  for(k in (S.stats||{}))ses.stats[k]=S.stats[k];
+  try{ fixAdoptServer(v); }catch(e){}
+  if(ses.level>(S.level||1))S.level=ses.level;
+  if(ses.xp>(S.xp||0))S.xp=ses.xp;
+  if(ses.coins>(S.coins||0))S.coins=ses.coins;
+  if(ses.storyIdx>(S.storyIdx||0))S.storyIdx=ses.storyIdx;
+  if(!S.bag)S.bag={}; for(k in ses.bag)if(ses.bag[k]>(S.bag[k]||0))S.bag[k]=ses.bag[k];
+  if(!S.seeds)S.seeds={}; for(k in ses.seeds)if(ses.seeds[k]>(S.seeds[k]||0))S.seeds[k]=ses.seeds[k];
+  if(!S.stats)S.stats={}; for(k in ses.stats)if(typeof ses.stats[k]==="number"&&ses.stats[k]>(S.stats[k]||0))S.stats[k]=ses.stats[k];
+}
+function sync37Recover(reason){
+  if(SYNC37.running)return Promise.resolve(false);
+  if(typeof SAVE20==="undefined"||!SAVE20||!S||!S.name||typeof fbOk==="undefined"||!fbOk||typeof db==="undefined"||!db)return Promise.resolve(false);
+  SYNC37.running=true; SYNC37.lastRecovery=Date.now();
+  try{ sync24Status(); }catch(e){}
+  toast("🔄 Sinkronisasi sempat tersendat — progresmu sedang dipulihkan & digabung dengan aman…",4200);
+  return db.ref("saves/"+PID).once("value").then(function(snap){
+    var v=snap.val();
+    if(v&&v.name&&score20(v)>score20(S))sync37MergeAdopt(v); /* server lebih tinggi: adopsi + gabung, JANGAN menulis menimpa */
+    SAVE20.armedUntil=Date.now()+6000;
+    return db.ref("saves/"+PID).set(snapshot());
+  }).then(function(){
+    SAVE20.dirty=false; SAVE20.busy=false; SYNC37.dirtySince=0; SYNC37.busySince=0; SYNC37.recoveries++; SYNC37.running=false;
+    try{ if(typeof SYNC24!=="undefined")SYNC24.syncedOnce=true; }catch(e){}
+    try{ sync24Status(); }catch(e){}
+    toast("✅ Sinkronisasi pulih — progresmu sudah tersimpan lagi di server (Level "+(S.level||1)+").",4200);
+    return true;
+  }).catch(function(){
+    SYNC37.running=false;
+    try{ sync24Status(); }catch(e){}
+    return false; /* pengawas akan mencoba lagi berkala — indikator tetap jujur, tidak menggantung selamanya */
+  });
+}
+/* tulis yang melempar pengecualian sinkron tidak boleh meninggalkan busy macet */
+try{
+  var _ms37=manualSave20;
+  manualSave20=function(){
+    try{ return _ms37.apply(null,arguments); }
+    catch(e){
+      try{ SAVE20.busy=false; }catch(e2){}
+      setTimeout(function(){ try{ sync37Recover("tulis-gagal"); }catch(e3){} },800);
+    }
+  };
+}catch(e){}
+/* indikator jujur: bedakan menyinkronkan / menyambung ulang / tersinkron */
+try{
+  sync24Status=function(){
+    var el=document.getElementById("saveState20"); if(!el)return;
+    if(typeof SAVE20!=="undefined"&&SAVE20){
+      if(SYNC37.running||(SYNC37.dirtySince&&SAVE20.dirty&&Date.now()-SYNC37.dirtySince>20000)){ el.textContent="⚠️ Menyambung ulang…"; el.style.color="#b3372a"; return; }
+      if(SAVE20.busy||SAVE20.dirty){ el.textContent="⏳ Menyinkronkan…"; el.style.color="#8a6d1a"; return; }
+    }
+    el.textContent="☁️ Tersinkron"; el.style.color="#2e7d32";
+  };
+}catch(e){}
+setInterval(function(){
+  try{
+    if(typeof SAVE20==="undefined"||!SAVE20)return;
+    var now=Date.now();
+    if(typeof started==="undefined"||!started||!S||!S.name){ SYNC37.dirtySince=0; SYNC37.busySince=0; return; }
+    if(SAVE20.busy){ if(!SYNC37.busySince)SYNC37.busySince=now; else if(now-SYNC37.busySince>15000){ SAVE20.busy=false; SYNC37.busySince=0; sync37Recover("tulis-macet"); } }
+    else SYNC37.busySince=0;
+    if(SAVE20.dirty){ if(!SYNC37.dirtySince)SYNC37.dirtySince=now; else if(now-SYNC37.dirtySince>20000&&now-SYNC37.lastRecovery>30000&&!SYNC37.running)sync37Recover("sinkron-menggantung"); }
+    else SYNC37.dirtySince=0;
+    sync24Status();
+  }catch(e){}
+},4000);
+
+/* ================= (3) BAWA PROGRES TAMU KE AKUN GOOGLE / NAMA PENGGUNA ================= */
+var CARRY37={shown:false,busy:false,pending:null};
+window.__carry37=CARRY37;
+function carry37OfferedKey(accPid){ return "k3ko_carry37_"+accPid+"_"+GUEST_PID; }
+function carry37Eligible(gv,av){
+  if(!gv||!gv.name||!av||!av.name)return false;
+  if(gv.migratedTo37)return false;                       /* sudah pernah dipindah */
+  if(av.carriedFrom37)return false;                      /* akun ini sudah menerima pindahan */
+  if(String(gv.name).trim().toLowerCase()!==String(av.name).trim().toLowerCase())return false; /* bernama sama */
+  var gl=gv.level||1, al=av.level||1;
+  if(gl>=al+3)return true;                               /* level jauh lebih tinggi */
+  try{ if(typeof fixProgScore==="function"&&fixProgScore(gv)>fixProgScore(av)+1500)return true; }catch(e){}
+  return false;
+}
+function carry37ShowModal(gv,av,accPid){
+  CARRY37.pending={gv:gv,av:av,pid:accPid};
+  var old=document.getElementById("carry37Ov"); if(old&&old.parentNode)old.parentNode.removeChild(old);
+  var ov=document.createElement("div");
+  ov.id="carry37Ov";
+  ov.style.cssText="position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;background:rgba(12,7,2,.62);padding:18px";
+  ov.innerHTML='<div style="background:linear-gradient(180deg,#fdf6e3,#f8edd2);border:3px solid #8a5a2b;border-radius:18px;max-width:440px;width:100%;padding:22px 20px;text-align:center;box-shadow:0 16px 44px rgba(0,0,0,.5)">'
+    +'<div style="font-size:44px">🎒</div>'
+    +'<h2 style="margin:4px 0 8px;font-size:20px">Progres Tamumu Ditemukan!</h2>'
+    +'<p style="font-size:14.5px;line-height:1.55;margin:0 0 6px">Di perangkat ini ada karakter tamu <b>'+gv.name+'</b> dengan progres jauh lebih besar: <b>Level '+(gv.level||1)+'</b> · '+(gv.coins||0)+' 🪙.</p>'
+    +'<p style="font-size:14.5px;line-height:1.55;margin:0 0 16px">Progresmu yang <b>Lv.'+(gv.level||1)+'</b> itu mau dipindahkan ke akun ini? Karakter akunmu yang sekarang (Lv.'+(av.level||1)+') akan digantikan olehnya. Save tamu lamamu <b>tidak dihapus</b> — hanya ditandai sudah dipindah.</p>'
+    +'<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">'
+    +'<button type="button" id="carry37Yes" style="cursor:pointer;font-weight:900;font-size:14px;padding:10px 18px;border:2px solid #7a5a21;background:#ffe9a8;color:#5a3d05;border-radius:12px">✅ Ya, Pindahkan</button>'
+    +'<button type="button" id="carry37No" style="cursor:pointer;font-weight:800;font-size:14px;padding:10px 18px;border:2px solid #999;background:#fff;color:#555;border-radius:12px">Nanti Saja</button>'
+    +'</div></div>';
+  document.body.appendChild(ov);
+  document.getElementById("carry37Yes").addEventListener("click",function(){
+    var p=CARRY37.pending; carry37CloseModal();
+    if(p)carry37Do(p.gv,p.pid);
+  });
+  document.getElementById("carry37No").addEventListener("click",function(){ carry37CloseModal(); });
+}
+function carry37CloseModal(){
+  var ov=document.getElementById("carry37Ov"); if(ov&&ov.parentNode)ov.parentNode.removeChild(ov);
+}
+function carry37Do(gv,accPid){
+  if(!gv||!accPid||typeof db==="undefined"||!db)return Promise.resolve(false);
+  var payload={}; for(var k in gv)payload[k]=gv[k];
+  payload.carriedFrom37=GUEST_PID; payload.carriedAt37=Date.now();
+  /* transaksi aman di save TUJUAN: batal (undefined) bila pindahan dari tamu
+     ini sudah pernah terjadi — anti dobel walau tombol ditekan dua kali /
+     dua perangkat berlomba */
+  return db.ref("saves/"+accPid).transaction(function(cur){
+    if(cur&&cur.carriedFrom37===GUEST_PID)return undefined;
+    if(cur&&cur.migratedTo37)return undefined;
+    return payload;
+  }).then(function(res){
+    if(!res||!res.committed){
+      toast("🎒 Progres tamu ini sudah pernah dipindahkan ke akunmu — tidak digandakan.",4200);
+      return false;
+    }
+    /* sumber TIDAK dihapus — hanya ditandai sudah dipindah */
+    try{ db.ref("saves/"+GUEST_PID).update({migratedTo37:accPid,migratedAt37:Date.now()}); }catch(e){}
+    try{ migratePlotTo(accPid); }catch(e){}
+    toast("🎉 Berhasil! Progres "+gv.name+" Lv."+(gv.level||1)+" sudah dipindahkan utuh ke akun ini.",5200);
+    try{ sfx("levelup"); }catch(e){}
+    /* muat ulang sesi akun dengan save yang baru dipindahkan */
+    try{ S=null; loadPrefill(true); }catch(e){}
+    return true;
+  }).catch(function(){
+    toast("🎒 Pemindahan gagal — sambungan bermasalah. Progres tamumu tetap aman; coba masuk lagi nanti ya.",4200);
+    return false;
+  });
+}
+function carryCheck37(accPid){
+  if(CARRY37.shown||CARRY37.busy)return Promise.resolve(false);
+  if(!accPid||typeof GUEST_PID==="undefined"||!GUEST_PID||accPid===GUEST_PID)return Promise.resolve(false);
+  if(typeof fbOk==="undefined"||!fbOk||typeof db==="undefined"||!db)return Promise.resolve(false);
+  try{ if(localStorage.getItem(carry37OfferedKey(accPid))==="1")return Promise.resolve(false); }catch(e){}
+  CARRY37.busy=true;
+  return db.ref("saves/"+GUEST_PID).once("value").then(function(gs){
+    var gv=gs.val();
+    if(!gv||!gv.name){ CARRY37.busy=false; return false; }
+    return db.ref("saves/"+accPid).once("value").then(function(as){
+      CARRY37.busy=false;
+      var av=as.val();
+      if(!carry37Eligible(gv,av))return false;
+      CARRY37.shown=true;
+      try{ localStorage.setItem(carry37OfferedKey(accPid),"1"); }catch(e){} /* ditawari SEKALI per akun di perangkat ini */
+      carry37ShowModal(gv,av,accPid);
+      return true;
+    });
+  }).catch(function(){ CARRY37.busy=false; return false; });
+}
+/* kaitkan ke SEMUA jalur masuk akun (Google, nama pengguna, sesi dipulihkan) */
+try{
+  var _accSS37=accSessionStart;
+  accSessionStart=function(u,pid2,cn,extra){
+    var r=_accSS37.apply(null,arguments);
+    try{
+      if(pid2&&pid2!==GUEST_PID)Promise.resolve(r).then(function(){ setTimeout(function(){ try{ carryCheck37(pid2); }catch(e){} },900); });
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+/* sesi akun yang dipulihkan otomatis saat halaman dibuka (tanpa klik masuk) */
+setTimeout(function(){
+  try{
+    if(typeof GAME_ACC!=="undefined"&&GAME_ACC&&GAME_ACC.pid&&typeof PID!=="undefined"&&PID===GAME_ACC.pid&&PID!==GUEST_PID)carryCheck37(PID);
+  }catch(e){}
+},7000);
+
+/* ================= SUITE REGRESI HEADLESS PATCH 37 ================= */
+window.__patch37TestRun=function(){
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS=S, prevStarted=started, prevFbOk=fbOk, prevDb=db, prevToast=toast, prevPlot=myPlot,
+      prevShow=carry37ShowModal, prevMig=migratePlotTo, prevPrefill=loadPrefill,
+      prevDirty=(typeof SAVE20!=="undefined"&&SAVE20)?SAVE20.dirty:false,
+      prevBusy=(typeof SAVE20!=="undefined"&&SAVE20)?SAVE20.busy:false,
+      prevBySig=POS37.bySig, prevShown=CARRY37.shown, prevCarryBusy=CARRY37.busy;
+  var toastLog=[];
+  function sleep37(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+  function finish37(){
+    S=prevS; started=prevStarted; fbOk=prevFbOk; db=prevDb; toast=prevToast; myPlot=prevPlot;
+    carry37ShowModal=prevShow; migratePlotTo=prevMig; loadPrefill=prevPrefill;
+    if(typeof SAVE20!=="undefined"&&SAVE20){ SAVE20.dirty=prevDirty; SAVE20.busy=prevBusy; }
+    POS37.bySig=prevBySig; CARRY37.shown=prevShown; CARRY37.busy=prevCarryBusy;
+    try{ document.documentElement.classList.remove("suiteShield36"); }catch(e){}
+    try{ localStorage.setItem("k3ko_suite37","1"); }catch(e){}
+    window.__patch37Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 37 (identitas & posisi): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  (async function(){
+    try{
+      try{ document.documentElement.classList.add("suiteShield36"); }catch(e){}
+      toast=function(m){ toastLog.push(String(m)); };
+      var store37={};
+      function ref37(p){ return {
+        once:function(){ return Promise.resolve({val:function(){ return store37[p]!==undefined?JSON.parse(JSON.stringify(store37[p])):null; },key:p.split("/").pop()}); },
+        set:function(v){ store37[p]=JSON.parse(JSON.stringify(v)); return Promise.resolve(); },
+        update:function(o){ var c=store37[p]||{}; for(var k in o)c[k]=o[k]; store37[p]=c; return Promise.resolve(); },
+        remove:function(){ delete store37[p]; return Promise.resolve(); },
+        push:function(v){ var key="k"+Math.random().toString(36).slice(2,9); store37[p+"/"+key]=JSON.parse(JSON.stringify(v)); var r=ref37(p+"/"+key); r.key=key; return r; },
+        transaction:function(fn){ var cur=store37[p]!==undefined?JSON.parse(JSON.stringify(store37[p])):null; var nv=fn(cur); if(nv===undefined)return Promise.resolve({committed:false}); store37[p]=JSON.parse(JSON.stringify(nv)); return Promise.resolve({committed:true}); }
+      }; }
+      db={ref:function(p){ return ref37(p); }}; fbOk=true; started=true; myPlot=null;
+      ck("versi-naik-37",PATCH_VER>=37&&PATCH_NOTES_LATEST37.some(function(n){ return n.indexOf("dipindah paksa")>0; })&&PATCH_NOTES_LATEST37.some(function(n){ return n.indexOf("akun Google")>0; }));
+      /* --- (1) penyelamatan posisi: sekali, tersimpan paksa, lingkaran diputus --- */
+      POS37.bySig={}; var rescuedBase37=POS37.rescued;
+      S=defaultState(); S.name="Penguji37"; S._loaded=true;
+      S.x=-80; S.y=-80; /* petak di luar dunia: pasti tidak wajar */
+      posFix20();
+      ck("penyelamatan-ke-titik-lolos-periksa",posValid20(S.x,S.y)===true&&S.x>=0&&S.y>=0);
+      ck("penyelamatan-langsung-disimpan-paksa",!!store37["saves/"+PID]&&store37["saves/"+PID].x===Math.round(S.x)&&store37["saves/"+PID].y===Math.round(S.y));
+      var rescueToasts=toastLog.filter(function(m){ return m.indexOf("Posisi simpananmu tidak wajar")>=0; }).length;
+      ck("toast-penyelamatan-sekali",rescueToasts===1);
+      posFix20(); posFix20();
+      ck("tidak-berulang-saat-posisi-sudah-valid",POS37.rescued===rescuedBase37+1&&toastLog.filter(function(m){ return m.indexOf("Posisi simpananmu tidak wajar")>=0; }).length===1);
+      S.x=-80; S.y=-80; posFix20(); /* keadaan sama ke-2: masih diselamatkan, tanpa toast baru */
+      ck("keadaan-sama-kedua-tanpa-toast",POS37.rescued===rescuedBase37+2&&posValid20(S.x,S.y)===true&&toastLog.filter(function(m){ return m.indexOf("Posisi simpananmu tidak wajar")>=0; }).length===1);
+      S.x=-80; S.y=-80; posFix20(); /* keadaan sama ke-3: lingkaran DIPUTUS — tidak dipindah lagi */
+      ck("lingkaran-penyelamatan-diputus",S.x===-80&&POS37.rescued===rescuedBase37+2);
+      /* snapshot interior tanpa pintu tidak lagi menulis koordinat interior mentah */
+      S.inScene="inn"; S._sceneDoorPx=null; S.x=437; S.y=501;
+      var snap37=snapshot();
+      ck("snapshot-interior-jatuh-ke-titik-aman",posValid20(snap37.x,snap37.y)===true&&!(snap37.x===437&&snap37.y===501));
+      S.inScene=null; S.x=SX*TS+20; S.y=SY*TS;
+      /* --- (2) tulis tertolak/menggantung → pemulihan terlihat, tergabung, tersimpan --- */
+      store37["saves/"+PID]={name:"Penguji37",level:9,xp:120,coins:5000,storyIdx:4,bag:{kayu:2},seeds:{},stats:{harvest:10,fish:1,wood:3},dun:{maxFloor:5},cult:{realm:2,qi:50,medTotal:9},g100:{}};
+      S=defaultState(); S.name="Penguji37"; S.level=2; S.xp=10; S.coins=300; S.bag={lobak:7}; S.stats={harvest:3,fish:0,wood:0}; S._loaded=true;
+      SAVE20.dirty=true; SAVE20.busy=false; SYNC37.running=false; SYNC37.dirtySince=Date.now()-25000;
+      var recOk=await sync37Recover("uji");
+      ck("pemulihan-berhasil",recOk===true);
+      ck("pemulihan-mengadopsi-progres-server",(S.level||1)===9);
+      ck("pemulihan-menjaga-perolehan-sesi",(S.bag.lobak||0)===7&&(S.stats.harvest||0)>=3);
+      var sv37=store37["saves/"+PID];
+      ck("pemulihan-menulis-ulang-ke-server",!!sv37&&sv37.level===9&&((sv37.bag||{}).lobak||0)===7);
+      ck("indikator-pulih-tidak-menggantung",SAVE20.dirty===false&&SAVE20.busy===false);
+      /* --- (3) tawaran bawa progres tamu: syarat ketat, muncul sekali, pindah sekali --- */
+      var accPid37="a_uji37_"+Math.random().toString(36).slice(2,8);
+      store37["saves/"+GUEST_PID]={name:"InspectorGame",level:9,xp:300,coins:9000,storyIdx:6,bag:{},seeds:{},stats:{harvest:40,fish:5,wood:9},dun:{maxFloor:8},cult:{realm:3}};
+      store37["saves/"+accPid37]={name:"InspectorGame",level:1,xp:0,coins:200,bag:{},seeds:{},stats:{}};
+      ck("syarat-pindah-terpenuhi",carry37Eligible(store37["saves/"+GUEST_PID],store37["saves/"+accPid37])===true);
+      ck("nama-beda-ditolak",carry37Eligible({name:"OrangLain",level:9},{name:"InspectorGame",level:1})===false);
+      ck("level-tipis-ditolak",carry37Eligible({name:"InspectorGame",level:2},{name:"InspectorGame",level:1})===false);
+      ck("sudah-pernah-dipindah-ditolak",carry37Eligible({name:"InspectorGame",level:9,migratedTo37:accPid37},{name:"InspectorGame",level:1})===false);
+      var modalShown37=null;
+      carry37ShowModal=function(gv,av,pid){ modalShown37={gv:gv,av:av,pid:pid}; };
+      CARRY37.shown=false; CARRY37.busy=false;
+      var offered=await carryCheck37(accPid37);
+      ck("tawaran-pindah-muncul",offered===true&&!!modalShown37&&modalShown37.gv.level===9);
+      modalShown37=null;
+      var offered2=await carryCheck37(accPid37);
+      ck("tawaran-hanya-sekali",offered2===false&&modalShown37===null);
+      migratePlotTo=function(){ return Promise.resolve(); };
+      loadPrefill=function(){};
+      var doOk=await carry37Do(store37["saves/"+GUEST_PID],accPid37);
+      ck("pindah-utuh-terkomit",doOk===true&&store37["saves/"+accPid37].level===9&&store37["saves/"+accPid37].carriedFrom37===GUEST_PID);
+      ck("save-sumber-tidak-dihapus",!!store37["saves/"+GUEST_PID]&&store37["saves/"+GUEST_PID].level===9&&store37["saves/"+accPid37]!==store37["saves/"+GUEST_PID]&&store37["saves/"+GUEST_PID].migratedTo37===accPid37);
+      var doOk2=await carry37Do(store37["saves/"+GUEST_PID],accPid37);
+      ck("pindah-tidak-dobel",doOk2===false&&store37["saves/"+accPid37].level===9);
+      finish37();
+    }catch(e){
+      parts.push("error:"+(e&&e.message)); ok=false; finish37();
+    }
+  })();
+};
+setTimeout(function(){
+  try{
+    var done37=false;
+    try{ done37=localStorage.getItem("k3ko_suite37")==="1"; }catch(e){}
+    if(done37&&!(typeof SUITE_DEBUG36!=="undefined"&&SUITE_DEBUG36)){ window.__patch37Test={skipped:true,ts:Date.now()}; return; }
+    window.__patch37TestRun();
+  }catch(e){}
+},125000);
+</script>
 </body>
 </html>
