@@ -20745,5 +20745,876 @@ setTimeout(function(){
   }catch(e){}
 },83000);
 </script>
+<script>
+"use strict";
+/* ================= PATCH 35 — GELOMBANG RASA & RETENSI =================
+   Perintah pemilik: "buat update buat nambahin yg menurutmu kurang banget
+   banget" — tiga fondasi yang selama ini paling kurang:
+
+   A. DUNIA LEBIH HIDUP & GERAK LEBIH HALUS — idle karakter/NPC diperkuat
+      (napas & ayun halus menyambung dari gait yang sudah ada; kedip & bayangan
+      lembut SUDAH ada di drawChar inti dan tidak diubah), NPC menyapa lewat
+      gelembung saat pemain lewat, asap cerobong rumah, kilau air sungai/danau,
+      kupu-kupu & burung sesekali, daun/salju beterbangan mengikuti musim.
+      Semua efek digambar sebagai LAPISAN di atas drawWorld (pembungkus —
+      inti render tidak diubah), jumlahnya diskalakan Mode HP Ringan:
+      ✨ Penuh / 🍃 Hemat (visualQuality & Mode Hemat Baterai g.eco yang sudah
+      ada) + pemantau FPS otomatis yang menurunkan kepadatan efek bila FPS
+      jatuh, supaya desa hidup TANPA mengorbankan kelancaran.
+   B. SAMBUTAN PEMAIN BARU — rantai tuntunan DI DUNIA sesudah Tutorial lama
+      selesai: sapa warga → klaim kavling → tanam → siram → panen → jual
+      pertama. Kartu ringkas di bawah layar + panah emas penunjuk arah +
+      penanda denyut di petak tujuan; tiap langkah berhadiah kecil; terhubung
+      ke Bab 1 cerita (surat ayah "jangan dibuka sebelum ia punya tanah").
+      Hanya untuk pemain baru/belum selesai; pemain lama ditandai selesai
+      diam-diam; bisa dilewati; selesai = permanen (tersimpan di save).
+   C. LOOP HARIAN — MISI HARIAN (3 misi acak per HARI GAME dari kolam
+      aktivitas, progres dari delta statistik pemain, panel progres + klaim)
+      & HADIAH LOGIN BERUNTUN 7 hari (hari kalender NYATA; streak putus =
+      kembali ke hari 1; panel sambutan otomatis saat pertama masuk hari itu).
+      Keduanya tersimpan di save server (S.g100.p35 — jalur snapshot inti)
+      dan klaimnya dijaga DUA lapis anti-dobel: bendera claimed di save +
+      TRANSAKSI di node claims35/{pid} (pola transaksi yang sama dengan
+      klaim akun PATCH 33 & bos dunia). */
+PATCH_VER=35;
+var PATCH_SUBTITLE="Gelombang Rasa & Retensi";
+var PATCH_NOTES_LATEST35=[
+  "🌿 <b>Desa terasa hidup</b> — warga menyapa saat kau lewat, asap cerobong mengepul, air sungai berkilau, kupu-kupu & burung melintas, daun beterbangan mengikuti musim.",
+  "🧭 <b>Sambutan pemain baru</b> — langkah awal kini dituntun di dunia: sapa warga → klaim kavling → tanam → siram → panen → jual pertama. Tiap langkah berhadiah!",
+  "📅 <b>Misi Harian</b> — 3 misi acak baru tiap hari game (panen, mancing, tebang, masak, jual, …) berhadiah koin & EXP. Cek di panel Misi → 📅 Harian.",
+  "🎁 <b>Hadiah Login Beruntun 7 hari</b> — masuk & klaim tiap hari untuk menaikkan streak; hari ke-7 berhadiah besar. Absen sehari, streak kembali ke hari 1!",
+  "🍃 <b>Lebih ringan di HP kentang</b> — efek dunia menyesuaikan Mode Hemat & FPS perangkatmu otomatis, desa tetap hidup tanpa bikin lag."
+];
+try{
+  PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3);
+  PATCH_NOTES_LATEST=PATCH_NOTES_LATEST35;
+  PATCH_NOTES_LATEST35.forEach(function(n){ PATCH_NOTES.push(n); });
+}catch(e){}
+try{
+  SYS_GUIDE.push({icon:"📅",title:"Misi Harian & Hadiah Login Beruntun",where:"Panel 📅 Harian (tombol di panel Misi) — juga tampil otomatis sebagai panel sambutan saat pertama masuk di hari yang baru.",how:"MISI HARIAN: tiap hari game ada 3 misi acak (panen, mancing, tebang, tambang, masak, jual, beri hadiah, ngobrol). Kerjakan aktivitasnya — progres tercatat otomatis dari kegiatanmu — lalu klaim hadiah koin & EXP di panel Harian sebelum hari berganti. LOGIN BERUNTUN: klaim hadiah login tiap hari nyata untuk menaikkan streak 7 hari (hari ke-7: 500 🪙 + umpan); melewatkan satu hari mengembalikan streak ke hari 1.",req:"Setiap misi & hadiah login hanya bisa diklaim SEKALI — dijaga bendera save + transaksi server.",goto:"misi"});
+  SYS_GUIDE.push({icon:"🧭",title:"Sambutan Pemain Baru (Langkah Awal)",where:"Kartu 🧭 Langkah Awal di bawah layar + panah emas di tepi layar, khusus pemain baru sesudah Tutorial.",how:"Ikuti rantainya di dunia: sapa warga → klaim kavling → tanam benih → siram → panen pertama → jual pertama. Tiap langkah memberi hadiah koin & EXP kecil, dan rantainya menyambung ke Bab 1 cerita utama (Wasiat Ayah). Bisa dilewati lewat tombol di kartunya; pemain lama tidak diganggu.",req:"Hanya muncul untuk akun baru / yang belum menyelesaikan langkahnya; selesai sekali = selesai selamanya.",goto:"misi"});
+}catch(e){}
+
+/* ================= STATE PATCH 35 (di S.g100.p35 — ikut snapshot inti) ================= */
+function p35(){
+  if(typeof S==="undefined"||!S)return null;
+  var g; try{ g=gNorm(); }catch(e){ return null; }
+  if(!g)return null;
+  if(!g.p35)g.p35={};
+  var p=g.p35;
+  if(!p.onb)p.onb={step:0,done:0,skip:0,started:0,baseH:0,baseS:0};
+  if(!p.daily)p.daily={day:-1,list:[]};
+  if(!p.login)p.login={last:"",streak:0,claimed:""};
+  return p;
+}
+/* klaim anti-dobel: transaksi server di claims35/{pid}/{key} — berkomitmen
+   hanya bila node masih kosong. Jaringan gagal → toleransi offline (bendera
+   claimed di save tetap lapisan pertama). Mengembalikan Promise<boolean>. */
+function p35ClaimGuard(key,onOk,onDup){
+  if(typeof fbOk==="undefined"||!fbOk||typeof db==="undefined"||!db||typeof db.ref!=="function"){ onOk(); return Promise.resolve(true); }
+  try{
+    return db.ref("claims35/"+PID+"/"+key).transaction(function(cur){ if(cur)return undefined; return {ts:Date.now()}; })
+      .then(function(res){ if(res&&res.committed){ onOk(); return true; } if(onDup)onDup(); return false; })
+      .catch(function(){ onOk(); return true; });
+  }catch(e){ onOk(); return Promise.resolve(true); }
+}
+
+/* ================= A. DUNIA HIDUP — tingkat efek & pemantau FPS ================= */
+var p35FxAuto=2; /* diturunkan pemantau FPS bila perangkat kepanasan */
+window.__patch35Perf={fps:0,fxLevel:2,autoTurun:0,note:"fxLevel: 2 penuh · 1 hemat · 0 ringan"};
+function p35FxLevel(){
+  var lvl=2;
+  try{ var g=gNorm(); if(g&&g.eco)lvl=0; }catch(e){}
+  try{ if(typeof visualQuality==="function"&&!visualQuality())lvl=Math.min(lvl,1); }catch(e){}
+  lvl=Math.min(lvl,p35FxAuto);
+  window.__patch35Perf.fxLevel=lvl;
+  return lvl;
+}
+(function(){
+  var last=performance.now(), ema=16.7, n=0;
+  function fr(t){
+    var dt=t-last; last=t;
+    if(dt>0&&dt<250){ ema=ema*0.93+dt*0.07; n++;
+      if(n%24===0){ var fps=Math.round(1000/Math.max(1,ema)); window.__patch35Perf.fps=fps;
+        if(fps<42&&p35FxAuto>0){ p35FxAuto--; window.__patch35Perf.autoTurun++; } } }
+    requestAnimationFrame(fr);
+  }
+  requestAnimationFrame(fr);
+})();
+/* idle diperkuat: napas & ayun badan halus untuk karakter/NPC/pemain lain yang
+   DIAM (blend gait ≈ 0) — menyambung napas bawaan drawChar, bukan menimpanya. */
+var _drawChar35=drawChar;
+drawChar=function(cx,by,dir,g,o){
+  var blend=(g&&g._gblend!==undefined)?g._gblend:1;
+  if(blend<0.08){
+    var ph=(cx||0)*0.37+((g&&g.y)?g.y*0.013:0);
+    ctx.save();
+    ctx.translate(Math.sin(nowMs()/1250+ph)*0.35,Math.sin(nowMs()/760+ph)*0.7);
+    _drawChar35(cx,by,dir,g,o);
+    ctx.restore();
+    return;
+  }
+  _drawChar35(cx,by,dir,g,o);
+};
+/* lapisan ambient di atas dunia (sesudah drawWorld inti, transform dunia aktif) */
+function p35Ambient(){
+  if(typeof S==="undefined"||!S||!S.name)return;
+  if(S.inDun||S.inHome||S.inAula||S.inScene)return;
+  var lvl=p35FxLevel(); if(lvl<0)return;
+  var t=nowMs(), camX=lastCam.x, camY=lastCam.y;
+  var i,k;
+  /* --- asap cerobong rumah/bangunan dekat kamera --- */
+  var smokeN=0;
+  for(i=0;i<BUILDINGS.length&&smokeN<(lvl===2?7:4);i++){
+    var b=BUILDINGS[i]; if(!b||!b.label)continue;
+    var bx=b.x*TS+b.w*TS*0.7, by=b.y*TS+4;
+    if(bx<camX-40||bx>camX+VWv+40||by<camY-70||by>camY+VHv+20)continue;
+    smokeN++;
+    var puffs=lvl===2?3:2;
+    for(k=0;k<puffs;k++){
+      var ph=((t/3200)+(k/puffs)+hash2(b.x*3,b.y*7))%1;
+      var sx2=bx-camX+Math.sin(ph*5+b.x)*3+ph*7, sy2=by-camY-4-ph*30;
+      ctx.fillStyle="rgba(245,245,240,"+((1-ph)*(lvl===2?0.34:0.26)).toFixed(3)+")";
+      ctx.beginPath(); ctx.arc(sx2,sy2,3+ph*7,0,7); ctx.fill();
+    }
+  }
+  /* --- kilau air sungai/danau --- */
+  var x0=Math.max(0,Math.floor(camX/TS)), x1=Math.min(TW-1,Math.floor((camX+VWv)/TS));
+  var y0=Math.max(0,Math.floor(camY/TS)), y1=Math.min(TH-1,Math.floor((camY+VHv)/TS));
+  var spark=0, sparkMax=lvl===2?26:(lvl===1?14:6);
+  for(var gy=y0;gy<=y1&&spark<sparkMax;gy++)for(var gx=x0;gx<=x1&&spark<sparkMax;gx++){
+    if(tileKind(gx,gy)!=="water")continue;
+    var hh=hash2(gx*3+Math.floor(t/650),gy*5+1);
+    if(hh<0.90)continue;
+    var ax=gx*TS+8+hash2(gx,gy)*24-camX, ay=gy*TS+8+hash2(gy,gx)*24-camY;
+    var al=0.35+0.4*Math.abs(Math.sin(t/480+gx+gy));
+    ctx.strokeStyle="rgba(220,245,255,"+al.toFixed(2)+")"; ctx.lineWidth=1.4;
+    ctx.beginPath(); ctx.moveTo(ax-3.4,ay); ctx.lineTo(ax+3.4,ay); ctx.moveTo(ax,ay-3.4); ctx.lineTo(ax,ay+3.4); ctx.stroke();
+    spark++;
+  }
+  /* --- kupu-kupu beterbangan di sekitar pemain --- */
+  var bfN=lvl===2?2:(lvl===1?1:0);
+  for(i=0;i<bfN;i++){
+    var bt=t/1000+i*2.4;
+    var bfx=S.x+Math.sin(bt*0.43+i*3.1)*86+Math.sin(bt*1.7)*14-camX;
+    var bfy=S.y-24+Math.cos(bt*0.61+i*1.3)*30+Math.sin(bt*2.3)*6-camY;
+    var flap=Math.abs(Math.sin(t/85+i*2));
+    ctx.fillStyle=i?"rgba(242,167,195,.9)":"rgba(255,205,90,.9)";
+    ctx.beginPath(); ctx.ellipse(bfx-3.4,bfy,3.6*flap+0.8,2.6,0.5,0,7); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(bfx+3.4,bfy,3.6*flap+0.8,2.6,-0.5,0,7); ctx.fill();
+    ctx.fillStyle="rgba(60,40,20,.85)"; ctx.fillRect(bfx-0.8,bfy-2.6,1.6,5.2);
+  }
+  /* --- burung melintas sesekali --- */
+  var bseed=Math.floor(t/26000);
+  if(hash2(bseed,77)>0.35){
+    var bprog=((t%26000)/26000);
+    var bxv=-30+bprog*(VWv+60), byv=26+hash2(bseed,78)*54+Math.sin(t/700+bseed)*4;
+    var bfl=Math.sin(t/150+bseed)*2.6;
+    ctx.strokeStyle="rgba(45,55,65,.55)"; ctx.lineWidth=1.7;
+    ctx.beginPath(); ctx.moveTo(bxv-8,byv); ctx.quadraticCurveTo(bxv-3.5,byv-5+bfl,bxv,byv);
+    ctx.quadraticCurveTo(bxv+3.5,byv-5+bfl,bxv+8,byv); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(bxv+16,byv+9); ctx.quadraticCurveTo(bxv+19.5,byv+4+bfl,bxv+23,byv+9);
+    ctx.quadraticCurveTo(bxv+26.5,byv+4+bfl,bxv+30,byv+9); ctx.stroke();
+  }
+  /* --- daun beterbangan / salju mengikuti musim --- */
+  var sn=(typeof seasonNow==="function")?seasonNow():"Semi";
+  var leafN=lvl===2?7:(lvl===1?4:2);
+  var lcol=sn==="Semi"?"rgba(242,167,195,":(sn==="Panas"?"rgba(127,174,76,":(sn==="Gugur"?"rgba(217,138,43,":"rgba(238,244,248,"));
+  for(i=0;i<leafN;i++){
+    var sp=0.016+hash2(i,11)*0.02;
+    var lyv=((t*sp+hash2(i,23)*991)%(VHv+30))-15;
+    var lxv=((hash2(i,37)*(VWv+30)+Math.sin(t/900+i*1.7)*22+t*0.007)%(VWv+30))-15;
+    ctx.save(); ctx.translate(lxv,lyv);
+    if(sn==="Dingin"){ ctx.fillStyle=lcol+"0.85)"; ctx.beginPath(); ctx.arc(0,0,1.7,0,7); ctx.fill(); }
+    else { ctx.rotate(Math.sin(t/640+i)*0.9); ctx.fillStyle=lcol+"0.8)"; ctx.fillRect(-3,-1.8,6,3.6); }
+    ctx.restore();
+  }
+}
+var _drawWorld35=drawWorld;
+drawWorld=function(){
+  _drawWorld35();
+  try{ p35Ambient(); }catch(e){}
+};
+/* NPC menyapa lewat gelembung kepala saat pemain lewat dekat */
+var GREET35=["Halo, {n}! Hari yang bagus buat berkebun.","Semangat hari ini, {n}?","Desa terasa hidup kalau kau ada.","Jangan lupa siram tanamanmu, {n}.","Sudah cek Misi Harian? Ada hadiah menunggumu, {n}.","Kau kelihatan makin betah di desa ini, {n}."];
+var GREET_CD35={}, GREET_LAST35=0;
+function p35GreetTick(){
+  if(!S||!S.name||S.inDun||S.inHome||S.inAula||S.inScene)return;
+  if($("sheet")&&$("sheet").classList.contains("open"))return;
+  var t=nowMs(); if(t-GREET_LAST35<9000)return;
+  for(var i=0;i<NPCS.length;i++){
+    var n=NPCS[i]; if(n.hidden)continue;
+    if(GREET_CD35[n.name]&&t-GREET_CD35[n.name]<50000)continue;
+    if(Math.hypot(n.x-S.x,n.y-S.y)>2.6*TS)continue;
+    GREET_CD35[n.name]=t; GREET_LAST35=t;
+    n._bubble=GREET35[Math.floor(hash2(Math.floor(t/9000),i*3+1)*GREET35.length)%GREET35.length].replace("{n}",S.name);
+    n._bubbleTs=t;
+    return;
+  }
+}
+</script>
+<script>
+"use strict";
+/* ================= PATCH 35 (lanjutan) — B. SAMBUTAN PEMAIN BARU ================= */
+function p35IsVeteran35(s){
+  if(!s)return false;
+  var st=s.stats||{};
+  return (s.level||1)>1||(s.storyIdx||0)>0||(st.harvest||0)>0||(st.fish||0)>0||(st.missionsDone||0)>0;
+}
+function p35AnyPlot(pred){
+  if(!S||!S.plots)return null;
+  for(var k in S.plots){ var p=S.plots[k]; if(p&&pred(p))return {key:k,p:p}; }
+  return null;
+}
+var ONB35=[
+  {id:"sapa",icon:"💬",t:"Sapa Warga Desa",txt:"Dekati warga desa mana pun lalu tekan tombol aksi untuk Bicara. Warga desa adalah sumber misi, cerita & petunjuk — mulai dari menyapa mereka.",rw:30,xp:10,
+   check:function(){ if(S._tutTalked)return true; if(S.hearts){ for(var k in S.hearts)if(S.hearts[k]>0)return true; } return false; }},
+  {id:"kavling",icon:"🏠",t:"Klaim Kavlingmu",txt:"Cari tanah kosong 14×14 di padang rumput di luar kawasan desa, berdiri di atasnya, lalu tekan 🏠 Klaim Tanah. Surat wasiat ayahmu baru boleh dibuka sesudah kau punya tanah untuk pulang — ini awal Bab 1 kisahmu.",rw:50,xp:15,
+   check:function(){ return !!myPlot; }},
+  {id:"tanam",icon:"🌱",t:"Tanam Benih Pertama",txt:"Pergi ke ladang terdekat (petak tanah berbingkai kayu): hadapi petak, lalu Cangkul → Tanam benih yang kau bawa.",rw:40,xp:10,
+   check:function(){ return !!p35AnyPlot(function(p){ return !!p.crop; }); }},
+  {id:"siram",icon:"💧",t:"Siram Tanamanmu",txt:"Tanaman hanya tumbuh saat tanah BASAH. Hadapi tanamanmu lalu tekan Siram — perhatikan tanahnya berubah gelap.",rw:40,xp:10,
+   check:function(){ return !!p35AnyPlot(function(p){ return !!p.crop&&(((p.wetUntil||0)>performance.now()-60000)||(p.growAccum||0)>0.5); }); }},
+  {id:"panen",icon:"🌾",t:"Panen Pertamamu",txt:"Tunggu tanamanmu matang (tetap basah supaya tumbuh), lalu hadapi & tekan Panen. Hasilnya masuk ke tasmu.",rw:60,xp:20,
+   check:function(p){ return (S.stats.harvest||0)>(p.onb.baseH||0); }},
+  {id:"jual",icon:"🪙",t:"Jual Hasil Panen",txt:"Bawa hasil panenmu ke kios pasar (Sun Shangxiang) atau jual lewat panel Tas — rasakan koin pertamamu dari jerih payah sendiri!",rw:80,xp:25,
+   check:function(p){ return (S.stats.sold||0)>(p.onb.baseS||0); }}
+];
+var onb35Card=document.createElement("div");
+onb35Card.id="onb35Card";
+onb35Card.style.cssText="display:none;position:absolute;bottom:calc(104px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:29;width:min(94vw,430px);background:rgba(240,250,238,.93);border:2px solid rgba(63,122,58,.85);border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.30);padding:8px 12px;color:#23401f";
+onb35Card.innerHTML='<div style="display:flex;align-items:flex-start;gap:8px"><div style="flex:1;min-width:0"><div id="onb35Title" style="font-weight:900;font-size:13.5px"></div><div id="onb35Txt" style="font-size:12.5px;line-height:1.42;margin-top:2px"></div><div id="onb35Meta" style="font-size:11.5px;font-weight:800;color:#3f7a3a;margin-top:3px"></div></div></div><div style="display:flex;gap:6px;margin-top:7px"><button id="onb35Skip" class="btn" style="flex:0 0 auto">Lewati Rantai</button><div style="flex:1;text-align:right;font-size:11.5px;font-weight:800;color:#8a6d1a;align-self:center" id="onb35Prog"></div></div>';
+var onb35Arrow=document.createElement("div");
+onb35Arrow.id="onb35Arrow";
+onb35Arrow.style.cssText="display:none;position:absolute;z-index:28;width:44px;height:44px;margin:-22px 0 0 -22px;pointer-events:none;font-size:30px;line-height:44px;text-align:center;color:#8fce6a;text-shadow:0 0 6px rgba(20,60,10,.9),0 2px 3px rgba(0,0,0,.6)";
+onb35Arrow.textContent="➤";
+try{ $("stage").appendChild(onb35Card); $("stage").appendChild(onb35Arrow); }catch(e){}
+function onb35Target(stepId){
+  if(!S)return null;
+  var px=Math.floor(S.x/TS), py=Math.floor((S.y+6)/TS), best=null, bd=1e18, i;
+  function consider(x,y){ var d=Math.hypot(x-px,y-py); if(d<bd){ bd=d; best={x:x,y:y}; } }
+  if(stepId==="sapa"){ for(i=0;i<NPCS.length;i++){ if(!NPCS[i].hidden)consider(NPCS[i].hx,NPCS[i].hy); } return best; }
+  if(stepId==="jual"){ for(i=0;i<NPCS.length;i++){ if(NPCS[i].name==="Sun Shangxiang")return {x:NPCS[i].hx,y:NPCS[i].hy}; } for(i=0;i<NPCS.length;i++){ if(!NPCS[i].hidden)consider(NPCS[i].hx,NPCS[i].hy); } return best; }
+  if(stepId==="tanam"||stepId==="siram"||stepId==="panen"){
+    var hit=p35AnyPlot(function(p){ return !!p.crop; });
+    if(hit){ var a=hit.key.split(","); return {x:+a[0],y:+a[1]}; }
+    if(typeof FARMS!=="undefined")for(i=0;i<FARMS.length;i++)consider(Math.floor((FARMS[i].x0+FARMS[i].x1)/2),Math.floor((FARMS[i].y0+FARMS[i].y1)/2));
+    return best;
+  }
+  if(stepId==="kavling"){
+    if(myPlot)return {x:Math.floor(myPlot.x+(myPlot.w||14)/2),y:Math.floor(myPlot.y+(myPlot.h||14)/2)};
+    if(typeof FARMS!=="undefined")for(i=0;i<FARMS.length;i++)consider(Math.floor((FARMS[i].x0+FARMS[i].x1)/2),Math.floor((FARMS[i].y0+FARMS[i].y1)/2));
+    return best;
+  }
+  return null;
+}
+function onb35Show(p){
+  var st=ONB35[p.onb.step]; if(!st){ onb35Card.style.display="none"; onb35Arrow.style.display="none"; return; }
+  onb35Card.style.display="block";
+  $("onb35Title").textContent="🧭 Langkah Awal · "+st.icon+" "+st.t;
+  $("onb35Txt").textContent=st.txt;
+  $("onb35Prog").textContent="Langkah "+(p.onb.step+1)+"/"+ONB35.length+" · Hadiah langkah ini: +"+st.rw+" 🪙";
+  var tg=onb35Target(st.id), meta="";
+  if(tg&&!S.inDun){ var dx=tg.x-Math.floor(S.x/TS), dy=tg.y-Math.floor((S.y+6)/TS);
+    meta="🎯 Tujuan: ke arah "+((typeof dirArrow==="function")?dirArrow(dx,dy):"")+" · ±"+Math.round(Math.hypot(dx,dy))+" petak — ikuti panah hijau di tepi layar"; }
+  var tm=$("onb35Meta"); if(tm&&tm.textContent!==meta)tm.textContent=meta;
+  /* panah tepi layar (pola panah tutorial) */
+  if(!tg||S.inDun){ onb35Arrow.style.display="none"; return; }
+  var ddx=(tg.x*TS+20)-S.x, ddy=(tg.y*TS+20)-(S.y+6), dist=Math.hypot(ddx,ddy);
+  if(dist<3*TS){ onb35Arrow.style.display="none"; return; }
+  var stage=$("stage"), W=stage.clientWidth, H=stage.clientHeight, cx=W/2, cy=H/2;
+  var ang=Math.atan2(ddy,ddx), R=Math.max(60,Math.min(cx,cy)-64);
+  var ax=Math.max(30,Math.min(W-30,cx+Math.cos(ang)*R)), ay=Math.max(86,Math.min(H-120,cy+Math.sin(ang)*R));
+  onb35Arrow.style.left=ax+"px"; onb35Arrow.style.top=(ay+Math.sin(Date.now()/280)*5)+"px";
+  onb35Arrow.style.transform="rotate("+ang+"rad)";
+  onb35Arrow.style.display="block";
+}
+function onb35Hide(){ onb35Card.style.display="none"; onb35Arrow.style.display="none"; }
+try{ $("onb35Skip").addEventListener("click",function(){ var p=p35(); if(p&&!p.onb.done){ p.onb.done=1; p.onb.skip=1; queueSave(); } onb35Hide(); try{sfx("click");}catch(e){} toast("🧭 Rantai Sambutan dilewati — 📖 Panduan Sistem selalu ada di panel Misi & Setelan.",3600); }); }catch(e){}
+function onb35Tick(p){
+  if(p.onb.done){ onb35Hide(); return; }
+  /* pemain lama tidak diganggu: belum pernah mulai + sudah veteran = selesai diam-diam */
+  if(!p.onb.started&&p35IsVeteran35(S)){ p.onb.done=1; onb35Hide(); return; }
+  /* rantai mulai hanya sesudah Tutorial lama selesai/dilewati (tutStep -1) */
+  if(!(S.tutStep===-1||S.tutStep===undefined)) { onb35Hide(); return; }
+  if(!p.onb.started){ p.onb.started=1; p.onb.baseH=(S.stats&&S.stats.harvest)||0; p.onb.baseS=(S.stats&&S.stats.sold)||0; queueSave(); }
+  var st=ONB35[p.onb.step];
+  if(st&&st.check(p)){
+    S.coins+=st.rw; S.stats.earned+=st.rw; gainXp(st.xp);
+    try{ sfx("levelup"); addFloat(S.x,S.y-54,"+"+st.rw+" 🪙 Langkah Awal","#ffd94d"); }catch(e){}
+    toast("🧭 Langkah selesai: "+st.icon+" "+st.t+" — +"+st.rw+" 🪙 · +"+st.xp+" EXP",3400);
+    p.onb.step++;
+    if(p.onb.step>=ONB35.length){
+      p.onb.done=1; S.coins+=100; S.stats.earned+=100;
+      var bab1=""; try{ if(typeof STORY!=="undefined"&&STORY[0])bab1=" Bab 1 · "+STORY[0].title; }catch(e){}
+      toast("🎉 Rantai Sambutan SELESAI! Bonus +100 🪙. Kisahmu berlanjut ke cerita utama —"+bab1+" menunggumu di panel 📜 Misi.",5200);
+      try{ sfx("levelup"); }catch(e){}
+      onb35Hide();
+    }
+    queueSave();
+    return;
+  }
+  if(!$("sheet")||!$("sheet").classList.contains("open"))onb35Show(p); else onb35Hide();
+}
+
+/* ================= PATCH 35 (lanjutan) — C. LOOP HARIAN ================= */
+var DAILY_POOL35=[
+  {kind:"harvest",stat:"harvest",icon:"🌾",name:"Panen {n} tanaman",targets:[3,5,8],rw:[40,60,90],xp:[10,15,20]},
+  {kind:"fish",stat:"fish",icon:"🎣",name:"Tangkap {n} ikan",targets:[2,3,5],rw:[40,60,90],xp:[10,15,20]},
+  {kind:"trees",stat:"trees",icon:"🪓",name:"Tebang {n} pohon",targets:[2,3,5],rw:[35,55,80],xp:[10,14,18]},
+  {kind:"stones",stat:"stones",icon:"🪨",name:"Tambang {n} batu",targets:[3,5,8],rw:[35,55,80],xp:[10,14,18]},
+  {kind:"ores",stat:"ores",icon:"⛏️",name:"Gali {n} bijih/permata",targets:[1,2,3],rw:[45,70,100],xp:[12,16,22]},
+  {kind:"forage",stat:"forage",icon:"🌿",name:"Petik {n} bahan liar",targets:[2,4,6],rw:[35,55,80],xp:[10,14,18]},
+  {kind:"cook",stat:"cookedN",icon:"🍳",name:"Masak {n} hidangan",targets:[1,2,3],rw:[40,65,95],xp:[12,16,22]},
+  {kind:"sell",stat:"sold",icon:"🧺",name:"Jual {n} barang",targets:[2,4,6],rw:[40,60,90],xp:[10,15,20]},
+  {kind:"gift",stat:"giftsN",icon:"🎁",name:"Beri {n} hadiah ke warga",targets:[1,2,3],rw:[40,65,95],xp:[12,16,22]},
+  {kind:"chat",stat:"chats",icon:"💬",name:"Ngobrol {n}× di chat desa",targets:[2,3,5],rw:[30,45,65],xp:[8,12,16]}
+];
+function p35GenDaily(day,seedKey){
+  var pool=DAILY_POOL35.slice(), out=[], s=2166136261>>>0, str=String(day)+"|"+String(seedKey||"");
+  for(var i=0;i<str.length;i++){ s^=str.charCodeAt(i); s=Math.imul(s,16777619)>>>0; }
+  function rnd(n){ s=(Math.imul(s^(s>>>13),1103515245)+12345)>>>0; return s%n; }
+  while(out.length<3&&pool.length){
+    var e=pool.splice(rnd(pool.length),1)[0], tier=rnd(3);
+    out.push({kind:e.kind,stat:e.stat,icon:e.icon,name:e.name.replace("{n}",e.targets[tier]),target:e.targets[tier],reward:e.rw[tier],xp:e.xp[tier]});
+  }
+  return out;
+}
+function p35DailyEnsure(){
+  var p=p35(); if(!p)return null;
+  var d=(typeof gameDayNum==="function")?gameDayNum():0;
+  if(p.daily.day!==d||!p.daily.list||!p.daily.list.length){
+    var gen=p35GenDaily(d,PID||"");
+    gen.forEach(function(m){ m.base=(S.stats&&S.stats[m.stat])||0; m.claimed=0; });
+    p.daily={day:d,list:gen};
+    queueSave();
+  }
+  return p.daily;
+}
+function p35DailyProg(m){ if(!S||!S.stats)return 0; return Math.max(0,Math.min(m.target,((S.stats[m.stat]||0)-(m.base||0)))); }
+function p35ClaimDaily(idx){
+  var p=p35(); if(!p)return Promise.resolve(false);
+  var dl=p35DailyEnsure(); if(!dl)return Promise.resolve(false);
+  var m=dl.list[idx]; if(!m||m.claimed)return Promise.resolve(false);
+  if(p35DailyProg(m)<m.target){ toast("📅 Misi belum selesai — progresmu "+p35DailyProg(m)+"/"+m.target+"."); return Promise.resolve(false); }
+  m.claimed=1; /* kunci lokal seketika — lapisan anti-dobel pertama */
+  return p35ClaimGuard("misi_"+dl.day+"_"+idx,function(){
+    S.coins+=m.reward; S.stats.earned+=m.reward; S.stats.missionsDone=(S.stats.missionsDone||0)+1;
+    try{ gainXp(m.xp||10); sfx("coin"); addFloat(S.x,S.y-54,"+"+m.reward+" 🪙 Misi Harian","#ffd94d"); }catch(e){}
+    toast("🎁 Misi harian selesai: "+m.icon+" "+m.name+" — +"+m.reward+" 🪙 · +"+(m.xp||10)+" EXP",3800);
+    queueSave();
+    if(typeof curSheet!=="undefined"&&curSheet==="harian35")renderHarian35();
+  },function(){
+    m.claimed=0; queueSave();
+    toast("⚠️ Hadiah misi ini sudah pernah diklaim (perangkat lain?).");
+  });
+}
+/* --- Hadiah Login Beruntun (hari kalender nyata) --- */
+var LOGIN_RW35=[{c:50,xp:0},{c:75,xp:5},{c:100,xp:10},{c:150,xp:15},{c:200,xp:20},{c:300,xp:30},{c:500,xp:50,item:"umpan",n:3}];
+function p35DateStr(d){ function z(n){ return (n<10?"0":"")+n; } return d.getFullYear()+"-"+z(d.getMonth()+1)+"-"+z(d.getDate()); }
+function p35TodayStr(){ return p35DateStr(new Date()); }
+function p35YesterdayStr(){ var d=new Date(); d.setDate(d.getDate()-1); return p35DateStr(d); }
+function p35NextStreak(last,streak,today,yesterday){
+  if(last===today)return Math.max(1,streak||1);
+  if(last===yesterday)return (streak||0)+1;
+  return 1;
+}
+function p35LoginTouch(){
+  var p=p35(); if(!p)return null;
+  var today=p35TodayStr();
+  if(p.login.last!==today){
+    p.login.streak=p35NextStreak(p.login.last,p.login.streak||0,today,p35YesterdayStr());
+    p.login.last=today;
+    queueSave();
+  }
+  return p.login;
+}
+function p35LoginDayIdx(p){ return ((Math.max(1,p.login.streak||1)-1)%7); }
+function p35ClaimLogin(){
+  var p=p35(); if(!p)return Promise.resolve(false);
+  p35LoginTouch();
+  var today=p35TodayStr();
+  if(p.login.claimed===today){ toast("🎁 Hadiah login hari ini sudah kamu klaim — kembali besok untuk streak berikutnya!"); return Promise.resolve(false); }
+  var idx=p35LoginDayIdx(p), rw=LOGIN_RW35[idx];
+  p.login.claimed=today; /* kunci lokal seketika */
+  return p35ClaimGuard("login_"+today,function(){
+    S.coins+=rw.c; S.stats.earned+=rw.c;
+    var bonus="";
+    if(rw.item&&typeof GOODS!=="undefined"&&GOODS[rw.item]){ addBag(rw.item,rw.n||1); bonus=" · +"+(rw.n||1)+" "+itemName(rw.item); }
+    if(rw.xp)gainXp(rw.xp);
+    try{ sfx("coin"); addFloat(S.x,S.y-54,"+"+rw.c+" 🪙 Login Hari "+(idx+1),"#ffd94d"); }catch(e){}
+    toast("🎁 Hadiah login hari ke-"+(idx+1)+" (streak "+p.login.streak+" hari): +"+rw.c+" 🪙"+(rw.xp?(" · +"+rw.xp+" EXP"):"")+bonus,4200);
+    queueSave();
+    if(typeof curSheet!=="undefined"&&curSheet==="harian35")renderHarian35();
+  },function(){
+    p.login.claimed=""; queueSave();
+    toast("⚠️ Hadiah login hari ini sudah pernah diklaim (perangkat lain?).");
+  });
+}
+</script>
+<script>
+"use strict";
+/* ================= PATCH 35 (lanjutan) — PANEL HARIAN & DENYUT ================= */
+function renderHarian35(){
+  var p=p35(); if(!p)return;
+  p35LoginTouch();
+  var dl=p35DailyEnsure();
+  curSheet="harian35";
+  var today=p35TodayStr(), idx=p35LoginDayIdx(p), claimedToday=p.login.claimed===today;
+  var h="<h2>📅 Harian — Misi & Hadiah Login</h2>";
+  h+='<p class="mut">Masuk & berkebun tiap hari: misi berganti tiap hari game, streak login naik tiap hari nyata. Semua hadiah hanya bisa diklaim sekali — dijaga server.</p>';
+  /* --- kalender login 7 hari --- */
+  h+="<h3>🎁 Hadiah Login Beruntun — Streak "+(p.login.streak||1)+" hari</h3>";
+  h+='<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px">';
+  for(var i=0;i<7;i++){
+    var rw=LOGIN_RW35[i];
+    var st=i<idx?"✅":(i===idx?(claimedToday?"✅":"🌟"):"🔒");
+    var bg=i===idx?"background:rgba(255,217,77,.25);border-color:#b8860b":"";
+    h+='<div style="flex:1;min-width:64px;text-align:center;border:2px solid rgba(120,90,30,.35);border-radius:10px;padding:6px 2px;'+bg+'"><div style="font-size:15px">'+st+'</div><div style="font-size:11px;font-weight:800">Hari '+(i+1)+'</div><div style="font-size:11px">'+rw.c+' 🪙'+(rw.item?("<br>+🪱×"+(rw.n||1)):"")+'</div></div>';
+  }
+  h+="</div>";
+  if(claimedToday)h+='<p class="mut">✅ Hadiah login hari ini sudah diklaim. Kembali besok — jangan putus streak-nya!</p>';
+  else h+='<button class="btn jade" data-loginclaim35="1" style="width:100%;padding:12px;margin-bottom:6px">🎁 Klaim Hadiah Hari ke-'+(idx+1)+' — '+LOGIN_RW35[idx].c+' 🪙</button>';
+  /* --- misi harian --- */
+  h+="<h3>📋 Misi Harian — Hari Game "+(((dl&&dl.day)||0)+1)+"</h3>";
+  if(dl&&dl.list.length){
+    dl.list.forEach(function(m,i){
+      var pr=p35DailyProg(m), done=pr>=m.target;
+      var pct=Math.round(pr/m.target*100);
+      h+='<div class="row"><div class="grow"><div class="t">'+m.icon+" "+esc(m.name)+'</div><div class="d">Progres '+pr+"/"+m.target+" · Hadiah "+m.reward+" 🪙 · "+(m.xp||10)+' EXP</div><div style="height:7px;border-radius:4px;background:rgba(0,0,0,.15);margin-top:4px;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:#57a047"></div></div></div>'
+        +(m.claimed?'<span class="mut">✔ Diklaim</span>':(done?'<button class="btn jade" data-dclaim35="'+i+'">Klaim 🎁</button>':'<span class="mut">Belum tuntas</span>'))+"</div>";
+    });
+  } else h+='<p class="mut">Misi hari ini sedang disiapkan…</p>';
+  /* --- sambutan pemain baru --- */
+  h+="<h3>🧭 Langkah Awal (Sambutan Pemain Baru)</h3>";
+  if(p.onb.done)h+='<p class="mut">✅ Rantai sambutan sudah selesai — selamat bertualang! Cerita utama berlanjut di 📜 Misi.</p>';
+  else if(p.onb.started){ var st2=ONB35[p.onb.step]; h+='<p class="mut">Sedang berjalan: langkah '+(p.onb.step+1)+"/"+ONB35.length+(st2?(" — "+st2.icon+" "+st2.t):"")+'. Ikuti kartu 🧭 & panah hijau di dunia.</p>'; }
+  else h+='<p class="mut">Rantai sambutan akan menuntun pemain baru: sapa warga → klaim kavling → tanam → siram → panen → jual pertama.</p>';
+  /* --- mode ringan --- */
+  var fx=p35FxLevel();
+  h+='<h3>🍃 Mode HP Ringan</h3><p class="mut">Tingkat efek dunia saat ini: <b>'+(fx===2?"✨ Penuh":(fx===1?"🍃 Hemat":"🌙 Ringan"))+'</b> · FPS terukur ±'+(window.__patch35Perf.fps||"—")+'. Efek (asap, kilau air, kupu-kupu, daun) dikurangi otomatis bila FPS turun atau Mode Hemat aktif — desa tetap hidup, HP tetap adem.</p>';
+  $("sheetBody").innerHTML=h;
+  $("sheet").classList.add("open");
+  try{ stopWardPreview(); }catch(e){}
+}
+var _openSheet35=openSheet;
+openSheet=function(kind){
+  if(kind==="harian35"){ renderHarian35(); return; }
+  _openSheet35(kind);
+  if(kind==="misi"){
+    try{
+      var B=$("sheetBody"), h2=B?B.querySelector("h2"):null;
+      if(h2&&!B.querySelector("[data-openharian35]"))h2.insertAdjacentHTML("afterend",'<button class="btn jade" data-openharian35="1" style="width:100%;padding:11px;margin-bottom:8px">📅 Misi Harian & Hadiah Login — cek progres hari ini</button>');
+    }catch(e){}
+  }
+};
+$("sheetBody").addEventListener("click",function(e){
+  var b=e.target.closest("button"); if(!b)return;
+  if(b.dataset.openharian35!==undefined){ try{sfx("click");}catch(_e){} openSheet("harian35"); return; }
+  if(b.dataset.dclaim35!==undefined){ p35ClaimDaily(+b.dataset.dclaim35); return; }
+  if(b.dataset.loginclaim35!==undefined){ p35ClaimLogin(); return; }
+});
+/* ================= DENYUT PATCH 35 ================= */
+var p35Welcomed=false;
+setInterval(function(){
+  try{
+    if(typeof started==="undefined"||!started||!S||!S.name)return;
+    var p=p35(); if(!p)return;
+    p35LoginTouch();
+    var dl=p35DailyEnsure();
+    /* panel sambutan: sekali per sesi, saat hadiah login hari ini belum diklaim
+       & tidak ada panel/intro/patch-note yang sedang terbuka */
+    if(!p35Welcomed){
+      if(p.login.claimed===p35TodayStr()){ p35Welcomed=true; }
+      else{
+        var sov=$("storyOv"), pov=$("patchOv");
+        var busy=(sov&&sov.style.display&&sov.style.display!=="none")||(pov&&pov.classList.contains("open"))||($("sheet")&&$("sheet").classList.contains("open"))||(typeof tutActive!=="undefined"&&tutActive);
+        if(!busy){ p35Welcomed=true; openSheet("harian35"); toast("👋 Selamat datang kembali, "+S.name+"! Klaim hadiah login & cek misi harianmu.",4200); }
+      }
+    }
+    /* lencana menu Misi: ada sesuatu yang bisa diklaim */
+    var bdg=$("misiBdg");
+    if(bdg){
+      var adaKlaim=(p.login.claimed!==p35TodayStr());
+      if(!adaKlaim&&dl)for(var i=0;i<dl.list.length;i++){ var m=dl.list[i]; if(!m.claimed&&p35DailyProg(m)>=m.target){ adaKlaim=true; break; } }
+      bdg.style.display=adaKlaim?"inline-block":"none";
+    }
+    onb35Tick(p);
+    p35GreetTick();
+  }catch(e){}
+},600);
+</script>
+<script>
+"use strict";
+/* ================= PATCH 35b — PELENGKAP BAGIAN A: JADWAL NPC TERLIHAT & HEWAN BERKELIARAN =================
+   Pelengkap gelombang PATCH 35 yang sama (PATCH_VER tetap 35):
+   (1) JADWAL HARIAN NPC YANG TERLIHAT — warga Desa Awal kini punya RUTE
+       per jam game: berangkat dari rumah → plaza → balai/kios/bengkel/
+       penginapan/aula sesuai jam → sore berkumpul di plaza → malam pulang.
+       Lapisan ini MEMBUNGKUS npcSpot() yang dipakai loop wander inti, jadi
+       gerak, gait, debu langkah & gelembung sapa PATCH 35 tetap yang lama;
+       yang baru hanya tabel tujuannya yang lebih kaya + jeda berhenti yang
+       lebih terasa di tiap titik (p35bRestTick menahan NPC di titik jadwal
+       beberapa detik sebelum ia bergeser lagi). NPC kota lain tetap memakai
+       titik jadwal bawaan (NPC_SPOTS) lewat jalur asli.
+   (2) HEWAN BERKELIARAN — ayam, kucing & kelinci desa berkeliaran santai
+       di sekitar plaza, penginapan, balai & tepi ladang: jalan pelan,
+       berhenti sesekali, menyingkir dari pemain (tidak pernah menabrak /
+       menempel pemain), hanya digambar & digerakkan di sekitar kamera.
+   Keduanya MURNI runtime: tidak menulis apa pun ke save pemain, tidak
+   menyentuh rantai sambutan / misi harian / streak PATCH 35, dan jumlah
+   efeknya diskalakan p35FxLevel() (Mode HP Ringan + pemantau FPS <42). */
+var P35B_ROUTES={
+  "Liu Bei":[[0,SX,SY],[6,SX-9,SY+6],[8,SX+2,SY+1],[11,SX+13,SY-11],[14,SX+6,SY+11],[17,SX-2,SY+3],[19,SX,SY]],
+  "Zhuge Liang":[[0,SX+5,SY+3],[7,SX+13,SY-11],[10,SX+4,SY-6],[13,SX+13,SY+18],[16,SX+1,SY+2],[19,SX+5,SY+3]],
+  "Sun Shangxiang":[[0,SX+8,SY+11],[6,SX+8,SY+11],[11,SX+2,SY+2],[14,SX+8,SY+11],[17,SX-3,SY+2],[19,SX+8,SY+11]],
+  "Zhang Fei":[[0,SX+21,SY-1],[6,SX+21,SY-3],[11,SX+6,SY+2],[15,SX+21,SY-3],[18,SX+13,SY-11],[19,SX+21,SY-1]],
+  "Bibi Lan":[[0,SX-14,SY-8],[6,SX-15,SY-10],[10,SX+6,SY+11],[13,SX-15,SY-10],[17,SX-24,SY-11],[19,SX-14,SY-8]],
+  "Hua Tuo":[[0,SX-7,SY+13],[7,SX-3,SY+6],[10,SX-15,SY-10],[14,SX-9,SY+10],[17,SX-2,SY+4],[19,SX-7,SY+13]],
+  "Bibi Rong":[[0,SX+12,SY-7],[6,SX+10,SY-6],[9,SX-4,SY+3],[13,SX+13,SY-8],[16,SX+2,SY+1],[19,SX+12,SY-7]],
+  "Utusan Kekaisaran":[[0,SX+3,SY-2],[7,SX+13,SY-11],[11,SX+13,SY+18],[15,SX+1,SY+1],[18,SX-15,SY-10],[20,SX+3,SY-2]]
+};
+function p35bRouteDest(n,hour){
+  var r=n&&P35B_ROUTES[n.name]; if(!r||!r.length)return null;
+  var cur=r[0];
+  for(var i=0;i<r.length;i++){ if(hour>=r[i][0])cur=r[i]; else break; }
+  return {x:cur[1],y:cur[2]};
+}
+var _npcSpot35b=npcSpot;
+npcSpot=function(n){
+  var d=p35bRouteDest(n,gameHourFloat());
+  if(d)return d;
+  return _npcSpot35b(n);
+};
+/* jeda berhenti yang terasa: NPC yang sudah sampai di titik jadwalnya
+   ditahan diam beberapa detik (menyapu / memandang / mengobrol) sebelum
+   loop wander menggesernya ke titik ±1 petak berikutnya. */
+function p35bRestTick(){
+  if(typeof started==="undefined"||!started||!S||!S.name)return;
+  if(S.inDun||S.inHome||S.inAula||S.inScene)return;
+  var h=gameHourFloat(), t=nowMs();
+  for(var i=0;i<NPCS.length;i++){
+    var n=NPCS[i];
+    if(n.hidden||n._talkLock||!P35B_ROUTES[n.name])continue;
+    var d=p35bRouteDest(n,h); if(!d)continue;
+    var dist=Math.hypot(n.x-(d.x*TS+20),n.y-(d.y*TS+20));
+    if(dist<1.4*TS&&(!n._p35bRest||t-n._p35bRest>26000)){
+      n._p35bRest=t;
+      n.wait=Math.max(n.wait||0,6000+Math.floor(hash2(n.hx*3+1,Math.floor(t/30000))*5000));
+    }
+  }
+}
+setInterval(function(){ try{ p35bRestTick(); }catch(e){} },900);
+/* catatan rilis poin 1 kini menyebut jadwal & hewan (tetap 5 poin, versi tetap 35) */
+try{
+  [PATCH_NOTES,PATCH_NOTES_LATEST].forEach(function(arr){
+    if(!arr)return;
+    for(var i=0;i<arr.length;i++){
+      if(typeof arr[i]==="string"&&arr[i].indexOf("Desa terasa hidup")>=0&&arr[i].indexOf("jadwal harian")<0)
+        arr[i]=arr[i].replace("daun beterbangan mengikuti musim.","daun beterbangan mengikuti musim. Warga beraktivitas mengikuti <b>jadwal harian</b> (rumah → plaza → toko → pulang malam) & hewan desa berkeliaran di sekitar plaza dan ladang.");
+    }
+  });
+}catch(e){}
+
+/* ================= HEWAN BERKELIARAN (state runtime saja — TIDAK masuk save) ================= */
+var CRIT35=[
+  {kind:"ayam",ax:SX-12,ay:SY+16,seed:3},{kind:"ayam",ax:SX-3,ay:SY+16,seed:7},
+  {kind:"ayam",ax:SX+18,ay:SY+11,seed:11},{kind:"ayam",ax:SX+7,ay:SY+14,seed:5},
+  {kind:"kucing",ax:SX-13,ay:SY-8,seed:2},{kind:"kucing",ax:SX+11,ay:SY-9,seed:9},
+  {kind:"kucing",ax:SX-22,ay:SY-9,seed:4},
+  {kind:"kelinci",ax:SX+4,ay:SY+17,seed:6},{kind:"kelinci",ax:SX-9,ay:SY+18,seed:13}
+];
+CRIT35.forEach(function(c){
+  c.x=c.ax*TS+20+(c.seed%5-2)*6; c.y=c.ay*TS+20+(c.seed%3-1)*6;
+  c.tx=null; c.ty=null; c.wait=c.seed*700; c.flip=false; c.moving=false;
+  c.rad=3+(c.seed%3); /* radius jelajah 3–5 petak dari titik asal */
+  c.spd=c.kind==="kelinci"?0.040:(c.kind==="kucing"?0.027:0.016);
+});
+function p35bCritterCount(){
+  var l=2; try{ l=p35FxLevel(); }catch(e){}
+  return l>=2?CRIT35.length:(l===1?6:3);
+}
+function p35bCritterPick(c){
+  for(var tr=0;tr<8;tr++){
+    var gx=c.ax+Math.round((hash2(c.seed*31+tr*7,Math.floor(nowMs()/977)+tr)-0.5)*2*c.rad);
+    var gy=c.ay+Math.round((hash2(Math.floor(nowMs()/977)+tr,c.seed*17+tr*3)-0.5)*2*c.rad);
+    var k; try{ k=tileKind(gx,gy); }catch(e){ continue; }
+    if(k==="water"||k==="building"||k==="block"||k==="farm")continue;
+    try{ if(isSolid(gx,gy))continue; }catch(e){ continue; }
+    c.tx=gx*TS+20+(hash2(gx,gy)-0.5)*16; c.ty=gy*TS+20+(hash2(gy,gx)-0.5)*16;
+    return;
+  }
+  c.wait=2500; /* semua calon buntu — istirahat dulu */
+}
+function p35bCritterStep(dt){
+  if(!S||!S.name||S.inDun||S.inHome||S.inAula||S.inScene)return;
+  var n=p35bCritterCount();
+  for(var i=0;i<n;i++){
+    var c=CRIT35[i];
+    if(Math.abs(c.x-S.x)>48*TS||Math.abs(c.y-S.y)>48*TS){ c.moving=false; continue; } /* jauh dari pemain: beku, hemat CPU */
+    /* menyingkir dari pemain — hewan tidak pernah menabrak / menempel pemain */
+    var pdx=c.x-S.x, pdy=c.y-S.y, pd=Math.hypot(pdx,pdy);
+    if(pd<38){
+      if(pd<0.01){ pdx=1; pdy=0; pd=1; }
+      var sp=c.spd*1.8*dt;
+      var nx=c.x+pdx/pd*sp, ny=c.y+pdy/pd*sp;
+      var okT=true; try{ okT=!isSolid(Math.floor(nx/TS),Math.floor(ny/TS)); }catch(e){}
+      if(okT){ c.x=nx; c.y=ny; }
+      c.tx=null; if(c.wait<350)c.wait=350; c.moving=true; c.flip=pdx<0;
+      continue;
+    }
+    if(c.wait>0){ c.wait-=dt; c.moving=false; continue; }
+    if(c.tx===null)p35bCritterPick(c);
+    if(c.tx===null){ c.moving=false; continue; }
+    var dx=c.tx-c.x, dy=c.ty-c.y, d=Math.hypot(dx,dy);
+    if(d<3){ c.tx=null; c.wait=2200+hash2(c.seed,Math.floor(nowMs()/1000))*4200; c.moving=false; continue; }
+    var step=c.spd*dt; if(step>d)step=d;
+    var mx=c.x+dx/d*step, my=c.y+dy/d*step;
+    var blocked=false; try{ blocked=isSolid(Math.floor(mx/TS),Math.floor(my/TS)); }catch(e){}
+    if(blocked){ c.tx=null; c.wait=1500; c.moving=false; continue; }
+    /* jangan sampai langkah biasa pun menginjak radius aman pemain */
+    if(Math.hypot(mx-S.x,my-S.y)<22){ c.tx=null; c.wait=1200; c.moving=false; continue; }
+    c.x=mx; c.y=my; c.moving=true; c.flip=dx<0;
+  }
+}
+function drawCat35(x,y,flip,t,sd,moving){
+  var cols=["#d98e4a","#8f979e","#6b5546"], c=cols[sd%3];
+  var bob=moving?Math.abs(Math.sin(t/150+sd))*1.1:Math.sin(t/900+sd)*0.4;
+  ctx.fillStyle="rgba(50,35,8,.20)"; ctx.beginPath(); ctx.ellipse(x,y+7,9,2.6,0,0,7); ctx.fill();
+  var d=flip?-1:1;
+  px(x-d*10,y-8-bob+Math.sin(t/480+sd)*1.2,2.4,7,c); /* ekor tegak */
+  px(x-6,y+3,2.6,4,c); px(x+4,y+3,2.6,4,c); /* kaki */
+  px(x-8,y-2-bob,16,6,c); /* badan */
+  px(x+d*5-3,y-8-bob,8,7,c); /* kepala */
+  px(x+d*5-3,y-11-bob,3,3,c); px(x+d*5+2,y-11-bob,3,3,c); /* telinga */
+  px(x+d*5+1,y-5-bob,1.8,1.8,"#26221e"); /* mata */
+}
+function drawBunny35(x,y,flip,t,sd,moving){
+  var c=sd%2?"#ccd1d6":"#f2ede2";
+  var hop=moving?Math.abs(Math.sin(t/170+sd))*3.2:0;
+  ctx.fillStyle="rgba(50,35,8,.20)"; ctx.beginPath(); ctx.ellipse(x,y+7,9,2.6,0,0,7); ctx.fill();
+  var d=flip?-1:1;
+  px(x-d*9,y-5-hop,3.6,3.6,"#ffffff"); /* ekor kapas */
+  px(x-5,y+3-hop*0.35,3,3.4,c); px(x+3,y+3-hop*0.35,3,3.4,c); /* kaki */
+  px(x-7,y-3-hop,14,7,c); /* badan */
+  px(x+d*4-2,y-7-hop,7,6,c); /* kepala */
+  px(x+d*4-1,y-14-hop,2.4,7,c); px(x+d*4+2,y-13-hop,2.4,6,c); /* telinga panjang */
+  px(x+d*4+2,y-5-hop,1.8,1.8,"#26221e"); /* mata */
+}
+function p35bDrawCritters(){
+  if(!S||!S.name||S.inDun||S.inHome||S.inAula||S.inScene)return;
+  ctx.setTransform(DPR*ZOOM,0,0,DPR*ZOOM,0,0);
+  var camX=lastCam.x, camY=lastCam.y, t=nowMs(), n=p35bCritterCount();
+  for(var i=0;i<n;i++){
+    var c=CRIT35[i], sx=c.x-camX, sy=c.y-camY;
+    if(sx<-40||sx>VWv+40||sy<-40||sy>VHv+40)continue; /* hanya di area kamera */
+    if(c.kind==="ayam")drawOnePet("ayam",sx,sy,c.flip,t,c.seed);
+    else if(c.kind==="kucing")drawCat35(sx,sy,c.flip,t,c.seed,c.moving);
+    else drawBunny35(sx,sy,c.flip,t,c.seed,c.moving);
+  }
+}
+var _drawWorld35b=drawWorld, _critLt35=0;
+drawWorld=function(){
+  _drawWorld35b();
+  try{
+    var t=nowMs(), dt=_critLt35?Math.min(60,t-_critLt35):16; _critLt35=t;
+    p35bCritterStep(dt);
+    p35bDrawCritters();
+  }catch(e){}
+};
+window.__patch35b={routes:P35B_ROUTES,dest:p35bRouteDest,critters:CRIT35,step:p35bCritterStep,restTick:p35bRestTick,count:p35bCritterCount};
+</script>
+<script>
+"use strict";
+/* ================= PATCH 35 — SUITE UJI REGRESI ================= */
+window.__patch35TestRun=function(){
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  function wait(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+  var prevDb=db, prevFbOk=fbOk, prevS=S, prevStarted=started;
+  function makeStub35(){
+    var store={};
+    function node(path){ var cur=store; path.split("/").forEach(function(p){ if(cur[p]===undefined)cur[p]={}; cur=cur[p]; }); return cur; }
+    function parentOf(path){ var a=path.split("/"), last=a.pop(); var cur=store; a.forEach(function(p){ if(cur[p]===undefined)cur[p]={}; cur=cur[p]; }); return {o:cur,k:last}; }
+    function snapOf(v){ return {val:function(){ return v===undefined?null:JSON.parse(JSON.stringify(v)); },key:null}; }
+    function ref(path){
+      return {
+        set:function(v){ var p=parentOf(path); p.o[p.k]=JSON.parse(JSON.stringify(v)); return Promise.resolve(); },
+        update:function(v){ var n=node(path); for(var k in v){ if(v[k]===null)delete n[k]; else n[k]=JSON.parse(JSON.stringify(v[k])); } return Promise.resolve(); },
+        push:function(v){ var n=node(path); var key="k"+Math.random().toString(36).slice(2,10); n[key]=JSON.parse(JSON.stringify(v)); var r=ref(path+"/"+key); r.key=key; return r; },
+        remove:function(){ var p=parentOf(path); delete p.o[p.k]; return Promise.resolve(); },
+        once:function(){ return Promise.resolve(snapOf(node(path))); },
+        on:function(ev,cb){ if(typeof cb==="function")cb(snapOf(node(path))); },
+        off:function(){},
+        transaction:function(fn){ var p=parentOf(path); var cur=p.o[p.k]===undefined?null:JSON.parse(JSON.stringify(p.o[p.k])); var nxt=fn(cur); if(nxt===undefined)return Promise.resolve({committed:false}); p.o[p.k]=nxt; return Promise.resolve({committed:true}); }
+      };
+    }
+    return {ref:ref,store:store};
+  }
+  function finish(){
+    db=prevDb; fbOk=prevFbOk; S=prevS; started=prevStarted;
+    window.__patch35Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 35 (Gelombang Rasa & Retensi): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    try{ localStorage.setItem("k3ko_suites_v","35"); }catch(e){}
+    return ok;
+  }
+  (async function(){
+    try{
+      ck("versi-naik-35",PATCH_VER>=35);
+      ck("catatan-rilis-maks-5",PATCH_NOTES_LATEST.length>=1&&PATCH_NOTES_LATEST.length<=5&&PATCH_NOTES_LATEST.some(function(n){return n.indexOf("Misi Harian")>0;}));
+      /* --- B: tuntunan hanya pemain baru, selesai permanen --- */
+      ck("rantai-6-langkah",ONB35.length===6&&ONB35[0].id==="sapa"&&ONB35[1].id==="kavling"&&ONB35[5].id==="jual"&&ONB35.every(function(s){return s.rw>0&&s.xp>0;}));
+      ck("veteran-terdeteksi",p35IsVeteran35({level:3,storyIdx:0,stats:{harvest:0,fish:0,missionsDone:0}})===true&&p35IsVeteran35({level:1,storyIdx:0,stats:{harvest:0,fish:0,missionsDone:0}})===false&&p35IsVeteran35({level:1,storyIdx:0,stats:{harvest:2,fish:0,missionsDone:0}})===true);
+      /* --- C1: misi harian deterministik per hari & berganti antar hari --- */
+      var g1=p35GenDaily(500,"pidUji"), g2=p35GenDaily(500,"pidUji"), g3=p35GenDaily(501,"pidUji");
+      ck("misi-3-acak-deterministik",g1.length===3&&JSON.stringify(g1)===JSON.stringify(g2)&&g1.every(function(m){return m.target>0&&m.reward>0;}));
+      ck("misi-jenis-berbeda",g1[0].kind!==g1[1].kind&&g1[1].kind!==g1[2].kind&&g1[0].kind!==g1[2].kind);
+      ck("misi-berganti-per-hari",JSON.stringify(g1)!==JSON.stringify(g3));
+      /* --- C2: streak naik & putus benar (fungsi murni) --- */
+      ck("streak-naik",p35NextStreak("2026-12-03",3,"2026-12-04","2026-12-03")===4);
+      ck("streak-putus-ke-1",p35NextStreak("2026-12-01",5,"2026-12-04","2026-12-03")===1);
+      ck("streak-hari-sama-tetap",p35NextStreak("2026-12-04",2,"2026-12-04","2026-12-03")===2);
+      ck("kalender-7-hari",LOGIN_RW35.length===7&&LOGIN_RW35[6].c>LOGIN_RW35[0].c);
+      /* --- klaim sekali saja (state palsu + db stub, transaksi claims35) --- */
+      var stub=makeStub35(); db=stub; fbOk=true; started=false;
+      S={name:"Uji35",x:0,y:0,dir:"down",shirt:0,faction:"Shu",title:"Warga Baru",level:1,xp:0,coins:0,energy:100,stats:{harvest:0,fish:0,wood:0,trees:0,stones:0,ores:0,forage:0,cookedN:0,giftsN:0,sold:0,chats:0,earned:0,missionsDone:0,heaviestFish:0},bag:{},seeds:{},plots:{},hearts:{},buffs:[],ward:{hat:"none",outfit:"petani",acc:"none"},wardOwned:{},cult:{qi:0,realm:0,medTotal:0},home:{furn:[],owned:{},storage:{}},g100:{},kakek:{heard:{},lastBlock:-1,teaBlock:-1},tutStep:-1,storyIdx:0,mission:null};
+      var p=p35();
+      ck("state-p35-terbentuk",!!p&&!!p.onb&&!!p.daily&&!!p.login&&p.onb.done===0);
+      var dl=p35DailyEnsure();
+      ck("misi-harian-terbentuk",!!dl&&dl.day===gameDayNum()&&dl.list.length===3&&dl.list.every(function(m){return m.base===0&&m.claimed===0;}));
+      var m0=dl.list[0]; S.stats[m0.stat]=m0.target; /* penuhi progres misi pertama */
+      ck("progres-misi-terbaca",p35DailyProg(m0)>=m0.target);
+      var koinSebelum=S.coins;
+      await p35ClaimDaily(0); await wait(30);
+      ck("klaim-misi-pertama-masuk",S.coins===koinSebelum+m0.reward&&dl.list[0].claimed===1);
+      await p35ClaimDaily(0); await wait(30);
+      ck("klaim-misi-tidak-dobel",S.coins===koinSebelum+m0.reward);
+      /* login: klaim sekali, streak tercatat */
+      p.login.last=p35TodayStr(); p.login.streak=1; p.login.claimed="";
+      var koin2=S.coins;
+      await p35ClaimLogin(); await wait(30);
+      ck("klaim-login-masuk",S.coins===koin2+LOGIN_RW35[0].c&&p.login.claimed===p35TodayStr());
+      await p35ClaimLogin(); await wait(30);
+      ck("klaim-login-tidak-dobel",S.coins===koin2+LOGIN_RW35[0].c);
+      /* --- A: dunia hidup terpasang & aman dipanggil --- */
+      ck("lapisan-ambient-ada",typeof p35Ambient==="function"&&typeof p35FxLevel==="function"&&p35FxLevel()>=0&&p35FxLevel()<=2);
+      var ambOk=true; try{ p35Ambient(); }catch(e){ ambOk=false; }
+      ck("ambient-tanpa-error",ambOk);
+      ck("pemantau-fps-aktif",!!window.__patch35Perf&&typeof window.__patch35Perf.fxLevel==="number");
+      finish();
+    }catch(e){
+      parts.push("error:"+(e&&e.message)); ok=false; finish();
+    }
+  })();
+};
+setTimeout(function(){
+  try{
+    var done35=false, dbg35=false;
+    try{ done35=parseInt(localStorage.getItem("k3ko_suites_v")||"0",10)>=35; dbg35=(typeof SUITE32!=="undefined"&&SUITE32.debug); }catch(e){}
+    if(done35&&!dbg35){ window.__patch35Test={skipped:true,ts:Date.now()}; return; }
+    window.__patch35TestRun();
+  }catch(e){}
+},87000);
+</script>
+<script>
+"use strict";
+/* ================= PATCH 35b — SUITE UJI REGRESI (jadwal NPC & hewan) ================= */
+window.__patch35bTestRun=function(){
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  function finish(){
+    window.__patch35bTest={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 35b (Jadwal NPC & Hewan): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    try{ localStorage.setItem("k3ko_suite35b","1"); }catch(e){}
+    return ok;
+  }
+  try{
+    ck("versi-tetap-35",PATCH_VER===35);
+    /* --- (1) jadwal: titik berpindah antar jam game --- */
+    var lb=null,i; for(i=0;i<NPCS.length;i++)if(NPCS[i].name==="Liu Bei")lb=NPCS[i];
+    ck("npc-tetua-ada",!!lb);
+    var dPagi=p35bRouteDest(lb,7), dSiang=p35bRouteDest(lb,12), dSore=p35bRouteDest(lb,17.5), dMalam=p35bRouteDest(lb,23), dDini=p35bRouteDest(lb,3);
+    ck("jadwal-berpindah-antar-jam",!!dPagi&&!!dSiang&&!!dSore&&(dPagi.x!==dSiang.x||dPagi.y!==dSiang.y)&&(dSiang.x!==dSore.x||dSiang.y!==dSore.y));
+    ck("jadwal-malam-pulang",!!dMalam&&dMalam.x===lb.hx&&dMalam.y===lb.hy&&!!dDini&&dDini.x===lb.hx&&dDini.y===lb.hy);
+    var routed=0, walkOk=true;
+    for(var nm in P35B_ROUTES){
+      routed++;
+      var npc=null; for(i=0;i<NPCS.length;i++)if(NPCS[i].name===nm)npc=NPCS[i];
+      if(!npc){ walkOk=false; continue; }
+      [7,12,17,23].forEach(function(hh){
+        var d=p35bRouteDest(npc,hh); if(!d){ walkOk=false; return; }
+        var okT=false;
+        for(var ax=-1;ax<=1&&!okT;ax++)for(var ay=-1;ay<=1&&!okT;ay++){
+          try{ if(!isSolid(d.x+ax,d.y+ay)&&tileKind(d.x+ax,d.y+ay)!=="water")okT=true; }catch(e){}
+        }
+        if(!okT)walkOk=false;
+      });
+    }
+    ck("rute-8-npc-semua-bisa-dijangkau",routed>=8&&walkOk);
+    /* npcSpot yang dipakai loop wander inti benar-benar memakai rute baru */
+    var prevHourFn=gameHourFloat, spotOk=false;
+    try{
+      gameHourFloat=function(){ return 12; };
+      var sp=npcSpot(lb);
+      spotOk=!!sp&&sp.x===dSiang.x&&sp.y===dSiang.y;
+    }catch(e){}
+    gameHourFloat=prevHourFn;
+    ck("npcspot-mengikuti-rute",spotOk);
+    /* --- (1b) berhenti di titik: restTick menahan NPC yang sudah sampai --- */
+    var restOk=false;
+    if(lb&&S&&S.name){
+      var sv={x:lb.x,y:lb.y,wait:lb.wait,rest:lb._p35bRest};
+      try{
+        var dh=p35bRouteDest(lb,gameHourFloat());
+        lb.x=dh.x*TS+20; lb.y=dh.y*TS+20; lb.wait=0; lb._p35bRest=0;
+        p35bRestTick();
+        restOk=(lb.wait>=6000);
+      }catch(e){}
+      lb.x=sv.x; lb.y=sv.y; lb.wait=sv.wait; lb._p35bRest=sv.rest;
+    } else restOk=true; /* di luar sesi main: lewati tanpa gagal */
+    ck("npc-berhenti-di-titik-jadwal",restOk);
+    /* --- (2) hewan: bergerak, menjauhi pemain, tanpa error --- */
+    ck("hewan-9-ekor-3-jenis",CRIT35.length===9&&CRIT35.some(function(c){return c.kind==="ayam";})&&CRIT35.some(function(c){return c.kind==="kucing";})&&CRIT35.some(function(c){return c.kind==="kelinci";}));
+    ck("jumlah-hewan-diskalakan-fx",p35bCritterCount()>=3&&p35bCritterCount()<=CRIT35.length);
+    var moveOk=true, errOk=true;
+    if(S&&S.name&&!S.inDun&&!S.inHome){
+      try{
+        /* parkir satu kelinci jauh dari pemain tapi dalam jangkauan langkah, paksa jalan */
+        var rb=null; for(i=0;i<CRIT35.length;i++)if(CRIT35[i].kind==="kelinci"){ rb=CRIT35[i]; break; }
+        rb.x=S.x+20*TS; rb.y=S.y; rb.tx=null; rb.wait=0;
+        var x0=rb.x, y0=rb.y;
+        for(var s2=0;s2<40;s2++)p35bCritterStep(100);
+        moveOk=Math.hypot(rb.x-x0,rb.y-y0)>4&&isFinite(rb.x)&&isFinite(rb.y);
+        /* hewan tepat di samping pemain harus menyingkir, bukan menempel */
+        var ct=CRIT35[0];
+        ct.x=S.x+8; ct.y=S.y; ct.tx=null; ct.wait=0;
+        for(var s3=0;s3<12;s3++)p35bCritterStep(100);
+        var pd=Math.hypot(ct.x-S.x,ct.y-S.y);
+        moveOk=moveOk&&(pd>=19);
+        p35bDrawCritters();
+      }catch(e){ errOk=false; }
+    }
+    ck("hewan-bergerak-tanpa-nan",moveOk);
+    ck("hewan-menjauhi-pemain",errOk&&moveOk);
+    var drawOk=true; try{ p35bDrawCritters(); }catch(e){ drawOk=false; }
+    ck("gambar-hewan-tanpa-error",drawOk);
+    /* state hewan murni runtime: tidak ada kunci hewan di save */
+    var saveClean=true;
+    try{ saveClean=JSON.stringify(S&&S.g100||{}).indexOf("CRIT35")<0&&!(S&&S.g100&&S.g100.p35&&S.g100.p35.critters); }catch(e){}
+    ck("save-pemain-tidak-tercemar",saveClean);
+    finish();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false; finish();
+  }
+};
+setTimeout(function(){
+  try{
+    var doneB=false, dbgB=false;
+    try{ doneB=localStorage.getItem("k3ko_suite35b")==="1"; dbgB=(typeof SUITE32!=="undefined"&&SUITE32.debug); }catch(e){}
+    if(doneB&&!dbgB){ window.__patch35bTest={skipped:true,ts:Date.now()}; return; }
+    window.__patch35bTestRun();
+  }catch(e){}
+},102000);
+</script>
 </body>
 </html>
