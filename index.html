@@ -28281,5 +28281,362 @@ setTimeout(function(){
   }catch(e){}
 },348000);
 </script>
+<script>
+"use strict";
+/* ================= PATCH 50 — TOMBOL BAGIKAN & KARTU PAMER =================
+   Ide pemilik 4 Des ±12:40 dari kartu pamer game Papi Kos: kartu gambar
+   flexing pemain yang lucu buat dibagikan ke grup WA/IG — senjata promosi
+   organik. Dibangun di atas PATCH 49 (tak menyentuh siklus simpan).
+   (1) Tombol "📸 Bagikan" di panel Profil & di Kartu Warga milik sendiri
+       membuka pratinjau KARTU PAMER yang digambar di canvas (potret 4:5):
+       nama + faksi + gelar aktif, Level & alam kultivasi, total koin,
+       tahap rumah & status Rumah Kos (kamar/penghuni bila punya), rekor
+       ikan terberat, satu pencapaian terbaik; ditutup tantangan
+       "Bisa ngalahin aku?" + nama game + thedynastyadventure.web.id.
+       Potret karakter digambar memakai drawChar + myWardOpts yang sama
+       dengan dunia game (ctx ditukar sesaat, pola pratinjau wardrobe).
+   (2) Aksi bagikan: Web Share API dengan berkas gambar (navigator.share
+       + files) bila didukung → lembar bagikan asli HP (WA/IG/dll). Bila
+       tidak: unduh PNG + salin teks ajakan berisi tautan game.
+   (3) Murni klien dari save pemain sendiri — tanpa unggahan server baru,
+       tanpa node RTDB baru. Mode HP Ringan → resolusi kartu lebih hemat. */
+PATCH_VER=50;
+var PATCH_SUBTITLE="Kartu Pamer Buat Dibagikan";
+var PATCH_NOTES_LATEST50=[
+  "📸 <b>Sekarang bisa pamer kartu ke grup!</b> Tombol 📸 Bagikan di Profil & Kartu Wargamu bikin <b>KARTU PAMER</b> bergambar: nama, faksi, gelar, level, alam kultivasi, total koin, rumah & kos, rekor ikan, sampai pencapaian terbaikmu — ditutup tantangan “Bisa ngalahin aku?”.",
+  "📤 <b>Bagikan langsung dari HP</b> — tombolnya membuka lembar bagikan asli (WhatsApp, Instagram, dll) lengkap dengan gambar kartunya. Di peramban yang belum mendukung, kartu otomatis terunduh sebagai PNG dan teks ajakannya tersalin — tinggal tempel & kirim.",
+  "🎽 <b>Potret karaktermu ikut tampil</b> — kartu memakai penampilanmu saat ini: topi, baju & aksesori yang sedang kamu pakai, persis seperti yang dilihat pemain lain di desa.",
+  "🍃 <b>Ringan & tanpa unggahan baru</b> — kartu digambar di perangkatmu sendiri dari datamu; Mode HP Ringan menggambarnya di resolusi lebih hemat."
+];
+try{
+  PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3);
+  PATCH_NOTES_LATEST=PATCH_NOTES_LATEST50;
+  PATCH_NOTES_LATEST50.forEach(function(n){ PATCH_NOTES.push(n); });
+}catch(e){}
+try{
+  SYS_GUIDE.push({icon:"📸",title:"Kartu Pamer & Tombol Bagikan (PATCH 50)",where:"Tombol 📸 Bagikan di panel 👤 Profil dan di 🪪 Kartu Wargamu sendiri.",how:"Tekan tombolnya untuk melihat pratinjau Kartu Pamer bergaya kartu kos viral: potret karaktermu (penampilan saat ini), nama, faksi & gelar, Level & alam kultivasi, total koin, tahap rumah & status Rumah Kos (kamar terisi bila punya), rekor ikan terberat, dan pencapaian terbaikmu — ditutup tantangan “Bisa ngalahin aku?” dan alamat thedynastyadventure.web.id. Tekan 📤 Bagikan Kartu Ini: di HP yang mendukung, lembar bagikan asli terbuka (WhatsApp, Instagram, dll) dengan gambar kartunya; bila tidak didukung, kartu terunduh sebagai PNG dan teks ajakan tersalin otomatis untuk ditempel di grup.",req:"Kartu digambar di perangkatmu dari datamu sendiri — tidak ada unggahan atau data baru ke server.",goto:"profil"});
+}catch(e){}
+
+var SHARE50={canvas:null,lastPath:null,lastText:null,shares:0,downloads:0};
+window.__share50=SHARE50;
+function share50Num(n){ return (Math.round((+n||0)*10)/10).toLocaleString("id-ID"); }
+function share50Coins(n){ return Math.floor(+n||0).toLocaleString("id-ID"); }
+function share50FacCol(f){ return f==="Wei"?"#33549e":(f==="Wu"?"#a03a30":"#3f7a3a"); }
+function share50Data(){
+  var d={name:(S&&S.name)||"Petani",faction:(S&&S.faction)||"Shu",title:(S&&S.title)||"Warga Baru",
+    level:(S&&S.level)||1,realm:"Alam Fana",coins:(S&&S.coins)||0,
+    houseStage:(typeof myPlot!=="undefined"&&myPlot)?(myPlot.stage||0):0,
+    kos:null,fish:(S&&S.stats&&(S.stats.heaviestFish||0))||0,ach:null,achCount:0,achTotal:(typeof ACH!=="undefined"?ACH.length:0)};
+  try{ if(typeof REALMS!=="undefined"&&S&&S.cult)d.realm=(REALMS[S.cult.realm||0]||{}).name||"Alam Fana"; }catch(e){}
+  if(d.houseStage>=3){ try{ var p=papi22(); if(p)d.kos={tenants:p.tenants||0,rooms:PAPI22.rooms}; }catch(e){} }
+  try{
+    var g=(typeof gNorm==="function")?gNorm():null, ga=(g&&g.ach)||{}, best=null;
+    if(typeof ACH!=="undefined")ACH.forEach(function(a){ if(ga[a[0]]){ d.achCount++; if(!best||a[5]>best[5])best=a; } });
+    if(best)d.ach={icon:best[1],name:best[2]};
+  }catch(e){}
+  return d;
+}
+function share50Text(d){
+  d=d||share50Data();
+  return "🌾 Kartu pamerku di Kebun Tiga Kerajaan: "+d.name+" Lv."+d.level+" — 🪙 "+share50Coins(d.coins)+" koin. Bisa ngalahin aku? Main gratis di https://www.thedynastyadventure.web.id";
+}
+function share50RR(g,x,y,w,h,r){
+  g.beginPath(); g.moveTo(x+r,y); g.arcTo(x+w,y,x+w,y+h,r); g.arcTo(x+w,y+h,x,y+h,r); g.arcTo(x,y+h,x,y,r); g.arcTo(x,y,x+w,y,r); g.closePath();
+}
+function share50Fit(g,text,maxW,startPx,weight){
+  var s=startPx;
+  g.font=weight+" "+s+"px system-ui,'Segoe UI',sans-serif";
+  while(s>13&&g.measureText(text).width>maxW){ s-=2; g.font=weight+" "+s+"px system-ui,'Segoe UI',sans-serif"; }
+  return s;
+}
+/* potret cadangan sederhana bila drawChar gagal di perangkat aneh */
+function share50FaceFallback(g,cx,base,sc){
+  try{
+    var w=(S&&S.ward)||{hat:"none",outfit:"petani",acc:"none"};
+    var oc=w.outfit==="jubah"?share50FacCol(S&&S.faction):((typeof WARD_COL!=="undefined"&&WARD_COL[w.outfit])?WARD_COL[w.outfit]:(typeof SHIRTS!=="undefined"?SHIRTS[(S&&S.shirt)||0][0]:"#7a9e4f"));
+    g.fillStyle=oc; g.fillRect(cx-52*sc/5,base-52*sc/5,104*sc/5,54*sc/5);
+    g.fillStyle="#ffd9ad"; g.beginPath(); g.arc(cx,base-78*sc/5,34*sc/5,0,7); g.fill();
+    g.fillStyle=(S&&S.hair)||"#4a2c14"; g.beginPath(); g.arc(cx,base-88*sc/5,34*sc/5,Math.PI,0); g.fill();
+  }catch(e){}
+}
+/* Gambar kartu ke canvas yang diberikan. Ruang desain 800×1000 (4:5);
+   Mode HP Ringan menggambar di 560×700. Mengembalikan data kartu. */
+function share50Draw(cv){
+  var d=share50Data();
+  var lite=false; try{ lite=!!(window.__liteMode&&window.__liteMode()); }catch(e){}
+  var W=lite?560:800, H=lite?700:1000, u=W/800;
+  cv.width=W; cv.height=H;
+  var g=cv.getContext("2d");
+  g.save(); g.scale(u,u);
+  /* latar + bingkai */
+  var bg=g.createLinearGradient(0,0,0,1000); bg.addColorStop(0,"#e8f6ec"); bg.addColorStop(1,"#fdf6d8");
+  g.fillStyle=bg; g.fillRect(0,0,800,1000);
+  share50RR(g,14,14,772,972,38); g.fillStyle=bg; g.fill();
+  g.lineWidth=10; g.strokeStyle="#14532d"; g.stroke();
+  /* spanduk nama */
+  share50RR(g,46,42,708,150,28); g.fillStyle="#ffd94d"; g.fill(); g.lineWidth=5; g.strokeStyle="#14532d"; g.stroke();
+  g.fillStyle="#14532d"; g.textAlign="center"; g.textBaseline="middle";
+  share50Fit(g,d.name,660,62,"800");
+  g.fillText(d.name,400,96);
+  g.font="600 29px system-ui,'Segoe UI',sans-serif"; g.fillStyle="#3c5a3a";
+  var sub="Faksi "+d.faction+" · “"+d.title+"”";
+  share50Fit(g,sub,660,29,"600"); g.fillStyle="#3c5a3a";
+  g.fillText(sub,400,158);
+  /* panggung potret */
+  share50RR(g,46,214,708,332,24);
+  var sky=g.createLinearGradient(0,214,0,546); sky.addColorStop(0,"#bfe3a8"); sky.addColorStop(0.72,"#a5d189"); sky.addColorStop(1,"#8fbf74");
+  g.fillStyle=sky; g.fill(); g.lineWidth=4; g.strokeStyle="rgba(20,83,45,.55)"; g.stroke();
+  g.save(); share50RR(g,46,214,708,332,24); g.clip();
+  g.fillStyle="rgba(255,255,255,.35)"; g.beginPath(); g.arc(140,268,34,0,7); g.fill(); g.beginPath(); g.arc(668,258,26,0,7); g.fill();
+  g.fillStyle="rgba(90,60,20,.30)"; g.beginPath(); g.ellipse(400,522,120,13,0,0,7); g.fill();
+  var drew=false;
+  try{
+    var old=ctx; ctx=g;
+    ctx.save(); ctx.translate(400,528); ctx.scale(5.5,5.5);
+    drawChar(0,0,"down",{_gph:0,_gblend:0},myWardOpts());
+    ctx.restore(); ctx=old; drew=true;
+  }catch(e){ try{ ctx=old; }catch(e2){} }
+  if(!drew)share50FaceFallback(g,400,528,5.5);
+  g.restore();
+  /* total koin */
+  g.fillStyle="#7a8a6d"; g.font="700 25px system-ui,'Segoe UI',sans-serif"; g.textAlign="center";
+  g.fillText("T O T A L   K O I N",400,584);
+  g.fillStyle="#14532d";
+  share50Fit(g,"🪙 "+share50Coins(d.coins),680,74,"800");
+  g.fillText("🪙 "+share50Coins(d.coins),400,640);
+  /* baris statistik */
+  var lines=[];
+  lines.push("⭐ Level "+d.level+"  ·  🧘 "+d.realm);
+  var l2="🏠 Rumah "+(d.houseStage>0?("tahap "+d.houseStage+"/6"):"— belum punya kavling");
+  if(d.kos)l2+="  ·  🛏️ Kos "+d.kos.tenants+"/"+d.kos.rooms+" kamar terisi";
+  lines.push(l2);
+  var l3="🐟 Rekor ikan "+(d.fish>0?(share50Num(d.fish)+" kg"):"—");
+  if(d.ach)l3+="  ·  🏅 "+d.ach.icon+" "+d.ach.name;
+  else l3+="  ·  🏅 "+d.achCount+"/"+d.achTotal+" lencana terbuka";
+  lines.push(l3);
+  g.font="600 31px system-ui,'Segoe UI',sans-serif";
+  for(var i=0;i<lines.length;i++){
+    share50Fit(g,lines[i],690,31,"600"); g.fillStyle="#2e4630";
+    g.fillText(lines[i],400,706+i*46);
+  }
+  /* penutup: nama game + tantangan + alamat */
+  g.fillStyle="#14532d"; g.font="800 33px system-ui,'Segoe UI',sans-serif"; g.textAlign="center";
+  g.fillText("🌾 KEBUN TIGA KERAJAAN",400,872);
+  share50RR(g,46,898,404,62,31); g.fillStyle="#fffdf4"; g.fill(); g.lineWidth=4; g.strokeStyle="#14532d"; g.stroke();
+  g.fillStyle="#14532d"; g.font="800 33px system-ui,'Segoe UI',sans-serif";
+  g.fillText("Bisa ngalahin aku?",248,930);
+  share50RR(g,466,898,288,62,31); g.fillStyle="#14532d"; g.fill();
+  g.fillStyle="#ffd94d";
+  share50Fit(g,"thedynastyadventure.web.id",268,22,"700");
+  g.fillText("thedynastyadventure.web.id",610,930);
+  g.restore();
+  SHARE50.canvas=cv; SHARE50.lastText=share50Text(d);
+  return d;
+}
+function share50Copy(text){
+  try{ if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(text).catch(function(){}); return true; } }catch(e){}
+  try{
+    var ta=document.createElement("textarea"); ta.value=text; ta.style.position="fixed"; ta.style.opacity="0";
+    document.body.appendChild(ta); ta.select(); document.execCommand("copy"); document.body.removeChild(ta); return true;
+  }catch(e){}
+  return false;
+}
+function share50Download(cv){
+  var a=document.createElement("a");
+  a.download="kartu-pamer-kebun-tiga-kerajaan.png";
+  a.href=cv.toDataURL("image/png");
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+}
+/* Aksi bagikan utama: Web Share berkas bila didukung, else unduh+salin.
+   Mengembalikan Promise yang selesai dengan jalur yang terpakai. */
+function share50DoShare(){
+  var cv=SHARE50.canvas;
+  if(!cv){ try{ toast("Kartunya belum siap — buka lagi pratinjaunya ya."); }catch(e){} return Promise.resolve("none"); }
+  var text=SHARE50.lastText||share50Text();
+  function fallback(){
+    SHARE50.lastPath="download"; SHARE50.downloads++;
+    try{ share50Download(cv); }catch(e){}
+    share50Copy(text);
+    try{ toast("📸 Kartu terunduh! Teks ajakan tersalin — tempel & kirim bareng gambarnya ke grup ya."); }catch(e){}
+    return "download";
+  }
+  return new Promise(function(res){
+    if(cv.toBlob&&typeof navigator!=="undefined"&&navigator.canShare&&navigator.share){
+      try{
+        cv.toBlob(function(blob){
+          if(!blob){ res(fallback()); return; }
+          var file=null;
+          try{ file=new File([blob],"kartu-pamer-kebun-tiga-kerajaan.png",{type:"image/png"}); }catch(e){}
+          if(!file){ res(fallback()); return; }
+          var data={files:[file],title:"Kartu Pamer — Kebun Tiga Kerajaan",text:text};
+          var can=false; try{ can=!!navigator.canShare(data); }catch(e){}
+          if(!can){ res(fallback()); return; }
+          SHARE50.lastPath="share";
+          navigator.share(data).then(function(){
+            SHARE50.shares++;
+            try{ toast("📸 Terkirim! Makasih sudah pamer — semoga grupmu penasaran 😄"); }catch(e){}
+            res("share");
+          }).catch(function(err){
+            if(err&&err.name==="AbortError"){ res("share"); return; } /* pemain membatalkan sendiri — jangan unduh paksa */
+            res(fallback());
+          });
+        },"image/png");
+      }catch(e){ res(fallback()); }
+    } else res(fallback());
+  });
+}
+function share50Open(){
+  try{ stopWardPreview(); }catch(e){}
+  try{ curSheet="pamer50"; }catch(e){}
+  var B=$("sheetBody"); if(!B)return;
+  B.innerHTML="<h2>📸 Kartu Pamer</h2>"
+    +'<p class="mut" style="margin-top:0">Kartu flexing ala kartu kos viral — digambar dari datamu sendiri, siap dibagikan ke grup WA / IG.</p>'
+    +'<div style="text-align:center"><canvas id="share50Cv" style="width:100%;max-width:330px;height:auto;border-radius:14px;box-shadow:0 4px 18px rgba(20,60,25,.25)"></canvas></div>'
+    +'<button class="btn jade" data-share50="go" style="width:100%;padding:12px;font-size:15px;margin-top:10px">📤 Bagikan Kartu Ini</button>'
+    +'<p class="mut">Di HP yang mendukung, lembar bagikan asli terbuka (WhatsApp, Instagram, dll) dengan gambar kartunya. Bila tidak didukung, kartu terunduh sebagai PNG dan teks ajakan tersalin otomatis.</p>';
+  $("sheet").classList.add("open");
+  var cv=document.getElementById("share50Cv");
+  if(cv){ try{ share50Draw(cv); }catch(e){ try{ toast("Kartu gagal digambar di perangkat ini 😢"); }catch(e2){} } }
+}
+/* ---------- Tombol di Profil & Kartu Warga sendiri ---------- */
+var _openSheet50=openSheet;
+openSheet=function(kind){
+  var r=_openSheet50.apply(null,arguments);
+  try{
+    if(kind==="profil"||(kind==="warga"&&typeof curWargaId!=="undefined"&&curWargaId&&typeof PID!=="undefined"&&curWargaId===PID)){
+      var B=$("sheetBody");
+      if(B&&!document.getElementById("share50Btn")){
+        var dv=document.createElement("div"); dv.id="share50Btn";
+        dv.innerHTML='<button class="btn jade" data-share50="open" style="width:100%;padding:11px;margin-top:8px">📸 Bagikan Kartu Pamer</button><p class="mut">Bikin kartu pamer bergambar — pamer level, koin, kos & rekor ikanmu ke grup WA/IG!</p>';
+        B.appendChild(dv);
+      }
+    }
+  }catch(e){}
+  return r;
+};
+try{
+  document.addEventListener("click",function(e){
+    var t=e.target&&e.target.closest?e.target:null; if(!t)return;
+    var b=t.closest("[data-share50]"); if(!b)return;
+    var act=b.getAttribute("data-share50");
+    try{ sfx("click"); }catch(e2){}
+    if(act==="open")share50Open();
+    else if(act==="go")share50DoShare();
+  },true);
+}catch(e){}
+window.__patch50={data:share50Data,draw:share50Draw,open:share50Open,doShare:share50DoShare,text:share50Text,state:SHARE50};
+</script>
+<script>
+"use strict";
+/* ================= SUITE REGRESI HEADLESS PATCH 50 ================= */
+window.__patch50TestRun=function(){
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  function note(t){ parts.push(t); }
+  function wait(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+  var prevS=S, prevPlot=myPlot, prevToast=toast,
+      prevShare=("share" in navigator)?navigator.share:undefined,
+      prevCanShare=("canShare" in navigator)?navigator.canShare:undefined,
+      prevClipboard=("clipboard" in navigator)?navigator.clipboard:undefined,
+      prevAClick=HTMLAnchorElement.prototype.click;
+  var toastLog=[], shareCalls=[], copiedText=null, dlClicks=[];
+  function setNav(k,v){
+    try{ Object.defineProperty(navigator,k,{value:v,configurable:true,writable:true}); }catch(e){ try{ navigator[k]=v; }catch(e2){} }
+  }
+  function delNav(k){ try{ delete navigator[k]; }catch(e){} }
+  function finish50(){
+    S=prevS; myPlot=prevPlot; toast=prevToast;
+    if(prevShare===undefined)delNav("share"); else setNav("share",prevShare);
+    if(prevCanShare===undefined)delNav("canShare"); else setNav("canShare",prevCanShare);
+    if(prevClipboard===undefined)delNav("clipboard"); else setNav("clipboard",prevClipboard);
+    HTMLAnchorElement.prototype.click=prevAClick;
+    SHARE50.canvas=null; SHARE50.lastPath=null;
+    try{ document.documentElement.classList.remove("suiteShield36"); }catch(e){}
+    try{ localStorage.setItem("k3ko_suite50","1"); }catch(e){}
+    window.__patch50Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 50 (kartu pamer & bagikan): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  (async function(){
+    try{
+      try{ document.documentElement.classList.add("suiteShield36"); }catch(e){}
+      toast=function(m){ toastLog.push(String(m)); };
+      ck("versi-naik-50",PATCH_VER>=50&&PATCH_NOTES_LATEST50.some(function(n){ return n.indexOf("pamer kartu ke grup")>0; }));
+      ck("fungsi-bagikan-siap",typeof share50Draw==="function"&&typeof share50DoShare==="function"&&typeof share50Data==="function");
+
+      /* ---------- Pemain contoh A: sultan DENGAN Rumah Kos ---------- */
+      S=defaultState(); S.name="SultanUji50"; S._loaded=true; S.level=45; S.coins=18470895; S.xp=9999;
+      S.faction="Shu"; S.title="Taipan Kebun"; S.shirt=0;
+      if(!S.cult||typeof S.cult!=="object")S.cult={realm:0,medTotal:0};
+      S.cult.realm=5; S.cult.medTotal=6000;
+      if(!S.stats||typeof S.stats!=="object")S.stats={};
+      S.stats.heaviestFish=12.5; S.stats.harvest=5000; S.stats.earned=60000; S.stats.fish=300;
+      if(!S.ward||typeof S.ward!=="object")S.ward={hat:"none",outfit:"petani",acc:"none"};
+      var gA=gNorm(); gA.ach={kaya50k:1,alam5:1,panen200:1};
+      gA.papi={tenants:4,kosPrice:30,empPrice:25,kosDue:0,empDue:0,kosLoad:0,empLoad:0,quality:100,workers:{},decor:{kos:{},empang:{},kebun:{},rumah:{}},themes:{kos:"bambu",empang:"bambu",kebun:"bambu",rumah:"bambu"},themeOwned:{bambu:1},brood:{},stock:{}};
+      myPlot={stage:5,x:0,y:0};
+      var dA=share50Data();
+      ck("data-kos-terbaca",!!dA.kos&&dA.kos.tenants===4&&dA.kos.rooms===4);
+      ck("pencapaian-terbaik-terpilih",!!dA.ach&&dA.ach.name==="Sultan Kebun"&&dA.achCount===3);
+      ck("alam-terbaca",dA.realm.length>3&&dA.level===45);
+      var cvA=document.createElement("canvas");
+      share50Draw(cvA);
+      ck("kartu-45-tergambar",cvA.width>0&&cvA.height>0&&Math.abs(cvA.width/cvA.height-0.8)<0.01);
+      var pxA=cvA.getContext("2d").getImageData(0,0,cvA.width,cvA.height).data, seenA={}, nzA=0;
+      for(var iA=0;iA<pxA.length;iA+=997){ var kA=pxA[iA]+","+pxA[iA+1]+","+pxA[iA+2]+","+pxA[iA+3]; if(!seenA[kA]){ seenA[kA]=1; nzA++; } }
+      ck("kartu-45-tidak-kosong",nzA>=12);
+      note("ukuran-kartu="+cvA.width+"x"+cvA.height+",warna="+nzA);
+      var txtA=share50Text(dA);
+      ck("teks-ajakan-ada-tautan",txtA.indexOf("thedynastyadventure.web.id")>0&&txtA.indexOf("Bisa ngalahin aku")>0&&txtA.length<220);
+
+      /* ---------- Pemain contoh B: pemula TANPA kos & tanpa kavling ---------- */
+      S=defaultState(); S.name="Pemula50"; S._loaded=true; S.level=2; S.coins=350; S.faction="Wu"; S.title="Warga Baru";
+      if(!S.stats||typeof S.stats!=="object")S.stats={};
+      myPlot=null;
+      var dB=share50Data();
+      ck("data-tanpa-kos-aman",dB.kos===null&&dB.houseStage===0&&dB.ach===null);
+      var cvB=document.createElement("canvas");
+      share50Draw(cvB);
+      var pxB=cvB.getContext("2d").getImageData(0,0,Math.min(cvB.width,50),Math.min(cvB.height,50)).data;
+      ck("kartu-tanpa-kos-tergambar",cvB.width>0&&pxB[3]===255);
+
+      /* ---------- Jalur UNDUH fallback saat share tak didukung ---------- */
+      SHARE50.canvas=cvA; SHARE50.lastText=txtA; SHARE50.lastPath=null;
+      setNav("canShare",function(){ return false; });
+      setNav("share",function(){ shareCalls.push("share-dipanggil-palsu"); return Promise.resolve(); });
+      setNav("clipboard",{writeText:function(t){ copiedText=t; return Promise.resolve(); }});
+      HTMLAnchorElement.prototype.click=function(){ dlClicks.push({href:this.href||"",dl:this.download||""}); };
+      var pathFb=await share50DoShare();
+      await wait(60);
+      ck("fallback-unduh-terpanggil",pathFb==="download"&&SHARE50.lastPath==="download"&&dlClicks.length===1&&dlClicks[0].href.indexOf("data:image/png")===0&&dlClicks[0].dl.indexOf("kartu-pamer")===0);
+      ck("fallback-tanpa-share-api",shareCalls.length===0);
+      ck("fallback-teks-tersalin",copiedText===txtA);
+
+      /* ---------- Jalur SHARE asli saat didukung ---------- */
+      shareCalls=[]; dlClicks=[];
+      setNav("canShare",function(d){ return !!(d&&d.files&&d.files.length===1); });
+      setNav("share",function(d){ shareCalls.push(d); return Promise.resolve(); });
+      var pathSh=await share50DoShare();
+      await wait(60);
+      ck("share-api-terpanggil-dengan-berkas",pathSh==="share"&&shareCalls.length===1&&!!shareCalls[0].files&&shareCalls[0].files.length===1&&shareCalls[0].files[0].type==="image/png"&&dlClicks.length===0);
+
+      /* ---------- REGRESI PATCH 49 ---------- */
+      function regOk(fn,res){ if(typeof fn!=="function")return false; if(!res||res.skipped)return true; return res.ok===true; }
+      ck("regresi-49",regOk(window.__patch49TestRun,window.__patch49Test));
+      finish50();
+    }catch(e){
+      parts.push("error:"+(e&&e.message)); ok=false; finish50();
+    }
+  })();
+};
+setTimeout(function(){
+  try{
+    var done50=false;
+    try{ done50=localStorage.getItem("k3ko_suite50")==="1"; }catch(e){}
+    if(done50&&!(typeof SUITE_DEBUG36!=="undefined"&&SUITE_DEBUG36)){ window.__patch50Test={skipped:true,ts:Date.now()}; return; }
+    window.__patch50TestRun();
+  }catch(e){}
+},352000);
+</script>
 </body>
 </html>
