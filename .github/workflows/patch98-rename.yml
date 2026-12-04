@@ -1,0 +1,27 @@
+name: PATCH 98 rename
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  rename:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Rename patch98-upload.html to index.html
+        run: |
+          test -f patch98-upload.html || { echo "patch98-upload.html missing"; exit 1; }
+          rm -f index.html
+          git mv patch98-upload.html index.html
+          git status --short
+          git config user.name "evanrempong-dev"
+          git config user.email "evanrempong-dev@users.noreply.github.com"
+          git add -A
+          git commit -m "PATCH 98: Hotfix Gagal Simpan + Gelombang 200 Bagian 10"
+          git push origin main
