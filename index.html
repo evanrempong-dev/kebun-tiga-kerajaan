@@ -31094,5 +31094,540 @@ window.__patch59TestRun=function(){
   }
 };
 </script>
+<script>
+/* ================= PATCH 60 — CRAFTING, PAGAR BEBAS & BALAI KOTA PULANG KE BALAI =================
+   Dibangun di atas PATCH 59. Gabungan perintah pemilik + dream pemain
+   (diteruskan pemilik 4 Des 15:29–15:31):
+   (1) CABUT TOMBOL BALAI KOTA DARI PANEL MISI: tombol permanen berbingkai
+       emas PATCH 55 di paling atas panel Misi MENGHALANGI daftar misi —
+       kini dihapus total dari panel Misi (suntikan PATCH 46 & pemindah
+       PATCH 55 sama-sama dinetralkan di gerbang openSheet di bawah).
+       Akses Balai Kota TETAP seperti semula: gedung Balai fisik di 4 kota
+       berdinding + plakatnya, tombol aksi proksimitas di pintu Balai
+       (PATCH 46) & tombol aksi konteks selama di dalam kota (PATCH 55).
+       Sistem Balai Kota/Wali Kota-nya sendiri TIDAK diubah sama sekali.
+   (2) TAB CRAFTING (tombol 🛠️ Crafting di menu bawah): panel kerajinan
+       khusus bangunan & pekarangan. Syarat bahan tertulis jelas di tiap
+       resep SEBELUM membuat; bahan kurang → tombol nonaktif + teks
+       kekurangan bahannya. Berisi ruas pagar/tembok baru (Pagar Kayu,
+       Pagar Bambu, Tembok Batu) + kerajinan bengkel & mebel yang sudah
+       ada resepnya, disatukan di satu tab. Hasil masuk tas sebagai
+       barang yang bisa dipasang.
+   (3) PAGAR BEBAS DI KAVLING SENDIRI (ala Konoha Play): ruas pagar/
+       tembok hasil crafting bisa DIPASANG, DIGESER & DICOPOT bebas di
+       mana pun DI DALAM kavling sendiri lewat mode 🔨 Tata Pagar (tombol
+       bulat yang muncul selama kamu berdiri di kavlingmu — perpanjangan
+       mode Tata rumah ke halaman). Di luar kavling ditolak dengan pesan
+       jelas. Ruas terpasang PADAT untuk semua (isSolid) — hewan pencuri,
+       NPC & pemain lain terhalang seperti pagar biasa; pemilik mencopot/
+       menggesernya lewat Tata Pagar. Tersimpan di node kavling (myPlot.ff
+       → plotSave ke plots/<id>) jadi muncul lagi sesudah relog & terlihat
+       pemain lain yang berkunjung. Pagar keliling otomatis tahap 5 +
+       gerbang PATCH 59 TIDAK diubah.
+   (4) FIX BATU NYANGKUT: orePresent dibungkus penjaga — node batu TIDAK
+       pernah muncul di petak rumah kavling, tapak gedung desa, pagar
+       keliling, ruas pagar bebas, atau petak berkelas building/block.
+       Karena node bersifat prosedural, penjaga ini sekaligus
+       MEMBERSIHKAN batu yang terlanjur nyangkut (oreAt jadi null di
+       petak terlarang); sisa diff tambang lama di petak terlarang ikut
+       dihapus dari save saat muat (oreClean60). */
+PATCH_VER=60;
+var PATCH_SUBTITLE="Crafting & Pagar Bebas di Kavling";
+var PATCH_NOTES_LATEST60=[
+  "🏛️ <b>Tombol Balai Kota dicabut dari panel Misi</b> — tidak menghalangi daftar misi lagi. Balai Kota tetap dibuka di gedung Balai 4 kota berdinding, atau lewat tombol aksi 🏛️ yang muncul selama kamu berada di dalam kota.",
+  "🛠️ <b>Tab Crafting baru di menu bawah!</b> Resep bangunan & pekarangan dengan syarat bahan tertulis jelas sebelum membuat — tombol hanya menyala bila bahanmu cukup, dan kekurangan bahannya ditampilkan apa adanya.",
+  "🧱 <b>Pagar bebas di kavling sendiri!</b> Buat Ruas Pagar Kayu, Pagar Bambu & Tembok Batu di Crafting, lalu pasang, geser & copot sesukamu di dalam kavlingmu lewat mode 🔨 Tata Pagar — tersimpan permanen & terlihat teman yang berkunjung.",
+  "🪨 <b>Batu tambang tidak lagi nyangkut di tembok rumah & bangunan</b> — node batu tidak akan muncul di petak rumah, gedung desa & struktur kavling; yang terlanjur nyangkut dibersihkan otomatis saat game dimuat.",
+  "🚪 Pagar keliling tahap 5 & gerbang kavlingmu tidak berubah — pagar bebas ini tambahan untuk mengatur isi kavlingmu sendiri, persis seperti mode Tata di dalam rumah."
+];
+try{
+  PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3);
+  PATCH_NOTES_LATEST=PATCH_NOTES_LATEST60;
+  PATCH_NOTES_LATEST60.forEach(function(n){ PATCH_NOTES.push(n); });
+}catch(e){}
+try{
+  SYS_GUIDE.push({icon:"🛠️",title:"Crafting Bangunan & Pagar Bebas (PATCH 60)",where:"Tombol 🛠️ Crafting di menu bawah · mode 🔨 Tata Pagar muncul selama kamu berdiri di dalam kavlingmu.",how:"CRAFTING: tab khusus bangunan & pekarangan — tiap resep menampilkan syarat bahannya (mis. Ruas Pagar Kayu = 2 kayu · Ruas Tembok Batu = 3 batu + 1 kayu); bahan kurang membuat tombol nonaktif dan teks kekurangannya tampil. Hasil crafting masuk tas. PAGAR BEBAS: aktifkan 🔨 Tata Pagar di kavlingmu, pilih ruas dari tas, hadapkan ke petak tujuan DI DALAM kavling lalu tekan ✅ Pasang. Hadapkan ke ruas terpasang lalu 🔧 Atur untuk menggeser atau mencopotnya kembali ke tas. Ruas terpasang padat bagi hewan pencuri & pemain lain, tersimpan di kavlingmu dan terlihat pengunjung. Di luar kavling pemasangan ditolak. BALAI KOTA: tombolnya tidak lagi di panel Misi — datangi gedung Balai di kota berdinding atau pakai tombol aksi saat berada di dalam kota.",req:"Pagar bebas perlu kavling milik sendiri; ruas dibuat dari kayu/batu di tab Crafting.",goto:"kavling"});
+}catch(e){}
+try{ /* panduan lama Balai Kota menyebut tombol panel Misi — luruskan */
+  if(typeof SYS_GUIDE!=="undefined")SYS_GUIDE.forEach(function(g){
+    if(!g||!g.title)return;
+    if(g.title.indexOf("Balai Kota — Gerbang")===0)g.where=g.where.replace(", atau tombol di panel Misi","");
+    if(g.title.indexOf("Balai Kota Mudah Ditemukan")===0){
+      g.where="Gedung Balai di 4 kota berdinding · tombol aksi saat berada di dalam kota berdinding · plakat di bangunan Balai.";
+      g.how="Balai Kota dibuka dari gedung Balai di kota berdinding, atau lewat tombol aksi 🏛️ Balai Kota yang muncul selama kamu berada di dalam kota itu. (Tombol permanen di panel Misi sudah dicabut di PATCH 60 karena menghalangi daftar misi.) NPC interior menetap di pos perannya di dalam bangunan.";
+    }
+  });
+}catch(e){}
+
+/* ---------- (2a) resep Crafting: pagar & tembok kavling ---------- */
+var CRAFT60=[
+  {out:"pagarKayu",name:"Ruas Pagar Kayu",icon:"🪵",need:{kayu:2},sell:26,fence:true,desc:"Ruas pagar kayu cokelat klasik — gaya sama dengan pagar keliling kavling tahap 5."},
+  {out:"pagarBambu",name:"Ruas Pagar Bambu",icon:"🎋",need:{kayu:3},sell:58,fence:true,desc:"Ruas pagar bambu hijau — gaya pagar ladang bersama; juga bahan pagar keliling darurat (4 ruas)."},
+  {out:"tembokBatu",name:"Ruas Tembok Batu",icon:"🧱",need:{batu:3,kayu:1},sell:44,fence:true,desc:"Ruas tembok batu kokoh di atas pondasi kayu — paling tegas membatasi kebun & kandang."}
+];
+var FF_DEFS60={
+  pagarKayu:{name:"Ruas Pagar Kayu",icon:"🪵",col1:"#6e4423",col2:"#8a5a2b"},
+  pagarBambu:{name:"Ruas Pagar Bambu",icon:"🎋",col1:"#4e7d33",col2:"#6fae4e"},
+  tembokBatu:{name:"Ruas Tembok Batu",icon:"🧱",col1:"#8f8a80",col2:"#7e7a71"}
+};
+function lackText60(need){
+  var miss=[];
+  for(var k in need){ var c=countIng(k); if(c<need[k])miss.push(ingLabel(k)+" kurang "+(need[k]-c)); }
+  return miss.join(" · ");
+}
+function doCraft60(idx){
+  var c=CRAFT60[idx]; if(!c)return;
+  if(!canMake(c.need)){ toast("❌ Bahan kurang: "+lackText60(c.need)); sfx("error"); return; }
+  if(bagCount()>=12&&!S.bag[c.out]){ toast("🎒 Tas penuh (12 slot)!"); return; }
+  for(var k in c.need)consumeIng(k,c.need[k]);
+  addBag(c.out,1);
+  if(!S.crafted)S.crafted={};
+  S.crafted[c.out]=(S.crafted[c.out]||0)+1;
+  gainXp(4); missionProgress("craft",1); sfx("pop"); burst(S.x,S.y-16,8,"#e9b949",0.04);
+  toast("🛠️ Jadi: "+c.icon+" "+c.name+"! Pasang di kavlingmu lewat mode 🔨 Tata Pagar.");
+  queueSave(); if(curSheet)openSheet(curSheet);
+}
+/* nama & harga jual barang baru — bungkus fungsi inti tanpa mengubah yang lama */
+try{
+  var _itemName60=itemName;
+  itemName=function(id){
+    if(id==="pagarKayu")return "🪵 Ruas Pagar Kayu";
+    if(id==="tembokBatu")return "🧱 Ruas Tembok Batu";
+    return _itemName60(id);
+  };
+  var _priceOf60=priceOf;
+  priceOf=function(id){
+    if(id==="pagarKayu")return 26;
+    if(id==="tembokBatu")return 44;
+    return _priceOf60(id);
+  };
+}catch(e){}
+
+/* ---------- (2b) HTML tab Crafting ---------- */
+function craft60Html(){
+  var html="<h2>🛠️ Crafting — Bangunan & Pekarangan</h2><p class='mut'>Kerajinan khusus bangunan & pekarangan. <b>Syarat bahan tertulis jelas di tiap resep</b> — tombol hanya menyala bila bahanmu cukup; bila kurang, kekurangannya ditampilkan. Hasil crafting masuk <b>tas</b>; ruas pagar & tembok dipasang di kavlingmu lewat mode 🔨 <b>Tata Pagar</b>.</p>";
+  html+="<h3>🧱 Pagar & Tembok Kavling — bisa dipasang bebas</h3>";
+  CRAFT60.forEach(function(c,idx){
+    var ok=canMake(c.need);
+    html+='<div class="row"><div class="grow"><div class="t">'+c.icon+" "+c.name+'</div><div class="d">Bahan: '+needText(c.need)+"<br>"+c.desc+"<br>Di tas: "+(S.bag[c.out]||0)+" · Harga jual: "+c.sell+" koin"+(ok?"":'<br><span style="color:#b3372a;font-weight:800">❌ Kurang: '+lackText60(c.need)+"</span>")+'</div></div><button class="btn jade" data-craft60="'+idx+'" '+(ok?"":"disabled")+">Buat</button></div>";
+  });
+  html+='<div class="row"><div class="grow"><div class="t">🔨 Mode Tata Pagar</div><div class="d">Pasang, geser & copot ruas pagar/tembok bebas di dalam kavlingmu — tombol 🔨 Tata Pagar muncul selama kamu berdiri di kavlingmu.</div></div><button class="btn" data-opentata60="1">Buka Tata Pagar</button></div>';
+  try{ html+=craftHtml(); }catch(e){}
+  try{ html+=furnCraftHtml(); }catch(e){}
+  html+='<p class="mut">Ruas pagar/tembok yang terpasang padat untuk hewan pencuri & pemain lain, tersimpan di kavlingmu, dan terlihat oleh teman yang berkunjung — sama kokohnya dengan pagar keliling, tapi letaknya kamu yang menentukan.</p>';
+  return html;
+}
+
+/* ---------- (3a) PAGAR BEBAS: data, validasi, simpan ---------- */
+var FF60={tata:false,place:null,selKey:null};
+window.__ff60=FF60;
+function ff60At(x,y){
+  var ps=allPlots();
+  for(var i=0;i<ps.length;i++){ var p=ps[i]; if(p.ff){ var v=p.ff[x+","+y]; if(v)return {plot:p,id:v,key:x+","+y}; } }
+  return null;
+}
+function ff60CanPlace(x,y,ignoreKey){
+  if(!myPlot)return {ok:false,why:"Kamu belum punya kavling — klaim tanah dulu lewat panel 🏠 Kavling, baru ruas pagar bisa dipasang."};
+  var p=myPlot;
+  if(!(x>=p.x&&x<p.x+p.w&&y>=p.y&&y<p.y+p.h))return {ok:false,why:"🚫 Di luar kavling! Ruas pagar hanya bisa dipasang DI DALAM kavlingmu sendiri."};
+  if(x===p.x||x===p.x+p.w-1||y===p.y||y===p.y+p.h-1)return {ok:false,why:"Petak tepi adalah pagar keliling kavling — pasang ruas di petak bagian dalam."};
+  if(p.stage>=2){ var hr=plotHouseRect(p); if(x>=hr.x&&x<hr.x+hr.w&&y>=hr.y&&y<hr.y+hr.h)return {ok:false,why:"Petak itu tapak rumahmu — pagar tak bisa dipasang menimpa rumah."}; }
+  var ex=ff60At(x,y); if(ex&&ex.key!==ignoreKey)return {ok:false,why:"Petak itu sudah terisi ruas pagar/tembok."};
+  var gp=(typeof S!=="undefined"&&S&&S.plots)?S.plots[x+","+y]:null;
+  if(gp&&(gp.tilled||gp.crop))return {ok:false,why:"Petak itu petak kebunmu (sudah dicangkul/ditanami) — pilih petak kosong lain."};
+  if(treeAt(x,y)||oreAt(x,y))return {ok:false,why:"Petak terhalang pohon/batu — pilih petak kosong lain."};
+  var k=tileKind(x,y); if(k==="water"||k==="building"||k==="block")return {ok:false,why:"Petak itu tidak bisa dipasangi pagar."};
+  return {ok:true};
+}
+function ff60Save(){ if(myPlot){ if(!myPlot.ff)myPlot.ff={}; plotSave({ff:myPlot.ff,updatedAt:nowMs()}); } }
+function ff60PlaceAt(x,y,id){
+  var v=ff60CanPlace(x,y,null); if(!v.ok)return v;
+  if(!myPlot.ff)myPlot.ff={};
+  myPlot.ff[x+","+y]=id; ff60Save();
+  return {ok:true};
+}
+function ff60StartPlace(id){
+  if(!FF_DEFS60[id]||FF60.place)return;
+  if((S.bag[id]||0)<=0){ toast("Kamu tidak punya "+FF_DEFS60[id].name+" di tas — buat dulu di tab 🛠️ Crafting."); return; }
+  addBag(id,-1);
+  FF60.place={id:id,srcKey:null};
+  $("sheet").classList.remove("open");
+  sfx("click");
+  toast("🧱 Mengangkat "+FF_DEFS60[id].name+" — hadapkan ke petak tujuan DI DALAM kavlingmu, lalu tekan ✅ Pasang.",3800);
+  refreshAction();
+}
+function ff60CancelPlace(){
+  var pl=FF60.place; if(!pl)return;
+  if(!pl.srcKey)addBag(pl.id,1); /* ruas dari tas dikembalikan; ruas geseran memang belum dihapus dari petak asalnya */
+  FF60.place=null; sfx("click"); refreshAction();
+}
+function doPlace60(){
+  var pl=FF60.place; if(!pl||!myPlot)return;
+  var f=facedTile();
+  var v=ff60CanPlace(f.x,f.y,pl.srcKey);
+  if(!v.ok){ sfx("error"); toast(v.why); return; }
+  if(!myPlot.ff)myPlot.ff={};
+  myPlot.ff[f.x+","+f.y]=pl.id;
+  if(pl.srcKey&&pl.srcKey!==f.x+","+f.y)delete myPlot.ff[pl.srcKey];
+  var nm=FF_DEFS60[pl.id].name;
+  FF60.place=null;
+  ff60Save();
+  sfx("forge"); burst(f.x*TS+20,f.y*TS+16,9,"#e9b949",0.03);
+  toast("🧱 "+nm+" terpasang di kavlingmu!");
+  refreshAction();
+}
+function ff60StartMove(key){
+  if(!myPlot||!myPlot.ff)return;
+  var id=myPlot.ff[key]; if(!id||!FF_DEFS60[id])return;
+  FF60.place={id:id,srcKey:key}; FF60.selKey=null;
+  $("sheet").classList.remove("open");
+  sfx("click");
+  toast("🧱 Menggeser "+FF_DEFS60[id].name+" — hadapkan ke petak baru lalu tekan ✅ Pasang (batal lewat 🔨 Tata Pagar mengembalikannya).",3400);
+  refreshAction();
+}
+function ff60PickUp(key){
+  if(!myPlot||!myPlot.ff)return;
+  var id=myPlot.ff[key]; if(!id)return;
+  if(bagCount()>=12&&!S.bag[id]){ toast("🎒 Tas penuh (12 slot) — ruas tidak bisa dicopot sekarang."); return; }
+  delete myPlot.ff[key]; addBag(id,1); FF60.selKey=null;
+  ff60Save(); sfx("pop");
+  toast("🧱 "+FF_DEFS60[id].name+" dicopot — kembali ke tasmu.");
+  $("sheet").classList.remove("open"); refreshAction();
+}
+/* ruas terpasang PADAT untuk semua makhluk — hewan pencuri, NPC & pemain
+   lain membaca isSolid yang sama; pemilik melepasnya lewat Tata Pagar. */
+try{
+  var _isSolid60=isSolid;
+  isSolid=function(x,y){ if(ff60At(x,y))return true; return _isSolid60(x,y); };
+}catch(e){}
+
+/* ---------- (3b) gambar ruas bebas + bayangan saat mengangkat ---------- */
+function drawFF60(id,sx,sy){
+  var d=FF_DEFS60[id]; if(!d)return;
+  if(id==="tembokBatu"){
+    px(sx+1,sy+10,TS-2,TS-12,"#8f8a80"); px(sx+1,sy+10,TS-2,3,"#b5b0a6"); px(sx+1,sy+TS-5,TS-2,3,"#7e7a71");
+    px(sx+TS/2-1,sy+13,2,TS-18,"rgba(0,0,0,.18)"); px(sx+4,sy+TS/2,TS-8,2,"rgba(0,0,0,.15)");
+    px(sx+1,sy+10,2,TS-12,"rgba(0,0,0,.20)");
+    return;
+  }
+  px(sx+3,sy+6,5,TS-8,d.col1); px(sx+TS-8,sy+6,5,TS-8,d.col1);
+  px(sx,sy+11,TS,4,d.col2); px(sx,sy+TS-15,TS,4,d.col2);
+  px(sx+3,sy+6,5,3,"rgba(255,255,255,.25)"); px(sx+TS-8,sy+6,5,3,"rgba(255,255,255,.25)");
+}
+try{
+  var _dp60=drawPlot;
+  drawPlot=function(p,camX,camY){
+    _dp60(p,camX,camY);
+    try{
+      if(p.ff)for(var key in p.ff)drawFF60(p.ff[key],(+key.split(",")[0])*TS-camX,(+key.split(",")[1])*TS-camY);
+      if(FF60.place&&myPlot&&p===myPlot){
+        var f=facedTile(), v=ff60CanPlace(f.x,f.y,FF60.place.srcKey);
+        ctx.save(); ctx.globalAlpha=0.55; drawFF60(FF60.place.id,f.x*TS-camX,f.y*TS-camY); ctx.globalAlpha=1;
+        px(f.x*TS-camX+2,f.y*TS-camY+2,TS-4,3,v.ok?"#57ab84":"#e2543e"); ctx.restore();
+      }
+    }catch(e){}
+  };
+}catch(e){}
+
+/* ---------- (3c) aksi konteks selama mode Tata Pagar ---------- */
+function ff60Action(){
+  var f=facedTile(), p=myPlot;
+  if(FF60.place){
+    var pl=FF60.place, v=ff60CanPlace(f.x,f.y,pl.srcKey);
+    return {id:"ffplace",label:v.ok?"✅ Pasang":"🚫 Tak Pas",hint:v.ok?("Pasang "+FF_DEFS60[pl.id].name+" di petak yang kau hadapi · batal lewat tombol 🔨 Tata Pagar"):"Tidak bisa dipasang di sini — tekan untuk alasannya",fn:function(){ if(v.ok)doPlace60(); else { sfx("error"); toast(v.why); } }};
+  }
+  var inPlot=f.x>=p.x&&f.x<p.x+p.w&&f.y>=p.y&&f.y<p.y+p.h;
+  if(inPlot){
+    var ex=ff60At(f.x,f.y);
+    if(ex&&ex.plot===p)return {id:"ffatur",label:"🔧 Atur",hint:FF_DEFS60[ex.id].name+" milikmu — geser atau copot",fn:function(){ FF60.selKey=ex.key; openSheet("ffitem60"); }};
+    return {id:"fftata",label:"🛋️ Pasang Ruas",hint:"Mode Tata Pagar aktif — pilih ruas pagar/tembok dari tas untuk dipasang",fn:function(){ openSheet("tata60"); }};
+  }
+  return {id:"ffout",label:"🚫 Di Luar Kavling",hint:"Mode Tata Pagar aktif — ruas hanya bisa dipasang di dalam kavlingmu",fn:function(){ sfx("error"); toast("🚫 Di luar kavling! Ruas pagar hanya bisa dipasang, digeser & dicopot DI DALAM kavlingmu sendiri."); }};
+}
+try{
+  var _ca60=currentAction;
+  currentAction=function(){
+    try{
+      if(FF60.tata&&typeof S!=="undefined"&&S&&!S.inHome&&!S.inDun&&!S.inScene&&!S.inAula&&myPlot){
+        var a=ff60Action(); if(a)return a;
+      }
+    }catch(e){}
+    return _ca60.apply(null,arguments);
+  };
+}catch(e){}
+
+/* ---------- (3d) panel Tata Pagar & panel ruas ---------- */
+function tata60Html(){
+  var html="<h2>🧱 Mode Tata Pagar — Kavlingmu</h2>";
+  if(!myPlot){ html+='<p class="mut">Kamu belum punya kavling. Klaim tanah kosong 14×14 lewat panel 🏠 Kavling — sesudah itu ruas pagar & tembok bisa kamu pasang bebas di dalamnya.</p>'; return html; }
+  if(FF60.place){ var pd=FF_DEFS60[FF60.place.id];
+    html+='<div class="row"><div class="grow"><div class="t">'+pd.icon+" Sedang mengangkat: "+pd.name+'</div><div class="d">Bayangan ruas mengikuti petak yang kamu hadapi — hijau berarti bisa dipasang. Tekan tombol aksi ✅ Pasang di petak tujuan.</div></div></div>';
+    html+='<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn red" data-ffcancel60="1">✖ Batal & Kembalikan</button></div>';
+  }
+  html+="<h3>🎒 Ruas di Tas — belum terpasang</h3>";
+  var anyB=false;
+  for(var id in FF_DEFS60){ var n=(S.bag&&S.bag[id])||0; var d=FF_DEFS60[id];
+    html+='<div class="row"><div class="grow"><div class="t">'+d.icon+" "+d.name+" ×"+n+'</div><div class="d">Pasang bebas di petak mana pun di dalam kavlingmu.</div></div>'+(n>0?'<button class="btn jade" data-ffstart60="'+id+'">Pasang</button>':'<button class="btn" data-opencraft60="1">Buat 🛠️</button>')+"</div>";
+    if(n>0)anyB=true;
+  }
+  if(!anyB)html+='<p class="mut">Tas ruasmu kosong — buat ruas pagar/tembok dulu di tab 🛠️ Crafting (Pagar Kayu 2 kayu · Pagar Bambu 3 kayu · Tembok Batu 3 batu + 1 kayu).</p>';
+  var keys=myPlot.ff?Object.keys(myPlot.ff):[];
+  html+="<h3>🧱 Sudah Terpasang ("+keys.length+")</h3>";
+  if(!keys.length)html+='<p class="mut">Belum ada ruas bebas terpasang di kavlingmu.</p>';
+  keys.forEach(function(key){ var d2=FF_DEFS60[myPlot.ff[key]]; if(!d2)return;
+    html+='<div class="row"><div class="grow"><div class="t">'+d2.icon+" "+d2.name+'</div><div class="d">Petak ('+key+") — padat untuk hewan pencuri & pemain lain</div></div>"+'<button class="btn" data-ffpick60="'+key+'">Copot</button></div>'; });
+  html+='<p class="mut">Hadapkan badan ke ruas terpasang lalu tekan 🔧 Atur untuk menggesernya. Ruas terpasang tersimpan di kavlingmu & terlihat teman yang berkunjung. Pagar keliling tahap 5 & gerbangnya tidak terpengaruh mode ini.</p>';
+  return html;
+}
+function ffItem60Html(){
+  var key=FF60.selKey, id=(key&&myPlot&&myPlot.ff)?myPlot.ff[key]:null, d=id?FF_DEFS60[id]:null;
+  if(!d)return "<h2>🔧 Atur Ruas</h2><p class='mut'>Tidak ada ruas terpilih.</p>";
+  return "<h2>"+d.icon+" "+d.name+"</h2><p class='mut'>Terpasang di petak ("+key+") di kavlingmu — padat untuk hewan pencuri & pemain lain.</p>"
+    +'<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn jade" data-ffmove60="'+key+'">↔️ Geser</button><button class="btn red" data-ffpick60="'+key+'">🎒 Copot ke Tas</button></div>'
+    +'<p class="mut">Geser: ruas terangkat mengikuti arah hadapmu — tekan ✅ Pasang di petak baru. Copot: ruas kembali ke tas dan bisa dipasang lagi kapan saja.</p>';
+}
+function sheet60Render(kind){
+  curSheet=kind;
+  var B=$("sheetBody"), html="";
+  if(kind==="crafting60")html=craft60Html();
+  else if(kind==="tata60")html=tata60Html();
+  else if(kind==="ffitem60")html=ffItem60Html();
+  B.innerHTML=html;
+  $("sheet").classList.add("open");
+}
+
+/* ---------- (1)+(2c) gerbang panel: cabut Balai Kota dari Misi + rute tab baru ---------- */
+try{
+  var _os60=openSheet;
+  openSheet=function(kind){
+    if(kind==="crafting60"||kind==="tata60"||kind==="ffitem60"){ sheet60Render(kind); return; }
+    var r=_os60.apply(null,arguments);
+    try{
+      if(kind==="misi"){ /* PATCH 60: tombol Balai Kota TIDAK ADA LAGI di panel Misi — cabut suntikan PATCH 46/55 setiap panel Misi dirender */
+        var el=document.getElementById("bk46MisiBtn");
+        if(el&&el.parentNode)el.parentNode.removeChild(el);
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+/* tombol 🛠️ Crafting di menu bawah (sebelum Setelan) */
+try{
+  var mb60=document.getElementById("menuBar");
+  if(mb60&&!document.getElementById("craft60Btn")){
+    var b60=document.createElement("button");
+    b60.id="craft60Btn"; b60.setAttribute("data-m","crafting60");
+    b60.innerHTML='<span class="mi">🛠️</span>Crafting';
+    var setel60=mb60.querySelector("[data-m='setel']");
+    if(setel60)mb60.insertBefore(b60,setel60); else mb60.appendChild(b60);
+    b60.addEventListener("click",function(){ openSheet("crafting60"); });
+  }
+}catch(e){}
+/* tombol bulat 🔨 Tata Pagar — muncul selama berdiri di kavling sendiri */
+try{
+  var st60=document.createElement("style");
+  st60.textContent="#tata60Btn{position:absolute;left:14px;bottom:290px;width:58px;height:58px;border-radius:50%;border:2.5px solid #fff3cf;background:rgba(253,246,227,.93);font-size:19px;z-index:6;box-shadow:0 3px 9px rgba(0,0,0,.3);padding:0;color:#4a2403;line-height:1}#tata60Btn span{display:block;font-size:9px;font-weight:900;margin-top:1px}#tata60Btn:active{transform:scale(.92)}#tata60Btn.on{background:linear-gradient(#ffe9a8,#f4c95d);border-color:#b8860b}body.uiBig #tata60Btn{bottom:322px}";
+  document.head.appendChild(st60);
+  var stageEl60=document.getElementById("stage");
+  if(stageEl60&&!document.getElementById("tata60Btn")){
+    var tb60=document.createElement("button");
+    tb60.id="tata60Btn"; tb60.style.display="none";
+    tb60.title="Mode Tata Pagar — pasang/geser/copot ruas pagar di kavlingmu";
+    tb60.innerHTML="🧱<span>Tata Pagar</span>";
+    stageEl60.appendChild(tb60);
+    tb60.addEventListener("click",function(){
+      if(!S||!myPlot||S.inHome)return;
+      FF60.tata=!FF60.tata;
+      if(!FF60.tata&&FF60.place){ ff60CancelPlace(); toast("Mode Tata Pagar mati — ruas yang diangkat dikembalikan."); }
+      else { sfx("click"); toast(FF60.tata?"🧱 Mode Tata Pagar AKTIF — hadapkan ke petak kosong lalu tekan 🛋️ Pasang Ruas, atau hadapkan ke ruas terpasang lalu 🔧 Atur.":"🧱 Mode Tata Pagar mati."); }
+      refreshAction();
+    });
+  }
+  setInterval(function(){
+    var b=document.getElementById("tata60Btn"); if(!b)return;
+    var show=false;
+    try{
+      if(typeof S!=="undefined"&&S&&myPlot&&!S.inHome&&!S.inDun&&!S.inScene&&!S.inAula){
+        var tx=Math.floor(S.x/TS), ty=Math.floor((S.y+6)/TS);
+        show=tx>=myPlot.x&&tx<myPlot.x+myPlot.w&&ty>=myPlot.y&&ty<myPlot.y+myPlot.h;
+      }
+    }catch(e){}
+    if(!show&&FF60.tata){ FF60.tata=false; if(FF60.place){ try{ ff60CancelPlace(); }catch(e){ FF60.place=null; } } } /* keluar kavling/interior → mode mati dengan aman, ruas di tangan kembali */
+    b.style.display=show?"block":"none";
+    if(show)b.classList.toggle("on",!!FF60.tata);
+  },450);
+}catch(e){}
+/* klik panel PATCH 60 — delegasi tangkap, atribut data-* khusus patch ini */
+try{
+  document.addEventListener("click",function(e){
+    var t=e.target&&e.target.closest?e.target:null; if(!t)return;
+    var c=t.closest("[data-craft60]"); if(c){ if(c.disabled)return; doCraft60(+c.getAttribute("data-craft60")); return; }
+    var s=t.closest("[data-ffstart60]"); if(s){ ff60StartPlace(s.getAttribute("data-ffstart60")); return; }
+    var mv=t.closest("[data-ffmove60]"); if(mv){ ff60StartMove(mv.getAttribute("data-ffmove60")); return; }
+    var pk=t.closest("[data-ffpick60]"); if(pk){ ff60PickUp(pk.getAttribute("data-ffpick60")); return; }
+    var cc=t.closest("[data-ffcancel60]"); if(cc){ ff60CancelPlace(); if(curSheet==="tata60")openSheet("tata60"); return; }
+    var oc=t.closest("[data-opencraft60]"); if(oc){ openSheet("crafting60"); return; }
+    var ot=t.closest("[data-opentata60]"); if(ot){ openSheet("tata60"); return; }
+  },true);
+}catch(e){}
+
+/* ---------- (4) FIX BATU NYANGKUT ---------- */
+function oreForbidden60(x,y){
+  var k=tileKind(x,y);
+  if(k==="building"||k==="block")return true;
+  for(var bi=0;bi<BUILDINGS.length;bi++){ var b=BUILDINGS[bi]; if(b&&x>=b.x&&x<b.x+b.w&&y>=b.y&&y<b.y+b.h)return true; }
+  var ps=allPlots();
+  for(var i=0;i<ps.length;i++){ var p=ps[i];
+    if(p.stage>=2){ var hr=plotHouseRect(p); if(x>=hr.x&&x<hr.x+hr.w&&y>=hr.y&&y<hr.y+hr.h)return true; }
+    if((p.stage>=5||p.fenced)&&x>=p.x&&x<p.x+p.w&&y>=p.y&&y<p.y+p.h&&(x===p.x||x===p.x+p.w-1||y===p.y||y===p.y+p.h-1))return true;
+    if(p.ff&&p.ff[x+","+y])return true;
+  }
+  return false;
+}
+try{
+  var _oreP60=orePresent;
+  orePresent=function(x,y){ if(oreForbidden60(x,y))return false; return _oreP60(x,y); };
+}catch(e){}
+function oreClean60(){
+  if(typeof S==="undefined"||!S||!S.oreDiff)return 0;
+  var n=0;
+  for(var key in S.oreDiff){ var pr=key.split(","); if(oreForbidden60(+pr[0],+pr[1])){ delete S.oreDiff[key]; n++; } }
+  return n;
+}
+window.__ore60={forbidden:oreForbidden60,clean:oreClean60,canPlace:ff60CanPlace,placeAt:ff60PlaceAt,at:ff60At,recipes:CRAFT60};
+try{ /* save & node kavling tiba async sesudah muat — sapu berkala sebentar di awal sesi, berhenti sendiri */
+  var _oreCleanRuns60=0;
+  var _oreCleanIv60=setInterval(function(){
+    _oreCleanRuns60++;
+    try{
+      if(typeof S!=="undefined"&&S&&S._loaded){ if(oreClean60()>0)queueSave(); if(myPlot||_oreCleanRuns60>=20)clearInterval(_oreCleanIv60); }
+    }catch(e){}
+    if(_oreCleanRuns60>=40)clearInterval(_oreCleanIv60);
+  },1500);
+}catch(e){}
+
+/* Bukti di dalam build: keempat pekerjaan PATCH 60 terpasang. */
+window.__p60Proof={
+  ver:PATCH_VER,
+  misiBtnRemoved:String(openSheet).indexOf("bk46MisiBtn")>=0,
+  craftRecipes:CRAFT60.length,
+  fenceSolid:String(isSolid).indexOf("ff60At")>=0,
+  oreGuard:String(orePresent).indexOf("oreForbidden60")>=0,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* ================= SUITE REGRESI HEADLESS PATCH 60 =================
+   Pola sama seperti suite 52–59: TANPA timer pemicu & menolak jalan tanpa
+   gerbang ganda pengembang PATCH 52 — di build produksi suite ini mati
+   total. Skenario: (A) versi & catatan; (B) panel Misi TIDAK lagi memuat
+   tombol Balai Kota, tapi bk46Open tetap membuka panel Balai Kota;
+   (C) crafting menolak saat bahan kurang (tas tak berubah) & mengurangi
+   bahan dengan benar saat cukup; (D) ruas pagar hanya bisa dipasang di
+   dalam kavling sendiri (luar kavling/tapak rumah/petak tepi/terisi
+   ditolak), padat di isSolid & isSolidPlayer, tersimpan di myPlot.ff,
+   dan bisa dicopot kembali ke tas; (E) batu: orePresent selalu false di
+   tapak rumah kavling & gedung desa, tetap ada di alam liar, dan
+   oreClean60 membuang diff tambang di petak terlarang saja. Kavling uji
+   ditaruh di CACHE LOKAL plotsNear + fbOk=false — db asli tak disentuh. */
+window.__patch60TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch60Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevFbOk, prevS, prevStarted, prevSheet, prevPlot, prevPlotId;
+  try{ prevFbOk=fbOk; prevS=S; prevStarted=started; prevSheet=curSheet; prevPlot=myPlot; prevPlotId=myPlotId; }catch(e){}
+  function finish60(){
+    try{ fbOk=prevFbOk; S=prevS; started=prevStarted; curSheet=prevSheet; myPlot=prevPlot; myPlotId=prevPlotId; delete plotsNear["__uji60"]; FF60.tata=false; FF60.place=null; FF60.selKey=null; document.getElementById("sheet").classList.remove("open"); }catch(e){}
+    window.__patch60Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 60 (Crafting, Pagar Bebas & Balai Kota): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    /* (A) versi & catatan rilis */
+    ck("versi-naik-60",PATCH_VER>=60&&PATCH_NOTES_LATEST===PATCH_NOTES_LATEST60);
+    ck("catatan-rilis-maks-5",PATCH_NOTES_LATEST60.length>=1&&PATCH_NOTES_LATEST60.length<=5);
+    try{ fbOk=false; }catch(e){}
+    S=defaultState(); S.name="Petani Uji60"; S.faction="Shu"; S.coins=1000; S._loaded=true;
+    started=true;
+    /* (B) tombol Balai Kota hilang dari Misi; akses Balai Kota tetap hidup */
+    openSheet("misi");
+    ck("tombol-balai-hilang-dari-misi",!document.getElementById("bk46MisiBtn"));
+    ck("fungsi-balai-tetap-ada",typeof bk46Open==="function"&&typeof bk46CityHere==="function");
+    bk46Open("desaawal");
+    ck("panel-balai-tetap-terbuka",curSheet==="balaikota46"&&$("sheetBody").innerHTML.indexOf("Gerbang Kota")>=0);
+    /* (C) crafting: kurang bahan ditolak tanpa mengubah tas; cukup → terkurangi tepat */
+    S.bag={kayu:1};
+    ck("resep-pagar-kayu-butuh-2-kayu",canMake(CRAFT60[0].need)===false&&lackText60(CRAFT60[0].need).indexOf("kurang 1")>=0);
+    curSheet="crafting60";
+    doCraft60(0);
+    ck("crafting-menolak-saat-kurang",S.bag.kayu===1&&!S.bag.pagarKayu);
+    var hLack=craft60Html();
+    ck("tab-crafting-tulis-kekurangan",hLack.indexOf("Kurang:")>=0&&hLack.indexOf('data-craft60="0"')>=0&&/data-craft60="0"[^>]*disabled/.test(hLack));
+    S.bag={kayu:5,batu:3};
+    doCraft60(0);
+    ck("crafting-pagar-kayu-terkurangi-tepat",S.bag.kayu===3&&(S.bag.pagarKayu||0)===1);
+    doCraft60(2);
+    ck("crafting-tembok-batu-terkurangi-tepat",S.bag.kayu===2&&S.bag.batu===0&&(S.bag.tembokBatu||0)===1);
+    ck("tab-crafting-ada-di-menu",!!document.getElementById("craft60Btn"));
+    /* cari lahan kosong 14×14 untuk kavling uji tahap 6 (ada tapak rumah) */
+    var bx=-1, by=-1;
+    outer60:
+    for(var sy2=3000;sy2<90000;sy2+=997){ for(var sx2=3000;sx2<90000;sx2+=991){
+      var clear=true;
+      for(var yy=sy2;yy<sy2+14&&clear;yy++)for(var xx=sx2;xx<sx2+14&&clear;xx++)if(isSolid(xx,yy))clear=false;
+      if(clear){ bx=sx2; by=sy2; break outer60; }
+    } }
+    ck("lahan-uji-ketemu",bx>0);
+    if(bx<0)return finish60();
+    var tp={ownerId:"uji60",ownerName:"Uji60",x:bx,y:by,w:14,h:14,stage:6,updatedAt:0};
+    plotsNear["__uji60"]=tp; myPlot=tp; myPlotId="__uji60";
+    try{
+      /* (D) pagar bebas: hanya di dalam kavling sendiri */
+      var inX=bx+1, inY=by+1; /* petak dalam, bukan tepi, bukan tapak rumah (rumah tahap 6: x+2..x+11, y+3..y+9) */
+      var r1=ff60PlaceAt(inX,inY,"pagarKayu");
+      ck("pasang-di-dalam-kavling-ok",r1.ok===true&&tp.ff&&tp.ff[inX+","+inY]==="pagarKayu");
+      ck("ruas-padat-untuk-semua",isSolid(inX,inY)===true&&isSolidPlayer(inX,inY)===true);
+      ck("ruas-tersimpan-di-node-kavling",!!tp.ff&&Object.keys(tp.ff).length===1);
+      var rOut=ff60PlaceAt(bx-2,inY,"pagarKayu");
+      ck("pasang-di-luar-kavling-ditolak",rOut.ok===false&&/Di luar kavling/.test(rOut.why||""));
+      var hr=plotHouseRect(tp);
+      var rHouse=ff60PlaceAt(hr.x+1,hr.y+1,"tembokBatu");
+      ck("pasang-di-tapak-rumah-ditolak",rHouse.ok===false);
+      var rEdge=ff60PlaceAt(bx,by+5,"pagarBambu");
+      ck("pasang-di-petak-tepi-ditolak",rEdge.ok===false);
+      var rDup=ff60PlaceAt(inX,inY,"pagarBambu");
+      ck("pasang-di-petak-terisi-ditolak",rDup.ok===false&&tp.ff[inX+","+inY]==="pagarKayu");
+      var bagBefore=S.bag.pagarKayu||0;
+      ff60PickUp(inX+","+inY);
+      ck("copot-kembali-ke-tas",!tp.ff[inX+","+inY]&&(S.bag.pagarKayu||0)===bagBefore+1&&isSolid(inX,inY)===false);
+      /* (E) batu nyangkut: tapak rumah & gedung desa steril, alam liar tetap berbatu */
+      var allClean=true;
+      for(var hy=hr.y;hy<hr.y+hr.h;hy++)for(var hx=hr.x;hx<hr.x+hr.w;hx++)if(orePresent(hx,hy))allClean=false;
+      ck("batu-tidak-spawn-di-tapak-rumah",allClean&&oreForbidden60(hr.x,hr.y)===true);
+      var b0=BUILDINGS[0], bClean=true;
+      if(b0)for(var byy=b0.y;byy<b0.y+b0.h;byy++)for(var bxx=b0.x;bxx<b0.x+b0.w;bxx++)if(orePresent(bxx,byy))bClean=false;
+      ck("batu-tidak-spawn-di-gedung-desa",bClean);
+      var foundOre=false;
+      scan60:
+      for(var oy=16600;oy<=17400;oy+=7)for(var ox=1900;ox<=2900;ox+=7){ if(orePresent(ox,oy)){ foundOre=true; break scan60; } }
+      ck("batu-tetap-ada-di-alam-liar",foundOre);
+      S.oreDiff={}; S.oreDiff[hr.x+","+hr.y]={mined:0};
+      var wildKey=null;
+      scan60b:
+      for(var oy2=16600;oy2<=17400;oy2+=7)for(var ox2=1900;ox2<=2900;ox2+=7){ if(orePresent(ox2,oy2)){ wildKey=ox2+","+oy2; break scan60b; } }
+      if(wildKey)S.oreDiff[wildKey]={mined:0};
+      var cleaned=oreClean60();
+      ck("pembersihan-saat-muat-tepat",cleaned===1&&!S.oreDiff[hr.x+","+hr.y]&&(!wildKey||!!S.oreDiff[wildKey]));
+    }finally{ delete plotsNear["__uji60"]; }
+    return finish60();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false; return finish60();
+  }
+};
+</script>
 </body>
 </html>
