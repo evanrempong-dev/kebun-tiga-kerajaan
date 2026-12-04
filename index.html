@@ -42594,6 +42594,524 @@ window.__p82Proof={
 </script>
 <script>
 "use strict";
+/* ================= PATCH 83 — GELOMBANG 200 BAGIAN 7 =================
+   8 fitur berikutnya dari Wacana 200 (progres 56 → 64/200), dibungkus di
+   sekitar inti seperti Bagian 1–6 — perilaku inti & fitur lama TIDAK berubah:
+   #15 Pot Bunga Jendela (rumah) · #17 Kelinci Peliharaan (ternak) ·
+   #20 Kontes Mancing Desa (mancing/event) · #22 Pengasapan Ikan & Daging
+   (olahan) · #42 Celengan Bambu (ekonomi) · #43 Ulang Tahun Karakter
+   (sosial) · #74 Mimpi Saat Tidur (kultivasi/istirahat) · #78 Harta Karun
+   Terkubur (eksplorasi). Semua state rapi di S.g100.p83. */
+PATCH_VER=83;
+var PATCH_SUBTITLE="Gelombang 200 Bagian 7 — Pot Bunga Jendela, Kelinci Peliharaan, Kontes Mancing, Pengasapan, Celengan Bambu, Ulang Tahun, Mimpi Tidur & Harta Karun";
+var PATCH_NOTES_LATEST83=[
+  "🪴 <b>Pot Bunga Jendela & 🐇 Kelinci Peliharaan!</b> Beli Pot Bunga Jendela di Toko Mebel, tanam bunga & panen 💐 Buket Wangi tiap hari. Dan adopsi kelinci (400 🪙): beri makan lobak, bulunya tumbuh untuk dipanen jadi 🐇 Bulu Kelinci!",
+  "🎣 <b>Kontes Mancing Desa</b> hadir tiap 7 hari game — tangkap 5 ikan di hari kontes untuk hadiah 180 🪙! Plus 🔥 <b>Pengasapan</b>: asap ikan & daging dengan kayu jadi Ikan Asin & Dendeng yang jauh lebih mahal.",
+  "🐷 <b>Celengan Bambu</b>: simpan koinmu & terima bunga 2% per hari game (maks +200 🪙/hari, saldo maks 10.000). Dan 🎂 <b>Ulang Tahun Karaktermu</b> kini dirayakan — di hari lahirmu, 3 warga pertama yang kau sapa memberi hadiah 45 🪙!",
+  "🌙 <b>Mimpi Saat Tidur</b>: tidur kini bisa membawa mimpi berfaedah (Qi, koin, bekal). Dan 🗺️ <b>Harta Karun Terkubur</b> — satu titik harta tersembunyi di sekitar Desa Awal berganti tiap hari; ikuti petunjuk arah & jaraknya di Serba-Serbi, lalu gali!"
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST83; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST83); }catch(e){}
+try{
+  SYS_GUIDE.push({icon:"🌾",title:"Gelombang 200 Bagian 7 (PATCH 83)",where:"Panel 🌟 Serba-Serbi (pusat semua fitur) · interior rumah (Pot Bunga) · sekitar Desa Awal (Harta Karun) · kasur mana pun (Mimpi) · warga desa (Ulang Tahun).",how:"POT BUNGA: beli furnitur Pot Bunga Jendela di Toko Mebel (260 🪙), hadapi di rumah — tanam 1× 🌸 Bunga (maks 3 pot), mekar ±5 menit & bertahan 24 jam; kumpulkan 💐 Buket Wangi 1×/hari per pot mekar (jual 120 🪙). KELINCI: adopsi 400 🪙 di Serba-Serbi — beri 1× 🥕 Lobak per hari game; bulu tumbuh 1 per ±10 menit selama kenyang (maks 6), panen jadi Bulu Kelinci (55 🪙). KONTES MANCING: tiap hari game ke-2 dari siklus 7 hari — tangkap 5 ikan hari itu (perairan mana pun) → 180 🪙. PENGASAPAN: di Serba-Serbi — 2 ikan umum + 1 kayu → Ikan Asin Asap (110 🪙); 1 daging + 1 kayu → Dendeng Asap (95 🪙). CELENGAN: setor 100/500 🪙, bunga 2%/hari game atas saldo (maks +200/hari, saldo maks 10.000 🪙), tarik kapan pun. ULANG TAHUN: hari lahirmu dihitung dari namamu (tetap tiap tahun game 56 hari) — di hari itu 3 warga pertama yang kau ajak bicara memberi 45 🪙. MIMPI: tidur di kasur mana pun berpeluang membawa 1 mimpi berfaedah per hari (Qi +12 / koin +35 / energi +15 / bekal). HARTA KARUN: tiap hari 1 titik terkubur di padang sekitar Desa Awal — Serba-Serbi memberi arah & jarak; berdiri menghadap titiknya lalu tekan ⛏️ Gali Harta (−4 energi).",req:"Pot Bunga perlu rumah untuk interior; Kelinci & Celengan tidak butuh syarat khusus; Harta Karun hanya di sekitar Desa Awal.",goto:"serba"});
+}catch(e){}
+
+/* ---------- state PATCH 83 (di S.g100.p83) ---------- */
+function g83(){
+  var g=null; try{ g=gNorm(); }catch(e){}
+  if(!g)return null;
+  if(!g.p83)g.p83={};
+  var p=g.p83;
+  if(!Array.isArray(p.pots))p.pots=[];
+  if(typeof p.potDay!=="number")p.potDay=-1;
+  if(typeof p.blooms!=="number")p.blooms=0;
+  if(!p.rabbit)p.rabbit={adopted:0,name:"",fedDay:-1,fedUntil:0,woolAt:0,wool:0,woolTotal:0};
+  if(!p.contest)p.contest={day:-1,count:0,rewarded:false,wins:0};
+  if(typeof p.smoked!=="number")p.smoked=0;
+  if(!p.piggy)p.piggy={bal:0,lastDay:-1,interest:0,deposited:0};
+  if(!p.bday)p.bday={year:-1,gifts:0,celebrated:0};
+  if(!p.dream)p.dream={day:-1,total:0,last:""};
+  if(!p.treasure)p.treasure={day:-1,x:-1,y:-1,dug:false,total:0};
+  return p;
+}
+function day83(){ try{ return gameDayNum(); }catch(e){ return 0; } }
+function hash83(s){ var h=0; s=String(s||""); for(var i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))>>>0; return h; }
+
+/* ---------- barang baru: nama & harga ---------- */
+try{
+  var _itemName83=itemName;
+  itemName=function(id){
+    if(id==="buketWangi83")return "💐 Buket Wangi";
+    if(id==="buluKelinci83")return "🐇 Bulu Kelinci";
+    if(id==="ikanAsin83")return "🐟🔥 Ikan Asin Asap";
+    if(id==="dendeng83")return "🥓 Dendeng Asap";
+    return _itemName83(id);
+  };
+  var _priceOf83=priceOf;
+  priceOf=function(id){
+    if(id==="buketWangi83")return 120;
+    if(id==="buluKelinci83")return 55;
+    if(id==="ikanAsin83")return 110;
+    if(id==="dendeng83")return 95;
+    return _priceOf83(id);
+  };
+}catch(e){}
+
+/* ---------- (15) POT BUNGA JENDELA ---------- */
+try{
+  if(typeof FURN!=="undefined"&&!FURN.potBunga83)FURN.potBunga83={name:"Pot Bunga Jendela",icon:"🪴",w:1,h:1,solid:true,price:260,desc:"Pot tanah liat untuk jendela rumah: tanam bunga, biarkan mekar, panen Buket Wangi tiap hari. Hadapi untuk mengelola."};
+}catch(e){}
+function potSettle83(){
+  var p=g83(); if(!p)return;
+  var now=nowMs();
+  p.pots=p.pots.filter(function(s){ return s&&s.until>now; });
+}
+function potBlooming83(){ var p=g83(); if(!p)return 0; potSettle83(); var now=nowMs(); return p.pots.filter(function(s){ return s.ready<=now; }).length; }
+function potPlant83(){
+  var p=g83(); if(!p||typeof S==="undefined"||!S)return false;
+  potSettle83();
+  if(p.pots.length>=3){ try{ toast("🪴 Pot bunga penuh — maksimal 3 pot aktif."); sfx("error"); }catch(e){} return false; }
+  if((S.bag.bunga||0)<=0){ try{ toast("Kamu tak membawa 🌸 Bunga untuk ditanam di pot."); sfx("error"); }catch(e){} return false; }
+  addBag("bunga",-1);
+  p.pots.push({ready:nowMs()+5*60000,until:nowMs()+24*3600000});
+  try{ toast("🪴 Bunga ditanam di pot jendela — ia akan mekar ±5 menit lagi & bertahan 24 jam."); sfx("plant"); }catch(e){}
+  try{ queueSave(); }catch(e){}
+  return true;
+}
+function potCollect83(){
+  var p=g83(); if(!p||typeof S==="undefined"||!S)return false;
+  var n=potBlooming83();
+  if(n<=0){ try{ toast("🪴 Belum ada bunga yang mekar — tanam bunga & tunggu ±5 menit."); }catch(e){} return false; }
+  var d=day83();
+  if(p.potDay===d){ try{ toast("💐 Buket hari ini sudah dipanen dari pot — kembali besok."); }catch(e){} return false; }
+  if(bagCount()>=12&&!S.bag.buketWangi83){ try{ toast("🎒 Tas penuh (12 slot)!"); sfx("error"); }catch(e){} return false; }
+  p.potDay=d; p.blooms=(p.blooms||0)+n;
+  addBag("buketWangi83",n);
+  try{ toast("💐 Kamu memetik Buket Wangi ×"+n+" dari pot jendela (jual 120 🪙/buah)!"); sfx("coin"); }catch(e){}
+  try{ queueSave(); }catch(e){}
+  return true;
+}
+try{
+  var _dfp83=drawFurnPiece;
+  drawFurnPiece=function(id,sx,sy,w,h,r,t){
+    if(id==="potBunga83"){
+      px(sx+4,sy+h-9,w-8,6,"#a55a35"); px(sx+2,sy+h-12,w-4,3.4,"#bf6c40");
+      px(sx+w/2-1,sy+h-16,2,5,"#4a6b35");
+      var p=null; try{ p=g83(); }catch(e){}
+      var bl=0; if(p){ potSettle83(); var now=nowMs(); bl=p.pots.filter(function(s){ return s.ready<=now; }).length; }
+      if(bl>0){ px(sx+w/2-4,sy+h-21,3,3,"#e88ab0"); px(sx+w/2+1,sy+h-22,3,3,"#f2b8d0"); px(sx+w/2-1.5,sy+h-19,3,3,"#e88ab0"); }
+      else if(p&&p.pots.length>0){ px(sx+w/2-2,sy+h-19,4,3,"#79a85b"); }
+      return;
+    }
+    return _dfp83.apply(null,arguments);
+  };
+}catch(e){}
+function pot83Html(){
+  var p=g83(); if(!p||typeof S==="undefined"||!S)return "<h2>🪴 Pot Bunga Jendela</h2><p class='mut'>Masuk dunia dulu ya.</p>";
+  potSettle83();
+  var now=nowMs(), bl=potBlooming83();
+  var h="<h2>🪴 Pot Bunga Jendela (#15)</h2><p class='mut'>Tanam 🌸 Bunga di pot (maks 3 pot) — mekar ±5 menit, bertahan 24 jam. Tiap pot mekar memberi 💐 Buket Wangi 1× per hari (jual 120 🪙). Total buket seumur main: <b>"+(p.blooms||0)+"</b>.</p>";
+  p.pots.forEach(function(s,i){
+    if(s.ready>now)h+='<div class="row"><div class="grow"><div class="t">🌱 Pot '+(i+1)+' — tunas tumbuh</div><div class="d">Mekar ±'+Math.ceil((s.ready-now)/60000)+' menit lagi.</div></div></div>';
+    else h+='<div class="row"><div class="grow"><div class="t">🌸 Pot '+(i+1)+' — SEDANG MEKAR</div><div class="d">Layur lagi dalam ±'+Math.max(1,Math.ceil((s.until-now)/3600000))+' jam.</div></div></div>';
+  });
+  if(!p.pots.length)h+='<div class="row"><div class="grow"><div class="t">🕳️ Belum ada pot aktif</div><div class="d">Tanam bunga pertamamu di bawah ini.</div></div></div>';
+  h+='<div class="row"><div class="grow"><div class="t">💐 Panen Buket</div><div class="d">Pot mekar: <b>'+bl+'</b> · buket di tas: ×'+(S.bag.buketWangi83||0)+(p.potDay===day83()?' · <b>sudah dipanen hari ini</b>':'')+'</div></div>'+(p.pots.length<3?'<button class="btn jade" data-pot83="plant">🌸 Tanam Bunga</button>':"")+(bl>0&&p.potDay!==day83()?'<button class="btn jade" data-pot83="collect">Panen Buket 💐</button>':"")+"</div>";
+  h+='<p class="mut">Pot ini furnitur interior — pasang lewat mode 🔨 Tata di rumahmu (beli di Toko Mebel, 260 🪙).</p>';
+  return h;
+}
+
+/* ---------- (17) KELINCI PELIHARAAN ---------- */
+var RABBIT83_PRICE=400, RABBIT_NAMES83=["Mochi","Salju Kecil","Telinga Panjang","Kapas","Lompat Ceria","Bulan Sabit"];
+function rabbitSettle83(){
+  var p=g83(); if(!p||!p.rabbit.adopted)return;
+  var r=p.rabbit, now=nowMs(), guard=0;
+  while(r.woolAt&&now>=r.woolAt&&r.wool<6&&guard++<12){
+    r.wool++; r.woolAt+=10*60000;
+    if(r.woolAt>r.fedUntil)r.woolAt=0;
+  }
+  if(r.wool>=6)r.woolAt=0;
+}
+function rabbitAdopt83(){
+  var p=g83(); if(!p||typeof S==="undefined"||!S)return false;
+  if(p.rabbit.adopted){ try{ toast("🐇 Kamu sudah punya kelinci — rawat dia baik-baik."); }catch(e){} return false; }
+  if((S.coins||0)<RABBIT83_PRICE){ try{ toast("Koin kurang — adopsi kelinci "+RABBIT83_PRICE+" 🪙."); sfx("error"); }catch(e){} return false; }
+  S.coins-=RABBIT83_PRICE; p.rabbit.adopted=1; p.rabbit.name=RABBIT_NAMES83[hash83(S.name||"")%RABBIT_NAMES83.length];
+  try{ toast("🐇 Selamat datang, «"+p.rabbit.name+"»! Kelincimu tinggal di kavling — beri makan lobak tiap hari agar bulunya tumbuh."); sfx("pop"); }catch(e){}
+  try{ queueSave(); }catch(e){}
+  return true;
+}
+function rabbitRename83(){
+  var p=g83(); if(!p||typeof S==="undefined"||!S)return false;
+  if(!p.rabbit.adopted){ try{ toast("🐇 Adopsi kelinci dulu di Serba-Serbi."); sfx("error"); }catch(e){} return false; }
+  var cur=RABBIT_NAMES83.indexOf(p.rabbit.name);
+  p.rabbit.name=RABBIT_NAMES83[(cur+1)%RABBIT_NAMES83.length];
+  try{ toast("🐇 Kelincimu kini bernama «"+p.rabbit.name+"»!"); sfx("pop"); }catch(e){}
+  try{ queueSave(); }catch(e){}
+  return true;
+}
+function rabbitFeed83(){
+  var p=g83(); if(!p||typeof S==="undefined"||!S)return false;
+  if(!p.rabbit.adopted){ try{ toast("🐇 Belum ada kelinci untuk diberi makan."); sfx("error"); }catch(e){} return false; }
+  var d=day83();
+  if(p.rabbit.fedDay===d){ try{ toast("🐇 "+(p.rabbit.name||"Kelincimu")+" sudah makan lobak hari ini — perutnya bundar bahagia."); }catch(e){} return false; }
+  if((S.bag.lobak||0)<=0){ try{ toast("Kamu tak membawa 🥕 Lobak untuk kelincimu."); sfx("error"); }catch(e){} return false; }
+  addBag("lobak",-1);
+  p.rabbit.fedDay=d; p.rabbit.fedUntil=nowMs()+8*3600000;
+  if(!p.rabbit.woolAt)p.rabbit.woolAt=nowMs()+10*60000;
+  try{ toast("🐇 "+(p.rabbit.name||"Kelincimu")+" mengunyah lobak dengan gembira — bulunya akan tumbuh selama ia kenyang (±10 menit/helai, maks 6)."); sfx("pop"); }catch(e){}
+  try{ queueSave(); }catch(e){}
+  return true;
+}
+function rabbitCollect83(){
+  var p=g83(); if(!p||typeof S==="undefined"||!S)return false;
+  rabbitSettle83();
+  if(!p.rabbit.adopted||(p.rabbit.wool||0)<=0){ try{ toast("🐇 Belum ada bulu kelinci yang siap dipanen — beri makan lobak & tunggu bulunya tumbuh."); }catch(e){} return false; }
+  if(bagCount()>=12&&!S.bag.buluKelinci83){ try{ toast("🎒 Tas penuh (12 slot)!"); sfx("error"); }catch(e){} return false; }
+  var n=p.rabbit.wool; p.rabbit.wool=0; p.rabbit.woolTotal=(p.rabbit.woolTotal||0)+n;
+  addBag("buluKelinci83",n);
+  try{ toast("🐇 Kamu memanen Bulu Kelinci ×"+n+" dari "+(p.rabbit.name||"kelincimu")+" (jual 55 🪙/helai)!"); sfx("coin"); }catch(e){}
+  try{ queueSave(); }catch(e){}
+  return true;
+}
+
+/* ---------- (20) KONTES MANCING DESA ---------- */
+var CONTEST83_NEED=5, CONTEST83_PRIZE=180;
+function contestDay83(day){ return ((day%7)+7)%7===2; }
+function contestIsToday83(){ return contestDay83(day83()); }
+function contest83Settle(before){
+  var p=g83(); if(!p||typeof S==="undefined"||!S||!before)return 0;
+  if(!contestIsToday83())return 0;
+  var d=day83();
+  if(p.contest.day!==d)p.contest={day:d,count:0,rewarded:false,wins:p.contest.wins||0};
+  var gained=0;
+  for(var k in S.bag){ if(k.indexOf("ikan")===0)gained+=Math.max(0,(S.bag[k]||0)-(before[k]||0)); }
+  if(gained<=0)return 0;
+  p.contest.count=(p.contest.count||0)+gained;
+  if(p.contest.count>=CONTEST83_NEED&&!p.contest.rewarded){
+    p.contest.rewarded=true; p.contest.wins=(p.contest.wins||0)+1; S.coins=(S.coins||0)+CONTEST83_PRIZE;
+    try{ toast("🎣🏆 KONTES MANCING DESA DIMENANGKAN! "+CONTEST83_NEED+" ikan tertangkap hari ini — hadiah juri: +"+CONTEST83_PRIZE+" 🪙! (Kemenangan kontesmu: "+p.contest.wins+"×)",4600); sfx("coin"); }catch(e){}
+  }else{
+    try{ toast("🎣 Kontes Mancing Desa: tangkapan hari ini "+Math.min(p.contest.count,CONTEST83_NEED)+"/"+CONTEST83_NEED+" — tangkap "+CONTEST83_NEED+" ikan untuk hadiah "+CONTEST83_PRIZE+" 🪙!",3000); }catch(e){}
+  }
+  try{ queueSave(); }catch(e){}
+  return gained;
+}
+try{
+  var _doFish83=doFish;
+  doFish=function(){
+    var before=null;
+    try{ before={}; for(var k in S.bag)before[k]=S.bag[k]; }catch(e){}
+    var r=_doFish83.apply(null,arguments);
+    try{ if(before)contest83Settle(before); }catch(e){}
+    return r;
+  };
+}catch(e){}
+
+/* ---------- (22) PENGASAPAN IKAN & DAGING ---------- */
+function smokeFish83(){
+  var p=g83(); if(!p||typeof S==="undefined"||!S)return false;
+  var have=(S.bag.ikan0||0)+(S.bag.ikan1||0);
+  if(have<2){ try{ toast("🔥 Butuh 2 ikan umum (Ikan Mas Kecil / Ikan Sungai) untuk satu pengasapan."); sfx("error"); }catch(e){} return false; }
+  if((S.bag.kayu||0)<=0){ try{ toast("🔥 Butuh 1 Kayu sebagai bahan bakar pengasapan."); sfx("error"); }catch(e){} return false; }
+  if(bagCount()>=12&&!S.bag.ikanAsin83){ try{ toast("🎒 Tas penuh (12 slot)!"); sfx("error"); }catch(e){} return false; }
+  var need=2;
+  ["ikan0","ikan1"].forEach(function(id){ var take=Math.min(S.bag[id]||0,need); if(take>0){ addBag(id,-take); need-=take; } });
+  addBag("kayu",-1); addBag("ikanAsin83",1); p.smoked=(p.smoked||0)+1;
+  try{ toast("🐟🔥 Ikan diasap perlahan sampai harum — jadilah Ikan Asin Asap (jual 110 🪙)! Total pengasapanmu: "+p.smoked+"×."); sfx("coin"); }catch(e){}
+  try{ queueSave(); }catch(e){}
+  return true;
+}
+function smokeMeat83(){
+  var p=g83(); if(!p||typeof S==="undefined"||!S)return false;
+  if((S.bag.daging||0)<=0){ try{ toast("🔥 Butuh 1 Daging untuk dibuat dendeng."); sfx("error"); }catch(e){} return false; }
+  if((S.bag.kayu||0)<=0){ try{ toast("🔥 Butuh 1 Kayu sebagai bahan bakar pengasapan."); sfx("error"); }catch(e){} return false; }
+  if(bagCount()>=12&&!S.bag.dendeng83){ try{ toast("🎒 Tas penuh (12 slot)!"); sfx("error"); }catch(e){} return false; }
+  addBag("daging",-1); addBag("kayu",-1); addBag("dendeng83",1); p.smoked=(p.smoked||0)+1;
+  try{ toast("🥓 Daging diasap jadi Dendeng Asap gurih (jual 95 🪙 — daging mentah hanya 40)! Total pengasapanmu: "+p.smoked+"×."); sfx("coin"); }catch(e){}
+  try{ queueSave(); }catch(e){}
+  return true;
+}
+
+/* ---------- (42) CELENGAN BAMBU ---------- */
+var PIGGY83_CAP=10000, PIGGY83_DAILY_CAP=200;
+function piggyGain83(bal,days){ if(!(bal>0)||!(days>0))return 0; return Math.min(PIGGY83_DAILY_CAP,Math.floor(bal*0.02*days)); }
+function piggySettle83(){
+  var p=g83(); if(!p||typeof S==="undefined"||!S)return 0;
+  var d=day83(), pg=p.piggy;
+  if(pg.lastDay<0){ pg.lastDay=d; return 0; }
+  var days=d-pg.lastDay;
+  if(days<=0)return 0;
+  var gain=piggyGain83(pg.bal,days);
+  if(gain>0){
+    var room=PIGGY83_CAP-(pg.bal||0); if(room<gain)gain=Math.max(0,room);
+    pg.bal=(pg.bal||0)+gain; pg.interest=(pg.interest||0)+gain;
+    if(gain>0){ try{ toast("🐷 Celengan Bambu: bunga +"+gain+" 🪙 untuk "+days+" hari game! Saldo kini "+pg.bal+" 🪙.",3600); sfx("coin"); }catch(e){} }
+  }
+  pg.lastDay=d;
+  if(gain>0){ try{ queueSave(); }catch(e){} }
+  return gain;
+}
+function piggyDeposit83(amt){
+  var p=g83(); if(!p||typeof S==="undefined"||!S)return false;
+  piggySettle83();
+  if((S.coins||0)<amt){ try{ toast("Koin kurang — setor "+amt+" 🪙 ke celengan butuh koin tunai segitu."); sfx("error"); }catch(e){} return false; }
+  if((p.piggy.bal||0)+amt>PIGGY83_CAP){ try{ toast("🐷 Celengan penuh — saldo maksimal "+PIGGY83_CAP+" 🪙. Tarik dulu sebagian."); sfx("error"); }catch(e){} return false; }
+  S.coins-=amt; p.piggy.bal=(p.piggy.bal||0)+amt; p.piggy.deposited=(p.piggy.deposited||0)+amt;
+  try{ toast("🐷 "+amt+" 🪙 masuk Celengan Bambu — saldo "+p.piggy.bal+" 🪙, berbunga 2%/hari game."); sfx("coin"); }catch(e){}
+  try{ queueSave(); }catch(e){}
+  return true;
+}
+function piggyWithdraw83(amt){
+  var p=g83(); if(!p||typeof S==="undefined"||!S)return false;
+  piggySettle83();
+  var take=amt==="all"?(p.piggy.bal||0):Math.min(amt,p.piggy.bal||0);
+  if(take<=0){ try{ toast("🐷 Celengan kosong — setor dulu dari koin tunaimu."); }catch(e){} return false; }
+  p.piggy.bal-=take; S.coins=(S.coins||0)+take;
+  try{ toast("🐷 Kamu menarik "+take+" 🪙 dari Celengan Bambu. Saldo tersisa "+p.piggy.bal+" 🪙."); sfx("coin"); }catch(e){}
+  try{ queueSave(); }catch(e){}
+  return true;
+}
+
+/* ---------- (43) ULANG TAHUN KARAKTER ---------- */
+var BDAY83_GIFT=45, BDAY83_MAXGIFTS=3;
+function bdayOfYear83(name){ return hash83("ultah:"+String(name||"Warga"))%56; }
+function bdayYear83(){ return Math.floor(day83()/56); }
+function bdayToday83(){ if(typeof S==="undefined"||!S)return false; var dy=((day83()%56)+56)%56; return bdayOfYear83(S.name||"")===dy; }
+function bday83Apply(n){
+  var p=g83(); if(!p||typeof S==="undefined"||!S||!n||!n.name)return false;
+  if(!bdayToday83())return false;
+  var y=bdayYear83();
+  if(p.bday.year!==y){ p.bday.year=y; p.bday.gifts=0; }
+  if((p.bday.gifts||0)>=BDAY83_MAXGIFTS)return false;
+  p.bday.gifts++;
+  if(p.bday.gifts===1)p.bday.celebrated=(p.bday.celebrated||0)+1;
+  S.coins=(S.coins||0)+BDAY83_GIFT;
+  try{ toast("🎂 "+n.name+" teringat hari lahirmu! Ia menyelipkan hadiah "+BDAY83_GIFT+" 🪙 — \"Selamat ulang tahun, "+(S.name||"Warga")+"!\" (Hadiah warga hari ini: "+p.bday.gifts+"/"+BDAY83_MAXGIFTS+")",4200); sfx("coin"); }catch(e){}
+  try{ queueSave(); }catch(e){}
+  return true;
+}
+try{
+  var _talkNpc83=talkNpc;
+  talkNpc=function(n){
+    var r=_talkNpc83.apply(null,arguments);
+    try{ bday83Apply(n); }catch(e){}
+    return r;
+  };
+}catch(e){}
+var BDAY83_NPCS=["Liu Bei","Sun Shangxiang","Zhang Fei","Mei-Lin","Zhuge Liang","Bibi Lan"];
+function bdayUpcoming83(){
+  var dy=((day83()%56)+56)%56, out=[];
+  BDAY83_NPCS.forEach(function(nm){ var b=bdayOfYear83(nm); var inDays=(b-dy+56)%56; out.push({name:nm,inDays:inDays}); });
+  out.sort(function(a,b){ return a.inDays-b.inDays; });
+  return out.slice(0,3);
+}
+
+/* ---------- (74) MIMPI SAAT TIDUR ---------- */
+var DREAMS83=[
+  {icon:"🧘",kind:"qi",text:"Kamu bermimpi meditasi di puncak Kuil di Atas Awan — napasmu menyatu dengan kabut fajar."},
+  {icon:"🪙",kind:"koin",text:"Kamu bermimpi menemukan kantong koin tua terkubur di bawah pohon persik desa."},
+  {icon:"🌿",kind:"energi",text:"Kamu bermimpi berbaring di padang bunga yang tak bertepi — tubuhmu terasa ringan sekali."},
+  {icon:"🫐",kind:"beri",text:"Kamu bermimpi memetik beri biru sebesar kepalan tangan di semak bercahaya."},
+  {icon:"🌸",kind:"bunga",text:"Kamu bermimpi hujan kelopak bunga turun perlahan di atas seluruh desa."}
+];
+function dreamPick83(rnd){ return DREAMS83[Math.floor(Math.max(0,Math.min(0.999999,rnd))*DREAMS83.length)]; }
+function dream83Apply(){
+  var p=g83(); if(!p||typeof S==="undefined"||!S)return null;
+  var d=day83();
+  if(p.dream.day===d)return null;
+  var dr=dreamPick83(Math.random());
+  p.dream.day=d; p.dream.total=(p.dream.total||0)+1; p.dream.last=dr.icon+" "+dr.text;
+  var bonus="";
+  try{
+    if(dr.kind==="qi"&&S.cult){ S.cult.qi=(S.cult.qi||0)+12; bonus=" (+12 Qi)"; }
+    else if(dr.kind==="koin"){ S.coins=(S.coins||0)+35; bonus=" (+35 🪙 ditemukan di bawah bantal!)"; }
+    else if(dr.kind==="energi"){ S.energy=Math.min(maxEnergy(),(S.energy||0)+15); bonus=" (+15 energi)"; }
+    else if(dr.kind==="beri"){ if(bagCount()<12||S.bag.beri)addBag("beri",2); bonus=" (+2 Beri di keranjang pintu)"; }
+    else if(dr.kind==="bunga"){ if(bagCount()<12||S.bag.bunga)addBag("bunga",2); bonus=" (+2 Bunga di ambang jendela)"; }
+  }catch(e){}
+  try{ toast("🌙 MIMPI #"+p.dream.total+": "+dr.text+bonus,5200); }catch(e){}
+  try{ queueSave(); }catch(e){}
+  return dr;
+}
+try{
+  var _openSleep83=openSleep;
+  openSleep=function(){
+    var wasSleeping=false; try{ wasSleeping=!!(typeof S!=="undefined"&&S&&S.sleeping); }catch(e){}
+    var r=_openSleep83.apply(null,arguments);
+    try{ if(!wasSleeping&&typeof S!=="undefined"&&S&&S.sleeping)dream83Apply(); }catch(e){}
+    return r;
+  };
+}catch(e){}
+
+/* ---------- (78) HARTA KARUN TERKUBUR ---------- */
+function treasureSpot83(day){
+  var cx=SX+(((day*37)%121)-60), cy=SY+(((day*91)%121)-60);
+  for(var r=0;r<=45;r++){
+    for(var dx=-r;dx<=r;dx++){
+      for(var dy=-r;dy<=r;dy++){
+        if(Math.max(Math.abs(dx),Math.abs(dy))!==r)continue;
+        var x=cx+dx, y=cy+dy;
+        if(x<2||y<2||x>=TW-2||y>=TH-2)continue;
+        var k=null; try{ k=tileKind(x,y); }catch(e){ continue; }
+        if(k==="grass"||k==="flower")return {x:x,y:y};
+      }
+    }
+  }
+  return null;
+}
+function treasureEnsure83(){
+  var p=g83(); if(!p)return null;
+  var d=day83();
+  if(p.treasure.day!==d){
+    var spot=treasureSpot83(d);
+    p.treasure.day=d; p.treasure.dug=false;
+    p.treasure.x=spot?spot.x:-1; p.treasure.y=spot?spot.y:-1;
+  }
+  if(p.treasure.x<0)return null;
+  return p.treasure;
+}
+function treasureReward83(day){ return 90+(((day*29)%111+111)%111); }
+function digTreasure83(){
+  var p=g83(); if(!p||typeof S==="undefined"||!S)return false;
+  var tr=treasureEnsure83();
+  if(!tr||tr.dug){ try{ toast("🗺️ Harta hari ini sudah digali — titik baru muncul besok."); }catch(e){} return false; }
+  if((S.energy||0)<4){ try{ toast("⛏️ Energi kurang untuk menggali (butuh 4)."); sfx("error"); }catch(e){} return false; }
+  S.energy-=4; tr.dug=true; tr.total=(tr.total||0)+1;
+  var reward=treasureReward83(day83());
+  S.coins=(S.coins||0)+reward;
+  try{ toast("🗺️💰 KENA! Di bawah tanah ini terkubur peti tua berisi "+reward+" 🪙! Total hartamu tergali: "+tr.total+"×. Titik baru muncul besok.",4600); sfx("coin"); }catch(e){}
+  try{ queueSave(); }catch(e){}
+  return true;
+}
+function treasureHint83(){
+  var p=g83(); if(!p||typeof S==="undefined"||!S)return "Masuk dunia dulu ya.";
+  var tr=treasureEnsure83();
+  if(!tr)return "Peta harta hari ini buram — coba lagi besok.";
+  if(tr.dug)return "Harta hari ini SUDAH digali ("+(tr.total||0)+"× seumur main). Titik baru muncul besok.";
+  var ptx=Math.floor(S.x/TS), pty=Math.floor((S.y+6)/TS);
+  var dx=tr.x-ptx, dy=tr.y-pty, dist=Math.abs(dx)+Math.abs(dy);
+  var band=dist<15?"sangat dekat — gali di sekitarmu!":(dist<40?"dekat":(dist<80?"cukup jauh":"jauh — tempuh perjalanan kecil"));
+  var arah=(dy<0?"utara":(dy>0?"selatan":""))+((dy!==0&&dx!==0)?"–":"")+(dx<0?"barat":(dx>0?"timur":""));
+  if(dist===0)arah="tepat di kakimu";
+  return "Titik harta terasa "+band+" (±"+dist+" petak ke "+arah+" dari posisimu). Berdiri menghadap petaknya & tekan ⛏️ Gali Harta.";
+}
+try{
+  var _ca83=currentAction;
+  currentAction=function(){
+    try{
+      if(typeof S!=="undefined"&&S&&!S.inHome&&!S.inDun&&!S.inScene&&!S.inAula){
+        var tr=treasureEnsure83();
+        if(tr&&!tr.dug){
+          var f=facedTile();
+          if(f&&f.x===tr.x&&f.y===tr.y)return {id:"treasure83",label:"⛏️ Gali Harta",hint:"Tanah di sini terasa berbeda… gali untuk membuka harta karun hari ini (−4 energi)",fn:function(){ digTreasure83(); }};
+        }
+      }
+    }catch(e){}
+    return _ca83.apply(null,arguments);
+  };
+}catch(e){}
+try{
+  var _lm83=drawLandmarks;
+  drawLandmarks=function(camX,camY,t){
+    _lm83.apply(null,arguments);
+    try{
+      var p=g83(); if(!p)return;
+      var tr=treasureEnsure83();
+      if(tr&&!tr.dug){
+        var cx=tr.x*TS-camX+TS/2, cy=tr.y*TS-camY+TS/2;
+        if(cx>-60&&cx<VWv+60&&cy>-60&&cy<VHv+60){
+          var pulse=2+Math.sin((t||0)/280)*1.4;
+          px(cx-1.5,cy-8-pulse,3,16+2*pulse,"rgba(255,205,80,.85)");
+          px(cx-8-pulse,cy-1.5,16+2*pulse,3,"rgba(255,205,80,.85)");
+          px(cx-2.5,cy-2.5,5,5,"#fff3c4");
+        }
+      }
+    }catch(e){}
+  };
+}catch(e){}
+
+/* ---------- panel Pot Bunga & hub Serba-Serbi PATCH 83 ---------- */
+function sheet83Render(kind){
+  curSheet=kind;
+  var B=$("sheetBody"), html="";
+  if(kind==="pot83")html=pot83Html();
+  B.innerHTML=html;
+  $("sheet").classList.add("open");
+}
+function hub83Html(){
+  var p=g83(); if(!p||typeof S==="undefined"||!S)return "";
+  rabbitSettle83(); piggySettle83();
+  var h="<h3>🌾 Gelombang 200 Bagian 7 (PATCH 83)</h3>";
+  h+='<div class="row"><div class="grow"><div class="t">🪴 Pot Bunga Jendela (#15)</div><div class="d">Pot aktif: <b>'+p.pots.length+'/3</b> · mekar: <b>'+potBlooming83()+'</b> · total buket dipanen: <b>'+(p.blooms||0)+'</b> · 💐 di tas: ×'+(S.bag.buketWangi83||0)+'<br>Hadapi Pot Bunga Jendela di rumahmu untuk menanam & memanen.</div></div><button class="btn" data-open83="pot83">Buka Pot 🪴</button></div>';
+  if(!p.rabbit.adopted)h+='<div class="row"><div class="grow"><div class="t">🐇 Kelinci Peliharaan (#17)</div><div class="d">Adopsi kelinci kavling: beri makan lobak tiap hari, bulunya tumbuh & bisa dipanen jadi Bulu Kelinci (55 🪙).</div></div><button class="btn jade" data-act83="rabbitadopt">Adopsi '+RABBIT83_PRICE+' 🪙</button></div>';
+  else h+='<div class="row"><div class="grow"><div class="t">🐇 Kelinci — «'+esc(p.rabbit.name||"Kelinci")+'» (#17)</div><div class="d">Bulu siap panen: <b>'+(p.rabbit.wool||0)+'/6</b> · total dipanen: <b>'+(p.rabbit.woolTotal||0)+'</b> · 🐇 Bulu Kelinci di tas: ×'+(S.bag.buluKelinci83||0)+(p.rabbit.fedDay===day83()?' · <b>sudah makan lobak hari ini</b>':' · belum makan hari ini')+'</div></div><button class="btn jade" data-act83="rabbitfeed">🥕 Beri Lobak</button>'+((p.rabbit.wool||0)>0?'<button class="btn jade" data-act83="rabbitcollect">Panen Bulu 🐇</button>':"")+'<button class="btn" data-act83="rabbitrename">✏️ Ganti Nama</button></div>';
+  var ctd=contestIsToday83(), cc=(p.contest.day===day83())?p.contest:null;
+  h+='<div class="row"><div class="grow"><div class="t">🎣 Kontes Mancing Desa (#20)</div><div class="d">'+(ctd?('🏆 <b>HARI INI HARI KONTES!</b> Tangkapanmu: <b>'+(cc?cc.count:0)+'/'+CONTEST83_NEED+'</b>'+(cc&&cc.rewarded?' · <b>hadiah '+CONTEST83_PRIZE+' 🪙 sudah kau menangkan!</b>':' · tangkap '+CONTEST83_NEED+' ikan di perairan mana pun untuk '+CONTEST83_PRIZE+' 🪙')):('Kontes berikutnya dalam <b>'+(((2-((day83()%7)+7)%7)+7)%7)+' hari game</b> — hadir tiap hari ke-2 siklus 7 hari.'))+' Kemenangan kontesmu: <b>'+(p.contest.wins||0)+'×</b>.</div></div></div>';
+  h+='<div class="row"><div class="grow"><div class="t">🔥 Pengasapan Ikan & Daging (#22)</div><div class="d">Total pengasapanmu: <b>'+(p.smoked||0)+'×</b> · 🐟🔥 Ikan Asin Asap di tas: ×'+(S.bag.ikanAsin83||0)+' (110 🪙) · 🥓 Dendeng Asap: ×'+(S.bag.dendeng83||0)+' (95 🪙)<br>2 ikan umum + 1 kayu → Ikan Asin Asap · 1 daging + 1 kayu → Dendeng Asap.</div></div><button class="btn jade" data-act83="smokefish">🐟 Asap Ikan</button><button class="btn jade" data-act83="smokemeat">🥓 Asap Daging</button></div>';
+  h+='<div class="row"><div class="grow"><div class="t">🐷 Celengan Bambu (#42)</div><div class="d">Saldo celengan: <b>'+(p.piggy.bal||0)+' 🪙</b> / '+PIGGY83_CAP+' · bunga diterima seumur main: <b>'+(p.piggy.interest||0)+' 🪙</b> · total pernah disetor: '+(p.piggy.deposited||0)+' 🪙<br>Bunga 2% per hari game (maks +'+PIGGY83_DAILY_CAP+' 🪙/hari) — dihitung otomatis tiap hari berganti.</div></div><button class="btn jade" data-act83="dep100">Setor 100 🪙</button><button class="btn jade" data-act83="dep500">Setor 500 🪙</button><button class="btn" data-act83="wd100">Tarik 100 🪙</button><button class="btn" data-act83="wdall">Tarik Semua</button></div>';
+  var bdayIn=((bdayOfYear83(S.name||"")-(((day83()%56)+56)%56))+56)%56;
+  h+='<div class="row"><div class="grow"><div class="t">🎂 Ulang Tahun Karakter (#43)</div><div class="d">'+(bdayToday83()?('🎉 <b>HARI INI ULANG TAHUNMU!</b> Sapa warga desa — 3 warga pertama memberi hadiah '+BDAY83_GIFT+' 🪙 (terklaim: '+(p.bday.year===bdayYear83()?(p.bday.gifts||0):0)+'/'+BDAY83_MAXGIFTS+').'):('Ulang tahunmu berikutnya dalam <b>'+bdayIn+' hari game</b> (tiap tahun game 56 hari).'))+' Perayaan seumur main: <b>'+(p.bday.celebrated||0)+'×</b>.<br>🎂 Ulang tahun warga terdekat: '+bdayUpcoming83().map(function(u){ return esc(u.name)+(u.inDays===0?" (HARI INI!)":(" ("+u.inDays+" hari lagi)")); }).join(" · ")+'</div></div></div>';
+  h+='<div class="row"><div class="grow"><div class="t">🌙 Mimpi Saat Tidur (#74)</div><div class="d">Total mimpi berfaedah: <b>'+(p.dream.total||0)+'</b>'+(p.dream.last?('<br>Mimpi terakhirmu: '+esc(p.dream.last)):'<br>Tidurlah di kasur mana pun — mimpi berfaedah bisa datang 1× per hari (Qi / koin / energi / bekal).')+'</div></div></div>';
+  var tr=treasureEnsure83();
+  h+='<div class="row"><div class="grow"><div class="t">🗺️ Harta Karun Terkubur (#78)</div><div class="d">Total harta tergali: <b>'+(tr?(tr.total||0):0)+'×</b><br>'+esc(treasureHint83())+'</div></div></div>';
+  return h;
+}
+try{
+  var _hub82_83=g48HubHtml;
+  g48HubHtml=function(){ var h=_hub82_83.apply(null,arguments); try{ h+=hub83Html(); }catch(e){} return h; };
+}catch(e){}
+try{
+  var _os83=openSheet;
+  openSheet=function(kind){
+    if(kind==="pot83"){ sheet83Render(kind); return; }
+    return _os83.apply(null,arguments);
+  };
+}catch(e){}
+try{
+  var _cah83=currentActionHome;
+  currentActionHome=function(){
+    var a=_cah83.apply(null,arguments);
+    try{
+      if(typeof HOME!=="undefined"&&HOME&&!HOME.visit&&!HOME.tata){
+        var f=facedHomeTile();
+        if(f&&f.furn&&f.furn.i==="potBunga83")return {id:"pot83",label:"🪴 Pot Bunga",hint:"Pot Bunga Jendela — tanam bunga & panen Buket Wangi",fn:function(){ openSheet("pot83"); }};
+      }
+    }catch(e){}
+    return a;
+  };
+}catch(e){}
+function refreshSheet83(){ try{ if(typeof curSheet!=="undefined"&&curSheet)openSheet(curSheet); }catch(e){} }
+try{
+  document.addEventListener("click",function(e){
+    var t=e.target&&e.target.closest?e.target:null; if(!t)return;
+    var b;
+    if((b=t.closest("[data-open83]"))){ openSheet(b.getAttribute("data-open83")); return; }
+    if((b=t.closest("[data-pot83]"))){ var pa=b.getAttribute("data-pot83"); var okP=(pa==="collect")?potCollect83():potPlant83(); if(okP)refreshSheet83(); return; }
+    if((b=t.closest("[data-act83]"))){ var act=b.getAttribute("data-act83"); var okA=false;
+      if(act==="rabbitadopt")okA=rabbitAdopt83(); else if(act==="rabbitfeed")okA=rabbitFeed83(); else if(act==="rabbitcollect")okA=rabbitCollect83(); else if(act==="rabbitrename")okA=rabbitRename83();
+      else if(act==="smokefish")okA=smokeFish83(); else if(act==="smokemeat")okA=smokeMeat83();
+      else if(act==="dep100")okA=piggyDeposit83(100); else if(act==="dep500")okA=piggyDeposit83(500);
+      else if(act==="wd100")okA=piggyWithdraw83(100); else if(act==="wdall")okA=piggyWithdraw83("all");
+      if(okA)refreshSheet83(); return; }
+  },true);
+}catch(e){}
+
+/* Bukti di dalam build: kedelapan pekerjaan PATCH 83 terpasang. */
+window.__p83Proof={
+  ver:PATCH_VER,
+  pot:typeof potPlant83==="function"&&typeof potCollect83==="function"&&!!(typeof FURN!=="undefined"&&FURN.potBunga83)&&priceOf("buketWangi83")===120,
+  rabbit:typeof rabbitAdopt83==="function"&&typeof rabbitFeed83==="function"&&typeof rabbitCollect83==="function"&&RABBIT83_PRICE===400&&priceOf("buluKelinci83")===55,
+  contest:typeof contest83Settle==="function"&&contestDay83(2)===true&&contestDay83(9)===true&&contestDay83(0)===false&&contestDay83(3)===false&&CONTEST83_PRIZE===180,
+  smoke:typeof smokeFish83==="function"&&typeof smokeMeat83==="function"&&priceOf("ikanAsin83")===110&&priceOf("dendeng83")===95,
+  piggy:typeof piggyDeposit83==="function"&&typeof piggyWithdraw83==="function"&&piggyGain83(1000,1)===20&&piggyGain83(10000,3)===200&&piggyGain83(0,5)===0,
+  bday:typeof bday83Apply==="function"&&bdayOfYear83("Uji")>=0&&bdayOfYear83("Uji")<56&&bdayOfYear83("Uji")===bdayOfYear83("Uji")&&BDAY83_GIFT===45,
+  dream:typeof dream83Apply==="function"&&DREAMS83.length===5&&dreamPick83(0).kind==="qi"&&dreamPick83(0.99).kind==="bunga",
+  treasure:typeof digTreasure83==="function"&&typeof treasureSpot83==="function"&&(function(){ var a=treasureSpot83(5), b=treasureSpot83(5); return !!a&&!!b&&a.x===b.x&&a.y===b.y; })()&&treasureReward83(0)===90,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
 /* ================= SUITE REGRESI HEADLESS PATCH 82 =================
    Pola sama seperti suite 52–81: TANPA timer pemicu & menolak jalan tanpa
    gerbang ganda pengembang (suite52Allowed) — di build live suite ini tidak
@@ -42795,6 +43313,207 @@ window.__patch82TestRun=function(){
     return finish82();
   }catch(e){
     parts.push("error:"+(e&&e.message)); ok=false; regresi82(); return finish82();
+  }
+};
+</script>
+<script>
+"use strict";
+/* ================= SUITE REGRESI HEADLESS PATCH 83 =================
+   Pola sama seperti suite 52–82: TANPA timer pemicu & menolak jalan tanpa
+   gerbang ganda pengembang (suite52Allowed) — di build live suite ini tidak
+   pernah jalan sendiri & tidak menyentuh database asli. */
+window.__patch83TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch83Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevStarted, prevSheet, prevPW, prevPR, prevAW, prevRnd, prevDay;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevSheet=curSheet; prevPW=profileWrite; prevPR=presenceWrite; prevAW=announceWorld; prevRnd=Math.random; prevDay=gameDayNum; }catch(e){}
+  try{ profileWrite=function(){}; presenceWrite=function(){}; announceWorld=function(){}; }catch(e){}
+  function finish83(){
+    try{ S=prevS; fbOk=prevFbOk; started=prevStarted; curSheet=prevSheet; profileWrite=prevPW; presenceWrite=prevPR; announceWorld=prevAW; Math.random=prevRnd; gameDayNum=prevDay; if(S){ S.sleeping=false; S.inDun=false; S.inHome=false; } }catch(e){}
+    try{ $("sleepOv").classList.remove("open"); }catch(e){}
+    try{ clearTimeout(saveTimer); }catch(e){}
+    try{ closeSheet(); }catch(e){}
+    window.__patch83Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 83 (Gelombang 200 Bagian 7): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  function regresi83(){
+    ck("regresi-82-gelombang6",!!window.__p82Proof&&window.__p82Proof.ver>=82&&typeof horseFeed82==="function"&&typeof swapPost82==="function");
+    ck("regresi-81-bangunan-kota",!!window.__p81Proof&&window.__p81Proof.ver>=81&&typeof kb81Plaque==="function"&&typeof kb81Enter==="function");
+    ck("regresi-80-penataan-ui",!!window.__p80Proof&&window.__p80Proof.ver>=80&&typeof tidy80==="function");
+    ck("regresi-79-kustomisasi",!!window.__p79Proof&&window.__p79Proof.ver>=79&&typeof applyLook79==="function"&&LOOKCOST74===0);
+    ck("regresi-78-gelombang5",!!window.__p78Proof&&window.__p78Proof.ver>=78&&typeof rackPlant78==="function"&&typeof annivCheck78==="function");
+    ck("regresi-77-kelas-komunitas",!!window.__p77Proof&&window.__p77Proof.ver>=77&&typeof setClass77==="function"&&typeof waBtn77Html==="function");
+    ck("regresi-76-penyembuhan-profil",!!window.__p76Proof&&window.__p76Proof.ver>=76&&typeof profileHeal76==="function");
+    ck("regresi-75-animasi",!!window.__p75Proof&&window.__p75Proof.ver>=75&&typeof runF75==="function");
+    ck("regresi-74-variasi-karakter",!!window.__p74Proof&&window.__p74Proof.ver>=74&&typeof applyLook74==="function");
+    ck("regresi-73-gelombang4",!!window.__p73Proof&&window.__p73Proof.ver>=73&&typeof makeFlood73==="function"&&typeof joinClub73==="function");
+    ck("regresi-72-visual",!!window.__p72Proof&&window.__p72Proof.ver>=72&&typeof drawOreNode72==="function");
+    ck("regresi-71-gelombang3",!!window.__p71Proof&&window.__p71Proof.ver>=71&&typeof crossbreed71==="function");
+    ck("regresi-70-alignment3",!!window.__p70Proof&&window.__p70Proof.ver>=70&&typeof doExtort70==="function"&&typeof sikap70==="function");
+    ck("regresi-69-skill-alignment",!!window.__p69Proof&&window.__p69Proof.ver>=69&&typeof learnSkill69==="function");
+    ck("regresi-68-bengkel-bijih",!!window.__p68Proof&&window.__p68Proof.ver>=68&&typeof forgeMatCount68==="function");
+    ck("regresi-67-kos-empang",!!window.__p67Proof&&window.__p67Proof.ver>=67&&typeof kosEmpangAction67==="function");
+    ck("regresi-66-interaksi",!!window.__p66Proof&&window.__p66Proof.ver>=66&&typeof tgt66Scan==="function");
+    ck("regresi-65-stabilisasi2",!!window.__p65Proof&&window.__p65Proof.ver>=65&&typeof chunk65==="function");
+    ck("regresi-64-stabilisasi",!!window.__p64Proof&&typeof bootDefer64==="function");
+    ck("regresi-63-tungku",typeof tungkuNear63==="function"&&!!window.__p63Proof);
+    ck("regresi-62-alignment",typeof alignTier62==="function"&&!!window.__p62Proof);
+    ck("regresi-61-pohon-kompos",typeof g61==="function"&&typeof doCraft61==="function"&&!!window.__p61Proof);
+    ck("regresi-60-crafting-pagar",typeof doCraft60==="function"&&typeof ff60CanPlace==="function");
+    ck("regresi-59-gerbang",typeof plotGateAt==="function");
+    ck("regresi-58-watchdog",typeof trace58==="function"&&typeof wd58Tick==="function");
+    ck("regresi-57-penyembuh-lama",typeof plotHeal57==="function"&&typeof nameCheck57==="function");
+    ck("regresi-56-fondasi",typeof isSolid==="function"&&typeof currentAction==="function"&&typeof openSheet==="function"&&typeof talkNpc==="function");
+    ck("bukti-p83-terpasang",!!window.__p83Proof&&window.__p83Proof.ver>=83&&window.__p83Proof.pot===true&&window.__p83Proof.rabbit===true&&window.__p83Proof.contest===true&&window.__p83Proof.smoke===true&&window.__p83Proof.piggy===true&&window.__p83Proof.bday===true&&window.__p83Proof.dream===true&&window.__p83Proof.treasure===true);
+  }
+  try{
+    /* (A) versi & catatan rilis */
+    ck("versi-naik-83",PATCH_VER>=83&&PATCH_NOTES_LATEST===PATCH_NOTES_LATEST83);
+    ck("catatan-rilis-maks-5",PATCH_NOTES_LATEST83.length>=1&&PATCH_NOTES_LATEST83.length<=5);
+
+    try{ fbOk=false; }catch(e){}
+    started=true;
+    S=defaultState(); S.name="Petani Uji83"; S.faction="Shu"; S.coins=5000; S.energy=100; S.level=5; S._loaded=true;
+    S.x=SX*TS+20; S.y=SY*TS+20; S.dir="down"; S.inHome=false; S.inDun=false; S.sleeping=false;
+    if(!S.cult)S.cult={qi:0,realm:0,medTotal:0};
+    var p=g83();
+    ck("state-p83-rapi",!!p&&Array.isArray(p.pots)&&!!p.rabbit&&!!p.contest&&!!p.piggy&&!!p.bday&&!!p.dream&&!!p.treasure);
+
+    /* (B) #15 POT BUNGA JENDELA */
+    ck("pot-furnitur-terdaftar",!!FURN.potBunga83&&FURN.potBunga83.price===260);
+    ck("pot-tanam-tanpa-bunga-ditolak",potPlant83()===false&&p.pots.length===0);
+    S.bag.bunga=2;
+    ck("pot-tanam",potPlant83()===true&&p.pots.length===1&&(S.bag.bunga||0)===1);
+    ck("pot-belum-mekar",potBlooming83()===0&&potCollect83()===false);
+    p.pots[0].ready=nowMs()-1000;
+    ck("pot-mekar",potBlooming83()===1);
+    ck("pot-panen-buket",potCollect83()===true&&(S.bag.buketWangi83||0)===1&&p.blooms===1);
+    ck("pot-panen-dobel-ditolak",potCollect83()===false&&(S.bag.buketWangi83||0)===1);
+    ck("pot-buket-harga-nama",priceOf("buketWangi83")===120&&itemName("buketWangi83").indexOf("Buket Wangi")>=0);
+    p.pots[0].until=nowMs()-1000; potSettle83();
+    ck("pot-layu-24jam-hilang",p.pots.length===0);
+    ck("pot-html-tampil",pot83Html().indexOf("Pot Bunga Jendela")>=0);
+
+    /* (C) #17 KELINCI */
+    S.coins=5000;
+    ck("kelinci-makan-tanpa-adopsi-ditolak",rabbitFeed83()===false);
+    ck("kelinci-adopsi",rabbitAdopt83()===true&&p.rabbit.adopted===1&&S.coins===5000-RABBIT83_PRICE&&RABBIT_NAMES83.indexOf(p.rabbit.name)>=0);
+    ck("kelinci-adopsi-dobel-ditolak",rabbitAdopt83()===false&&S.coins===5000-RABBIT83_PRICE);
+    var rnm=p.rabbit.name; rabbitRename83();
+    ck("kelinci-ganti-nama-berputar",p.rabbit.name!==rnm&&RABBIT_NAMES83.indexOf(p.rabbit.name)>=0);
+    S.bag.lobak=2;
+    ck("kelinci-beri-lobak",rabbitFeed83()===true&&(S.bag.lobak||0)===1&&p.rabbit.fedDay===day83());
+    ck("kelinci-makan-dobel-sehari-ditolak",rabbitFeed83()===false&&(S.bag.lobak||0)===1);
+    p.rabbit.woolAt=nowMs()-1000;
+    rabbitSettle83();
+    ck("kelinci-bulu-tumbuh",p.rabbit.wool>=1);
+    var woolN=p.rabbit.wool;
+    ck("kelinci-panen-bulu",rabbitCollect83()===true&&(S.bag.buluKelinci83||0)===woolN&&p.rabbit.wool===0&&p.rabbit.woolTotal===woolN);
+    ck("kelinci-panen-kosong-ditolak",rabbitCollect83()===false);
+    ck("kelinci-bulu-harga",priceOf("buluKelinci83")===55);
+
+    /* (D) #20 KONTES MANCING */
+    gameDayNum=function(){ return 2; };
+    S.bag.ikan0=0;
+    var beforeC={}; for(var k1 in S.bag)beforeC[k1]=S.bag[k1];
+    S.bag.ikan0=3;
+    ck("kontes-3-ikan-tercatat",contest83Settle(beforeC)===3&&p.contest.count===3&&p.contest.rewarded===false);
+    S.coins=1000;
+    var beforeC2={}; for(var k2 in S.bag)beforeC2[k2]=S.bag[k2];
+    S.bag.ikan1=2;
+    ck("kontes-5-ikan-menang-180",contest83Settle(beforeC2)===2&&p.contest.rewarded===true&&p.contest.wins===1&&S.coins===1000+CONTEST83_PRIZE);
+    var beforeC3={}; for(var k3 in S.bag)beforeC3[k3]=S.bag[k3];
+    S.bag.ikan2=4;
+    ck("kontes-hadiah-sekali-sehari",contest83Settle(beforeC3)===4&&S.coins===1000+CONTEST83_PRIZE);
+    gameDayNum=function(){ return 3; };
+    var beforeC4={}; for(var k4 in S.bag)beforeC4[k4]=S.bag[k4];
+    S.bag.ikan0=9;
+    ck("kontes-hari-biasa-tak-tercatat",contest83Settle(beforeC4)===0);
+    gameDayNum=prevDay;
+    ck("kontes-pola-hari",contestDay83(2)===true&&contestDay83(9)===true&&contestDay83(16)===true&&contestDay83(0)===false&&contestDay83(5)===false);
+
+    /* (E) #22 PENGASAPAN */
+    S.bag.ikan0=1; S.bag.ikan1=1; S.bag.kayu=2; S.bag.daging=1;
+    ck("asap-ikan-jadi",smokeFish83()===true&&(S.bag.ikanAsin83||0)===1&&(S.bag.ikan0||0)===0&&(S.bag.ikan1||0)===0&&(S.bag.kayu||0)===1&&p.smoked===1);
+    ck("asap-ikan-bahan-kurang-ditolak",smokeFish83()===false&&p.smoked===1);
+    ck("asap-daging-jadi",smokeMeat83()===true&&(S.bag.dendeng83||0)===1&&(S.bag.daging||0)===0&&(S.bag.kayu||0)===0&&p.smoked===2);
+    ck("asap-harga",priceOf("ikanAsin83")===110&&priceOf("dendeng83")===95&&priceOf("dendeng83")>priceOf("daging"));
+
+    /* (F) #42 CELENGAN BAMBU */
+    S.coins=2000; p.piggy.bal=0; p.piggy.lastDay=day83();
+    ck("celengan-setor-100",piggyDeposit83(100)===true&&p.piggy.bal===100&&S.coins===1900);
+    ck("celengan-setor-500",piggyDeposit83(500)===true&&p.piggy.bal===600&&S.coins===1400);
+    ck("celengan-setor-uang-kurang-ditolak",piggyDeposit83(10000)===false&&p.piggy.bal===600);
+    ck("celengan-bunga-rumus",piggyGain83(600,1)===12&&piggyGain83(600,0)===0&&piggyGain83(10000,10)===200);
+    var realDay=day83();
+    gameDayNum=function(){ return realDay+2; };
+    ck("celengan-bunga-2-hari",piggySettle83()===24&&p.piggy.bal===624&&p.piggy.interest===24);
+    gameDayNum=prevDay;
+    ck("celengan-tarik-100",piggyWithdraw83(100)===true&&p.piggy.bal===524&&S.coins===1500);
+    ck("celengan-tarik-semua",piggyWithdraw83("all")===true&&p.piggy.bal===0&&S.coins===2024);
+    ck("celengan-tarik-kosong-ditolak",piggyWithdraw83(100)===false);
+
+    /* (G) #43 ULANG TAHUN */
+    var bdayTarget=bdayOfYear83(S.name);
+    gameDayNum=function(){ return bdayTarget; };
+    ck("ultah-hari-ini-benar",bdayToday83()===true);
+    S.coins=1000;
+    ck("ultah-hadiah-pertama",bday83Apply({name:"Liu Bei"})===true&&S.coins===1000+BDAY83_GIFT&&p.bday.celebrated===1);
+    bday83Apply({name:"Sun Shangxiang"}); bday83Apply({name:"Zhang Fei"});
+    ck("ultah-3-hadiah-penuh",S.coins===1000+3*BDAY83_GIFT&&p.bday.gifts===3);
+    ck("ultah-hadiah-keempat-ditolak",bday83Apply({name:"Mei-Lin"})===false&&S.coins===1000+3*BDAY83_GIFT);
+    gameDayNum=function(){ return (bdayTarget+1)%56; };
+    ck("ultah-bukan-hari-lain",bdayToday83()===false&&bday83Apply({name:"Liu Bei"})===false);
+    gameDayNum=prevDay;
+    ck("ultah-kalender-warga",bdayUpcoming83().length===3);
+
+    /* (H) #74 MIMPI SAAT TIDUR */
+    Math.random=function(){ return 0; };
+    var qiBefore=(S.cult&&S.cult.qi)||0;
+    var dr=dream83Apply();
+    ck("mimpi-qi-tergambar",!!dr&&dr.kind==="qi"&&p.dream.total===1&&((S.cult&&S.cult.qi)||0)===qiBefore+12);
+    ck("mimpi-sekali-sehari",dream83Apply()===null&&p.dream.total===1);
+    Math.random=function(){ return 0.3; };
+    ck("mimpi-pilihan-tabel",dreamPick83(0.3).kind==="koin"&&dreamPick83(0).kind==="qi"&&dreamPick83(0.999).kind==="bunga"&&DREAMS83.length===5);
+    Math.random=prevRnd;
+    p.dream.day=-1; S.energy=1; S.sleeping=false;
+    openSleep();
+    ck("mimpi-terpicu-saat-tidur",S.sleeping===true&&p.dream.total===2);
+    S.sleeping=false;
+    try{ $("sleepOv").classList.remove("open"); }catch(e){}
+
+    /* (I) #78 HARTA KARUN */
+    var spot=treasureSpot83(day83());
+    ck("harta-titik-deterministik",!!spot&&spot.x===treasureSpot83(day83()).x&&spot.y===treasureSpot83(day83()).y);
+    var tr=treasureEnsure83();
+    ck("harta-state-hari-ini",!!tr&&tr.day===day83()&&tr.x===spot.x&&tr.y===spot.y&&tr.dug===false);
+    S.energy=100; S.coins=1000;
+    S.x=tr.x*TS+1; S.y=(tr.y-1)*TS; S.dir="down"; S.inHome=false; S.inDun=false;
+    var act=null; try{ act=currentAction(); }catch(e){}
+    ck("harta-tombol-gali-muncul",!!act&&act.id==="treasure83");
+    var rewardExp=treasureReward83(day83());
+    if(act&&act.fn)act.fn();
+    ck("harta-tergali-berhadiah",tr.dug===true&&tr.total===1&&S.coins===1000+rewardExp&&S.energy===96);
+    ck("harta-gali-dobel-ditolak",digTreasure83()===false&&S.coins===1000+rewardExp);
+    ck("harta-petunjuk-tampil",treasureHint83().indexOf("SUDAH digali")>=0);
+    S.x=SX*TS+20; S.y=SY*TS+20;
+
+    /* (J) UI: hub & panel 83 */
+    openSheet("serba");
+    ck("hub83-tampil-di-serba",($("sheetBody").innerHTML||"").indexOf("Gelombang 200 Bagian 7")>=0);
+    openSheet("pot83");
+    ck("panel-pot-terbuka",($("sheetBody").innerHTML||"").indexOf("Pot Bunga Jendela")>=0);
+
+    regresi83();
+    return finish83();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false; regresi83(); return finish83();
   }
 };
 </script>
