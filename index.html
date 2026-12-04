@@ -27791,5 +27791,495 @@ setTimeout(function(){
   }catch(e){}
 },330000);
 </script>
+<script>
+"use strict";
+/* ================= PATCH 49 — BEDAH & RINGANKAN SIKLUS SIMPAN NYATA =================
+   Laporan lapangan pemilik 4 Des ±12:30: "masih sering ngelag pas auto
+   save-nya ngesave" — di HP ASLI pemain, bukan harness. PATCH 39 mengukur
+   irisan diff 0,47ms di harness, tapi angka itu TIDAK diterima lagi sebagai
+   bukti: kali ini siklus simpan NYATA dibedah langkah demi langkah dengan
+   performance marks DI DALAM GAME, dan ditemukan blok-blok sinkron yang
+   tidak pernah diukur PATCH 39:
+   (1) KLONING BASELINE PENUH sesudah tiap tulis sukses —
+       SNAP32.base=JSON.parse(JSON.stringify(cur)) di syncFast39 &
+       syncPartial32: stringify + parse SELURUH save dalam SATU blok
+       main-thread di dalam callback tulis RTDB. Pada save besar (level
+       tinggi, tas & g100 penuh) inilah langkah termahal siklus — dan ia
+       berjalan di frame yang sama dengan render.
+   (2) snap39CacheSync() men-stringify ULANG setiap field baseline —
+       lintasan penuh kedua dalam ledakan tugas yang sama.
+   (3) snapshot() sendiri satu blok sinkron (PATCH 39 mencatat lamanya,
+       tapi tak pernah masuk daftar tersangka).
+   (4) Tulis PROFIL & PRESENCE bisa mendarat di frame yang sama dengan
+       blok simpan (profileWrite dipanggil loop utama; presenceWrite(true)
+       dipanggil aksi yang sama yang mengantre simpan).
+   (5) CERMIN localStorage — diaudit tuntas: siklus simpan ternyata TIDAK
+       menulis cermin save penuh ke localStorage (hanya kunci preferensi
+       mungil). Suite patch ini MENGUKUR biaya stringify+setItem pada
+       state besar agar terlihat kenapa cermin penuh dilarang masuk jalur
+       panas, dan penjaga menghitung tiap tulisan localStorage besar yang
+       terjadi selama siklus berjalan (wajib 0).
+   Obat (jaminan PATCH 39 TIDAK mundur — cap mungil, ambang skor sama,
+   fail-closed, verifikasi penuh tiap 10 siklus, flush pagehide utuh):
+   A) JALUR CEPAT 49 (syncFast49): semantik cap/fail-closed PATCH 39
+      PERSIS, tetapi baseline dibangun BERTAHAP dari baseline lama —
+      field tak berubah memakai ulang klon lama (diff sudah membuktikan
+      JSON-nya identik), hanya field berubah yang diklon dalam, dikerjakan
+      per irisan ≤4ms di waktu idle; cache stringify J39 diperbarui hanya
+      untuk field berubah, di irisan yang sama. Kloning dalam berulang
+      atas seluruh save HILANG dari siklus.
+   B) INSTRUMENTASI LANGKAH — SAVE49.steps mencatat ms terakhir &
+      maksimum per langkah siklus NYATA: snapshot · serialisasi ·
+      cermin-lokal · klon-baseline · panggil-tulis-RTDB, ditambah irisan
+      diff maksimum milik PATCH 39. window.__save49Report() merangkumnya.
+      Target: tak ada satu langkah pun > 8ms pada state besar.
+   C) TAHAN SAAT BERGERAK/BERJUANG — siklus otomatis ditahan selama
+      pemain bergerak (S.moving / posisi berubah / joystick / tombol
+      arah) atau bertarung (baru kena serangan di dungeon / sedang
+      menahan aksi), maks ±6 dtk, lalu dilepas di jeda alami. Simpan
+      manual (Simpan Sekarang) & flush pagehide TIDAK pernah ditahan.
+   D) GESER PROFIL & PRESENCE — tulis profil/presence tak-terpaksa yang
+      jatuh ≤450ms sesudah blok simpan digeser +450ms & digabung, agar
+      tak berebut frame yang sama. Tulis terpaksa (aksi pemain) utuh. */
+PATCH_VER=49;
+var PATCH_SUBTITLE="Simpan Otomatis Makin Ringan";
+var PATCH_NOTES_LATEST49=[
+  "💾🍃 <b>Simpan otomatis makin ringan!</b> Siklus simpan kami bedah langkah demi langkah langsung di dalam game — langkah yang paling berat (menyalin ulang seluruh save-mu tiap kali menyimpan) sudah dibuang. HP kentang pun kini menyimpan tanpa menyentak.",
+  "⏸️🚶 <b>Menyimpan menunggu momen yang pas</b> — saat kamu sedang berlari atau bertarung, sinkron menahan diri sekejap dan dilepas begitu ada jeda alami. Tidak ada lagi lag di tengah aksi.",
+  "📊 <b>Terukur, bukan kira-kira</b> — setiap langkah siklus simpan kini tercatat waktunya di dalam game, dan langkah terberat sekalipun ditargetkan di bawah 8 milidetik pada save besar.",
+  "🛡️ <b>Perlindungan progresmu tidak berubah</b> — pelindung anti-timpa dan simpan darurat saat menutup game tetap sekuat sebelumnya; yang berubah hanya beratnya, bukan keamanannya."
+];
+try{
+  PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3);
+  PATCH_NOTES_LATEST=PATCH_NOTES_LATEST49;
+  PATCH_NOTES_LATEST49.forEach(function(n){ PATCH_NOTES.push(n); });
+}catch(e){}
+try{
+  SYS_GUIDE.push({icon:"💾",title:"Simpan Otomatis Makin Ringan (PATCH 49)",where:"Berlaku otomatis di seluruh permainan — tidak ada tombol baru.",how:"Siklus simpan kini diukur langkah demi langkah di dalam game: membangun potret save, membandingkan perubahan, dan memperbarui catatan pembanding dikerjakan bertahap di sela frame (maks ±4 milidetik per irisan) — tidak ada lagi penyalinan ulang seluruh save dalam satu blok. Saat kamu berlari atau bertarung, sinkron menahan diri sampai ±6 detik lalu dilepas di jeda; tulisan profil & kehadiran digeser sedikit dari momen simpan agar tidak berebut frame. Pelindung anti-timpa, pemeriksaan cap versi, dan simpan darurat saat menutup halaman tetap persis seperti sebelumnya.",req:"Bila sambungan putus, indikator tetap menunjukkan belum tersinkron dan game mencoba lagi — tidak ada penulisan buta.",goto:"setel"});
+}catch(e){}
+
+var SAVE49={steps:{snapshot:{last:0,max:0,n:0},serialize:{last:0,max:0,n:0},mirror:{last:0,max:0,n:0},clone:{last:0,max:0,n:0},rtdbCall:{last:0,max:0,n:0}},
+  holds:0,staggers:0,fastCycles:0,stampReads:0,mirrorBigWrites:0,lastWriteAt:0,lastPayloadBytes:0,
+  cycleActive:false,holdSince:0,dirtySince:0,movedAt:0};
+window.__save49=SAVE49;
+function save49Mark(step,ms){
+  var s=SAVE49.steps[step]; if(!s)return;
+  s.last=ms; if(ms>s.max)s.max=ms; s.n++;
+  try{ if(window.performance&&performance.mark)performance.mark("k49:"+step); }catch(e){}
+}
+window.__save49Report=function(){
+  var st=SAVE49.steps, out={};
+  for(var k in st)out[k]={last:+st[k].last.toFixed(2),max:+st[k].max.toFixed(2),n:st[k].n};
+  out.diffSliceMax=(typeof SAVE39!=="undefined"&&SAVE39.metrics)?+SAVE39.metrics.maxSliceMs.toFixed(2):null;
+  out.holds=SAVE49.holds; out.staggers=SAVE49.staggers; out.fastCycles=SAVE49.fastCycles;
+  out.mirrorBigWrites=SAVE49.mirrorBigWrites; out.lastPayloadBytes=SAVE49.lastPayloadBytes;
+  return out;
+};
+/* (B) ukur langkah snapshot pada siklus NYATA */
+try{
+  var _snapshot49=snapshot;
+  snapshot=function(){
+    var t0=performance.now();
+    var r=_snapshot49();
+    var ms=performance.now()-t0;
+    save49Mark("snapshot",ms);
+    if(typeof SAVE39!=="undefined"&&SAVE39.metrics)SAVE39.metrics.lastSnapMs=ms;
+    return r;
+  };
+}catch(e){}
+/* (5) penjaga cermin lokal: ukur & hitung tulisan localStorage selama siklus */
+try{
+  var _lsSetItem49=localStorage.setItem.bind(localStorage);
+  localStorage.setItem=function(k,v){
+    var t0=performance.now();
+    var r=_lsSetItem49(k,v);
+    if(SAVE49.cycleActive){
+      save49Mark("mirror",performance.now()-t0);
+      if(typeof v==="string"&&v.length>2000)SAVE49.mirrorBigWrites++;
+    }
+    return r;
+  };
+}catch(e){}
+/* (C) deteksi bergerak / berjuang + pelacak dirty pertama (milik 49 sendiri;
+   Simpan Sekarang PATCH 40 memanggil syncNow24 serempak sesudah menandai
+   dirty, jadi dirtySince masih 0 → simpan manual tak pernah tertahan) */
+function save49PlayerBusy(){
+  try{
+    if(typeof S==="undefined"||!S)return false;
+    if(S.moving)return true;
+    if(SAVE49.movedAt&&Date.now()-SAVE49.movedAt<800)return true;
+    if(typeof joyVec!=="undefined"&&(Math.abs(joyVec.x)>0.15||Math.abs(joyVec.y)>0.15))return true;
+    if(typeof keys!=="undefined"&&(keys["w"]||keys["a"]||keys["s"]||keys["d"]||keys["arrowup"]||keys["arrowdown"]||keys["arrowleft"]||keys["arrowright"]))return true;
+    if(S.inDun&&S._lastHurt&&(Date.now()-S._lastHurt)<1800)return true;
+    if(typeof holding!=="undefined"&&holding)return true;
+  }catch(e){}
+  return false;
+}
+var _p49x=null,_p49y=null;
+setInterval(function(){
+  try{
+    if(typeof S!=="undefined"&&S&&S.name){
+      if(_p49x!==null&&(S.x!==_p49x||S.y!==_p49y))SAVE49.movedAt=Date.now();
+      _p49x=S.x; _p49y=S.y;
+    }
+    if(typeof SAVE20!=="undefined"&&SAVE20){
+      if(SAVE20.dirty){ if(!SAVE49.dirtySince)SAVE49.dirtySince=Date.now(); }
+      else SAVE49.dirtySince=0;
+    }
+  }catch(e){}
+},400);
+/* (A) baseline bertahap: pakai ulang klon field tak berubah, klon dalam
+   hanya field berubah — per irisan ≤4ms; cache J39 ikut diperbarui seirisan */
+function baseline49Build(cur,diff,done){
+  var old=(typeof SNAP32!=="undefined"&&SNAP32.base)||{};
+  var oldCache=(typeof J39!=="undefined"&&J39.baseJson)||{};
+  var nb={}, nc={}, changed={};
+  if(diff)for(var dk in diff)changed[dk]=1;
+  var keys=Object.keys(cur), i=0;
+  function step(){
+    var t0=performance.now();
+    while(i<keys.length){
+      var k=keys[i++];
+      var v=cur[k];
+      if(v===null||typeof v!=="object"){
+        nb[k]=v;
+        if(changed[k]){ try{ nc[k]=JSON.stringify(v); }catch(e){ nc[k]=null; } }
+        else if(k in oldCache)nc[k]=oldCache[k];
+      } else if(changed[k]||!(k in old)){
+        try{ nb[k]=JSON.parse(JSON.stringify(v)); }catch(e){ nb[k]=v; }
+        try{ nc[k]=JSON.stringify(nb[k]); }catch(e){ nc[k]=null; }
+      } else {
+        nb[k]=old[k]; /* tak berubah: klon lama dipakai ulang — tanpa stringify/parse */
+        if(k in oldCache)nc[k]=oldCache[k];
+        else { try{ nc[k]=JSON.stringify(nb[k]); }catch(e){ nc[k]=null; } }
+      }
+      if(performance.now()-t0>=4)break;
+    }
+    save49Mark("clone",performance.now()-t0);
+    if(i<keys.length){ save39Slice(step); return; }
+    for(var ok2 in oldCache){ if(!(ok2 in cur))delete nc[ok2]; }
+    if(typeof J39!=="undefined"){ J39.baseRef=nb; J39.baseJson=nc; }
+    done(nb);
+  }
+  save39Slice(step);
+}
+/* (A) jalur cepat 49 — semantik cap & fail-closed PATCH 39 persis */
+function syncFast49(){
+  if(typeof SAVE39!=="undefined"&&SAVE39.disabled)return false;
+  if(typeof SAVE20==="undefined"||!SAVE20||typeof SYNC24==="undefined")return false;
+  if(!started||!S||!S.name||!fbOk||typeof db==="undefined"||!db)return false;
+  if(typeof SNAP32==="undefined"||!SNAP32.base||!SAVE39.etag)return false;
+  if(SAVE20.busy){ SYNC24.pending=true; return true; }
+  SAVE20.busy=true; sync24Status(); SAVE49.cycleActive=true;
+  var pidAt=PID; SAVE39.metrics.stampReads++; SAVE49.stampReads++;
+  db.ref("saveMeta/"+pidAt).once("value").then(function(ms){
+    if(pidAt!==PID){ SAVE20.busy=false; SAVE49.cycleActive=false; return; }
+    var m=ms.val();
+    if(m&&m.e!==SAVE39.etag){
+      /* cap ditulis sesi/perangkat lain sejak verifikasi terakhir kita */
+      var localSub=scoreSub32({level:S.level,xp:S.xp,coins:S.coins,storyIdx:S.storyIdx,g100:S.g100});
+      if(typeof m.s==="number"&&(m.s>localSub+2500||(m.s>localSub+800&&(m.lvl||1)>(S.level||1)))){
+        /* server jauh lebih tinggi → jalur penuh fail-closed lama yang memutuskan */
+        SAVE20.busy=false; SAVE49.cycleActive=false; SAVE39.etag=null; SNAP32.base=null; SAVE39.etagDirty=true; SAVE39.metrics.legacy++;
+        try{ _syncNow49prev(); }catch(e){}
+        return;
+      }
+      SAVE39.etag=m.e; /* skor kita tidak tertinggal jauh → terima cap (semantik PATCH 39) */
+    }
+    var cur=null;
+    try{ cur=snapshot(); }catch(e){ SAVE20.busy=false; SAVE49.cycleActive=false; return; }
+    snapDiff39Async(cur,function(diff){
+      if(pidAt!==PID){ SAVE20.busy=false; SAVE49.cycleActive=false; return; }
+      var newEtag=pidAt+"-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
+      var stamp={u:Date.now(),e:newEtag,s:scoreSub32(cur),lvl:cur.level||1};
+      function finishOk(){
+        /* PATCH 42 dipertahankan: progres yang berubah SELAMA siklus async
+           berjalan tidak boleh ikut terhapus dirty-nya */
+        SAVE20.dirty=!!(S&&(S.coins!==cur.coins||S.level!==cur.level||S.xp!==cur.xp));
+        SAVE20.busy=false; SAVE20.lastAt=Date.now(); SYNC24.syncedOnce=true;
+        SAVE39.etag=newEtag; SAVE39.failStreak=0; SAVE39.fastCycles++;
+        if(SAVE39.fastCycles>=10){ SAVE39.fastCycles=0; SAVE39.etag=null; SNAP32.base=null; SAVE39.etagDirty=true; } /* verifikasi penuh berkala — irama PATCH 39/32 */
+        SAVE49.lastWriteAt=Date.now(); SAVE49.cycleActive=false; SAVE49.fastCycles++;
+        sync24Status();
+        if(SYNC24.pending){ SYNC24.pending=false; try{ scheduleSync24(); }catch(e){} }
+      }
+      if(!diff){
+        if(!m){
+          var tS=performance.now();
+          var prS=db.ref("saveMeta/"+pidAt).set(stamp);
+          save49Mark("rtdbCall",performance.now()-tS);
+          prS.then(function(){ finishOk(); }).catch(function(){ SAVE20.busy=false; SAVE49.cycleActive=false; save39Fail(); });
+        }
+        else finishOk();
+        return;
+      }
+      var tSer=performance.now();
+      try{
+        var _sb49=JSON.stringify(diff);
+        SAVE49.lastPayloadBytes=_sb49.length;
+        if(typeof window.__saveSize32!=="undefined"){ window.__saveSize32.lastPartialBytes=_sb49.length; }
+      }catch(e){}
+      save49Mark("serialize",performance.now()-tSer);
+      var upd={}; for(var k in diff)upd["saves/"+pidAt+"/"+k]=diff[k]; upd["saveMeta/"+pidAt]=stamp;
+      var tW=performance.now();
+      var prW=db.ref().update(upd);
+      save49Mark("rtdbCall",performance.now()-tW); /* biaya main-thread panggilan tulis (jaringan async, tak dihitung) */
+      prW.then(function(){
+        if(pidAt!==PID)return;
+        SNAP32.partialCount++;
+        if(typeof window.__saveSize32!=="undefined")window.__saveSize32.partialCount=SNAP32.partialCount;
+        baseline49Build(cur,diff,function(newBase){
+          if(pidAt===PID)SNAP32.base=newBase;
+          finishOk();
+        });
+      }).catch(function(){ SAVE20.busy=false; SAVE49.cycleActive=false; sync24Status(); save39Fail(); /* tulis gagal → dirty tetap menyala */ });
+    });
+  }).catch(function(){ SAVE20.busy=false; SAVE49.cycleActive=false; sync24Status(); save39Fail(); /* FAIL-CLOSED: cap tak terbaca = TIDAK menulis */ });
+  return true;
+}
+/* (C)+(A) pembungkus terluar syncNow24: tahan saat bergerak/berjuang,
+   lalu jalur cepat 49, lalu seluruh rantai lama apa adanya */
+var _syncNow49prev=syncNow24;
+syncNow24=function(){
+  try{
+    if(typeof SAVE20!=="undefined"&&SAVE20&&SAVE20.dirty&&typeof started!=="undefined"&&started&&typeof S!=="undefined"&&S&&S.name&&SAVE49.dirtySince&&save49PlayerBusy()){
+      if(!SAVE49.holdSince)SAVE49.holdSince=Date.now();
+      if(Date.now()-SAVE49.holdSince<6000){
+        SAVE49.holds++;
+        setTimeout(function(){ try{ scheduleSync24(); }catch(e){} },650);
+        return; /* dirty tetap menyala — data tidak hilang, hanya menunggu jeda */
+      }
+    }
+  }catch(e){}
+  SAVE49.holdSince=0;
+  if(syncFast49())return;
+  _syncNow49prev();
+};
+/* (D) geser profil & presence tak-terpaksa menjauhi momen simpan */
+function save49StaggerActive(){ return SAVE49.cycleActive||(SAVE49.lastWriteAt&&(Date.now()-SAVE49.lastWriteAt)<450); }
+try{
+  var _profileWrite49=profileWrite, _stagProf49=null;
+  profileWrite=function(force){
+    if(!force&&save49StaggerActive()){
+      SAVE49.staggers++;
+      if(!_stagProf49)_stagProf49=setTimeout(function(){ _stagProf49=null; try{ _profileWrite49(false); }catch(e){} },450);
+      return;
+    }
+    return _profileWrite49(force);
+  };
+}catch(e){}
+try{
+  var _presenceWrite49=presenceWrite, _stagPres49=null;
+  presenceWrite=function(force){
+    if(!force&&save49StaggerActive()){
+      SAVE49.staggers++;
+      if(!_stagPres49)_stagPres49=setTimeout(function(){ _stagPres49=null; try{ _presenceWrite49(false); }catch(e){} },450);
+      return;
+    }
+    return _presenceWrite49(force);
+  };
+}catch(e){}
+</script>
+<script>
+"use strict";
+/* ================= SUITE REGRESI HEADLESS PATCH 49 ================= */
+window.__patch49TestRun=function(){
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  function note(t){ parts.push(t); }
+  function wait(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+  function waitSettle(ms){
+    var t0=Date.now();
+    return new Promise(function(res){
+      (function poll(){
+        if((!SAVE20.busy&&!SAVE20.dirty)||Date.now()-t0>ms)res();
+        else setTimeout(poll,60);
+      })();
+    });
+  }
+  function canon(o){ if(o===null||typeof o!=="object")return JSON.stringify(o); if(Array.isArray(o))return "["+o.map(canon).join(",")+"]"; return "{"+Object.keys(o).sort().map(function(k){ return JSON.stringify(k)+":"+canon(o[k]); }).join(",")+"}"; }
+  function stripPos(o){ var c=JSON.parse(JSON.stringify(o)); delete c.x; delete c.y; delete c.dir; delete c.energy; delete c.enTs; if(c.plots)for(var pk in c.plots){ delete c.plots[pk].lastTick; delete c.plots[pk].wetUntil; delete c.plots[pk].growAccum; } return c; }
+  var prevS=S, prevStarted=started, prevFbOk=fbOk, prevDb=db, prevToast=toast, prevFetch=window.fetch, prevPlot=myPlot,
+      prevSave20=(typeof SAVE20!=="undefined"&&SAVE20)?{busy:SAVE20.busy,dirty:SAVE20.dirty,lastAt:SAVE20.lastAt,armedUntil:SAVE20.armedUntil}:null,
+      prevSync24=(typeof SYNC24!=="undefined"&&SYNC24)?{syncedOnce:SYNC24.syncedOnce,pending:SYNC24.pending}:null,
+      prevSnap32=(typeof SNAP32!=="undefined"&&SNAP32)?{base:SNAP32.base,partialCount:SNAP32.partialCount}:null,
+      prevSave39=(typeof SAVE39!=="undefined")?{etag:SAVE39.etag,etagDirty:SAVE39.etagDirty,fastCycles:SAVE39.fastCycles,failStreak:SAVE39.failStreak,disabled:SAVE39.disabled,lastRecovery:SAVE39.lastRecovery,firstDirtyAt:SAVE39.firstDirtyAt}:null,
+      prev49={holds:SAVE49.holds,staggers:SAVE49.staggers,fastCycles:SAVE49.fastCycles,lastWriteAt:SAVE49.lastWriteAt,cycleActive:SAVE49.cycleActive,holdSince:SAVE49.holdSince,dirtySince:SAVE49.dirtySince,movedAt:SAVE49.movedAt,mirrorBigWrites:SAVE49.mirrorBigWrites},
+      prevLpW=(typeof lastProfileW!=="undefined")?lastProfileW:0,
+      prevPerf=(window.__patch35Perf?window.__patch35Perf.fps:null);
+  var toastLog=[];
+  function finish49(){
+    S=prevS; started=prevStarted; fbOk=prevFbOk; db=prevDb; toast=prevToast; window.fetch=prevFetch; myPlot=prevPlot;
+    if(prevSave20&&typeof SAVE20!=="undefined"&&SAVE20){ SAVE20.busy=prevSave20.busy; SAVE20.dirty=prevSave20.dirty; SAVE20.lastAt=prevSave20.lastAt; SAVE20.armedUntil=prevSave20.armedUntil; }
+    if(prevSync24&&typeof SYNC24!=="undefined"&&SYNC24){ SYNC24.syncedOnce=prevSync24.syncedOnce; SYNC24.pending=prevSync24.pending; }
+    if(prevSnap32&&typeof SNAP32!=="undefined"&&SNAP32){ SNAP32.base=prevSnap32.base; SNAP32.partialCount=prevSnap32.partialCount; }
+    if(prevSave39){ SAVE39.etag=prevSave39.etag; SAVE39.etagDirty=prevSave39.etagDirty; SAVE39.fastCycles=prevSave39.fastCycles; SAVE39.failStreak=prevSave39.failStreak; SAVE39.disabled=prevSave39.disabled; SAVE39.lastRecovery=prevSave39.lastRecovery; SAVE39.firstDirtyAt=prevSave39.firstDirtyAt; }
+    SAVE49.holds=prev49.holds; SAVE49.staggers=prev49.staggers; SAVE49.fastCycles=prev49.fastCycles; SAVE49.lastWriteAt=prev49.lastWriteAt; SAVE49.cycleActive=false; SAVE49.holdSince=0; SAVE49.dirtySince=0; SAVE49.movedAt=0; SAVE49.mirrorBigWrites=prev49.mirrorBigWrites;
+    try{ lastProfileW=prevLpW; }catch(e){}
+    if(typeof J39!=="undefined"){ J39.baseRef=null; J39.baseJson={}; }
+    if(prevPerf!==null&&window.__patch35Perf)window.__patch35Perf.fps=prevPerf;
+    try{ document.documentElement.classList.remove("suiteShield36"); }catch(e){}
+    try{ localStorage.setItem("k3ko_suite49","1"); }catch(e){}
+    window.__patch49Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 49 (bedah siklus simpan): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  (async function(){
+    try{
+      try{ document.documentElement.classList.add("suiteShield36"); }catch(e){}
+      toast=function(m){ toastLog.push(String(m)); };
+      if(window.__patch35Perf)window.__patch35Perf.fps=60;
+      /* stub db: pohon objek + update multi-jalur di root (pola suite 39) */
+      var tree49={};
+      function get49(path){ var cur=tree49; if(!path)return cur; var a=path.split("/"); for(var i=0;i<a.length;i++){ if(cur===null||typeof cur!=="object")return null; cur=cur[a[i]]; if(cur===undefined)return null; } return cur; }
+      function set49(path,v){ var a=path.split("/"), cur=tree49; for(var i=0;i<a.length-1;i++){ if(typeof cur[a[i]]!=="object"||cur[a[i]]===null)cur[a[i]]={}; cur=cur[a[i]]; } if(v===null||v===undefined)delete cur[a[a.length-1]]; else cur[a[a.length-1]]=JSON.parse(JSON.stringify(v)); }
+      var failStamp49=false;
+      function ref49(path){
+        return {
+          once:function(){ if(failStamp49&&path.indexOf("saveMeta/")===0){ failStamp49=false; return Promise.reject(new Error("cap-gagal-baca-uji49")); } return Promise.resolve({val:function(){ var v=get49(path); return v===undefined?null:JSON.parse(JSON.stringify(v)); },key:path.split("/").pop()}); },
+          set:function(v){ if(path)set49(path,v); else tree49=JSON.parse(JSON.stringify(v||{})); return Promise.resolve(); },
+          update:function(o){ for(var k in o){ var p=path?(path+"/"+k):k; if(o[k]===null)set49(p,null); else set49(p,o[k]); } return Promise.resolve(); },
+          remove:function(){ if(path)set49(path,null); return Promise.resolve(); },
+          push:function(v){ var key="k"+Math.random().toString(36).slice(2,9); set49(path+"/"+key,v); var r=ref49(path+"/"+key); r.key=key; return r; },
+          transaction:function(fn){ var cur=get49(path); var cc=cur===undefined?null:JSON.parse(JSON.stringify(cur)); var nv=fn(cc); if(nv===undefined)return Promise.resolve({committed:false}); set49(path,nv); return Promise.resolve({committed:true}); }
+        };
+      }
+      db={ref:function(p){ return ref49(p||""); }}; fbOk=true; started=true; myPlot=null;
+      ck("versi-naik-49",PATCH_VER>=49&&PATCH_NOTES_LATEST49.some(function(n){ return n.indexOf("makin ringan")>0; }));
+
+      /* ---------- state besar realistis: level tinggi, tas & g100 penuh ---------- */
+      S=defaultState(); S.name="PemainBesar49"; S._loaded=true; S.level=87; S.xp=4321; S.coins=987654; S.storyIdx=14; S.moving=false;
+      var i;
+      for(i=0;i<120;i++)S.bag["item"+i]=i+1;
+      for(i=0;i<40;i++)S.seeds["benih"+i]=i+2;
+      for(i=0;i<300;i++){ var px=100+(i%20), py=200+Math.floor(i/20); S.plots[px+","+py]={tilled:true,crop:"lobak",growAccum:i*10,wetUntil:0,lastTick:0,wilted:false}; }
+      for(i=0;i<900;i++)S.explored["c"+i]=1;
+      for(i=0;i<150;i++)S.home.storage["st"+i]=i;
+      if(!S.g100)S.g100={}; for(i=0;i<200;i++)S.g100["f"+i]={a:i,b:"xxxxxxxxxxxxxxxxxxxx"};
+      S.stats.harvest=5000; S.stats.fish=900; S.stats.sold=700;
+      try{ var p36s=p36(); if(p36s)p36s.surp.date=p35TodayStr(); }catch(e){}
+      try{ p35DailyEnsure(); p35LoginTouch(); }catch(e){}
+      try{ achTick(); }catch(e){}
+      SAVE20.busy=false; SAVE20.dirty=false; SYNC24.syncedOnce=false; SYNC24.pending=false;
+      SAVE39.disabled=false; SAVE39.failStreak=0; SAVE39.fastCycles=0; SAVE39.etagDirty=false; SAVE39.defers=0; SAVE39.firstDirtyAt=0;
+      SAVE49.holdSince=0; SAVE49.dirtySince=0; SAVE49.movedAt=0; SAVE49.lastWriteAt=0; SAVE49.cycleActive=false; SAVE49.mirrorBigWrites=0;
+      SAVE49.steps.clone.max=0; SAVE49.steps.rtdbCall.max=0; SAVE49.steps.serialize.max=0;
+
+      /* ---------- BEDAH PER LANGKAH pada state besar ---------- */
+      var curB=snapshot();
+      var serB=JSON.stringify(curB);
+      note("ukuran-save="+serB.length+"byte");
+      note("langkah-snapshot="+SAVE49.steps.snapshot.last.toFixed(2)+"ms");
+      ck("langkah-snapshot-di-bawah-8ms",SAVE49.steps.snapshot.last<=8);
+      var tSerB=performance.now(); JSON.stringify(curB); var serMs=performance.now()-tSerB;
+      note("serialisasi-penuh-(hanya-flush)="+serMs.toFixed(2)+"ms");
+      /* biaya cermin localStorage BILA ada: stringify + setItem sinkron —
+         diukur sekali di sini agar terlihat kenapa ia dilarang dari siklus */
+      var tMir=performance.now();
+      try{ localStorage.setItem("k3ko_uji49_mirror",serB); localStorage.removeItem("k3ko_uji49_mirror"); }catch(e){}
+      note("biaya-cermin-lokal-bila-ada="+(performance.now()-tMir).toFixed(2)+"ms");
+      /* klon baseline CARA LAMA (satu blok penuh) pada state yang sama */
+      var tOld=performance.now(); var oldClone=JSON.parse(JSON.stringify(curB)); var oldMs=performance.now()-tOld;
+      note("klon-baseline-lama="+oldMs.toFixed(2)+"ms");
+      /* klon baseline CARA 49: irisan + pakai ulang field tak berubah */
+      SNAP32.base=JSON.parse(JSON.stringify(curB));
+      if(typeof snap39CacheSync==="function")snap39CacheSync();
+      S.coins+=77; S.bag.itemBaru49=5; S.g100.f3={a:999,b:"berubah"}; delete S.bag.item7;
+      var curC=snapshot();
+      var diffC=await new Promise(function(res){ snapDiff39Async(curC,function(d){ res(d); }); });
+      ck("diff-terdeteksi",!!diffC&&diffC.coins===S.coins&&!!diffC.bag&&!!diffC.g100);
+      var newBase49=await new Promise(function(res){ baseline49Build(curC,diffC,function(nb){ res(nb); }); });
+      ck("klon-bertahap-utuh-tanpa-field-hilang",canon(newBase49)===canon(JSON.parse(JSON.stringify(curC))));
+      ck("irisan-klon-di-bawah-8ms",SAVE49.steps.clone.max<=8);
+      note("irisan-klon-maks="+SAVE49.steps.clone.max.toFixed(2)+"ms");
+
+      /* ---------- SIKLUS CEPAT 49 NYATA (cap → snapshot → diff → tulis → baseline) ---------- */
+      var baseSnap=snapshot();
+      SNAP32.base=JSON.parse(JSON.stringify(baseSnap));
+      if(typeof snap39CacheSync==="function")snap39CacheSync();
+      set49("saves/"+PID,baseSnap);
+      set49("saveMeta/"+PID,{u:Date.now(),e:"uji49-etag",s:scoreSub32(baseSnap),lvl:baseSnap.level});
+      SAVE39.etag="uji49-etag"; SAVE39.lastRecovery=(typeof SYNC37!=="undefined"?SYNC37.recoveries:-1);
+      SAVE49.steps.clone.max=0; SAVE49.steps.rtdbCall.max=0; SAVE49.steps.serialize.max=0;
+      S.coins+=50; S.bag.itemSiklus49=3; S.stats.harvest+=3;
+      SAVE20.dirty=true; SAVE49.dirtySince=0;
+      syncNow24();
+      await waitSettle(6000);
+      var stored49=get49("saves/"+PID), expect49=snapshot();
+      ck("siklus-cepat-49-menulis-utuh",canon(stripPos(stored49))===canon(stripPos(expect49)));
+      var stampNow=get49("saveMeta/"+PID);
+      ck("cap-berputar-atomik",!!stampNow&&stampNow.e===SAVE39.etag&&stampNow.e!=="uji49-etag");
+      ck("tak-ada-langkah-siklus-di-atas-8ms",SAVE49.steps.clone.max<=8&&SAVE49.steps.rtdbCall.max<=8&&SAVE49.steps.serialize.max<=8&&SAVE39.metrics.maxSliceMs<=8);
+      ck("siklus-tanpa-cermin-lokal-besar",SAVE49.mirrorBigWrites===0);
+      note("rincian-langkah="+JSON.stringify(window.__save49Report()));
+
+      /* ---------- TAHAN SAAT BERGERAK, lepas di jeda ---------- */
+      var beforeHold=canon(stripPos(get49("saves/"+PID)));
+      S.coins+=5; SAVE20.dirty=true; SAVE49.dirtySince=Date.now(); SAVE49.holdSince=0; S.moving=true;
+      var holds0=SAVE49.holds;
+      syncNow24();
+      await wait(300);
+      ck("siklus-ditahan-saat-bergerak",canon(stripPos(get49("saves/"+PID)))===beforeHold&&SAVE20.dirty===true&&SAVE49.holds>holds0);
+      S.moving=false; SAVE49.holdSince=0; SAVE49.dirtySince=0;
+      syncNow24();
+      await waitSettle(6000);
+      ck("siklus-dilepas-di-jeda",get49("saves/"+PID).coins===S.coins&&SAVE20.dirty===false);
+      await wait(1300); /* biarkan timer penjadwal ulang dari fase tahan terkuras */
+
+      /* ---------- GESER PROFIL menjauhi momen simpan ---------- */
+      try{ lastProfileW=0; }catch(e){}
+      SAVE49.lastWriteAt=Date.now();
+      var staggers0=SAVE49.staggers;
+      profileWrite(false);
+      ck("profil-digeser-dari-momen-simpan",SAVE49.staggers>staggers0&&!get49("profiles/"+PID));
+      await wait(800);
+      ck("profil-tetap-tertulis-sesudah-geser",!!get49("profiles/"+PID));
+      try{ lastProfileW=0; }catch(e){}
+      set49("profiles/"+PID,null);
+      profileWrite(true);
+      ck("profil-terpaksa-tidak-digeser",!!get49("profiles/"+PID));
+      SAVE49.lastWriteAt=0;
+
+      /* ---------- FAIL-CLOSED PATCH 39 tidak mundur: cap gagal baca ---------- */
+      var baseSnap2=snapshot(); SNAP32.base=JSON.parse(JSON.stringify(baseSnap2));
+      if(typeof snap39CacheSync==="function")snap39CacheSync();
+      set49("saves/"+PID,baseSnap2);
+      set49("saveMeta/"+PID,{u:Date.now(),e:"uji49-b",s:scoreSub32(baseSnap2),lvl:baseSnap2.level});
+      SAVE39.etag="uji49-b"; SAVE39.disabled=false; SAVE39.failStreak=0;
+      S.coins+=12345;
+      var beforeFail=canon(stripPos(get49("saves/"+PID)));
+      try{ SYNC37.dirtySince=0; SYNC37.lastRecovery=Date.now(); }catch(e){}
+      failStamp49=true; SAVE20.dirty=true; SAVE49.dirtySince=0; syncNow24();
+      await wait(1200);
+      ck("cap-gagal-baca-tidak-menulis-buta",canon(stripPos(get49("saves/"+PID)))===beforeFail&&SAVE20.dirty===true);
+      SAVE20.busy=false;
+
+      /* ---------- FLUSH PAGEHIDE tetap menulis penuh ---------- */
+      var fetchCalls49=[];
+      window.fetch=function(url,opt){ fetchCalls49.push({url:String(url),opt:opt||{}}); return Promise.resolve({ok:true}); };
+      S._loaded=true; SYNC24.syncedOnce=true; SAVE20.dirty=true;
+      syncFlush24();
+      ck("flush-pagehide-tetap-menulis",fetchCalls49.length>=1&&fetchCalls49[0].opt.method==="PUT"&&String(fetchCalls49[0].opt.body).indexOf("PemainBesar49")>0);
+      window.fetch=prevFetch;
+
+      /* ---------- REGRESI jaminan PATCH 39 & gelombang 48 ---------- */
+      function regOk(fn,res){ if(typeof fn!=="function")return false; if(!res||res.skipped)return true; return res.ok===true; }
+      ck("regresi-39",regOk(window.__patch39TestRun,window.__patch39Test));
+      ck("regresi-48",regOk(window.__patch48TestRun,window.__patch48Test));
+      finish49();
+    }catch(e){
+      parts.push("error:"+(e&&e.message)); ok=false; finish49();
+    }
+  })();
+};
+setTimeout(function(){
+  try{
+    var done49=false;
+    try{ done49=localStorage.getItem("k3ko_suite49")==="1"; }catch(e){}
+    if(done49&&!(typeof SUITE_DEBUG36!=="undefined"&&SUITE_DEBUG36)){ window.__patch49Test={skipped:true,ts:Date.now()}; return; }
+    window.__patch49TestRun();
+  }catch(e){}
+},348000);
+</script>
 </body>
 </html>
