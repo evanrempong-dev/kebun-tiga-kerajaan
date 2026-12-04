@@ -28,6 +28,54 @@ window.__bugBuf=[];
   window.addEventListener("unhandledrejection",function(e){ cap("Janji tak tertangani: "+((e&&e.reason&&(e.reason.message||e.reason))||"")); });
 })();
 </script>
+<script>
+/* ================= PATCH 52 — GERBANG GANDA SUITE UJI (bootstrap dini) =================
+   Perintah pemilik 4 Des: suite uji internal TERBUKTI terlalu berbahaya di build
+   produksi (panel hantu PATCH 36, banjir profil "Penguji", save pemain tertimpa
+   fixture "PemainBesar49", profil pemain tertimpa "Penguji", dan profil
+   "__suite__" yang tetap lahir ke database asli sesudah penjaga PATCH 51 —
+   jalur publikasi profil lolos dari pertukaran db mock). Mulai PATCH 52 suite
+   dikunci GERBANG GANDA yang tidak pernah aktif untuk pemain:
+     (1) parameter URL khusus  ?k3ko_suite52=dev
+     (2) kunci localStorage    k3ko_suite52_key === "K3KO-DEV-SUITE-52"
+         (hanya disetel manual oleh pengembang di konsol perangkatnya sendiri)
+   Tanpa KEDUANYA: kode suite tidak dieksekusi sama sekali. Bootstrap dini ini
+   berjalan SEBELUM seluruh skrip game, jadi TIMER pemicu suite pun tidak jadi
+   terpasang: setTimeout/setInterval yang callback-nya memanggil *__TestRun /
+   chatRegressionTest / evScheduleTest dibuang di tempat (dihitung di
+   window.__suite52BlockedTimers) selama gerbang ganda tidak aktif. Penghitung
+   eksekusi suite window.__suiteExecCount52 mulai dari 0 dan hanya naik bila
+   sebuah suite sungguhan berjalan lewat gerbang ganda (lihat skrip PATCH 52
+   di akhir berkas). Timer & fungsi permainan normal tidak disentuh. */
+window.__suiteExecCount52=0;
+window.__suite52BlockedTimers=0;
+window.__suite52Gate=function(){
+  try{
+    var q=new URLSearchParams(location.search||"");
+    return q.get("k3ko_suite52")==="dev"&&localStorage.getItem("k3ko_suite52_key")==="K3KO-DEV-SUITE-52";
+  }catch(e){ return false; }
+};
+(function(){
+  var _st=window.setTimeout, _si=window.setInterval;
+  window.__suite52NativeSetTimeout=_st;
+  window.__suite52NativeSetInterval=_si;
+  window.__suite52NativeClearTimeout=window.clearTimeout;
+  window.__suite52NativeClearInterval=window.clearInterval;
+  function suiteCb(cb){
+    if(typeof cb!=="function")return false;
+    var s=""; try{ s=String(cb); }catch(e){ return false; }
+    return /__\w*TestRun|chatRegressionTest|evScheduleTest/.test(s);
+  }
+  window.setTimeout=function(cb,delay){
+    if(suiteCb(cb)&&!window.__suite52Gate()){ window.__suite52BlockedTimers++; return 0; }
+    return _st.apply(window,arguments);
+  };
+  window.setInterval=function(cb,delay){
+    if(suiteCb(cb)&&!window.__suite52Gate()){ window.__suite52BlockedTimers++; return 0; }
+    return _si.apply(window,arguments);
+  };
+})();
+</script>
 <style>
 :root{
   color-scheme:light;
@@ -28852,6 +28900,278 @@ setTimeout(function(){
     window.__patch51TestRun();
   }catch(e){}
 },356000);
+</script>
+<script>
+"use strict";
+/* ================= PATCH 52 — MATIKAN SUITE UJI DI BUILD PRODUKSI =================
+   Perintah pemilik 4 Des, sesudah insiden beruntun membuktikan suite dalam game
+   terlalu berbahaya di build live: PATCH 36 panel hantu; banjir 32 profil bot
+   "Penguji"; save Fan Fan & Khristopher Samu tertimpa fixture "PemainBesar49"
+   Lv.87; profil pemain Erjee tertimpa jadi "Penguji" 13:11; dan bahkan sesudah
+   penjaga PATCH 51, jendela verifikasi masih melahirkan 2 profil "__suite__"
+   ke database asli 13:07 — jalur publikasi profil lolos dari pertukaran db mock.
+   Obat PATCH 52 (TANPA mengubah gameplay/angka/save):
+   (1) GERBANG GANDA TOTAL: setiap fungsi suite (__*TestRun, chatRegressionTest,
+       evScheduleTest) dibungkus ulang di lapisan TERLUAR. Tanpa parameter URL
+       khusus ?k3ko_suite52=dev DAN kunci localStorage k3ko_suite52_key yang
+       hanya disetel manual oleh pengembang, pemanggilan suite langsung kembali
+       {skipped} — kode suite TIDAK dieksekusi sama sekali, bukan sekadar
+       dibungkus mock. Timer pemicunya bahkan tidak terpasang: bootstrap dini
+       PATCH 52 di <head> membuang setTimeout/setInterval pemicu suite selama
+       gerbang tidak aktif (terhitung di window.__suite52BlockedTimers).
+   (2) AUDIT JALUR PUBLIKASI: profileWrite / presenceWrite / saveNow (dan rantai
+       sinkron save) dibungkus penjaga identitas — selama karantina suite aktif
+       ATAU state sesi bernama fixture uji, ketiganya MENOLAK menulis. Sebagai
+       lapis kedua, db.ref basis data asli & fetch REST dijaga: selama karantina,
+       tulis ke profiles/players/saves di bawah PID sesi aktif dialihkan ke
+       mock lokal. Fixture uji tidak boleh memakai identitas sesi aktif dalam
+       keadaan apa pun.
+   (3) BUKTI DI DALAM BUILD: window.__suiteExecCount52 = 0 pada pemuatan normal
+       (hanya naik bila suite sungguhan berjalan lewat gerbang ganda), dan
+       window.__suite52Proof merangkum keadaan penjaga sesudah build dimuat. */
+PATCH_VER=52;
+var PATCH_SUBTITLE="Keamanan Data Pemain";
+var PATCH_NOTES_LATEST52=[
+  "🛡️ <b>Perbaikan keamanan data pemain:</b> jalur uji internal game kini dikunci rapat, jadi tidak bisa lagi menyentuh akun, profil, atau save pemain asli.",
+  "🔒 Uji internal <b>tidak lagi berjalan otomatis</b> di versi yang dimainkan pemain — tidak ada lagi pemain contoh yang lahir ke daftar warga atau leaderboard.",
+  "👤 Profil, kehadiran & progresmu sekarang <b>hanya ditulis oleh permainan normalmu sendiri</b>, bukan oleh proses lain di balik layar.",
+  "🎮 <b>Tidak ada perubahan gameplay sama sekali</b> — angka, save & progres semua pemain persis seperti sebelumnya."
+];
+try{
+  PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3);
+  PATCH_NOTES_LATEST=PATCH_NOTES_LATEST52;
+  PATCH_NOTES_LATEST52.forEach(function(n){ PATCH_NOTES.push(n); });
+}catch(e){}
+try{
+  SYS_GUIDE.push({icon:"🛡️",title:"Keamanan Data Pemain (PATCH 52)",where:"Berlaku otomatis di balik layar — tidak ada tombol atau panel baru.",how:"Uji internal game kini terkunci gerbang ganda khusus pengembang dan tidak berjalan otomatis di versi pemain. Selama mode uji aktif pun, profil, kehadiran & save di bawah identitas pemain yang sedang masuk menolak ditulis — pemain contoh uji tidak bisa lagi lahir ke daftar warga atau menimpa akun siapa pun.",req:"Tidak ada perubahan pada save, angka gameplay, atau data pemain.",goto:"setel"});
+}catch(e){}
+
+/* ---------- gerbang ganda & penghitung eksekusi ---------- */
+if(typeof window.__suite52Gate!=="function"){
+  window.__suite52Gate=function(){
+    try{
+      var q=new URLSearchParams(location.search||"");
+      return q.get("k3ko_suite52")==="dev"&&localStorage.getItem("k3ko_suite52_key")==="K3KO-DEV-SUITE-52";
+    }catch(e){ return false; }
+  };
+}
+if(typeof window.__suiteExecCount52!=="number")window.__suiteExecCount52=0;
+var SUITE52={active:0,blockedCalls:0,blockedWrites:0,wrapped:[],dbGuard:false,fetchGuard:false,
+  resKeys:{chatRegressionTest:"__chatOrderTest",evScheduleTest:"__evTest"}};
+window.__suite52=SUITE52;
+function suite52Allowed(){ try{ return window.__suite52Gate()===true; }catch(e){ return false; } }
+window.__suite52Allowed=suite52Allowed;
+
+/* ---------- audit jalur publikasi: karantina identitas sesi aktif ---------- */
+function suite52FixtureName(name){
+  return typeof name==="string"&&(name.indexOf("__suite__")===0||/^PemainBesar\d+$/.test(name));
+}
+function suite52FixtureActive(){
+  try{ return !!(typeof S!=="undefined"&&S&&suite52FixtureName(S.name)); }catch(e){ return false; }
+}
+function suite52Quarantine(){
+  if(SUITE52.active>0)return true;
+  try{ if(typeof SUITE51!=="undefined"&&SUITE51.active)return true; }catch(e){}
+  return suite52FixtureActive();
+}
+window.__suite52PublicationBlocked=function(){ return suite52Quarantine(); };
+
+try{
+  var _profileWrite52=profileWrite;
+  profileWrite=function(){ if(suite52Quarantine()){ SUITE52.blockedWrites++; return; } return _profileWrite52.apply(null,arguments); };
+}catch(e){}
+try{
+  var _presenceWrite52=presenceWrite;
+  presenceWrite=function(){ if(suite52Quarantine()){ SUITE52.blockedWrites++; return; } return _presenceWrite52.apply(null,arguments); };
+}catch(e){}
+try{
+  var _saveNow52=saveNow;
+  saveNow=function(){ if(suite52Quarantine()){ SUITE52.blockedWrites++; return; } return _saveNow52.apply(null,arguments); };
+}catch(e){}
+try{
+  if(typeof syncNow24==="function"){
+    var _syncNow24_52=syncNow24;
+    syncNow24=function(){ if(suite52Quarantine()){ SUITE52.blockedWrites++; return; } return _syncNow24_52.apply(null,arguments); };
+  }
+}catch(e){}
+try{
+  if(typeof syncFlush24==="function"){
+    var _syncFlush24_52=syncFlush24;
+    syncFlush24=function(){ if(suite52Quarantine()){ SUITE52.blockedWrites++; return; } return _syncFlush24_52.apply(null,arguments); };
+  }
+}catch(e){}
+
+/* lapis kedua A: db.ref basis data ASLI — selama karantina, tulis identitas
+   aktif (atau semua tulis saat suite berjalan) dialihkan ke mock lokal */
+function suite52MockRef(path){
+  try{ if(typeof SUITE51!=="undefined"&&SUITE51.mock)return SUITE51.mock.ref(path); }catch(e){}
+  var noop={set:function(){ return Promise.resolve(); },update:function(){ return Promise.resolve(); },push:function(){ return noop; },remove:function(){ return Promise.resolve(); },once:function(){ return Promise.resolve({val:function(){ return null; },key:null}); },on:function(){},off:function(){},transaction:function(){ return Promise.resolve({committed:false}); }};
+  return noop;
+}
+try{
+  var rd52=null;
+  try{ rd52=(typeof SUITE51!=="undefined"&&SUITE51.realDb)?SUITE51.realDb:(typeof db!=="undefined"?db:null); }catch(e){}
+  if(rd52&&typeof rd52.ref==="function"&&!rd52.__suite52RefGuard){
+    var _ref52=rd52.ref.bind(rd52);
+    rd52.ref=function(path){
+      if(suite52Quarantine()){
+        var p=(path===undefined||path===null)?"":String(path), pid52="";
+        try{ pid52=String(PID||""); }catch(e){}
+        if(SUITE52.active>0||p===""||(pid52&&(p==="profiles/"+pid52||p==="players/"+pid52||p==="saves/"+pid52||p.indexOf("profiles/"+pid52+"/")===0||p.indexOf("players/"+pid52+"/")===0||p.indexOf("saves/"+pid52+"/")===0))){
+          SUITE52.blockedWrites++;
+          return suite52MockRef(p);
+        }
+      }
+      return _ref52(path);
+    };
+    rd52.__suite52RefGuard=true;
+    SUITE52.dbGuard=true;
+  }
+}catch(e){}
+
+/* lapis kedua B: fetch REST langsung ke node identitas aktif ikut ditahan
+   selama karantina (menutup jalur keepalive/flush yang tidak lewat db.ref) */
+try{
+  var _fetch52=window.fetch;
+  if(typeof _fetch52==="function"&&!_fetch52.__suite52Guard){
+    var guardedFetch52=function(input,opt){
+      try{
+        var url=typeof input==="string"?input:((input&&input.url)||"");
+        var method=String((opt&&opt.method)||(input&&input.method)||"GET").toUpperCase();
+        if(method!=="GET"&&suite52Quarantine()&&/\.json($|\?)/.test(url)&&(url.indexOf("/saves/")>=0||url.indexOf("/profiles/")>=0||url.indexOf("/players/")>=0)){
+          SUITE52.blockedWrites++;
+          return Promise.resolve({ok:true,status:200,json:function(){ return Promise.resolve(null); },text:function(){ return Promise.resolve("null"); }});
+        }
+      }catch(e){}
+      return _fetch52.apply(window,arguments);
+    };
+    guardedFetch52.__suite52Guard=true;
+    window.fetch=guardedFetch52;
+    SUITE52.fetchGuard=true;
+  }
+}catch(e){}
+
+/* pompa SUITE32 lama: antrean dikosongkan & fungsi asli yang disimpannya ikut
+   dikunci gerbang ganda — tidak ada jalur belakang menuju kode suite */
+try{
+  if(typeof SUITE32!=="undefined"){
+    try{ SUITE32.queue.length=0; }catch(e){}
+    Object.keys(SUITE32.orig||{}).forEach(function(k){
+      var o=SUITE32.orig[k];
+      if(typeof o==="function"&&!o.__suite52Wrapped){
+        var g=function(){ if(!suite52Allowed()){ SUITE52.blockedCalls++; return {skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif"}; } return o.apply(null,arguments); };
+        g.__suite52Wrapped=true;
+        SUITE32.orig[k]=g;
+      }
+    });
+  }
+}catch(e){}
+
+/* ---------- pembungkus TERLUAR semua suite ---------- */
+function suite52Settle(resKey,prevRes,prevDb,swapped,prevDbg,prevDbg32){
+  var t0=Date.now();
+  var si=window.__suite52NativeSetInterval||window.setInterval;
+  var ci=window.__suite52NativeClearInterval||window.clearInterval;
+  var iv=si(function(){
+    var done=false;
+    try{ var r=window[resKey]; if(r&&r!==prevRes)done=true; }catch(e){}
+    if(done||Date.now()-t0>300000){
+      try{ ci(iv); }catch(e){}
+      SUITE52.active=Math.max(0,SUITE52.active-1);
+      if(swapped){ try{ db=prevDb; }catch(e){} }
+      try{ SUITE_DEBUG36=prevDbg; }catch(e){}
+      try{ if(typeof SUITE32!=="undefined")SUITE32.debug=prevDbg32; }catch(e){}
+    }
+  },250);
+}
+function suite52Wrap(key){
+  var orig=window[key];
+  if(typeof orig!=="function"||orig.__suite52Wrapped)return;
+  var resKey=key.slice(-3)==="Run"?key.slice(0,-3):(SUITE52.resKeys[key]||key);
+  var wrapped=function(){
+    if(!suite52Allowed()){
+      SUITE52.blockedCalls++;
+      return {skipped:true,reason:"PATCH 52: suite uji terkunci gerbang ganda pengembang"};
+    }
+    window.__suiteExecCount52++;
+    SUITE52.active++;
+    var prevRes; try{ prevRes=window[resKey]; }catch(e){}
+    var prevDb=null, swapped=false;
+    try{
+      if(typeof SUITE51!=="undefined"&&SUITE51.mock&&typeof db!=="undefined"&&db&&db!==SUITE51.mock){ prevDb=db; db=SUITE51.mock; swapped=true; }
+    }catch(e){}
+    var prevDbg=false, prevDbg32=false;
+    try{ prevDbg=(typeof SUITE_DEBUG36!=="undefined"&&!!SUITE_DEBUG36); SUITE_DEBUG36=true; }catch(e){}
+    try{ if(typeof SUITE32!=="undefined"){ prevDbg32=!!SUITE32.debug; SUITE32.debug=true; } }catch(e){}
+    var ret;
+    try{ ret=orig.apply(null,arguments); }
+    catch(err){
+      SUITE52.active=Math.max(0,SUITE52.active-1);
+      if(swapped){ try{ db=prevDb; }catch(e){} }
+      try{ SUITE_DEBUG36=prevDbg; }catch(e){}
+      try{ if(typeof SUITE32!=="undefined")SUITE32.debug=prevDbg32; }catch(e){}
+      throw err;
+    }
+    suite52Settle(resKey,prevRes,prevDb,swapped,prevDbg,prevDbg32);
+    return ret;
+  };
+  wrapped.__suite52Wrapped=true;
+  window[key]=wrapped;
+  SUITE52.wrapped.push(key);
+}
+
+/* ================= SUITE REGRESI HEADLESS PATCH 52 =================
+   Sengaja TANPA timer pemicu: suite ini pun hanya bisa dipanggil manual lewat
+   gerbang ganda (pembungkus di bawah). Di build produksi ia tidak pernah jalan. */
+window.__patch52TestRun=function(){
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS; try{ prevS=S; }catch(e){}
+  function finish52(){
+    try{ S=prevS; }catch(e){}
+    window.__patch52Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 52 (suite terkunci produksi): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    ck("versi-naik-52",PATCH_VER>=52&&PATCH_NOTES_LATEST52.some(function(n){ return n.indexOf("keamanan data pemain")>0; }));
+    ck("catatan-rilis-maks-5",PATCH_NOTES_LATEST.length>=1&&PATCH_NOTES_LATEST.length<=5);
+    ck("gerbang-ganda-aktif-untuk-uji-ini",suite52Allowed()===true&&typeof window.__suite52Gate==="function");
+    ck("penghitung-eksekusi-jalan",window.__suiteExecCount52>=1);
+    ck("semua-suite-terbungkus-52",SUITE52.wrapped.length>=40&&SUITE52.wrapped.indexOf("__patch51TestRun")>=0&&SUITE52.wrapped.indexOf("__patch52TestRun")>=0&&SUITE52.wrapped.indexOf("chatRegressionTest")>=0&&SUITE52.wrapped.indexOf("evScheduleTest")>=0);
+    ck("timer-suite-terblokir-tercatat",typeof window.__suite52BlockedTimers==="number"&&window.__suite52BlockedTimers>=0);
+    ck("penjaga-db-terpasang",SUITE52.dbGuard===true);
+    ck("penjaga-fetch-terpasang",SUITE52.fetchGuard===true);
+    try{ if(typeof SUITE32!=="undefined")ck("antrean-pompa-suite32-kosong",SUITE32.queue.length===0); }catch(e){}
+    /* fixture TIDAK boleh terbit di bawah PID sesi aktif: state contoh +
+       tiga titik tulis bersama harus tertolak selama karantina suite */
+    var bw0=SUITE52.blockedWrites;
+    try{
+      S=defaultState(); S.name="__suite__Uji52"; S._loaded=true; S.coins=5000;
+      profileWrite(true); presenceWrite(true); saveNow();
+    }catch(e){}
+    ck("fixture-tidak-menulis-identitas-aktif",SUITE52.blockedWrites>=bw0+3&&suite52FixtureActive()===true);
+    return finish52();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false; return finish52();
+  }
+};
+
+try{ Object.keys(window).forEach(function(k){ if(/^__.*TestRun$/.test(k))suite52Wrap(k); }); }catch(e){}
+try{ suite52Wrap("chatRegressionTest"); }catch(e){}
+try{ suite52Wrap("evScheduleTest"); }catch(e){}
+
+/* Bukti di dalam build: pada pemuatan normal penghitung eksekusi suite = 0
+   dan tidak ada satu pun kode suite yang berjalan tanpa gerbang ganda. */
+window.__suite52Proof={
+  execCountAtBuildEnd:window.__suiteExecCount52,
+  blockedTimers:window.__suite52BlockedTimers||0,
+  wrappedCount:SUITE52.wrapped.length,
+  dbGuard:SUITE52.dbGuard,
+  fetchGuard:SUITE52.fetchGuard,
+  gateActiveOnThisLoad:suite52Allowed(),
+  ts:Date.now()
+};
 </script>
 </body>
 </html>
