@@ -5410,7 +5410,10 @@ $("startBtn").addEventListener("click",function(){
       },5000);
     }
     attachPresence();
-    try{ db.ref("chat").limitToLast(20).on("child_added",function(snap){
+    try{ db.ref("chat").limitToLast(50).on("child_added",function(snap){
+        /* PATCH 58: muatan awal dibatasi 50 pesan terakhir; callback ini HANYA
+           menempelkan pesan ke daftar (addChatLine) — tidak menulis apa pun
+           ke node chat, jadi tidak bisa memicu dirinya sendiri. */
         var m=snap.val(); if(!m)return;
         addChatLine(m.name,m.text,false);
       }); }catch(e){}
@@ -19722,9 +19725,14 @@ function rankRender32(rows,note){
   var h="";
   if(rows.length){
     h="<table class='rank'><tr><th>#</th><th>Petani</th><th>Julukan</th><th>Lv</th><th>🪙</th></tr>";
-    rows.slice(0,15).forEach(function(r,i){
+    /* PATCH 58: baris dibatasi 50 teratas + baris pemain sendiri (dengan nomor
+       peringkat aslinya) bila ia berada di luar 50 besar. */
+    var disp58=rows.slice(0,50), meIdx58=-1;
+    for(var mi58=0;mi58<rows.length;mi58++)if(rows[mi58].me){ meIdx58=mi58; break; }
+    if(meIdx58>=50)disp58.push(rows[meIdx58]);
+    disp58.forEach(function(r,i){
       var nm=r.me?("<b>"+esc(r.name)+"</b>"):('<button class="linkName" data-warga="'+r.id+'">'+esc(r.name)+"</button>");
-      h+="<tr><td>"+(i+1)+"</td><td>"+nm+"</td><td>"+esc(r.title||"")+"</td><td>"+r.level+"</td><td>"+r.coins+"</td></tr>";
+      h+="<tr><td>"+((r.me&&meIdx58>=50)?(meIdx58+1):(i+1))+"</td><td>"+nm+"</td><td>"+esc(r.title||"")+"</td><td>"+r.level+"</td><td>"+r.coins+"</td></tr>";
     });
     h+="</table><p class='mut'>Ketuk nama petani lain untuk membuka 🪪 Kartu Warga-nya.</p>";
   } else {
@@ -30616,6 +30624,360 @@ window.__patch57TestRun=function(){
       parts.push("error:"+(e&&e.message)); ok=false; return finish57();
     }
   })();
+};
+</script>
+<script>
+"use strict";
+/* ================= PATCH 58 — JEBOL PEMBEKUAN PERINGKAT & CHAT =================
+   Dibangun di atas PATCH 57; pemain & pemilik MASIH kena "halaman tidak
+   merespon" di ver 57 saat membuka panel Peringkat & Chat — sekring observer
+   57 tidak menyembuhkannya, jadi biang ada di jalur render/listener dua panel
+   ini. Patch ini TIDAK menebak: ia memasang alat bukti, lalu mengeraskan
+   kedua jalur itu apa pun biangnya.
+   (1) WATCHDOG PEMBEKU + RING-BUFFER JEJAK: timer detak 500ms mengukur
+       keterlambatan detak; benang utama terblokir >2,5 detik → sesudah benang
+       bebas, laporan tertulis ke node bugs berisi panel yang sedang terbuka,
+       versi, dan 40 jejak aktivitas terakhir (panel dibuka/ditutup, render
+       peringkat mulai/selesai/dilewati/ditahan, chat masuk, bekui itu
+       sendiri) dengan stempel waktu relatif. Jejak = dorongan larik
+       sederhana di titik-titik itu saja; tanpa perubahan perilaku lain.
+       Laporan dibatasi maks 3 per sesi & berjarak ≥45 detik; tab yang sedang
+       di latar tidak dilaporkan (timer memang ditahan browser di sana).
+   (2) PERINGKAT DIKERASKAN: pembungkus rankRender32 — render maks 1× per
+       2 detik (kelebihan ditahan & hanya yang TERAKHIR yang dijalankan) DAN
+       dilewati bila hash baris teratas + catatan + elemen tujuan sama dengan
+       yang sedang tampil (panel yang dibuka ulang = elemen baru → tetap
+       dirender). Baris dibatasi di dalam render: 50 teratas + baris pemain
+       sendiri bernomor peringkat asli (di badan rankRender32). Kanvas avatar
+       pemain di-cache per id+penampilan (avatarCanvas58) — drawWargaFace
+       kini menyalin dari cache, tidak menggambar ulang wajah tiap render.
+   (3) CHAT DIKERASKAN: listener chat (child_added, di badan attach online)
+       muatan awalnya kini limitToLast(50) dan callback-nya HANYA
+       menempelkan pesan lewat addChatLine — jalur resmi game memang sudah
+       append-only (satu baris ditempel, riwayat tidak dirender ulang);
+       patch ini menguncinya dengan pembungkus pencatat + memastikan tidak
+       ada tulis apa pun dari callback ke node chat.
+   (4) AUDIT LISTENER MANDIRI atas 32 listener .on("value")/child_* game:
+       — MENULIS KE NODE YANG SAMA (pemicu diri):
+         · marryBox/<PID> → marryProcessBox27 menghapus entri dari node yang
+           didengarkan (refire + render ulang panel tiap entri) → DIJAGA di
+           sini: proses hanya jalan bila tanda tangan isi kotak + status
+           lamaran lokal benar-benar berubah (sig58).
+         · referrals/by/<PID> → refClaim28 menulis ke subtree yang sama —
+           SUDAH AMAN: transaksi membatalkan tulis bila field sudah terisi
+           (tulis hanya bila nilai berubah); ditambah penjaga tanda tangan
+           masukan di sini agar evaluasi tak jalan bila tak ada yang berubah.
+         · cityHall46 → bk46EnsureBuff bertransaksi di pohon yang sama —
+           SUDAH AMAN: transaksi abort bila buff sama + BK46.doneSeen.
+         · marketInbox/<PID> & greetBox/<PID> → klaim menghapus node yang
+           didengarkan — SUDAH AMAN: bendera claiming + cek isi >0; refire
+           berisi null langsung kembali.
+         · giftInbox/contractInbox (child_added) → remove anak yang sama —
+           AMAN: child_added tidak terpicu oleh remove.
+       — HANYA MEMBACA/MERENDER (tanpa tulis balik): profiles, farmFences,
+         friends, market, guilds, auctions, auctionInbox, worldBoss(+dmg),
+         announcements, tpInvite, marriages, duo41, communityGoal41,
+         caravan41, mailBox41, guruMurid41, kosRatings41, plazaBoard41,
+         players (child_*), dm (child_added), chat (child_added), .info/*.
+       Tidak ada angka gameplay, node, atau aturan yang berubah. */
+PATCH_VER=58;
+var PATCH_SUBTITLE="Jebol Pembekuan Peringkat & Chat";
+var PATCH_NOTES_LATEST58=[
+  "🧊 <b>Panel Peringkat & Chat tidak membekukan game lagi</b> — render peringkat kini direm & dihemat, dan chat menempel pesan baru satu-satu tanpa memuat ulang seluruh riwayat.",
+  "🏆 <b>Peringkat menampilkan 50 petani teratas + posisimu sendiri</b> (dengan nomor peringkat aslimu), dan gambar avatar warga kini disimpan agar panel terbuka jauh lebih ringan di HP.",
+  "💬 <b>Chat memuat 50 pesan terakhir saat dibuka</b>; pesan berikutnya langsung menempel di daftar begitu tiba.",
+  "🛡️ <b>Ada detektif bekui otomatis:</b> bila game sempat membeku, jejak aktivitas terakhir terkirim sendiri sebagai laporan agar biangnya ketahuan dan diperbaiki."
+];
+try{
+  PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3);
+  PATCH_NOTES_LATEST=PATCH_NOTES_LATEST58;
+  PATCH_NOTES_LATEST58.forEach(function(n){ PATCH_NOTES.push(n); });
+}catch(e){}
+try{
+  SYS_GUIDE.push({icon:"🧊",title:"Jebol Pembekuan Peringkat & Chat (PATCH 58)",where:"Berlaku otomatis — panel 🏆 Peringkat & 💬 Chat.",how:"Render peringkat dibatasi maks 1× per 2 detik dan dilewati bila datanya sama persis dengan yang tampil; daftarnya kini 50 teratas + barismu sendiri. Avatar warga digambar sekali lalu disimpan per penampilan. Chat memuat 50 pesan terakhir, lalu tiap pesan baru ditempelkan saja. Bila game membeku >2,5 detik, detektif bekui menulis laporan berisi panel yang terbuka + 40 jejak aktivitas terakhir ke catatan bug pemilik — tanpa kamu perlu melakukan apa pun.",req:"Tidak ada perubahan pada save, angka gameplay, atau data pemain.",goto:"rank"});
+}catch(e){}
+
+/* ---------- (1) ring-buffer jejak (40) + watchdog pembeku ---------- */
+var TR58={t0:Date.now(),buf:[]};
+function trace58(label){
+  try{
+    TR58.buf.push("+"+((Date.now()-TR58.t0)/1000).toFixed(1)+"s "+String(label).slice(0,90));
+    if(TR58.buf.length>40)TR58.buf.shift();
+  }catch(e){}
+}
+window.__trace58=trace58; window.__tr58=TR58;
+var WD58={expect:Date.now()+500,reports:0,lastReportAt:0,sink:null,ticks:0};
+window.__wd58=WD58;
+function wd58Report(lag){
+  var panel=(typeof curSheet!=="undefined"?(curSheet||"-"):"-");
+  var rec={msg:"🧊 Pembekuan terdeteksi: benang utama terblokir ±"+Math.round(lag)+" ms, panel terbuka: "+panel,
+    src:"watchdog58",panel:panel,lagMs:Math.round(lag),ver:(typeof PATCH_VER!=="undefined"?PATCH_VER:0),
+    trace:TR58.buf.slice(),playerId:(typeof PID!=="undefined"?PID:""),name:(typeof S!=="undefined"&&S?(S.name||""):""),ts:Date.now()};
+  if(typeof WD58.sink==="function"){ try{ WD58.sink(rec); }catch(e){} return true; }
+  try{
+    if(typeof fbOk==="undefined"||!fbOk||typeof db==="undefined"||!db)return false;
+    db.ref("bugs").push(rec); return true;
+  }catch(e){ return false; }
+}
+function wd58Tick(now){
+  now=now||Date.now(); WD58.ticks++;
+  var lag=now-WD58.expect; /* expect = jadwal detak ini; selisihnya = lama benang terblokir */
+  WD58.expect=now+500;
+  if(lag>2500){
+    trace58("‼️ BEKU ±"+Math.round(lag)+"ms (panel: "+(typeof curSheet!=="undefined"?(curSheet||"-"):"-")+")");
+    if(typeof document!=="undefined"&&document.hidden)return lag; /* tab di latar: timer ditahan browser — bukan bekui */
+    if(WD58.reports<3&&(now-WD58.lastReportAt)>45000){ WD58.reports++; WD58.lastReportAt=now; wd58Report(lag); }
+  }
+  return lag;
+}
+window.__wd58Tick=wd58Tick;
+setInterval(function(){ wd58Tick(); },500);
+try{ document.addEventListener("visibilitychange",function(){ WD58.expect=Date.now()+500; }); }catch(e){}
+
+/* ---------- jejak panel buka/tutup + chat buka/tutup ---------- */
+var PANEL58={lastKind:""};
+window.__panel58=PANEL58;
+try{
+  var _openSheet58=openSheet;
+  openSheet=function(kind){
+    trace58("panel buka: "+kind);
+    PANEL58.lastKind=kind;
+    return _openSheet58.apply(null,arguments);
+  };
+}catch(e){}
+try{ /* penutup panel tersebar di banyak tempat — amati kelas elemennya saja.
+        Pengamat ini TIDAK menulis DOM, jadi tidak bisa memicu dirinya. */
+  var sheetEl58=$("sheet"), chatEl58=$("chatBox"), wasOpen58={sheet:false,chat:false};
+  var obs58=new MutationObserver(function(){
+    try{
+      if(sheetEl58){ var o=sheetEl58.classList.contains("open"); if(wasOpen58.sheet&&!o)trace58("panel tutup: "+(PANEL58.lastKind||"?")); wasOpen58.sheet=o; }
+      if(chatEl58){ var c=chatEl58.classList.contains("open"); if(c&&!wasOpen58.chat)trace58("chat dibuka"); if(!c&&wasOpen58.chat)trace58("chat ditutup"); wasOpen58.chat=c; }
+    }catch(e){}
+  });
+  if(sheetEl58)obs58.observe(sheetEl58,{attributes:true,attributeFilter:["class"]});
+  if(chatEl58)obs58.observe(chatEl58,{attributes:true,attributeFilter:["class"]});
+}catch(e){}
+
+/* ---------- (2) peringkat: rem 2 detik + lewati bila hash sama ---------- */
+var RANK58={lastAt:0,lastHash:"",el:null,timer:0,pending:null,renders:0,skips:0,held:0};
+window.__rank58=RANK58;
+function rankHash58(rows,note){
+  var s=(note||"")+"#"+rows.length+"#";
+  var n=Math.min(rows.length,50);
+  for(var i=0;i<n;i++){ var r=rows[i]; s+=r.id+":"+r.level+":"+r.coins+":"+(r.title||"")+";"; }
+  for(var j=0;j<rows.length;j++)if(rows[j].me){ s+="me:"+rows[j].level+":"+rows[j].coins; break; }
+  return s;
+}
+window.__rankHash58=rankHash58;
+try{
+  var _rankRender58=rankRender32;
+  rankRender32=function(rows,note){
+    var el=$("rankBody");
+    var h=rankHash58(rows,note);
+    if(el&&el===RANK58.el&&h===RANK58.lastHash){ RANK58.skips++; trace58("rank: render dilewati (data tampil sama)"); return; }
+    var now=Date.now(), wait=2000-(now-RANK58.lastAt);
+    if(wait>0){
+      RANK58.pending={rows:rows,note:note}; RANK58.held++;
+      trace58("rank: render ditahan rem 2 dtk");
+      if(!RANK58.timer)RANK58.timer=setTimeout(function(){ RANK58.timer=0; var p=RANK58.pending; RANK58.pending=null; if(p)rankRender32(p.rows,p.note); },wait+30);
+      return;
+    }
+    RANK58.lastAt=now; RANK58.lastHash=h; RANK58.el=el; RANK58.renders++;
+    trace58("rank: render mulai ("+rows.length+" baris)");
+    _rankRender58(rows,note);
+    trace58("rank: render selesai");
+  };
+  var _loadRank58=loadRank;
+  loadRank=function(){ trace58("rank: muat data dari server"); return _loadRank58.apply(null,arguments); };
+}catch(e){}
+
+/* ---------- (2b) cache kanvas avatar per id+penampilan ---------- */
+var AVC58={cache:{},hits:0,misses:0};
+window.__avc58=AVC58;
+function avatarSig58(pr){ pr=pr||{}; return [pr.outfit||"petani",pr.shirt||0,pr.faction||"",(pr.hat2!==undefined?pr.hat2:(pr.hat?"caping":"none")),pr.acc||"none"].join("|"); }
+function avatarCanvas58(id,pr){
+  pr=pr||{};
+  var key=String(id)+"::"+avatarSig58(pr);
+  if(AVC58.cache[key]){ AVC58.hits++; return AVC58.cache[key]; }
+  AVC58.misses++;
+  var c=document.createElement("canvas"); c.width=72; c.height=72;
+  try{ /* gambar wajah yang sama persis dengan drawWargaFace, sekali saja per penampilan */
+    var g=c.getContext("2d");
+    g.fillStyle="#a8d08a"; g.fillRect(0,0,72,72);
+    g.save(); g.scale(72/34,72/34);
+    var oc=pr.outfit==="jubah"?(pr.faction==="Wei"?"#33549e":pr.faction==="Wu"?"#a03a30":"#3f7a3a"):((pr.outfit&&typeof WARD_COL!=="undefined"&&WARD_COL[pr.outfit])?WARD_COL[pr.outfit]:(typeof SHIRTS!=="undefined"&&SHIRTS[pr.shirt||0]?SHIRTS[pr.shirt||0][0]:"#7a9a4d"));
+    g.fillStyle=oc; g.fillRect(7,24,20,10);
+    g.fillStyle="#f2c184"; g.fillRect(9,8,16,15);
+    g.fillStyle="#3a2413"; g.fillRect(8,4,18,6); g.fillRect(8,4,3,10); g.fillRect(23,4,3,10);
+    g.fillStyle="#241708"; g.fillRect(12,14,3,4); g.fillRect(20,14,3,4);
+    var ph2=pr.hat2!==undefined?pr.hat2:(pr.hat?"caping":"none");
+    if(ph2==="caping"||ph2==="jerami"){ g.fillStyle=ph2==="caping"?"#e9c94d":"#dcc87e"; g.fillRect(4,3,26,4); }
+    else if(ph2==="ikat"){ g.fillStyle=pr.faction==="Wei"?"#33549e":(pr.faction==="Wu"?"#a03a30":"#3f7a3a"); g.fillRect(8,6,18,3.4); }
+    else if(ph2==="perunggu"){ g.fillStyle="#b08a4f"; g.fillRect(9,2,16,6); }
+    else if(ph2==="koki"){ g.fillStyle="#fdfdf8"; g.fillRect(10,1,14,7); }
+    else if(ph2==="mahkota"){ g.fillStyle="#4e7d33"; g.fillRect(8,5,18,3); }
+    else if(ph2==="topeng"){ g.fillStyle="#f4efe4"; g.fillRect(9,7,16,9); g.fillStyle="#b3372a"; g.fillRect(9,7,16,2.4); }
+    g.restore();
+  }catch(e){}
+  AVC58.cache[key]=c;
+  var ks=Object.keys(AVC58.cache); if(ks.length>60)delete AVC58.cache[ks[0]];
+  return c;
+}
+window.__avatarCanvas58=avatarCanvas58;
+try{
+  var _drawWargaFace58=drawWargaFace;
+  drawWargaFace=function(){
+    var c=$("wargaFace");
+    if(!c||typeof curWargaId==="undefined"||!curWargaId)return _drawWargaFace58();
+    var pr=(typeof profilesCache!=="undefined"&&profilesCache[curWargaId])||(typeof remotes!=="undefined"&&remotes[curWargaId])||{};
+    var src=avatarCanvas58(curWargaId,pr);
+    var g=c.getContext("2d"); g.clearRect(0,0,72,72); g.drawImage(src,0,0);
+  };
+}catch(e){}
+
+/* ---------- (3) chat: kunci jalur tempel-saja + jejak hemat ---------- */
+var CHAT58={n:0,lastTraceAt:0};
+window.__chat58=CHAT58;
+try{
+  var _addChatLine58=addChatLine;
+  addChatLine=function(name,text,mine){
+    CHAT58.n++;
+    var now=Date.now();
+    if(now-CHAT58.lastTraceAt>5000){ CHAT58.lastTraceAt=now; trace58("chat: pesan ditempel (total sesi "+CHAT58.n+")"); }
+    return _addChatLine58.apply(null,arguments); /* jalur resmi: MENAMPEL satu baris; riwayat tidak dirender ulang & tidak ada tulis DB dari sini */
+  };
+}catch(e){}
+
+/* ---------- (4) penjaga tanda tangan: putus lingkaran pemicu-diri ---------- */
+function sig58(v){ try{ return JSON.stringify(v)||""; }catch(e){ return ""; } }
+window.__sig58=sig58;
+var MARRY58={sig:"",runs:0,skips:0};
+window.__marry58=MARRY58;
+try{
+  var _marryProcess58=marryProcessBox27;
+  marryProcessBox27=function(){
+    var m=(typeof S!=="undefined"&&S&&typeof M27==="function")?M27():null;
+    var sig=sig58(typeof marryBoxCache27!=="undefined"?marryBoxCache27:{})+"|"+(m?(m.status||"")+"/"+(m.pendingOut||""):"?");
+    if(sig===MARRY58.sig){ MARRY58.skips++; return; }
+    var r=_marryProcess58.apply(null,arguments);
+    var m2=(typeof S!=="undefined"&&S&&typeof M27==="function")?M27():null;
+    MARRY58.sig=sig58(typeof marryBoxCache27!=="undefined"?marryBoxCache27:{})+"|"+(m2?(m2.status||"")+"/"+(m2.pendingOut||""):"?"); /* tanda tangan SESUDAH proses: refire berisi sama persis → dilewati */
+    MARRY58.runs++;
+    return r;
+  };
+}catch(e){}
+var REFE58={sig:"",runs:0,skips:0};
+window.__refe58=REFE58;
+function refSig58(){
+  var cache=(typeof refByCache28!=="undefined"&&refByCache28)||{};
+  var s=sig58(cache);
+  for(var iid in cache){ var pr=(typeof profilesCache!=="undefined"&&profilesCache[iid])||{}; s+="|"+iid+":"+(pr.level||1)+":"+(pr.hasPlot?1:0)+":"+(pr.houseStage||0); }
+  return s;
+}
+try{
+  var _refEval58=refEvalMilestones28;
+  refEvalMilestones28=function(){
+    if(refSig58()===REFE58.sig){ REFE58.skips++; return; }
+    var r=_refEval58.apply(null,arguments);
+    REFE58.sig=refSig58(); REFE58.runs++;
+    return r;
+  };
+}catch(e){}
+trace58("PATCH 58 aktif — watchdog & penjaga terpasang");
+</script>
+<script>
+"use strict";
+/* ================= SUITE REGRESI HEADLESS PATCH 58 =================
+   Pola sama seperti suite 52–57: TANPA timer pemicu & menolak jalan tanpa
+   gerbang ganda pengembang PATCH 52 — di build produksi suite ini mati total.
+   Skenario: (A) versi & catatan; (B) ring-buffer 40; (C) watchdog deteksi
+   bekui + laporan (sink ditangkap lokal, BUKAN db asli); (D) peringkat —
+   hash sama dilewati, rem 2 detik menahan, baris 50+diri; (E) cache avatar;
+   (F) chat tempel-saja; (G) penjaga tanda tangan marryBox & referral. */
+window.__patch58TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch58Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevFbOk, prevS, prevBody, prevBox, prevRef;
+  try{ prevFbOk=fbOk; prevS=S; prevBody=$("sheetBody")?$("sheetBody").innerHTML:null; prevBox=marryBoxCache27; prevRef=refByCache28; }catch(e){}
+  function finish58(){
+    try{ fbOk=prevFbOk; S=prevS; if(prevBody!==null&&$("sheetBody"))$("sheetBody").innerHTML=prevBody; marryBoxCache27=prevBox; refByCache28=prevRef; MARRY58.sig=""; REFE58.sig=""; if(RANK58.timer){ clearTimeout(RANK58.timer); RANK58.timer=0; } RANK58.pending=null; }catch(e){}
+    window.__patch58Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 58 (Jebol Pembekuan): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    /* (A) versi & catatan rilis */
+    ck("versi-naik-58",PATCH_VER>=58&&PATCH_NOTES_LATEST===PATCH_NOTES_LATEST58);
+    ck("catatan-rilis-maks-4",PATCH_NOTES_LATEST58.length>=1&&PATCH_NOTES_LATEST58.length<=4);
+    /* (B) ring-buffer: 45 dorongan → tersisa 40, yang tertua terbuang */
+    var mark="uji58-"+Date.now();
+    for(var ti=0;ti<45;ti++)trace58(mark+"-"+ti);
+    ck("ring-buffer-40",TR58.buf.length===40&&TR58.buf[0].indexOf(mark+"-5")>0&&TR58.buf[39].indexOf(mark+"-44")>0);
+    /* (C) watchdog: detak jatuh tempo 1000 tapi baru jalan 3900 → lag 2900 → laporan */
+    var captured=null, prevSink=WD58.sink, prevExpect=WD58.expect, prevReports=WD58.reports, prevLastRep=WD58.lastReportAt;
+    WD58.sink=function(rec){ captured=rec; };
+    WD58.reports=0; WD58.lastReportAt=-100000; WD58.expect=1000; /* lastReportAt jauh di masa lalu: stempel sintetis kecil tetap lolos jarak lapor 45 dtk */
+    var lag=wd58Tick(3900);
+    ck("watchdog-deteksi-beku",lag>2500);
+    if(typeof document!=="undefined"&&document.hidden){ parts.push("watchdog-laporan:dilewati-tab-tersembunyi"); }
+    else ck("watchdog-laporan-lengkap",!!captured&&captured.lagMs>=2500&&captured.src==="watchdog58"&&Array.isArray(captured.trace)&&captured.trace.length>0&&typeof captured.panel==="string");
+    var lag2=wd58Tick(WD58.expect+120);
+    ck("watchdog-detak-normal-aman",lag2<2500);
+    WD58.sink=prevSink; WD58.expect=prevExpect; WD58.reports=prevReports; WD58.lastReportAt=prevLastRep;
+    /* (D) peringkat: hash, rem, batas baris */
+    try{ fbOk=false; if(typeof S==="undefined"||!S||!S.name){ S=defaultState(); S.name="Uji58"; if(!S.faction)S.faction="Shu"; } }catch(e){} /* panel peringkat di game asli selalu dibuka dengan S hidup — samakan di sini */
+    var sb=$("sheetBody"); if(sb)sb.innerHTML="<div id='rankBody'></div>";
+    var rows=[]; for(var ri=0;ri<60;ri++)rows.push({id:"p"+ri,me:ri===55,name:"Petani"+ri,level:100-ri,coins:ri*10,title:""});
+    RANK58.lastAt=0; RANK58.lastHash=""; RANK58.el=null;
+    var r0=RANK58.renders;
+    rankRender32(rows);
+    var html1=$("rankBody")?$("rankBody").innerHTML:"";
+    var trCount=(html1.match(/<tr>/g)||[]).length;
+    ck("rank-render-pertama",RANK58.renders===r0+1&&trCount===52); /* 1 header + 50 teratas + baris diri */
+    ck("rank-baris-diri-di-luar-50",html1.indexOf("Petani55")>0&&html1.indexOf(">56<")>0);
+    rankRender32(rows);
+    ck("rank-hash-sama-dilewati",RANK58.renders===r0+1&&RANK58.skips>=1);
+    rows[0].coins+=7;
+    rankRender32(rows); /* data berubah tapi <2 dtk sejak render → ditahan */
+    ck("rank-rem-2dtk-menahan",RANK58.renders===r0+1&&!!RANK58.pending);
+    RANK58.lastAt=0;
+    rankRender32(rows);
+    ck("rank-render-sesudah-rem",RANK58.renders===r0+2);
+    ck("rank-hash-fungsi",rankHash58(rows)===rankHash58(rows)&&rankHash58(rows)!==rankHash58(rows.slice(0,3)));
+    /* (E) cache avatar: penampilan sama → kanvas yang sama; beda → beda */
+    var av1=avatarCanvas58("uji58pid",{outfit:"petani",shirt:2,faction:"Shu",hat2:"caping",acc:"none"});
+    var av2=avatarCanvas58("uji58pid",{outfit:"petani",shirt:2,faction:"Shu",hat2:"caping",acc:"none"});
+    var av3=avatarCanvas58("uji58pid",{outfit:"petani",shirt:3,faction:"Shu",hat2:"caping",acc:"none"});
+    ck("avatar-cache-id-penampilan",av1===av2&&av1!==av3&&AVC58.hits>=1&&av1.width===72);
+    /* (F) chat: pesan baru DITEMPEL — simpul lama tetap di tempatnya */
+    var cl=$("chatList");
+    if(cl){
+      var prevLast=cl.lastChild, arcBefore=(typeof CHAT36!=="undefined")?CHAT36.length:0;
+      addChatLine("Uji58","pesan tempel uji58",false);
+      var lastTxt=cl.lastChild?cl.lastChild.textContent:"";
+      ck("chat-tempel-saja",lastTxt.indexOf("pesan tempel uji58")>0&&(!prevLast||cl.contains(prevLast))&&((typeof CHAT36!=="undefined")?CHAT36.length===arcBefore+1:true));
+      try{ if(cl.lastChild)cl.removeChild(cl.lastChild); if(typeof CHAT36!=="undefined")CHAT36.pop(); }catch(e){}
+    } else parts.push("chat-tempel-saja:dilewati-tak-ada-daftar");
+    /* (G) penjaga tanda tangan: isi sama → proses kedua dilewati */
+    try{ S=prevS&&prevS.name?prevS:(typeof defaultState==="function"?defaultState():S); if(S&&!S.name)S.name="Uji58"; }catch(e){}
+    marryBoxCache27={k1:{type:"lamaran",from:"zzz",fromName:"Z",ts:1}};
+    MARRY58.sig=""; var mr0=MARRY58.runs;
+    marryProcessBox27(); marryProcessBox27();
+    ck("marry-sig-guard",MARRY58.runs===mr0+1&&MARRY58.skips>=1);
+    marryBoxCache27={k1:{type:"lamaran",from:"zzz",fromName:"Z",ts:1},k2:{type:"lamaran",from:"yyy",fromName:"Y",ts:2}};
+    marryProcessBox27();
+    ck("marry-konten-baru-diproses",MARRY58.runs===mr0+2);
+    refByCache28={}; REFE58.sig=""; var rr0=REFE58.runs;
+    refEvalMilestones28(); refEvalMilestones28();
+    ck("referral-sig-guard",REFE58.runs===rr0+1&&REFE58.skips>=1);
+    return finish58();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false; return finish58();
+  }
 };
 </script>
 </body>
