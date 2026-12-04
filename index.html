@@ -31629,5 +31629,639 @@ window.__patch60TestRun=function(){
   }
 };
 </script>
+<script>
+/* ================= PATCH 61 — GELOMBANG 200 BAGIAN 2 =================
+   Dibangun di atas PATCH 60. Perintah pemilik: GAS SEMUA TAPI PELAN-PELAN
+   & PASTIKAN TIDAK ADA BUG — bundel SENGAJA kecil: 8 fitur mandiri
+   berisiko rendah dari dokumen Wacana 200. TIDAK menyentuh sistem gerak,
+   tabrakan, save inti, atau listener yang sudah stabil di 56–60; semua
+   fitur menumpang pola bungkus (wrap) yang sama seperti patch-patch
+   sebelumnya & state baru tinggal di S.g100.p61 (ikut tersimpan lewat
+   snapshot yang sudah ada) + S.stats untuk rekor.
+   (1) #2 POHON BUAH ABADI: Persik & Pir menyusul Apel sebagai tanaman
+       pohon — ditanam sekali, TIDAK ditanam ulang sesudah panen; buah
+       hanya matang di musimnya (Apel=Gugur, Persik=Panas, Pir=Semi),
+       sekali per musim, lalu pohon menunggu musim berikutnya.
+   (2) #4 PUPUK PREMIUM KOMPOS: diolah dari sampah organik (herba liar &
+       bunga) lewat tab Crafting PATCH 60; mempercepat tumbuh 100%
+       (2× Pupuk Premium biasa) + 50% peluang +1 hasil ekstra saat panen.
+   (3) #5 TANAMAN RAKSASA: peluang ±2% tiap benih tumbuh raksasa
+       (digambar ±3×3 petak); dipanen jadi barang istimewa "<tanaman>
+       Raksasa" berharga jual ±10×.
+   (4) #9 KONTES PANEN TERBERAT: tiap panen ditimbang; rekor terberat
+       (nama + kg) tercatat di S.stats mengikuti pola rekor ikan,
+       diterbitkan ke profil, tampil di Profil, Kartu Warga & papan
+       rekor di panel Serba-Serbi.
+   (5) #30 ALBUM SPESIES IKAN PER PERAIRAN: tangkapan tercatat per
+       perairan (Sungai/Danau/Laut) di Buku Koleksi Ikan; spesies yang
+       belum tertangkap di perairan itu tampil siluet ❓.
+   (6) #49 MENU HARIAN WARTEG DESA: Paman Jiu di Tavern menyajikan 3
+       menu warteg yang berganti tiap hari game — deterministik dari
+       nomor hari (hash), sama untuk semua pemain; buff mengikuti
+       sistem makanan yang ada (FOODS).
+   (7) #156 PENGATURAN NOTIFIKASI CHAT: bisukan kata kunci &/atau nama
+       pemain di Setelan — pesan yang cocok disembunyikan HANYA di
+       layar sendiri (addChatLine disaring sebelum tampil; data server
+       & pemain lain tidak berubah).
+   (8) #197 PENGINGAT ISTIRAHAT SEHAT: sesudah 2 jam bermain terus-
+       menerus, satu pesan lembut per sesi menyarankan istirahat —
+       tidak mengunci apa pun. */
+PATCH_VER=61;
+var PATCH_SUBTITLE="Gelombang 200 Bagian 2 — Pohon Abadi, Raksasa & Warteg";
+var PATCH_NOTES_LATEST61=[
+  "🌳 <b>Pohon Buah Abadi!</b> Apel, Persik & Pir kini tanaman pohon sejati: tanam SEKALI dari benih pohon di Kios Pasar musimnya — sesudah dipanen pohonnya tetap berdiri & berbuah lagi musim berikutnya, tanpa tanam ulang.",
+  "🌟 <b>Tanaman Raksasa & Pupuk Premium Kompos!</b> Tiap benih punya peluang ±2% tumbuh RAKSASA (3×3 petak, harga jual ±10× lipat). Olah sampah organik (herba & bunga) jadi 🪴 Pupuk Premium Kompos di tab Crafting — tumbuh 2× lebih cepat + peluang hasil ekstra.",
+  "🏆 <b>Rekor Panen Terberat!</b> Setiap panen kini ditimbang — rekor tanaman terberatmu tercatat di Profil & Kartu Warga, plus papan rekornya di panel 🌟 Serba-Serbi.",
+  "🐠 <b>Album Spesies Ikan per Perairan</b> (Sungai · Danau · Laut) di Buku Koleksi Ikan — spesies yang belum tertangkap tampil siluet ❓. Plus 🍽️ <b>Menu Harian Warteg Desa</b> di Tavern Paman Jiu: 3 menu berganti tiap hari game!",
+  "🔇 <b>Bisukan chat</b> per kata kunci / nama pemain di Setelan (hanya di layarmu) & 💚 pengingat lembut untuk istirahat sesudah 2 jam bermain."
+];
+try{
+  PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3);
+  PATCH_NOTES_LATEST=PATCH_NOTES_LATEST61;
+  PATCH_NOTES_LATEST61.forEach(function(n){ PATCH_NOTES.push(n); });
+}catch(e){}
+try{
+  SYS_GUIDE.push({icon:"🌳",title:"Gelombang 200 Bagian 2 (PATCH 61)",where:"Kios Pasar (benih pohon) · tab 🛠️ Crafting (kompos) · Tavern Paman Jiu (warteg) · Buku Koleksi Ikan (album) · panel 🌟 Serba-Serbi (rekor) · Setelan (bisukan chat).",how:"POHON BUAH ABADI: beli benih Apel (Musim Gugur), Persik (Panas) atau Pir (Semi) di Kios Pasar pada musimnya, tanam seperti biasa — pohon TIDAK hilang sesudah dipanen; buahnya hanya matang di musimnya, sekali per musim, lalu berbuah lagi musim berikutnya. Siram seperti tanaman biasa. PUPUK PREMIUM KOMPOS: buat di tab Crafting dari 3 Herba + 1 Bunga, lalu hadapkan ke tanaman yang sedang tumbuh & tekan 🪴 Kompos — tumbuh melonjak 100% dan panennya berpeluang +1 hasil ekstra. TANAMAN RAKSASA: peluang ±2% tiap penanaman; terlihat jelas (menutupi 3×3 petak) dan dipanen sebagai barang istimewa berharga ±10×. REKOR PANEN: tiap panen ditimbang otomatis; rekor terberat tampil di Profil, Kartu Warga & Serba-Serbi. ALBUM IKAN: tangkapanmu tercatat per perairan (Sungai/Danau/Laut) di Buku Koleksi Ikan. WARTEG: menu harian Paman Jiu di Tavern berganti tiap hari game & sama untuk semua pemain. BISUKAN CHAT: atur kata kunci / nama pemain di Setelan — pesan cocok disembunyikan hanya di layarmu. ISTIRAHAT: sesudah 2 jam bermain, game mengingatkanmu untuk rehat sejenak.",req:"Benih pohon musiman — beli & tanam di musimnya. Kompos perlu Herba & Bunga dari memetik di alam.",goto:"serba"});
+}catch(e){}
+
+/* ---------- state PATCH 61 (di S.g100.p61 — ikut snapshot yang ada) ---------- */
+function g61(){
+  var g=null; try{ g=gNorm(); }catch(e){}
+  if(!g)return null;
+  if(!g.p61)g.p61={};
+  var p=g.p61;
+  if(!p.giant)p.giant={};
+  if(!p.kompos)p.kompos={};
+  if(!p.treeLock)p.treeLock={};
+  if(!p.fishWater)p.fishWater={sungai:{},danau:{},laut:{}};
+  if(!p.fishWater.sungai)p.fishWater.sungai={};
+  if(!p.fishWater.danau)p.fishWater.danau={};
+  if(!p.fishWater.laut)p.fishWater.laut={};
+  if(!p.chatMute)p.chatMute={kw:"",names:""};
+  return p;
+}
+function plotKey61(p){
+  if(typeof S==="undefined"||!S||!S.plots||!p)return null;
+  for(var k in S.plots)if(S.plots[k]===p)return k;
+  return null;
+}
+
+/* ---------- (1) POHON BUAH ABADI: Persik & Pir + siklus musim ---------- */
+CROPS.persik={name:"Persik (Pohon)",icon:"🍑",grow:540000,buy:55,sell:88,col:"#e8a2b4",fruit:"#f28bab",season:"Panas"};
+CROPS.pir={name:"Pir (Pohon)",icon:"🍐",grow:540000,buy:55,sell:86,col:"#a8c686",fruit:"#cfe08a",season:"Semi"};
+var TREE61={apel:1,persik:1,pir:1};
+try{ CROPS.apel.tree61=true; CROPS.persik.tree61=true; CROPS.pir.tree61=true; CROPS.persik.onlySeason25=true; CROPS.pir.onlySeason25=true; }catch(e){}
+function seasonKey61(){
+  var d=new Date(), s=seasonNow();
+  var idx=s==="Semi"?0:(s==="Panas"?1:(s==="Gugur"?2:3));
+  var y=d.getFullYear();
+  if(idx===3&&d.getMonth()===11)y++; /* Desember = awal musim Dingin yang sama dengan Jan–Feb berikutnya */
+  return y*4+idx;
+}
+function tree61Fruiting(p){
+  if(!p||!TREE61[p.crop])return false;
+  if(seasonNow()!==CROPS[p.crop].season)return false;
+  return p.treeLock61!==seasonKey61();
+}
+/* buah pohon hanya bisa matang di musimnya & sekali per musim — di luar
+   itu progres ditahan di 99%: pohon tetap tumbuh & disiram seperti biasa,
+   hanya panennya menunggu musim buahnya. cropProgress murni fungsi baca;
+   tidak ada sistem gerak/tabrak/save yang disentuh. */
+try{
+  var _cropProgress61=cropProgress;
+  cropProgress=function(p){
+    var v=_cropProgress61(p);
+    try{ if(p&&TREE61[p.crop]&&!tree61Fruiting(p))return Math.min(v,0.99); }catch(e){}
+    return v;
+  };
+}catch(e){}
+/* gambar pohon buah di petak kebun: batang + tajuk berlapis + buah saat matang */
+function drawTreeCrop61(sx,sy,p){
+  var c=CROPS[p.crop], pr=cropProgress(p);
+  px(sx+17,sy+14,6,22,"#6e4423"); px(sx+18,sy+14,2,22,"#8a5a2b");
+  px(sx+12,sy+30,5,5,"#5d3a1e"); px(sx+24,sy+31,5,4,"#5d3a1e");
+  ctx.fillStyle="#2f6627"; ctx.beginPath(); ctx.arc(sx+20,sy+8,17,0,7); ctx.arc(sx+7,sy+14,11,0,7); ctx.arc(sx+33,sy+14,11,0,7); ctx.fill();
+  ctx.fillStyle="#3e7d33"; ctx.beginPath(); ctx.arc(sx+20,sy+3,14,0,7); ctx.arc(sx+11,sy+10,10,0,7); ctx.arc(sx+29,sy+10,10,0,7); ctx.fill();
+  ctx.fillStyle="#4e9a44"; ctx.beginPath(); ctx.arc(sx+15,sy-1,8,0,7); ctx.arc(sx+26,sy+1,7,0,7); ctx.fill();
+  if(pr>=1){
+    px(sx+10,sy+6,5,5,c.fruit); px(sx+26,sy+4,5,5,c.fruit); px(sx+18,sy+13,5,5,c.fruit); px(sx+30,sy+14,4,4,c.fruit); px(sx+6,sy+15,4,4,c.fruit);
+    px(sx+14,sy-8,12,4,"rgba(255,217,77,.85)");
+  } else if(pr>=0.5){ px(sx+12,sy+8,3,3,c.fruit); px(sx+25,sy+10,3,3,c.fruit); }
+}
+try{
+  var _drawCrop61=drawCrop;
+  drawCrop=function(sx,sy,p){
+    try{
+      if(p&&TREE61[p.crop]&&!p.wilted){ drawTreeCrop61(sx,sy,p); return; }
+      if(p&&p.giant61&&p.crop&&!p.wilted){
+        ctx.save();
+        ctx.translate(sx+TS/2,sy+TS); ctx.scale(2.7,2.7); ctx.translate(-(sx+TS/2),-(sy+TS));
+        _drawCrop61(sx,sy,p);
+        ctx.restore();
+        px(sx+TS-11,sy-9,9,9,"#ffd94d"); px(sx+TS-9,sy-7,5,5,"#fff3b0");
+        return;
+      }
+    }catch(e){}
+    _drawCrop61(sx,sy,p);
+  };
+}catch(e){}
+
+/* ---------- (2) PUPUK PREMIUM KOMPOS: barang, resep Crafting, aksi pakai ---------- */
+var CRAFT61=[
+  {out:"pupukKompos",name:"Pupuk Premium Kompos",icon:"🪴",need:{herba:3,bunga:1},sell:45,desc:"Kompos olahan sampah organik (herba liar & bunga layu petikan). Percepat tumbuh tanaman 100% (2× Pupuk Premium biasa) + 50% peluang +1 hasil ekstra saat panen."}
+];
+function doCraft61(idx){
+  var c=CRAFT61[idx]; if(!c)return;
+  if(!canMake(c.need)){ toast("❌ Bahan kurang: "+lackText60(c.need)); sfx("error"); return; }
+  if(bagCount()>=12&&!S.bag[c.out]){ toast("🎒 Tas penuh (12 slot)!"); return; }
+  for(var k in c.need)consumeIng(k,c.need[k]);
+  addBag(c.out,1);
+  if(!S.crafted)S.crafted={};
+  S.crafted[c.out]=(S.crafted[c.out]||0)+1;
+  gainXp(4); missionProgress("craft",1); sfx("pop"); burst(S.x,S.y-16,8,"#8fce6a",0.04);
+  toast("🪴 Jadi: Pupuk Premium Kompos! Hadapkan ke tanaman yang sedang tumbuh untuk memakainya.");
+  queueSave(); if(curSheet)openSheet(curSheet);
+}
+try{
+  var _itemName61=itemName;
+  itemName=function(id){
+    if(id==="pupukKompos")return "🪴 Pupuk Premium Kompos";
+    if(id&&/_r$/.test(id))return _itemName61(id.slice(0,-2))+" Raksasa 🌟";
+    return _itemName61(id);
+  };
+  var _priceOf61=priceOf;
+  priceOf=function(id){
+    if(id==="pupukKompos")return 45;
+    if(id&&/_r$/.test(id))return Math.round(_priceOf61(id.slice(0,-2))*10);
+    return _priceOf61(id);
+  };
+}catch(e){}
+try{ /* sisipkan resep kompos ke tab Crafting PATCH 60 */
+  var _craft60Html61=craft60Html;
+  craft60Html=function(){
+    var h=_craft60Html61();
+    h+="<h3>🪴 Kompos & Pupuk (PATCH 61)</h3>";
+    CRAFT61.forEach(function(c,idx){
+      var ok=canMake(c.need);
+      h+='<div class="row"><div class="grow"><div class="t">'+c.icon+" "+c.name+'</div><div class="d">Bahan: '+needText(c.need)+"<br>"+c.desc+"<br>Di tas: "+(S.bag[c.out]||0)+" · Harga jual: "+c.sell+" koin"+(ok?"":'<br><span style="color:#b3372a;font-weight:800">❌ Kurang: '+lackText60(c.need)+"</span>")+'</div></div><button class="btn jade" data-craft61="'+idx+'" '+(ok?"":"disabled")+">Buat</button></div>";
+    });
+    return h;
+  };
+}catch(e){}
+/* aksi pakai kompos — menumpang pola aksi pupuk yang sudah ada: menggantikan
+   tawaran siram/pupuk saat pemain membawa kompos & menghadap tanaman tumbuh */
+try{
+  var _ca61=currentAction;
+  currentAction=function(){
+    var a=_ca61.apply(null,arguments);
+    try{
+      if(a&&(a.id==="water"||a.id==="pupuk")&&typeof S!=="undefined"&&S&&(S.bag.pupukKompos||0)>0){
+        var f=facedTile();
+        if(f.plot&&f.plot.crop&&!cropReady(f.plot)){
+          var pl=f.plot;
+          return {id:"kompos61",label:"🪴 Kompos",hint:"Pupuk Premium Kompos: percepat tumbuh "+CROPS[pl.crop].name+" 100% + peluang hasil ekstra (tanah sudah basah)",fn:function(){
+            addBag("pupukKompos",-1);
+            pl.growAccum+=CROPS[pl.crop].grow*1.0;
+            pl.kompos61=1;
+            var key=plotKey61(pl), g=g61(); if(g&&key)g.kompos[key]=1;
+            actFx("🪴"); burst(f.x*TS+20,f.y*TS+20,9,"#8fce6a",0.04); sfx("pop");
+            toast("🪴 Pupuk Premium Kompos disebar — "+CROPS[pl.crop].name+" tumbuh melonjak 100% & tanahnya subur ekstra!");
+            queueSave();
+          }};
+        }
+      }
+    }catch(e){}
+    return a;
+  };
+}catch(e){}
+
+/* ---------- (3)+(4) tanam (peluang raksasa) & panen (raksasa, kompos, rekor, pohon abadi) ---------- */
+try{
+  var _doPlant61=doPlant;
+  doPlant=function(p){
+    var seedBefore=(typeof S!=="undefined"&&S)?S.selSeed:null;
+    _doPlant61(p);
+    try{
+      if(!p||!p.crop||p.crop!==seedBefore)return;
+      var key=plotKey61(p), g=g61(); if(!key||!g)return;
+      delete g.giant[key]; delete g.kompos[key]; p.giant61=null; p.kompos61=0;
+      if(TREE61[p.crop]){
+        toast("🌳 Pohon "+CROPS[p.crop].name+" ditanam! Ia berbuah tiap Musim "+CROPS[p.crop].season+" & TIDAK perlu ditanam ulang sesudah panen — siram seperti biasa.",4400);
+      } else if(Math.random()<0.02){
+        g.giant[key]=p.crop; p.giant61=p.crop;
+        toast("🌟 KEJUTAN! Bibit "+CROPS[p.crop].name+" ini menyimpan kekuatan kuno — ia akan tumbuh RAKSASA menutupi 3×3 petak, dan panennya berharga ±10× lipat!",4800);
+        sfx("levelup");
+      }
+      queueSave();
+    }catch(e){}
+  };
+}catch(e){}
+var _prof61Last=0;
+function prof61Publish(){
+  try{
+    if(!fbOk||typeof S==="undefined"||!S||!S.name)return;
+    var t=nowMs(); if(t-_prof61Last<15000)return; _prof61Last=t;
+    db.ref("profiles/"+PID).update({heaviestCrop:(S.stats&&S.stats.heaviestCrop)||0,heaviestCropName:(S.stats&&S.stats.heaviestCropName)||""});
+  }catch(e){}
+}
+try{
+  var _doHarvest61=doHarvest;
+  doHarvest=function(p){
+    var idB=p?p.crop:null, hvB=(typeof S!=="undefined"&&S&&S.stats)?(S.stats.harvest||0):0;
+    var bagB={};
+    if(idB&&typeof S!=="undefined"&&S){ bagB[idB]=S.bag[idB]||0; bagB[idB+"_p"]=S.bag[idB+"_p"]||0; bagB[idB+"_e"]=S.bag[idB+"_e"]||0; }
+    var giantB=!!(p&&idB&&p.giant61===idB), kompB=!!(p&&p.kompos61);
+    _doHarvest61(p);
+    try{
+      if(!idB||typeof S==="undefined"||!S||(S.stats.harvest||0)<=hvB)return;
+      var key=plotKey61(p), g=g61();
+      /* (1) pohon buah abadi: persik & pir berdiri lagi (apel sudah ditangani lapisan Gelombang) */
+      if(TREE61[idB]&&p&&!p.crop){
+        p.tilled=true; p.crop=idB; p.growAccum=Math.floor(CROPS[idB].grow*0.4); p.wetUntil=0; p.lastTick=nowMs();
+        toast("🌳 Pohon "+CROPS[idB].name+" tetap berdiri — berbuah lagi Musim "+CROPS[idB].season+" berikutnya, tanpa tanam ulang.");
+      }
+      if(TREE61[idB]){ if(p)p.treeLock61=seasonKey61(); if(g&&key)g.treeLock[key]=seasonKey61(); }
+      /* (2) kompos: 50% peluang +1 hasil ekstra, tanda selalu dibersihkan */
+      if(kompB){
+        if(p)p.kompos61=0; if(g&&key)delete g.kompos[key];
+        if(Math.random()<0.5){ addBag(idB,1); setTimeout(function(){ toast("🪴 Berkat Pupuk Premium Kompos: +1 "+CROPS[idB].name+" ekstra!"); },500); }
+      }
+      /* (3) raksasa: hasil panen ditukar jadi varian Raksasa (±10× harga) */
+      var mult=1;
+      if(giantB){
+        if(p)p.giant61=null; if(g&&key)delete g.giant[key];
+        var variants=[idB,idB+"_p",idB+"_e"], conv=null;
+        for(var vi=0;vi<variants.length;vi++){ if((S.bag[variants[vi]]||0)>(bagB[variants[vi]]||0)){ conv=variants[vi]; break; } }
+        if(conv){ addBag(conv,-1); addBag(idB+"_r",1); mult=6; toast("🌟 PANEN RAKSASA! "+CROPS[idB].name+" Raksasa masuk tas — harga jualnya ±10× lipat!",4400); sfx("levelup"); }
+      }
+      /* (4) kontes panen terberat: timbang tiap panen, ikuti pola rekor ikan */
+      var w=Math.round((0.4+CROPS[idB].sell*0.02)*rnd(0.7,1.5)*mult*100)/100;
+      if(w>(S.stats.heaviestCrop||0)){
+        S.stats.heaviestCrop=w; S.stats.heaviestCropName=CROPS[idB].name+(giantB?" Raksasa":"");
+        toast("🏆 Rekor panen terberat baru: "+S.stats.heaviestCropName+" seberat "+w+" kg! Tercatat di Profil & Kartu Wargamu.",4200);
+        prof61Publish();
+      }
+      queueSave();
+    }catch(e){}
+  };
+}catch(e){}
+try{ /* bersihkan tanda raksasa/kompos/kunci pohon saat petak dibersihkan */
+  var _doClearWilt61=doClearWilt;
+  doClearWilt=function(p){
+    _doClearWilt61(p);
+    try{
+      var key=plotKey61(p), g=g61();
+      if(p){ p.giant61=null; p.kompos61=0; p.treeLock61=undefined; }
+      if(g&&key){ delete g.giant[key]; delete g.kompos[key]; delete g.treeLock[key]; }
+    }catch(e){}
+  };
+}catch(e){}
+/* cermin tanda persisten (raksasa/kompos/kunci musim pohon) ke objek petak
+   sesudah save dimuat — petak tiba async; sapuan awal sesi saja, berhenti sendiri */
+try{
+  var _mirRuns61=0;
+  var _mirIv61=setInterval(function(){
+    _mirRuns61++;
+    try{
+      if(typeof S!=="undefined"&&S&&S._loaded&&S.plots){
+        var g=g61();
+        if(g){
+          for(var k in g.giant){ var p=S.plots[k]; if(p&&p.crop===g.giant[k])p.giant61=g.giant[k]; }
+          for(var k2 in g.kompos){ var p2=S.plots[k2]; if(p2)p2.kompos61=1; }
+          for(var k3 in g.treeLock){ var p3=S.plots[k3]; if(p3)p3.treeLock61=g.treeLock[k3]; }
+        }
+        if(_mirRuns61>=10)clearInterval(_mirIv61);
+      }
+    }catch(e){}
+    if(_mirRuns61>=45)clearInterval(_mirIv61);
+  },2000);
+}catch(e){}
+
+/* ---------- (5) ALBUM SPESIES IKAN PER PERAIRAN ---------- */
+function water61At(tx,ty){
+  for(var i=0;i<LAKES.length;i++){ var L=LAKES[i], dx=(tx-L.x)/(L.rx+3), dy=(ty-L.y)/(L.ry+3); if(dx*dx+dy*dy<=1)return "danau"; }
+  if(ty>=54400)return "laut"; /* selatan garis pantai utama & Kepulauan Selatan = laut lepas */
+  return "sungai";
+}
+try{
+  var _doFish61=doFish;
+  doFish=function(){
+    var fishB=(typeof S!=="undefined"&&S&&S.stats)?(S.stats.fish||0):0;
+    var bagB={}; if(typeof S!=="undefined"&&S)for(var k in S.bag)bagB[k]=S.bag[k];
+    _doFish61();
+    try{
+      if(typeof S==="undefined"||!S||(S.stats.fish||0)<=fishB)return;
+      var nid=null;
+      for(var k2 in S.bag)if((S.bag[k2]||0)>(bagB[k2]||0)){ nid=k2; break; }
+      if(!nid)return;
+      var g=g61(); if(!g)return;
+      var w=water61At(Math.floor(S.x/TS),Math.floor((S.y+6)/TS));
+      var first=!g.fishWater[w][nid];
+      g.fishWater[w][nid]=(g.fishWater[w][nid]||0)+1;
+      if(first)(function(nm,ww){ setTimeout(function(){ toast("🐠 Album Spesies: "+nm+" pertama kali tercatat dari perairan "+ww+"! Lihat di Buku Koleksi Ikan.",3600); },650); })(itemName(nid),w==="sungai"?"Sungai":(w==="danau"?"Danau":"Laut"));
+      queueSave();
+    }catch(e){}
+  };
+}catch(e){}
+function album61Html(){
+  var g=g61();
+  var rows=FISH.map(function(f,i){ return ["ikan"+i,f]; });
+  rows.push(["ikanbulan",{name:"Ikan Bulan Perak",rar:"Malam 🌙"}]);
+  rows.push(["belutlentera",{name:"Belut Lentera",rar:"Malam 🌙"}]);
+  var h="<h3>🗺️ Album Spesies per Perairan (#30)</h3><p class='mut'>Spesies tercatat di perairan tempat ia kau tangkap — yang belum tertangkap di perairan itu tampil sebagai siluet ❓. Danau = perairan danau besar negeri (termasuk Dongting), Laut = pesisir selatan & kepulauan, sisanya Sungai.</p>";
+  [["sungai","🏞️ Sungai"],["danau","🏝️ Danau"],["laut","🌊 Laut"]].forEach(function(wd){
+    var rec=(g&&g.fishWater&&g.fishWater[wd[0]])||{};
+    var n=0; for(var kk in rec)if(rec[kk]>0)n++;
+    h+="<h4>"+wd[1]+" — "+n+"/"+rows.length+" spesies tercatat</h4>";
+    rows.forEach(function(r){
+      var c=rec[r[0]]||0;
+      h+='<div class="row"><div class="grow"><div class="t">'+(c>0?("✅ "+r[1].name):"❓ ?????")+'</div><div class="d">'+(c>0?("Tertangkap di sini "+c+" kali · "+r[1].rar):"Belum pernah tertangkap di perairan ini")+"</div></div></div>";
+    });
+  });
+  return h;
+}
+try{
+  var _kol61=koleksiIkanSheetHtml;
+  koleksiIkanSheetHtml=function(){ return _kol61()+album61Html(); };
+}catch(e){}
+
+/* ---------- (6) MENU HARIAN WARTEG DESA (Tavern Paman Jiu) ---------- */
+function warteg61Menu(day){
+  var pool=Object.keys(FOODS).filter(function(id){ var f=FOODS[id]; return f&&!f.heal&&!f.qi&&(f.sell||0)>0; });
+  var out=[], used={};
+  for(var i=0;i<3&&i<pool.length;i++){
+    var idx=Math.floor(hash2(day,6100+i)*pool.length), guard=0;
+    while(used[idx]&&guard<pool.length){ idx=(idx+1)%pool.length; guard++; }
+    used[idx]=1; out.push(pool[idx]);
+  }
+  return out;
+}
+function warteg61Html(){
+  var menu=warteg61Menu(gameDayNum());
+  var h='<h3>🍽️ Menu Harian Warteg Desa — Hari Ini</h3><p class="mut">Dapur warteg Paman Jiu memasak 3 menu berganti tiap hari game — sama untuk semua pemain; besok menunya lain lagi. Santap dari 🎒 Tas untuk energi & buff-nya.</p>';
+  menu.forEach(function(id){
+    var fd=FOODS[id]; if(!fd)return;
+    var price=fd.sell+8;
+    h+='<div class="row"><div class="grow"><div class="t">'+fd.icon+" "+fd.name+'</div><div class="d">Energi +'+fd.energy+(fd.buffs&&fd.buffs.length?(" · Buff: "+fd.buffs.map(function(b){ return (typeof BUFF_INFO!=="undefined"&&BUFF_INFO[b[0]])?BUFF_INFO[b[0]][1]:b[0]; }).join(", ")):"")+'</div></div><button class="btn" data-warteg61="'+id+":"+price+'" '+(S.coins>=price?"":"disabled")+">Pesan "+price+" 🪙</button></div>";
+  });
+  return h;
+}
+try{
+  var _scene61=sceneSheetHtml;
+  sceneSheetHtml=function(kind){
+    var h=_scene61(kind);
+    if(kind==="tavernmenu"&&h){
+      var w=warteg61Html(), mark='<h3>🗣️ Rumor Malam Ini</h3>';
+      if(h.indexOf(mark)>=0)h=h.replace(mark,w+mark); else h+=w;
+    }
+    return h;
+  };
+}catch(e){}
+
+/* ---------- (7) BISUKAN CHAT: saringan tampilan lokal ---------- */
+function mute61Cfg(){ var g=g61(); return g?g.chatMute:{kw:"",names:""}; }
+function mute61List(s){ return String(s||"").split(/[,\n]/).map(function(x){ return x.trim().toLowerCase(); }).filter(function(x){ return !!x; }); }
+function mute61Hit(name,text){
+  try{
+    var c=mute61Cfg();
+    var names=mute61List(c.names);
+    if(names.indexOf(String(name||"").trim().toLowerCase())>=0)return true;
+    var tx=String(text||"").toLowerCase(), kws=mute61List(c.kw);
+    for(var i=0;i<kws.length;i++)if(tx.indexOf(kws[i])>=0)return true;
+  }catch(e){}
+  return false;
+}
+try{
+  var _addChat61=addChatLine;
+  addChatLine=function(name,text,mine){
+    if(!mine&&mute61Hit(name,text))return; /* disembunyikan hanya di layar sendiri — server & pemain lain tak berubah */
+    _addChat61(name,text,mine);
+  };
+}catch(e){}
+function mute61Save(){
+  var g=g61(); if(!g)return;
+  var kwEl=document.getElementById("mute61Kw"), nmEl=document.getElementById("mute61Names");
+  g.chatMute={kw:kwEl?kwEl.value:"",names:nmEl?nmEl.value:""};
+  queueSave(); sfx("pop");
+  toast("🔇 Pengaturan bisukan chat tersimpan — pesan yang cocok kini disembunyikan di layarmu saja.");
+  openSheet("setel");
+}
+function mute61Clear(){
+  var g=g61(); if(!g)return;
+  g.chatMute={kw:"",names:""};
+  queueSave(); sfx("pop");
+  toast("🔊 Semua bisukan chat dihapus — semua pesan tampil lagi.");
+  openSheet("setel");
+}
+
+/* ---------- panel: rekor di Profil & Kartu Warga + seksi Serba-Serbi + Setelan chat ---------- */
+function injectRowAfter61(matchText,id,rowHtml){
+  var B=$("sheetBody"); if(!B||document.getElementById(id))return;
+  var rows=B.querySelectorAll(".row");
+  for(var i=0;i<rows.length;i++){
+    if(rows[i].textContent&&rows[i].textContent.indexOf(matchText)>=0){ rows[i].insertAdjacentHTML("afterend",rowHtml); return; }
+  }
+}
+function hub61Html(){
+  var g=g61();
+  var giants=0, trees=0;
+  if(typeof S!=="undefined"&&S&&S.plots)for(var k in S.plots){ var p=S.plots[k]; if(p&&p.giant61)giants++; if(p&&TREE61[p.crop])trees++; }
+  var h="<h3>🌳 Pohon Buah Abadi (#2)</h3>";
+  h+='<p class="mut">Apel 🍎 berbuah di Musim Gugur, Persik 🍑 di Panas, Pir 🍐 di Semi — ditanam SEKALI dari benih pohon Kios Pasar musimnya, lalu pohonnya tetap berdiri & berbuah lagi musim berikutnya tanpa tanam ulang (sekali berbuah per musim). Pohonmu yang sedang berdiri: <b>'+trees+'</b></p>';
+  h+="<h3>🏆 Papan Rekor Panen (#9)</h3>";
+  h+='<div class="row"><div class="grow"><div class="t">🌾 Panen terberatmu sepanjang masa</div><div class="d">'+((typeof S!=="undefined"&&S&&S.stats&&S.stats.heaviestCrop)?("<b>"+esc(S.stats.heaviestCropName||"Tanaman")+" — "+S.stats.heaviestCrop+" kg</b> · tampil juga di Profil & Kartu Wargamu. Tanaman Raksasa yang sedang tumbuh di kebunmu: <b>"+giants+"</b>"):"Belum ada catatan — panen tanaman apa pun dan hasil pertamamu langsung tercatat di sini!")+'</div></div></div>';
+  h+="<h3>🐠 Album Spesies Ikan (#30)</h3>";
+  var fw=(g&&g.fishWater)||{sungai:{},danau:{},laut:{}};
+  function cnt61(o){ var n=0; for(var kk in o)if(o[kk]>0)n++; return n; }
+  h+='<div class="row"><div class="grow"><div class="d">Spesies tercatat — 🏞️ Sungai: <b>'+cnt61(fw.sungai)+'</b> · 🏝️ Danau: <b>'+cnt61(fw.danau)+'</b> · 🌊 Laut: <b>'+cnt61(fw.laut)+'</b>. Rincian per spesies & siluet yang belum tertangkap ada di Buku Koleksi Ikan.</div></div><button class="btn jade" data-openfishdex="1">🐠 Buka Buku Ikan</button></div>';
+  return h;
+}
+try{
+  var _hub61=g48HubHtml;
+  g48HubHtml=function(){ return _hub61()+hub61Html(); };
+}catch(e){}
+try{
+  var _os61=openSheet;
+  openSheet=function(kind){
+    var r=_os61.apply(null,arguments);
+    try{
+      if(kind==="warga"){
+        var wid=curWargaId, pr=(typeof profilesCache!=="undefined"&&profilesCache[wid])||{};
+        var hc=pr.heaviestCrop, hn=pr.heaviestCropName;
+        if(wid===PID&&typeof S!=="undefined"&&S&&S.stats){ hc=S.stats.heaviestCrop; hn=S.stats.heaviestCropName; }
+        injectRowAfter61("Ikan terberat ditangkap","recCrop61",'<div class="row" id="recCrop61"><div class="grow"><div class="t">🌾 Panen terberat</div></div><b>'+(hc?(esc(hn||"Tanaman")+" · "+hc+" kg"):"—")+"</b></div>");
+      } else if(kind==="profil"){
+        var st=(typeof S!=="undefined"&&S&&S.stats)||{};
+        injectRowAfter61("Ikan terberat ditangkap","recCrop61",'<div class="row" id="recCrop61"><div class="grow"><div class="t">🌾 Panen terberat</div></div><b>'+(st.heaviestCrop?(esc(st.heaviestCropName||"Tanaman")+" · "+st.heaviestCrop+" kg"):"—")+"</b></div>");
+      } else if(kind==="setel"){
+        var B=$("sheetBody");
+        if(B&&!document.getElementById("mute61Box")){
+          var c=mute61Cfg();
+          var d=document.createElement("div");
+          d.id="mute61Box";
+          d.innerHTML='<h3>🔇 Bisukan Chat (#156)</h3><p class="mut">Sembunyikan pesan chat yang mengandung <b>kata kunci</b> tertentu atau dari <b>pemain</b> tertentu — hanya di layarmu; data server & pemain lain tidak berubah.</p>'
+            +'<input id="mute61Kw" maxlength="160" placeholder="Kata kunci (pisahkan koma)… cth: jual akun, spam" value="'+esc(String(c.kw||"")).replace(/"/g,"&quot;")+'" style="width:100%;box-sizing:border-box;border-radius:9px;border:2px solid var(--wood);padding:8px;background:#fffdf4;color:#3a2a12;margin-bottom:6px">'
+            +'<input id="mute61Names" maxlength="160" placeholder="Nama pemain dibisukan (pisahkan koma)…" value="'+esc(String(c.names||"")).replace(/"/g,"&quot;")+'" style="width:100%;box-sizing:border-box;border-radius:9px;border:2px solid var(--wood);padding:8px;background:#fffdf4;color:#3a2a12;margin-bottom:6px">'
+            +'<div style="display:flex;gap:6px"><button class="btn jade" data-mutesave61="1" style="flex:1">💾 Simpan Bisukan</button><button class="btn" data-muteclear61="1">🧹 Hapus Semua</button></div>';
+          B.appendChild(d);
+        }
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+/* klik panel PATCH 61 — delegasi tangkap, atribut data-* khusus patch ini */
+try{
+  document.addEventListener("click",function(e){
+    var t=e.target&&e.target.closest?e.target:null; if(!t)return;
+    var w=t.closest("[data-warteg61]"); if(w){ if(w.disabled)return; var pr=w.getAttribute("data-warteg61").split(":"); tavernBuy(pr[0],+pr[1]); return; }
+    var c61=t.closest("[data-craft61]"); if(c61){ if(c61.disabled)return; doCraft61(+c61.getAttribute("data-craft61")); return; }
+    var ms=t.closest("[data-mutesave61]"); if(ms){ mute61Save(); return; }
+    var mc=t.closest("[data-muteclear61]"); if(mc){ mute61Clear(); return; }
+  },true);
+}catch(e){}
+
+/* ---------- (8) PENGINGAT ISTIRAHAT SEHAT ---------- */
+var REST61={t0:Date.now(),done:false};
+try{
+  setInterval(function(){
+    try{
+      if(REST61.done)return;
+      if(Date.now()-REST61.t0>=2*3600*1000){
+        REST61.done=true;
+        if(typeof S!=="undefined"&&S&&S.name){
+          toast("💚 Kamu sudah bermain 2 jam terus-menerus. Istirahatlah sebentar — minum air, regangkan badan, dan lihat yang jauh-jauh. Desamu tetap menunggumu di sini, tidak ke mana-mana.",9500);
+          sfx("pop");
+        }
+      }
+    }catch(e){}
+  },30000);
+}catch(e){}
+
+/* Bukti di dalam build: kedelapan pekerjaan PATCH 61 terpasang. */
+window.__p61Proof={
+  ver:PATCH_VER,
+  treeCrops:["apel","persik","pir"].filter(function(id){ return !!CROPS[id]; }).length,
+  komposRecipe:CRAFT61.length,
+  giantPriceX10:(function(){ try{ return priceOf("lobak_r")===Math.round(priceOf("lobak")*10); }catch(e){ return false; } })(),
+  wartegMenu:warteg61Menu(1).length,
+  chatFilter:String(addChatLine).indexOf("mute61Hit")>=0,
+  albumWaters:["sungai","danau","laut"].filter(function(w){ return water61At(w==="danau"?LAKES[0].x:100,w==="danau"?LAKES[0].y:(w==="laut"?60000:100))===w; }).length,
+  restArmed:!!REST61.t0,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* ================= SUITE REGRESI HEADLESS PATCH 61 =================
+   Pola sama seperti suite 52–60: TANPA timer pemicu & menolak jalan tanpa
+   gerbang ganda pengembang PATCH 52 — di build produksi suite ini mati
+   total. Skenario: (A) versi & catatan; (B) pohon buah abadi: persik/pir
+   terdaftar sebagai pohon, gerbang musim cropProgress konsisten (matang
+   hanya di musimnya), pohon yang dipanen di musimnya berdiri lagi &
+   terkunci sampai musim berikutnya; (C) kompos: crafting menolak saat
+   bahan kurang & mengurangi tepat saat cukup, tab Crafting memuat
+   resepnya; (D) tanaman raksasa: panen petak bertanda raksasa menukar
+   hasil jadi varian _r berharga 10×, rekor panen terberat tercatat,
+   tanda kompos selalu dibersihkan sesudah panen; (E) album perairan:
+   klasifikasi sungai/danau/laut tepat & album memuat catatan; (F)
+   warteg: menu deterministik per hari, 3 menu berbeda dari FOODS;
+   (G) bisukan chat: pesan berkunci cocok tidak tampil, pesan biasa
+   tetap tampil, pengaturan pulih sesudah uji; (H) REGRESI 56–60:
+   pagar gaib, gerbang, crafting & pagar bebas 60, Balai Kota tanpa
+   tombol Misi, fungsi watchdog 58 tetap ada. State uji memakai
+   defaultState() + fbOk=false — db asli tak disentuh. */
+window.__patch61TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch61Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevFbOk, prevS, prevStarted, prevSheet;
+  try{ prevFbOk=fbOk; prevS=S; prevStarted=started; prevSheet=curSheet; }catch(e){}
+  function finish61(){
+    try{ fbOk=prevFbOk; S=prevS; started=prevStarted; curSheet=prevSheet; document.getElementById("sheet").classList.remove("open"); }catch(e){}
+    window.__patch61Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 61 (Gelombang 200 Bagian 2): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    /* (A) versi & catatan rilis */
+    ck("versi-naik-61",PATCH_VER>=61&&PATCH_NOTES_LATEST===PATCH_NOTES_LATEST61);
+    ck("catatan-rilis-maks-5",PATCH_NOTES_LATEST61.length>=1&&PATCH_NOTES_LATEST61.length<=5);
+    try{ fbOk=false; }catch(e){}
+    S=defaultState(); S.name="Petani Uji61"; S.faction="Shu"; S.coins=1000; S.energy=100; S._loaded=true;
+    started=true;
+    var g=g61();
+    ck("state-p61-siap",!!g&&!!g.giant&&!!g.fishWater&&!!g.chatMute);
+    /* (B) pohon buah abadi */
+    ck("tiga-pohon-terdaftar",!!TREE61.apel&&!!TREE61.persik&&!!TREE61.pir&&CROPS.persik.season==="Panas"&&CROPS.pir.season==="Semi"&&CROPS.apel.season==="Gugur");
+    var tp={tilled:true,crop:"persik",growAccum:CROPS.persik.grow,wetUntil:0,lastTick:nowMs(),wilted:false};
+    var prNow=cropProgress(tp), inSeasonPersik=seasonNow()===CROPS.persik.season;
+    ck("gerbang-musim-pohon-konsisten",inSeasonPersik?(prNow>=1):(prNow<=0.99));
+    var treeInSeason=["apel","persik","pir"].filter(function(id){ return seasonNow()===CROPS[id].season; })[0];
+    if(treeInSeason){
+      var key61t="700,700";
+      var pt={tilled:true,crop:treeInSeason,growAccum:CROPS[treeInSeason].grow,wetUntil:0,lastTick:nowMs(),wilted:false};
+      S.plots[key61t]=pt;
+      doHarvest(pt);
+      ck("pohon-dipanen-berdiri-lagi",pt.crop===treeInSeason&&pt.treeLock61===seasonKey61());
+      ck("pohon-terkunci-sampai-musim-depan",cropProgress(pt)<=0.99||seasonNow()!==CROPS[treeInSeason].season);
+    } else parts.push("pohon-regrow:skip-bukan-musim-buah");
+    /* (C) pupuk premium kompos */
+    S.bag={herba:2};
+    curSheet="crafting60";
+    doCraft61(0);
+    ck("kompos-menolak-saat-kurang",!S.bag.pupukKompos&&(S.bag.herba||0)===2);
+    S.bag={herba:3,bunga:1};
+    doCraft61(0);
+    ck("kompos-terbuat-bahan-terkurangi-tepat",S.bag.pupukKompos===1&&!S.bag.herba&&!S.bag.bunga);
+    ck("tab-crafting-memuat-kompos",craft60Html().indexOf("Pupuk Premium Kompos")>=0&&craft60Html().indexOf('data-craft61="0"')>=0);
+    ck("nama-harga-kompos",itemName("pupukKompos").indexOf("Kompos")>=0&&priceOf("pupukKompos")===45);
+    /* (D) raksasa + rekor panen + kompos dibersihkan */
+    var key61g="500,500";
+    var pg={tilled:true,crop:"lobak",growAccum:CROPS.lobak.grow,wetUntil:0,lastTick:nowMs(),wilted:false};
+    S.plots[key61g]=pg; pg.giant61="lobak"; pg.kompos61=1; g.giant[key61g]="lobak"; g.kompos[key61g]=1;
+    S.bag={}; S.energy=100;
+    doHarvest(pg);
+    ck("panen-raksasa-jadi-varian-r",(S.bag["lobak_r"]||0)>=1&&!g.giant[key61g]&&!pg.giant61);
+    ck("harga-raksasa-10x",priceOf("lobak_r")===Math.round(priceOf("lobak")*10)&&itemName("lobak_r").indexOf("Raksasa")>=0);
+    ck("rekor-panen-terberat-tercatat",(S.stats.heaviestCrop||0)>0&&!!S.stats.heaviestCropName);
+    ck("tanda-kompos-bersih-sesudah-panen",!pg.kompos61&&!g.kompos[key61g]);
+    /* (E) album spesies per perairan */
+    ck("klasifikasi-perairan",water61At(LAKES[0].x,LAKES[0].y)==="danau"&&water61At(100,60000)==="laut"&&water61At(SX,SY)==="sungai");
+    g.fishWater.sungai["ikan0"]=2;
+    var ah=album61Html();
+    ck("album-memuat-catatan-perairan",ah.indexOf("Album Spesies per Perairan")>=0&&ah.indexOf("Ikan Mas Kecil")>=0&&ah.indexOf("❓")>=0);
+    /* (F) warteg deterministik */
+    var m1=warteg61Menu(12345), m2=warteg61Menu(12345);
+    ck("warteg-deterministik-3-menu",m1.length===3&&m1.join(",")===m2.join(",")&&m1[0]!==m1[1]&&m1[1]!==m1[2]&&m1[0]!==m1[2]&&m1.every(function(id){ return !!FOODS[id]; }));
+    ck("warteg-tampil-di-tavern",warteg61Html().indexOf("Menu Harian Warteg")>=0);
+    /* (G) bisukan chat */
+    g.chatMute={kw:"spam61uji",names:"WargaBisu61"};
+    var cl=$("chatList"), nBefore=cl.children.length;
+    addChatLine("WargaUji","halo ada spam61uji di sini",false);
+    var nMuted=cl.children.length;
+    addChatLine("WargaBisu61","pesan biasa saja",false);
+    var nMuted2=cl.children.length;
+    addChatLine("WargaUji","pesan bersih untuk semua",false);
+    var nAfter=cl.children.length;
+    ck("chat-terbisukan-tidak-tampil",nMuted===nBefore&&nMuted2===nBefore&&nAfter===nBefore+1);
+    if(cl.lastChild)cl.removeChild(cl.lastChild);
+    g.chatMute={kw:"",names:""};
+    ck("chat-bersih-sesudah-bisu-dihapus",!mute61Hit("WargaUji","halo ada spam61uji di sini"));
+    /* (H) regresi 56–60 tetap utuh */
+    ck("regresi-crafting-60",typeof doCraft60==="function"&&CRAFT60.length===3&&!!document.getElementById("craft60Btn"));
+    ck("regresi-pagar-bebas-60",typeof ff60CanPlace==="function"&&typeof ff60PlaceAt==="function"&&typeof oreForbidden60==="function");
+    ck("regresi-balai-kota",typeof bk46Open==="function"&&typeof bk46CityHere==="function");
+    ck("regresi-pengawas-58",typeof window.__p58Proof!=="undefined"||typeof window.__patch58TestRun==="function");
+    ck("pengingat-istirahat-bersenjata",!!REST61.t0&&REST61.done===false);
+    return finish61();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false; return finish61();
+  }
+};
+</script>
 </body>
 </html>
