@@ -19455,5 +19455,809 @@ window.__patch31TestRun=function(){
 setTimeout(function(){ try{ window.__patch31TestRun(); }catch(e){} },58000);
 </script>
 
+<script>
+"use strict";
+/* ================= PATCH 32 — LIMA PERBAIKAN DARI LAPORAN PEMILIK (4 Des pagi) =================
+   Satu keluarga penyakit yang sama di lima tempat: jalur-jalur tertentu memanggil
+   Firebase dengan cara yang rapuh (query berat / listener bersama / vonis yang
+   menempel permanen), lalu kegagalannya DITELAN diam-diam sejak PATCH 26 — fitur
+   tampak mati padahal data servernya sehat. Akar & obat tiap masalah:
+
+   1) 🏆 PERINGKAT KOSONG (server: profiles sehat ±180 entri, teratas Maharaja Lv.14).
+      AKAR: loadRank lama HANYA membaca profilesCache — cache itu diisi listener
+      profiles di attachSocial yang berbagi SATU try{} dengan 5 listener lain;
+      sekali ada panggilan ref yang melempar di momen db terdegradasi (keluarga
+      error "orderByChild is not a function" dari node bugs 05:11), data profil
+      tak pernah tiba dan papan tinggal menampilkan diri sendiri/kosong; jalan
+      cadangannya memindai seluruh node saves (berat) & gagal pun diam-diam.
+      OBAT: loadRank ditulis ulang — baca node profiles SEKALI via once("value")
+      polos (pola yang terbukti jalan di file ini), gabung cache + baris diri,
+      urutkan level→koin di klien. Tanpa orderByChild sama sekali. Gagal muat =
+      pesan jujur + tombol Coba Lagi, bukan papan kosong. Peringkat Kultivasi
+      ikut dipindah dari node presence (players — efemeral) ke profiles (realm).
+
+   2) 🔐 AKUN KETUKAR (pemilik login Google "Fan Fan" tapi sesi yang jalan tamu
+      "Penguji"; pola sama dengan komplain Kick Teru→Maharaja).
+      AKAR: loadPrefill HANYA menimpa S bila save identitas baru ADA; bila baca
+      save akun gagal/lambat/belum tiba, state sesi SEBELUMNYA (tamu Penguji,
+      _loaded=true) tetap hidup — lalu handler tombol Mulai menganggapnya save
+      akun (keep=S) dan bahkan menamainya ulang dari kolom nama. Ditambah:
+      listener Google lama tidak mengikat ulang apa pun bila catatan akun lokal
+      hilang tapi sesi Google masih hidup → perangkat jatuh ke sesi tamu.
+      OBAT: (a) pembungkus loadPrefill MEMBATALKAN state asing sebelum memuat
+      (S ditandai _pid32; state milik pid lain dibuang, bukan diwarisi);
+      (b) penjaga tombol Mulai (fase capture): sesi akun hanya boleh mulai bila
+      save termuat TERBUKTI milik pid akun (identVerdict32) — belum termuat =
+      tombol ditahan + muat ulang + mulai otomatis begitu terbukti, TIDAK PERNAH
+      memaksa mulai di atas state asing/gagal; keberadaan save dicek via REST
+      (name.json) agar "akun baru" vs "gagal muat" bisa dibedakan;
+      (c) listener Google tambahan: sesi Google hidup tanpa catatan akun lokal
+      → diikat ulang ke akun Google itu (bukan jatuh ke tamu); sesi nama
+      pengguna yang aktif TIDAK disentuh;
+      (d) layar masuk kini menegaskan sesi: tombol berubah jadi
+      "▶ Lanjut sebagai <nama>" + satu baris status sesi di bawahnya.
+
+   3) 🥶 SERING FREEZE. Tiga sumber terukur:
+      (a) SINKRON PATCH 24: tiap aksi = 1 unduhan save PENUH (penjaga anti-timpa)
+          + 1 unggahan snapshot PENUH (termasuk explored/treeDiff yang bisa
+          puluhan–ratusan KB), debounce hanya 900ms. OBAT: penulis parsial
+          tergarda — sesudah sinkron penuh pertama (baseline), sinkron berikut
+          cukup membaca 5 anak skalar (level/xp/coins/storyIdx/g100) untuk
+          pemeriksaan anti-timpa subset, lalu menulis HANYA field yang berubah
+          via update(); setiap 10 sinkron parsial / ada dugaan server lebih
+          tinggi / probe gagal → kembali ke jalur penuh fail-closed lama
+          (probe gagal = TIDAK menulis sama sekali). Debounce 900→2000ms.
+          Ukuran payload terukur tampil di window.__saveSize32 & uji di bawah.
+      (b) LISTENER PROFIL: attachSocial mengunduh SELURUH node profiles tiap
+          ada perubahan profil SIAPA PUN. OBAT: diganti listener per-anak
+          (child_added/changed/removed) sesudah satu unduhan awal — cache sama
+          persis, lalu-lintas turun dari "seluruh node" jadi "satu profil".
+      (c) SUITE UJI mandiri patch 15–31 auto-run ±6–58 dtk sesudah muat (banyak
+          yang 2×, beberapa membuka panel & menukar state di tengah menit
+          pertama pemain). OBAT: gerbang SUITE32 — semua __*TestRun lama
+          dibungkus: jalan hanya di belakang flag debug (?debugtest=1 /
+          localStorage k3ko_debugtest) ATAU sekali per versi per perangkat
+          (localStorage k3ko_suites_v>=32) dan itupun DITUNDA keluar dari
+          70 detik pertama lalu diantrekan satu-satu. Partikel musiman juga
+          dipangkas adaptif bila frame rata-rata >26ms (petal/daun/salju
+          dibatasi) — dunia & angka tidak berubah.
+
+   4) 🌾 SERIKAT TIDAK BISA DIPAKAI (server: node guilds KOSONG TOTAL — tidak
+      pernah ada satu pun serikat yang berhasil dibuat siapa pun).
+      AKAR: guildListen menandai guildCache={} (bukan null) SEBELUM listener
+      benar-benar terpasang; sekali .on gagal di momen db terdegradasi, cache
+      kosong itu dianggap "sudah mendengar" SELAMANYA — panel selalu kosong,
+      dan buat/gabung menulis tanpa pernah membaca balik/memverifikasi, jadi
+      kegagalan tulis pun tak terlihat pemain (koin terpotong, serikat tak ada).
+      OBAT: pola sama seperti peringkat — guildFetch32 membaca node guilds
+      polos via once() (diulang saat panel dibuka & sesudah tiap tulis),
+      buat/gabung/keluar ditulis ulang sebagai tindakan terverifikasi:
+      tulis → baca balik ke cache → panel dirender dari data server; gagal
+      tulis = pesan jujur + koin pembuatan DIKEMBALIKAN. Kunci serikat kini
+      dibuat lokal (tanpa push) agar tidak bergantung metode tambahan apa pun.
+
+   5) 🎬 YOUTUBE "BELUM ADA KUNCI" PADAHAL KUNCI ADA (terverifikasi REST:
+      meta/youtubeKey = string 39 karakter valid, terbaca anonim).
+      AKAR: ytKeyLoad menempelkan vonis state "none" untuk SELURUH sesi begitu
+      satu bacaan SDK mengembalikan kosong (balapan saat sambungan belum siap /
+      cache sesaat), dan PATCH 26 hanya memuat ulang state idle/error — state
+      "none" TIDAK PERNAH dibaca ulang walau panel dibuka lagi. Nilai berbentuk
+      objek juga langsung divonis kosong.
+      OBAT: ytKeyLoad ditulis ulang — "none" tidak lagi menempel (tiap panel
+      dibuka & tiap pencarian, kunci dibaca ulang selama belum "ready"); nilai
+      dinormalkan (string / objek berkunci / angka); bacaan SDK kosong WAJIB
+      diverifikasi via REST (jalur fetch yang sudah dipakai game ini) sebelum
+      vonis "belum dipasang" boleh keluar; bacaan SDK gagal tapi REST berhasil
+      = tetap "ready". Status siap kini eksplisit: "✅ Kunci YouTube siap". */
+PATCH_VER=32;
+var PATCH_SUBTITLE="Lima Perbaikan dari Laporan Pemain";
+var PATCH_NOTES_LATEST32=[
+  "🏆 <b>Papan peringkat kembali terisi</b>, Serikat Tani bisa dipakai lagi, dan pencarian YouTube membaca kuncinya dengan benar — data di server selalu aman, tampilannya yang sempat macet.",
+  "🔐 <b>Akun tidak akan ketukar lagi:</b> sesudah masuk, game memeriksa save yang dimuat benar-benar milik akunmu; tombol masuk kini menampilkan “Lanjut sebagai …”.",
+  "⚡ <b>Lebih ringan di HP:</b> sinkronisasi progres jauh lebih hemat data & baterai, dan pemeriksaan mandiri game tidak lagi membebani menit pertamamu bermain."
+];
+try{
+  PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3);
+  PATCH_NOTES_LATEST=PATCH_NOTES_LATEST32;
+  PATCH_NOTES_LATEST32.forEach(function(n){ PATCH_NOTES.push(n); });
+}catch(e){}
+
+/* ================= (1) PERINGKAT — baca polos profiles + urut lokal ================= */
+function rankRowsFrom32(obj){
+  var rows=[], seen={};
+  function add(id,pr,me){
+    if(!pr||!pr.name||seen[id])return; seen[id]=1;
+    rows.push({id:id,me:!!me,name:pr.name,level:pr.level||1,coins:pr.coins||0,title:pr.title||""});
+  }
+  if(S&&S.name)add(PID,{name:S.name+" (kamu)",level:S.level,coins:S.coins,title:S.title},true);
+  var src=obj||{};
+  for(var pid in src)add(pid,src[pid],false);
+  rows.sort(function(a,b){ return (b.level-a.level)||(b.coins-a.coins); });
+  return rows;
+}
+function rankRender32(rows,note){
+  var el=$("rankBody"); if(!el)return;
+  var h="";
+  if(rows.length){
+    h="<table class='rank'><tr><th>#</th><th>Petani</th><th>Julukan</th><th>Lv</th><th>🪙</th></tr>";
+    rows.slice(0,15).forEach(function(r,i){
+      var nm=r.me?("<b>"+esc(r.name)+"</b>"):('<button class="linkName" data-warga="'+r.id+'">'+esc(r.name)+"</button>");
+      h+="<tr><td>"+(i+1)+"</td><td>"+nm+"</td><td>"+esc(r.title||"")+"</td><td>"+r.level+"</td><td>"+r.coins+"</td></tr>";
+    });
+    h+="</table><p class='mut'>Ketuk nama petani lain untuk membuka 🪪 Kartu Warga-nya.</p>";
+  } else {
+    h="<p class='mut'>Belum ada data petani di server.</p>";
+  }
+  if(note)h+="<p class='mut'>"+note+"</p>";
+  if(typeof tourPanelHtml==="function")h+=tourPanelHtml();
+  if(typeof bossPanelHtml==="function")h+=bossPanelHtml();
+  el.innerHTML=h;
+  if(typeof tourLoad==="function")tourLoad();
+}
+loadRank=function(){
+  var el=$("rankBody"); if(!el)return;
+  var cached=rankRowsFrom32(typeof profilesCache!=="undefined"?profilesCache:{});
+  if(cached.length>1)rankRender32(cached);
+  else el.innerHTML="<p class='mut'>⏳ Mengambil data peringkat dari desa…</p>";
+  if(!fbOk){ if(cached.length<=1)rankRender32(cached,"⚠️ Sedang luring — peringkat butuh koneksi ke server desa."); return; }
+  db.ref("profiles").once("value").then(function(snap){
+    var v=snap.val()||{};
+    try{ profilesCache=v; }catch(e){}
+    rankRender32(rankRowsFrom32(v));
+  }).catch(function(){
+    var el2=$("rankBody"); if(!el2)return;
+    if(cached.length<=1)el2.innerHTML="<p class='mut'>⚠️ Peringkat belum bisa dimuat — sambungan ke server bermasalah.</p><button class='btn jade' data-rankretry32='1'>🔄 Coba Lagi</button>";
+  });
+};
+loadKultRank=function(){
+  var el=$("kultRankList"); if(!el)return;
+  if(!fbOk){ el.innerHTML="<p class='mut'>Sedang luring — peringkat kultivasi butuh koneksi.</p>"; return; }
+  el.innerHTML="<p class='mut'>⏳ Memuat peringkat kultivasi…</p>";
+  db.ref("profiles").once("value").then(function(s){
+    var el2=$("kultRankList"); if(!el2)return;
+    var v=s.val()||{};
+    var arr=Object.keys(v).map(function(k){ return v[k]; }).filter(function(p){ return p&&p.name; })
+      .sort(function(a,b){ return ((b.realm||0)-(a.realm||0))||((b.level||0)-(a.level||0)); }).slice(0,10);
+    el2.innerHTML="<h3>🧘 Peringkat Kultivasi</h3>"+(arr.length?arr.map(function(p,i){
+      return '<div class="row"><div class="grow"><div class="t">'+(i+1)+". "+esc(p.name)+'</div><div class="d">'+(REALMS[p.realm||0]?REALMS[p.realm||0].name:"Fana")+" · Lv."+(p.level||1)+"</div></div></div>";
+    }).join(""):'<p class="mut">Belum ada data kultivasi.</p>');
+  }).catch(function(){
+    var el3=$("kultRankList"); if(el3)el3.innerHTML="<p class='mut'>⚠️ Peringkat kultivasi belum bisa dimuat — coba lagi sebentar.</p>";
+  });
+};
+
+/* ================= (2) IDENTITAS — akun selalu menang atas sesi tamu ================= */
+var IDENT32={verdict:{},probing:{},autoTimer:null};
+function identProbe32(pid){
+  if(IDENT32.verdict[pid]||IDENT32.probing[pid])return;
+  IDENT32.probing[pid]=true;
+  var done=function(v){
+    IDENT32.probing[pid]=false; IDENT32.verdict[pid]=v;
+    if(v==="has"&&pid===PID&&(!S||!S._loaded||S._pid32!==pid))loadPrefill(true);
+    sessUi32();
+  };
+  if(!fbOk){ done("none"); return; }
+  try{
+    fetch(firebaseConfig.databaseURL+"/saves/"+encodeURIComponent(pid)+"/name.json")
+      .then(function(r){ return r.json(); })
+      .then(function(v){ done(typeof v==="string"&&v?"has":"none"); })
+      .catch(function(){ done("error"); });
+  }catch(e){ done("error"); }
+}
+var _loadPrefill32=loadPrefill;
+loadPrefill=function(resetUi){
+  var pidAt=PID;
+  /* AKAR KETUKAR: state sesi identitas LAIN tidak boleh diwarisi muatan ini.
+     Bila S yang hidup bukan milik pid yang sedang dimuat → buang dulu. */
+  if(S&&S._pid32!==pidAt)S=null;
+  var p=_loadPrefill32(resetUi);
+  if(p&&p.then)return p.then(function(has){
+    if(S&&S._loaded)S._pid32=pidAt;
+    if(pidAt===PID){
+      if(has)IDENT32.verdict[pidAt]="has";
+      else if(!IDENT32.verdict[pidAt])identProbe32(pidAt);
+    }
+    sessUi32();
+    return has;
+  });
+  return p;
+};
+var _accStart32=accSessionStart;
+accSessionStart=function(username,pid,charName,extra){
+  IDENT32.verdict={}; /* identitas berganti — vonis keberadaan save lama gugur */
+  var btn=$("startBtn"); if(btn)btn.textContent="⏳ Memuat save akun…";
+  var r=_accStart32(username,pid,charName,extra);
+  if(r&&r.then)return r.then(function(){ sessUi32(); });
+  sessUi32();
+  return r;
+};
+/* Sesi Google yang masih hidup tapi catatan akun lokal hilang → ikat ulang ke
+   akun Google itu (dulu: jatuh diam-diam ke sesi tamu perangkat). Sesi nama
+   pengguna yang sedang aktif TIDAK disentuh jalur ini. */
+try{
+  if(fbAuth&&fbAuth.onAuthStateChanged)fbAuth.onAuthStateChanged(function(user){
+    if(!user||!user.uid)return;
+    if(GAME_ACC&&!GAME_ACC.google)return;
+    var pid=googlePid(user.uid);
+    if(PID!==pid||!GAME_ACC){ try{ finishGoogleLogin(user); }catch(e){} }
+  });
+}catch(e){}
+function identVerdict32(){
+  /* muatan awal halaman berjalan SEBELUM patch ini sempat membungkus loadPrefill:
+     bila loadPrefill terbukti memuat S untuk pid yang sedang aktif (has+done+pid
+     cocok), tandai kepemilikannya sekarang — aman, karena loadPrefill hanya
+     mengisi S dari save pid itu sendiri. */
+  if(S&&S._loaded&&S._pid32===undefined&&typeof PREFILL!=="undefined"&&PREFILL.done&&PREFILL.pid===PID&&PREFILL.has)S._pid32=PID;
+  if(typeof PREFILL==="undefined"||PREFILL.pid!==PID||!PREFILL.done)return "loading";
+  if(S&&S._loaded&&S._pid32===PID)return GAME_ACC?"ok-account":"ok-guest";
+  if(S&&S._loaded&&S._pid32!==PID)return "blocked-foreign";
+  var v=IDENT32.verdict[PID];
+  if(v==="none")return "ok-new";
+  if(v==="has")return "blocked-unloaded";
+  if(v==="error")return "blocked-error";
+  return "loading";
+}
+document.addEventListener("click",function(e){
+  if(!e.target||e.target.id!=="startBtn")return;
+  if(typeof started!=="undefined"&&started)return;
+  var v=identVerdict32();
+  if(v.indexOf("ok")===0){
+    /* nama di kolom WAJIB mengikuti save yang terverifikasi — bukan sebaliknya */
+    if(S&&S._loaded){ var inp=$("inName"); if(inp&&inp.value.trim()!==S.name)inp.value=S.name; }
+    return;
+  }
+  e.preventDefault(); e.stopImmediatePropagation();
+  if(v==="blocked-error"){
+    toast("⚠️ Save akunmu belum berhasil dimuat (sambungan bermasalah) — tombol masuk ditahan agar akunmu TIDAK tertukar sesi lain. Periksa koneksi, lalu ketuk tombolnya lagi.");
+    loadPrefill(true);
+    return;
+  }
+  toast("⏳ Sedang memuat & memeriksa save milik sesi ini — sebentar ya, biar tidak ketukar akun…");
+  loadPrefill(true);
+  if(IDENT32.autoTimer)clearInterval(IDENT32.autoTimer);
+  var tries=0;
+  IDENT32.autoTimer=setInterval(function(){
+    tries++;
+    var vv=identVerdict32();
+    if(vv.indexOf("ok")===0){
+      clearInterval(IDENT32.autoTimer); IDENT32.autoTimer=null;
+      var b=$("startBtn"); if(b&&!started)b.click();
+    } else if(tries>30){
+      clearInterval(IDENT32.autoTimer); IDENT32.autoTimer=null;
+      toast("⚠️ Save belum termuat juga — periksa koneksimu, lalu ketuk tombol mulai lagi.");
+    }
+  },400);
+},true);
+function sessUi32(){
+  var setup=$("setup"); if(!setup||setup.style.display==="none")return;
+  var btn=$("startBtn"); if(!btn)return;
+  var info=$("sessInfo32");
+  if(!info){
+    info=document.createElement("div");
+    info.id="sessInfo32"; info.className="mut";
+    info.style.cssText="margin-top:8px;font-size:12.5px;line-height:1.45;text-align:center";
+    btn.parentNode.insertBefore(info,btn.nextSibling);
+  }
+  var v=identVerdict32();
+  if(v==="ok-account"){
+    btn.textContent="▶ Lanjut sebagai "+S.name;
+    info.innerHTML="✅ Kamu masuk sebagai <b>"+esc(GAME_ACC.u||"akun")+"</b> — save yang dimuat terverifikasi milik akun ini.";
+  } else if(v==="ok-guest"){
+    btn.textContent="▶ Lanjut sebagai "+S.name;
+    info.innerHTML="👤 Sesi tersimpan di perangkat ini: <b>Tamu “"+esc(S.name)+"”</b>. Kalau ini bukan kamu, masuk dulu lewat panel 🔐 Akun di atas — sesi tamu tidak akan mengambil alih akunmu.";
+  } else if(v==="ok-new"){
+    btn.textContent=GAME_ACC?"▶ Buat Karakter & Masuk Desa":"Masuk Desa ▶";
+    info.innerHTML=GAME_ACC?"Akunmu belum punya karakter — isi nama petani di atas untuk membuat karakter pertamamu.":"Belum ada sesi tersimpan — isi nama petani untuk mulai bermain.";
+  } else if(v==="blocked-error"||v==="blocked-unloaded"||v==="blocked-foreign"){
+    btn.textContent="⚠️ Save Belum Termuat — Ketuk untuk Coba Lagi";
+    info.innerHTML="⚠️ Save milik sesi ini belum termuat dengan benar, jadi tombol masuk ditahan dulu <b>agar akunmu tidak tertukar</b>. Periksa koneksi, lalu ketuk tombolnya lagi.";
+  } else {
+    btn.textContent="⏳ Memuat Save…";
+    info.innerHTML="⏳ Sedang memuat & memeriksa save milik sesi ini…";
+  }
+}
+setInterval(sessUi32,1500);
+</script>
+<script>
+"use strict";
+/* ================= PATCH 32 (lanjutan) — (3) ANTI-FREEZE ================= */
+/* ---------- (3a) Penulis parsial tergarda untuk sinkron PATCH 24 ---------- */
+var SNAP32={base:null,partialCount:0,watch:null,lastFull:0,lastSent:0};
+window.__saveSize32={fullBytes:0,lastPartialBytes:0,partialCount:0,note:"diisi sinkron parsial PATCH 32"};
+function scoreSub32(o){
+  if(!o||typeof o!=="object")return -1;
+  return (o.level||1)*1000+(o.xp||0)+(o.storyIdx||0)*400+Math.min(400,(o.coins||0)/25)+(((o.g100||{}).prest)||0)*50000;
+}
+function snapDiff32(cur){
+  if(!SNAP32.base)return null;
+  var diff=null;
+  for(var k in cur){
+    if(k==="x"||k==="y"||k==="dir")continue; /* posisi punya penulis ringannya sendiri (PATCH 20) */
+    if(JSON.stringify(cur[k])!==JSON.stringify(SNAP32.base[k])){ if(!diff)diff={}; diff[k]=cur[k]; }
+  }
+  for(var k2 in SNAP32.base){
+    if(k2==="x"||k2==="y"||k2==="dir")continue;
+    if(!(k2 in cur)){ if(!diff)diff={}; diff[k2]=null; }
+  }
+  return diff;
+}
+function baselineWatch32(){
+  if(SNAP32.watch)return;
+  SNAP32.watch=setInterval(function(){
+    if(typeof SAVE20!=="undefined"&&SAVE20&&!SAVE20.busy&&!SAVE20.dirty&&typeof started!=="undefined"&&started&&S&&S.name){
+      try{ SNAP32.base=snapshot(); SNAP32.partialCount=0; }catch(e){}
+      clearInterval(SNAP32.watch); SNAP32.watch=null;
+    }
+  },400);
+  setTimeout(function(){ if(SNAP32.watch){ clearInterval(SNAP32.watch); SNAP32.watch=null; } },15000);
+}
+function syncPartial32(){
+  if(typeof SAVE20==="undefined"||!SAVE20||typeof SYNC24==="undefined")return false;
+  if(!started||!S||!S.name||!fbOk)return false;
+  if(SAVE20.busy){ SYNC24.pending=true; return true; }
+  if(!SNAP32.base)return false; /* belum ada baseline → jalur penuh lama */
+  var pidAt=PID, cur=null;
+  try{ cur=snapshot(); }catch(e){ return false; }
+  SAVE20.busy=true; sync24Status();
+  var localSub=scoreSub32(cur);
+  var keys=["level","xp","coins","storyIdx","g100"];
+  var reads=keys.map(function(k){
+    return db.ref("saves/"+pidAt+"/"+k).once("value").then(function(s){ return s.val(); });
+  });
+  Promise.all(reads).then(function(vals){
+    if(pidAt!==PID){ SAVE20.busy=false; return; }
+    var srv={level:vals[0],xp:vals[1],coins:vals[2],storyIdx:vals[3],g100:(vals[4]&&typeof vals[4]==="object")?vals[4]:{}};
+    var ss=scoreSub32(srv);
+    /* dugaan server lebih tinggi (ambang yang sama dengan penjaga PATCH 20/21,
+       dihitung dari subset skor yang sama di kedua sisi) → jalur penuh fail-closed */
+    if(ss>localSub+2500||(ss>localSub+800&&(srv.level||1)>(cur.level||1))){
+      SAVE20.busy=false; SNAP32.base=null; SNAP32.partialCount=0;
+      _syncNow24_32();
+      return;
+    }
+    var diff=snapDiff32(cur);
+    var fullBytes=0; try{ fullBytes=JSON.stringify(cur).length; }catch(e){}
+    SNAP32.lastFull=fullBytes; window.__saveSize32.fullBytes=fullBytes;
+    if(!diff){
+      SAVE20.dirty=false; SAVE20.busy=false; SAVE20.lastAt=Date.now();
+      SYNC24.syncedOnce=true; SNAP32.lastSent=0; window.__saveSize32.lastPartialBytes=0;
+      sync24Status();
+      return;
+    }
+    var sentBytes=0; try{ sentBytes=JSON.stringify(diff).length; }catch(e){}
+    db.ref("saves/"+pidAt).update(diff).then(function(){
+      if(pidAt!==PID)return;
+      SAVE20.dirty=false; SAVE20.busy=false; SAVE20.lastAt=Date.now();
+      SYNC24.syncedOnce=true; SNAP32.base=cur; SNAP32.partialCount++;
+      SNAP32.lastSent=sentBytes; window.__saveSize32.lastPartialBytes=sentBytes;
+      window.__saveSize32.partialCount=SNAP32.partialCount;
+      sync24Status();
+      if(SYNC24.pending){ SYNC24.pending=false; scheduleSync24(); }
+    }).catch(function(){
+      SAVE20.busy=false; sync24Status(); /* dirty tetap menyala → interval 30 dtk mencoba lagi; TIDAK menulis buta */
+    });
+  }).catch(function(){
+    SAVE20.busy=false; sync24Status(); /* FAIL-CLOSED: probe gagal = tidak menulis sama sekali */
+  });
+  return true;
+}
+var _syncNow24_32=syncNow24;
+syncNow24=function(){
+  if(SNAP32.base&&SNAP32.partialCount<10&&syncPartial32())return;
+  _syncNow24_32();
+  baselineWatch32();
+};
+var _schedSync24_32=scheduleSync24;
+scheduleSync24=function(){
+  if(!started||!S||!S.name)return;
+  SAVE20.dirty=true; sync24Status();
+  if(SYNC24.debTimer)clearTimeout(SYNC24.debTimer);
+  SYNC24.debTimer=setTimeout(syncNow24,2000); /* 900→2000ms: gelombang aksi menyatu jadi lebih sedikit sinkron */
+};
+try{
+  var _flush24_32=syncFlush24;
+  syncFlush24=function(){ _flush24_32(); SNAP32.base=null; }; /* sesudah flush PUT penuh, baseline parsial dibangun ulang */
+}catch(e){}
+try{
+  var _adopt32=fixAdoptServer;
+  fixAdoptServer=function(v){ _adopt32(v); SNAP32.base=null; SNAP32.partialCount=0; };
+}catch(e){}
+
+/* ---------- (3b) Listener profil per-anak (bukan unduh-seluruh-node) ---------- */
+var PROFSYNC32={on:false};
+function profilesChildSync32(){
+  if(PROFSYNC32.on||!fbOk)return; PROFSYNC32.on=true;
+  var ref=null;
+  try{ ref=db.ref("profiles"); }catch(e){ return; }
+  if(!ref)return;
+  try{ ref.off("value"); }catch(e){}
+  try{ ref.once("value").then(function(s){ profilesCache=s.val()||{}; }).catch(function(){}); }catch(e){}
+  var up=function(s){ if(s&&s.key)profilesCache[s.key]=s.val(); };
+  try{ ref.on("child_added",up); }catch(e){}
+  try{ ref.on("child_changed",up); }catch(e){}
+  try{ ref.on("child_removed",function(s){ if(s&&s.key)delete profilesCache[s.key]; }); }catch(e){}
+}
+var _attachSocial32=attachSocial;
+attachSocial=function(){
+  _attachSocial32();
+  try{ profilesChildSync32(); }catch(e){}
+};
+
+/* ---------- (3c) Gerbang suite uji: sekali per versi per perangkat / flag debug ---------- */
+var SUITE32={debug:false,done:false,queue:[],orig:{},pumpOn:false};
+try{
+  SUITE32.debug=/[?&](debugtest|test)=1/.test(location.search||"")||localStorage.getItem("k3ko_debugtest")==="1";
+  SUITE32.done=parseInt(localStorage.getItem("k3ko_suites_v")||"0",10)>=32;
+}catch(e){}
+function suiteMarkDone32(){
+  SUITE32.done=true;
+  try{ localStorage.setItem("k3ko_suites_v","32"); }catch(e){}
+}
+function suitePump32(){
+  if(SUITE32.pumpOn)return; SUITE32.pumpOn=true;
+  var iv=setInterval(function(){
+    if(performance.now()<70000)return; /* jangan bebani 70 detik pertama */
+    var nm=SUITE32.queue.shift();
+    if(!nm){ clearInterval(iv); SUITE32.pumpOn=false; suiteMarkDone32(); return; }
+    var f=SUITE32.orig[nm];
+    if(f){ try{ f(); }catch(e){} }
+  },3500);
+}
+function suiteGate32(name,orig){
+  return function(){
+    if(SUITE32.debug)return orig.apply(null,arguments);
+    if(SUITE32.done)return {skipped:true,reason:"suite versi ini sudah pernah jalan di perangkat ini"};
+    if(performance.now()<70000){
+      if(SUITE32.queue.indexOf(name)<0){ SUITE32.queue.push(name); suitePump32(); }
+      return {deferred:true,reason:"ditunda keluar dari menit pertama"};
+    }
+    return orig.apply(null,arguments);
+  };
+}
+try{
+  Object.keys(window).filter(function(k){ return /^__\w+TestRun$/.test(k)&&typeof window[k]==="function"; }).forEach(function(k){
+    SUITE32.orig[k]=window[k];
+    window[k]=suiteGate32(k,window[k]);
+  });
+}catch(e){}
+setTimeout(function(){ if(!SUITE32.debug)suiteMarkDone32(); },240000); /* halaman dibiarkan terbuka lama → anggap gelombang uji versi ini selesai */
+
+/* ---------- (3d) Pangkas partikel adaptif saat frame berat ---------- */
+var FR32={avg:16,last:0};
+try{
+  requestAnimationFrame(function probe32(t){
+    if(FR32.last){ var d=t-FR32.last; if(d>0&&d<250)FR32.avg=FR32.avg*0.92+d*0.08; }
+    FR32.last=t;
+    requestAnimationFrame(probe32);
+  });
+  setInterval(function(){
+    if(FR32.avg<=26)return;
+    try{ if(typeof petalP!=="undefined"&&petalP.length>6)petalP.splice(0,petalP.length-6); }catch(e){}
+    try{ if(typeof leafP!=="undefined"&&leafP.length>5)leafP.splice(0,leafP.length-5); }catch(e){}
+    try{ if(typeof snowP!=="undefined"&&snowP.length>14)snowP.splice(0,snowP.length-14); }catch(e){}
+    try{ if(typeof smokeP!=="undefined"&&smokeP.length>8)smokeP.splice(0,smokeP.length-8); }catch(e){}
+  },1000);
+}catch(e){}
+
+/* ================= (4) SERIKAT — baca polos + tulis terverifikasi ================= */
+var GUILD32={state:"idle",lastFetch:0};
+function guildFetch32(force){
+  if(!fbOk)return Promise.resolve(false);
+  var now=Date.now();
+  if(!force&&GUILD32.state==="ready"&&now-GUILD32.lastFetch<10000)return Promise.resolve(true);
+  GUILD32.state="loading";
+  return db.ref("guilds").once("value").then(function(s){
+    guildCache=s.val()||{};
+    GUILD32.state="ready"; GUILD32.lastFetch=Date.now();
+    if(typeof curSheet!=="undefined"&&curSheet==="serikat")openSheet("serikat");
+    return true;
+  }).catch(function(){
+    GUILD32.state="error";
+    if(guildCache===null)guildCache={};
+    if(typeof curSheet!=="undefined"&&curSheet==="serikat")openSheet("serikat");
+    return false;
+  });
+}
+var _guildListen32=guildListen;
+guildListen=function(){
+  try{ _guildListen32(); }catch(e){}
+  guildFetch32(false); /* jaring pengaman: data tampil walau listener .on gagal menempel */
+};
+var _serikatHtml32=serikatSheetHtml;
+serikatSheetHtml=function(){
+  var h=_serikatHtml32();
+  if(GUILD32.state==="loading")h+="<p class='mut'>⏳ Memuat data serikat dari server…</p>";
+  else if(GUILD32.state==="error")h+="<p class='mut'>⚠️ Data serikat belum berhasil dimuat dari server. <button class='btn jade' data-guildretry32='1'>🔄 Coba Lagi</button></p>";
+  else if(GUILD32.state==="idle")h+="<p class='mut'>⏳ Menyiapkan data serikat…</p>";
+  return h;
+};
+function guildCreate32(){
+  var g=gNorm(); if(!g||!S||!S.name)return;
+  var nm=(($("guildName")||{}).value||"").trim();
+  if(nm.length<3){ toast("Nama serikat minimal 3 huruf."); return; }
+  if(!fbOk){ toast("📴 Sedang luring — membuat serikat butuh koneksi server."); return; }
+  if(g.guild){ toast("Kamu sudah tergabung di serikat lain — keluar dulu ya."); return; }
+  if(!pay(200))return;
+  var key="gu_"+String(PID).replace(/[^a-zA-Z0-9]/g,"")+"_"+Date.now().toString(36);
+  var members={}; members[PID]=S.name;
+  var obj={name:nm,leader:PID,members:members,points:0,createdAt:nowMs()};
+  db.ref("guilds/"+key).set(obj).then(function(){
+    g.guild=key;
+    if(!guildCache||typeof guildCache!=="object")guildCache={};
+    guildCache[key]=obj; GUILD32.state="ready"; GUILD32.lastFetch=Date.now();
+    toast("🌾 Serikat “"+nm+"” berdiri! Kamu pendiri & ketuanya.");
+    queueSave(); openSheet("serikat");
+  }).catch(function(){
+    S.coins+=200; refreshHud();
+    toast("⚠️ Gagal membuat serikat di server — 200 🪙 dikembalikan ke kantongmu. Coba lagi ya.");
+  });
+}
+function guildJoin32(gid){
+  var g=gNorm(); if(!g||!S||!S.name||!gid)return;
+  if(!fbOk){ toast("📴 Sedang luring — bergabung butuh koneksi server."); return; }
+  if(g.guild){ toast("Kamu sudah tergabung di serikat lain — keluar dulu ya."); return; }
+  var up={}; up[PID]=S.name;
+  db.ref("guilds/"+gid+"/members").update(up).then(function(){
+    g.guild=gid;
+    if(guildCache&&guildCache[gid]){ if(!guildCache[gid].members)guildCache[gid].members={}; guildCache[gid].members[PID]=S.name; }
+    toast("🌾 Selamat bergabung dengan serikat!");
+    queueSave(); openSheet("serikat");
+  }).catch(function(){
+    toast("⚠️ Gagal bergabung — sambungan ke server bermasalah. Coba lagi ya.");
+  });
+}
+function guildLeave32(){
+  var g=gNorm(); if(!g||!g.guild)return;
+  var gid=g.guild;
+  function doneLocal(){
+    g.guild=null;
+    if(guildCache&&guildCache[gid]&&guildCache[gid].members)delete guildCache[gid].members[PID];
+    toast("Kamu keluar dari serikat.");
+    queueSave(); openSheet("serikat");
+  }
+  if(!fbOk){ doneLocal(); return; }
+  db.ref("guilds/"+gid+"/members/"+PID).remove().then(doneLocal).catch(function(){
+    toast("⚠️ Gagal keluar di server — coba lagi sebentar.");
+  });
+}
+document.addEventListener("click",function(e){
+  var t=e.target&&e.target.closest?e.target.closest("[data-guildcreate],[data-guildjoin],[data-guildleave],[data-guildretry32],[data-rankretry32]"):null;
+  if(!t)return;
+  var d=t.dataset;
+  if(d.rankretry32!==undefined){ loadRank(); return; }
+  /* tombol serikat ditangani di fase capture agar jalur lama yang tak
+     terverifikasi tidak ikut jalan (tidak ada potong koin / tulis ganda) */
+  e.preventDefault(); e.stopPropagation();
+  if(d.guildretry32!==undefined){ guildFetch32(true); return; }
+  if(d.guildcreate!==undefined){ guildCreate32(); return; }
+  if(d.guildjoin){ guildJoin32(d.guildjoin); return; }
+  if(d.guildleave!==undefined){ guildLeave32(); return; }
+},true);
+
+/* ================= (5) YOUTUBE — kunci dibaca ulang & diverifikasi ================= */
+function ytKeyNorm32(v){
+  if(typeof v==="string")return v.trim();
+  if(v&&typeof v==="object"){
+    var ks=["key","value","apiKey","youtubeKey"];
+    for(var i=0;i<ks.length;i++){ if(typeof v[ks[i]]==="string"&&v[ks[i]].trim())return v[ks[i]].trim(); }
+    for(var k in v){ if(typeof v[k]==="string"&&v[k].trim().length>=20)return v[k].trim(); }
+  }
+  if(typeof v==="number"&&isFinite(v))return String(v);
+  return "";
+}
+function ytRestKey32(){
+  return fetch(firebaseConfig.databaseURL+"/meta/youtubeKey.json")
+    .then(function(r){ return r.json(); })
+    .then(function(v){ return ytKeyNorm32(v); });
+}
+ytKeyLoad=function(cb,force){
+  if(!force&&YTK.state==="ready"&&YTK.key){ if(cb)cb(); return; }
+  if(cb)YTK.cbs.push(cb);
+  if(YTK.state==="loading")return;
+  if(!fbOk||!db){ YTK.state="error"; ytKeyFlush(); return; }
+  YTK.state="loading"; ytKeyUiSync();
+  var settled=false;
+  function ready32(key){ if(settled)return; settled=true; YTK.key=key; YTK.state="ready"; ytKeyFlush(); }
+  function none32(){ if(settled)return; settled=true; YTK.key=null; YTK.state="none"; ytKeyFlush(); }
+  function error32(){ if(settled)return; settled=true; YTK.key=null; YTK.state="error"; ytKeyFlush(); }
+  function restFallback32(wasError){
+    ytRestKey32().then(function(k2){
+      if(k2)ready32(k2);
+      else if(wasError)error32();
+      else none32();
+    }).catch(function(){
+      if(wasError)error32(); else none32();
+    });
+  }
+  try{
+    db.ref("meta/youtubeKey").once("value").then(function(s){
+      var key=ytKeyNorm32(s.val());
+      if(key)ready32(key);
+      else restFallback32(false); /* SDK bilang kosong → REST yang memutuskan, bukan vonis langsung */
+    }).catch(function(){ restFallback32(true); });
+  }catch(e){ restFallback32(true); }
+};
+ytKeyStatusHtml=function(){
+  if(YTK.state==="ready")return "<p class='mut'>✅ <b>Kunci YouTube siap</b> — pencarian lagu aktif. Ketik judul lalu tekan Cari; klik hasil untuk memutar.</p>";
+  if(YTK.state==="none")return "<p class='mut'>🔑 Pemilik game belum memasang kunci YouTube (node <b>meta/youtubeKey</b> di Firebase), jadi pencarian belum aktif. Sementara pakai <b>Tempel Link</b> di atas ya — tetap bisa memutar video apa pun.</p>";
+  if(YTK.state==="error")return "<p class='mut'>⚠️ Kunci YouTube <b>belum berhasil dimuat</b> — sambungan ke server mungkin sedang bermasalah; ini <b>belum</b> berarti kuncinya tidak ada. <button class='btn jade' data-radio='ytkeyretry'>🔄 Coba Lagi</button> · atau pakai <b>Tempel Link</b> di atas.</p>";
+  return "<p class='mut'>⏳ Memeriksa kunci YouTube…</p>";
+};
+</script>
+<script>
+"use strict";
+/* ================= PATCH 32 — SUITE UJI REGRESI (digembok gerbang SUITE32) ================= */
+window.__patch32TestRun=function(){
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  function wait(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+  var prevS=S, prevDb=db, prevFbOk=fbOk, prevPID=PID, prevAcc=GAME_ACC, prevStarted=started,
+      prevProf=profilesCache, prevGuild=guildCache, prevYTK={key:YTK.key,state:YTK.state,cbs:YTK.cbs},
+      prevFetch=window.fetch, prevDone=SUITE32.done, prevBase=SNAP32.base, prevGuest=GUEST_PID,
+      prevDirty=(typeof SAVE20!=="undefined"&&SAVE20)?SAVE20.dirty:false,
+      prevBusy=(typeof SAVE20!=="undefined"&&SAVE20)?SAVE20.busy:false,
+      prevLsPid=null, prevLsAcc=null;
+  try{ prevLsPid=localStorage.getItem("k3ko_pid"); prevLsAcc=localStorage.getItem("k3ko_account"); }catch(e){}
+  function makeStub32(){
+    var store={};
+    function node(path){ var cur=store; path.split("/").forEach(function(p){ if(cur[p]===undefined)cur[p]={}; cur=cur[p]; }); return cur; }
+    function parentOf(path){ var a=path.split("/"), last=a.pop(); var cur=store; a.forEach(function(p){ if(cur[p]===undefined)cur[p]={}; cur=cur[p]; }); return {o:cur,k:last}; }
+    function snapOf(v){ return {val:function(){ return v===undefined?null:JSON.parse(JSON.stringify(v)); },key:null}; }
+    function ref(path){
+      return {
+        set:function(v){ var p=parentOf(path); p.o[p.k]=JSON.parse(JSON.stringify(v)); return Promise.resolve(); },
+        update:function(v){ var n=node(path); for(var k in v){ if(v[k]===null)delete n[k]; else n[k]=JSON.parse(JSON.stringify(v[k])); } return Promise.resolve(); },
+        push:function(v){ var n=node(path); var key="k"+Math.random().toString(36).slice(2,10); n[key]=JSON.parse(JSON.stringify(v)); var r=ref(path+"/"+key); r.key=key; return r; },
+        remove:function(){ var p=parentOf(path); delete p.o[p.k]; return Promise.resolve(); },
+        once:function(){ return Promise.resolve(snapOf(node(path))); },
+        on:function(ev,cb){ if(typeof cb==="function")cb(snapOf(node(path))); },
+        off:function(){},
+        transaction:function(fn){ var p=parentOf(path); var cur=p.o[p.k]===undefined?null:JSON.parse(JSON.stringify(p.o[p.k])); var nxt=fn(cur); if(nxt===undefined)return Promise.resolve({committed:false}); p.o[p.k]=nxt; return Promise.resolve({committed:true}); }
+      };
+    }
+    return {ref:ref,store:store};
+  }
+  function finish(){
+    S=prevS; db=prevDb; fbOk=prevFbOk; PID=prevPID; GAME_ACC=prevAcc; started=prevStarted; GUEST_PID=prevGuest;
+    profilesCache=prevProf; guildCache=prevGuild;
+    YTK.key=prevYTK.key; YTK.state=prevYTK.state; YTK.cbs=prevYTK.cbs;
+    window.fetch=prevFetch; SUITE32.done=prevDone; SNAP32.base=prevBase; SNAP32.partialCount=0;
+    if(typeof SAVE20!=="undefined"&&SAVE20){ SAVE20.dirty=prevDirty; SAVE20.busy=prevBusy; }
+    try{
+      if(prevLsPid===null)localStorage.removeItem("k3ko_pid"); else localStorage.setItem("k3ko_pid",prevLsPid);
+      if(prevLsAcc===null)localStorage.removeItem("k3ko_account"); else localStorage.setItem("k3ko_account",prevLsAcc);
+    }catch(e){}
+    try{ closeSheet(); }catch(e){}
+    window.__patch32Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 32 (Lima Perbaikan): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    suiteMarkDone32();
+    return ok;
+  }
+  (async function(){
+    try{
+      ck("versi-naik-32",PATCH_VER>=32);
+      ck("catatan-rilis-3-poin",PATCH_NOTES_LATEST.length>=1&&PATCH_NOTES_LATEST.length<=5&&PATCH_NOTES_LATEST[0].indexOf("peringkat")>0);
+      var stub=makeStub32(); db=stub; fbOk=true;
+      stub.store.saves={
+        "p_tamu32":{name:"Penguji",level:2,coins:500,faction:"Shu",shirt:0},
+        "g_fanfan32":{name:"Fan Fan",level:5,coins:777,faction:"Shu",shirt:1}
+      };
+      stub.store.profiles={
+        "maha32":{name:"Maharaja",level:14,coins:19106,title:"Sultan Kebun",realm:3},
+        "bunga32":{name:"Bunga",level:9,coins:800,title:"",realm:1},
+        "citra32":{name:"Citra",level:7,coins:650,title:"",realm:0}
+      };
+      stub.store.guilds={};
+      window.fetch=function(url){
+        var u=String(url);
+        if(u.indexOf("/saves/p_tamu32/name.json")>=0)return Promise.resolve({json:function(){ return Promise.resolve("Penguji"); }});
+        if(u.indexOf("/saves/g_fanfan32/name.json")>=0)return Promise.resolve({json:function(){ return Promise.resolve("Fan Fan"); }});
+        if(u.indexOf("/meta/youtubeKey.json")>=0)return Promise.resolve({json:function(){ return Promise.resolve(window.__ytRest32||null); }});
+        return Promise.reject(new Error("fetch uji diblokir"));
+      };
+      /* ---------- (2) IDENTITAS: tamu Penguji → login Google Fan Fan ---------- */
+      GAME_ACC=null; PID="p_tamu32"; GUEST_PID="p_tamu32"; S=null;
+      await loadPrefill(false); await wait(30);
+      ck("tamu-termut-penguji",!!S&&S.name==="Penguji"&&S._pid32==="p_tamu32");
+      ck("vonis-tamu-ok",identVerdict32()==="ok-guest");
+      await accSessionStart("fanf17603@gmail.com","g_fanfan32","Fan Fan",{google:true,uid:"fanfan32"});
+      await wait(60);
+      ck("login-google-pid-akun",PID==="g_fanfan32");
+      ck("sesi-aktif-fan-fan",!!S&&S.name==="Fan Fan"&&S._pid32==="g_fanfan32");
+      ck("save-fan-fan-utuh-tidak-tertimpa-migrasi",!!S&&S.level===5&&S.coins===777);
+      ck("vonis-akun-ok",identVerdict32()==="ok-account");
+      /* state asing yang menyusup TIDAK boleh lolos penjaga mulai */
+      var keepS=S;
+      S=Object.assign(defaultState(),{name:"Penguji",_loaded:true,_pid32:"p_tamu32"});
+      ck("state-asing-diblokir-penjaga",identVerdict32()==="blocked-foreign");
+      S=keepS;
+      /* keluar → kembali ke tamu perangkat, bukan akun */
+      GAME_ACC=null; PID="p_tamu32"; S=null;
+      await loadPrefill(true); await wait(30);
+      ck("keluar-kembali-ke-tamu",!!S&&S.name==="Penguji"&&identVerdict32()==="ok-guest");
+      /* ---------- (1) PERINGKAT: terisi dari profiles contoh, tanpa orderByChild ---------- */
+      openSheet("rank"); await wait(150);
+      if(!$("rankBody")){ $("sheetBody").innerHTML="<h2>🏆 Peringkat Petani</h2><div id='rankBody'></div>"; loadRank(); await wait(80); }
+      var rb=$("rankBody")?$("rankBody").innerHTML:"";
+      ck("peringkat-terisi-maharaja-teratas",rb.indexOf("Maharaja")>0&&rb.indexOf("Maharaja")<rb.indexOf("Bunga"));
+      ck("peringkat-menampilkan-level-koin",rb.indexOf("14")>0&&rb.indexOf("19106")>0);
+      ck("peringkat-ada-baris-diri",rb.indexOf("Penguji")>0);
+      /* ---------- (4) SERIKAT: buat → daftar tampil → gabung → keluar ---------- */
+      PID="p_tamu32";
+      S=defaultState(); S.name="Ketua32"; S.coins=1000; S._loaded=true; S._pid32=PID;
+      guildCache=null; GUILD32.state="idle"; GUILD32.lastFetch=0;
+      openSheet("serikat"); await wait(60);
+      if(!$("guildName"))$("sheetBody").innerHTML=serikatSheetHtml();
+      $("guildName").value="Serikat Uji32";
+      guildCreate32(); await wait(60);
+      var gkeys=Object.keys(stub.store.guilds||{});
+      ck("serikat-terbuat-di-server",gkeys.length===1&&stub.store.guilds[gkeys[0]].name==="Serikat Uji32");
+      ck("pembuat-jadi-ketua-anggota",gkeys.length===1&&stub.store.guilds[gkeys[0]].leader==="p_tamu32"&&stub.store.guilds[gkeys[0]].members["p_tamu32"]==="Ketua32");
+      ck("koin-pembuatan-terpotong-sekali",S.coins===800&&gNorm().guild===gkeys[0]);
+      var gid=gkeys[0];
+      await guildFetch32(true);
+      var sh1=serikatSheetHtml();
+      ck("panel-serikat-menampilkan-serikat-sendiri",sh1.indexOf("Serikat Uji32")>0&&sh1.indexOf("Ketua32")>0);
+      PID="p_anggota32";
+      S=defaultState(); S.name="Anggota32"; S.coins=500; S._loaded=true; S._pid32=PID;
+      guildJoin32(gid); await wait(60);
+      ck("gabung-tercatat-di-server",!!(stub.store.guilds[gid].members||{})["p_anggota32"]&&gNorm().guild===gid);
+      var sh2=serikatSheetHtml();
+      ck("daftar-anggota-tampil-dua-nama",sh2.indexOf("Anggota32")>0&&sh2.indexOf("Ketua32")>0);
+      guildLeave32(); await wait(60);
+      ck("keluar-bersih",!(stub.store.guilds[gid].members||{})["p_anggota32"]&&!gNorm().guild);
+      PID="p_tamu32";
+      /* ---------- (3) FREEZE: gerbang suite + payload parsial terukur ---------- */
+      SUITE32.done=true;
+      var skipRes=null; try{ skipRes=window.__patch25TestRun(); }catch(e){}
+      ck("suite-lama-tergerbang-sesudah-sekali-jalan",!!skipRes&&skipRes.skipped===true);
+      SUITE32.done=prevDone;
+      S=defaultState(); S.name="Gemuk32"; S.coins=1000;
+      S.explored={}; for(var ei=0;ei<1500;ei++)S.explored["e"+ei]=1;
+      S.treeDiff={}; for(var ti=0;ti<300;ti++)S.treeDiff["t"+ti]={felled:1};
+      SNAP32.base=snapshot();
+      var fullBytes=JSON.stringify(SNAP32.base).length;
+      S.coins+=500;
+      var diff=snapDiff32(snapshot());
+      var diffBytes=diff?JSON.stringify(diff).length:0;
+      window.__saveSize32={fullBytes:fullBytes,lastPartialBytes:diffBytes,partialCount:0,note:"uji PATCH 32: ubah koin saja"};
+      ck("payload-parsial-jauh-lebih-kecil",!!diff&&diffBytes>0&&diffBytes<fullBytes*0.2);
+      /* penulis parsial ujung-ke-ujung dengan penjaga subset */
+      stub.store.saves["p_tamu32"]=JSON.parse(JSON.stringify(SNAP32.base));
+      started=true; SAVE20.dirty=true; SAVE20.busy=false; SNAP32.partialCount=0;
+      syncNow24(); await wait(150);
+      ck("sinkron-parsial-menulis-perubahan",stub.store.saves["p_tamu32"].coins===1500);
+      ck("sinkron-parsial-bersih",SAVE20.dirty===false);
+      started=prevStarted;
+      /* ---------- (5) YOUTUBE: jalur baca produksi + verifikasi REST ---------- */
+      var KEY39="AIza"+"X".repeat(35);
+      YTK.key=null; YTK.state="idle"; YTK.cbs=[];
+      db={ref:function(p){ return {once:function(){ return Promise.resolve({val:function(){ return p==="meta/youtubeKey"?KEY39:null; }}); }}; }};
+      ytKeyLoad(function(){}); await wait(40);
+      ck("kunci-sdk-terbaca-ready",YTK.state==="ready"&&YTK.key===KEY39);
+      ck("status-siap-eksplisit",ytKeyStatusHtml().indexOf("Kunci YouTube siap")>0);
+      YTK.key=null; YTK.state="idle"; YTK.cbs=[];
+      window.__ytRest32=KEY39;
+      db={ref:function(){ return {once:function(){ return Promise.resolve({val:function(){ return null; }}); }}; }};
+      ytKeyLoad(function(){}); await wait(60);
+      ck("sdk-kosong-rest-menyembuhkan-ready",YTK.state==="ready"&&YTK.key===KEY39);
+      YTK.key=null; YTK.state="idle"; YTK.cbs=[];
+      window.__ytRest32=null;
+      ytKeyLoad(function(){}); await wait(60);
+      ck("dua-jalur-kosong-baru-none",YTK.state==="none");
+      window.__ytRest32=null;
+      finish();
+    }catch(e){
+      parts.push("error:"+(e&&e.message)); ok=false; finish();
+    }
+  })();
+};
+setTimeout(function(){
+  try{
+    if(SUITE32.done&&!SUITE32.debug){ window.__patch32Test={skipped:true,ts:Date.now()}; return; }
+    window.__patch32TestRun();
+  }catch(e){}
+},75000);
+</script>
 </body>
 </html>
