@@ -35136,5 +35136,406 @@ window.__patch68TestRun=function(){
   })();
 };
 </script>
+<script>
+"use strict";
+/* ================= PATCH 69 — ALIGNMENT TAHAP 2: SKILL EKSKLUSIF LURUS vs SESAT =================
+   Dibangun di atas PATCH 62 (meter alignment S.cult.align −100..+100, tier
+   alignTier62, event Penyimpangan Qi) & PATCH 68 — meter, sebutan & event
+   62 TIDAK diubah sama sekali; patch ini hanya MEMBACA state yang sama.
+   (1) POHON SKILL DUA JALAN di panel Kultivasi, tepat di bawah meter
+       alignment (pembungkus donghuaSheetHtml sesudah pembungkus 62):
+       - LURUS (ambang +20/+45/+70/+95): bertahan & penyembuhan —
+         Perisai Cermin Danau, Napas Pemulihan, Berkah Panen Lurus,
+         Cahaya Penyucian Agung.
+       - SESAT (ambang −20/−45/−70/−95): agresif & judi —
+         Ledakan Qi Liar, Curi Qi Langit, Judi Takdir, Panen Jiwa.
+       Semua efek NYATA: buff berdurasi lewat sistem buff yang ada
+       (addBuff/buffActive + BUFF_INFO), aksi instan terukur, cooldown
+       tersimpan. Kait efek: damagePlayer (perisai −40% luka), effCost
+       (berkah −30% biaya energi), atkDmg (panen jiwa +50% serangan),
+       cultGainQi (pengganda Qi berkah/suci/jiwa — dibungkus SESUDAH
+       pembungkus cedera 62, urutan rantai tidak berubah perilakunya).
+   (2) SALING MENGUNCI: skill hanya bisa dipelajari & dipakai bila
+       alignment SAAT ITU memenuhi ambang jalannya; jalan lawan tampil
+       redup + syarat tertulis. Belajar mengikis jalan lawan ±3 poin
+       alignment ke arah jalan sendiri; memakai ±1 (pindah jalan =
+       mengikis, sesuai desain yang disetujui).
+   (3) Belajar memakai Qi kolam + koin (40/80/140/220 Qi · 150/300/600/
+       1200 🪙 per tingkat), tersimpan permanen di S.cult.skills69;
+       cooldown di S.cult.skillCd69. Melewati nol / turun di bawah ambang
+       hanya MENGUNCI skill jalan lama — tidak pernah menghapusnya;
+       kembali ke jalannya = bisa dipakai lagi. */
+PATCH_VER=69;
+var PATCH_SUBTITLE="Alignment Tahap 2 — Jurus Eksklusif Jalan Lurus vs Sesat";
+var PATCH_NOTES_LATEST69=[
+  "⚖️ <b>Pohon Skill Dua Jalan hadir di panel Kultivasi!</b> 4 jurus <b>Jalan Lurus</b> (Perisai Cermin Danau, Napas Pemulihan, Berkah Panen, Cahaya Penyucian) & 4 jurus <b>Jalan Sesat</b> (Ledakan Qi Liar, Curi Qi, Judi Takdir, Panen Jiwa) — terbuka bertingkat mengikuti alignment-mu (+20/+45/+70/+95 atau −20/−45/−70/−95).",
+  "🔒 <b>Dua jalan saling mengunci:</b> kau hanya bisa memakai jurus jalan yang sesuai alignment-mu saat itu; jurus jalan lawan tampil terkunci beserta syaratnya. Belajar & memakai jurus mengikis jalan lawan sedikit demi sedikit.",
+  "✨ <b>Efeknya nyata & terpakai:</b> perisai penahan luka, pemulihan energi, berkah panen & kultivasi, ledakan Qi berjudi, curi Qi, sampai taruhan koin Judi Takdir — lengkap dengan durasi buff & cooldown.",
+  "💾 Jurus yang sudah dipelajari <b>tersimpan permanen</b>: bergeser jalan hanya menguncinya, tidak menghapus — kembali ke jalanmu dan jurus itu bisa dipakai lagi."
+];
+try{
+  PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3);
+  PATCH_NOTES_LATEST=PATCH_NOTES_LATEST69;
+  PATCH_NOTES_LATEST69.forEach(function(n){ PATCH_NOTES.push(n); });
+}catch(e){}
+try{
+  SYS_GUIDE.push({icon:"⚖️",title:"Skill Alignment — Jurus Lurus vs Sesat (PATCH 69, Tahap 2)",where:"Panel 🧘 Kultivasi, seksi Pohon Skill Dua Jalan tepat di bawah meter Lurus ↔ Sesat.",how:"AMBANG: Lurus +20/+45/+70/+95 · Sesat −20/−45/−70/−95. BIAYA BELAJAR per tingkat: 40/80/140/220 Qi + 150/300/600/1200 🪙. LURUS: 🛡️ Perisai Cermin Danau (buff 10 mnt: luka di dungeon −40%) · 🌿 Napas Pemulihan (energi +45 & Qi +25 seketika) · 🌾 Berkah Panen Lurus (buff 15 mnt: biaya energi −30% & perolehan Qi +30%) · 🌟 Cahaya Penyucian Agung (energi pulih penuh, Cedera Penyimpangan sembuh, buff 15 mnt: Qi +50%). SESAT: 💥 Ledakan Qi Liar (bakar 20 Qi: 65% meledak jadi +70 Qi, gagal energi −10) · 🌀 Curi Qi Langit (energi −12 → +55 Qi) · 🎲 Judi Takdir (taruhan 100 🪙: 50% pulang 220 🪙, 50% hangus) · 👹 Panen Jiwa (energi −20, buff 10 mnt: serangan +50% & Qi +25%). Belajar menggeser alignment +3/−3 ke jalanmu, memakai +1/−1. Skill terkunci (bukan hilang) bila alignment-mu tak lagi memenuhi ambangnya.",req:"Alignment sesuai ambang jurus (geser lewat Event Penyimpangan Qi & Misi Harian) + Qi & koin biaya belajar.",goto:"kultivasi"});
+}catch(e){}
+
+/* ---------- definisi skill dua jalan ---------- */
+var SKILLS69=[
+  {id:"perisai", path:"lurus", thr:20,  icon:"🛡️", name:"Perisai Cermin Danau",   learnQi:40,  learnCoin:150,  cdMin:3,  desc:"Buff 10 menit: luka yang kau terima di dungeon −40%."},
+  {id:"napas",   path:"lurus", thr:45,  icon:"🌿", name:"Napas Pemulihan",       learnQi:80,  learnCoin:300,  cdMin:5,  desc:"Seketika: energi +45 & Qi +25. Tarikan napas yang menenangkan seluruh meridian."},
+  {id:"berkah",  path:"lurus", thr:70,  icon:"🌾", name:"Berkah Panen Lurus",    learnQi:140, learnCoin:600,  cdMin:10, desc:"Buff 15 menit: biaya energi semua aktivitas −30% & perolehan Qi +30%."},
+  {id:"suci",    path:"lurus", thr:95,  icon:"🌟", name:"Cahaya Penyucian Agung",learnQi:220, learnCoin:1200, cdMin:20, desc:"Seketika: energi pulih PENUH & Cedera Penyimpangan sembuh. Buff 15 menit: perolehan Qi +50%."},
+  {id:"ledakan", path:"sesat", thr:-20, icon:"💥", name:"Ledakan Qi Liar",       learnQi:40,  learnCoin:150,  cdMin:4,  desc:"Bakar 20 Qi: 65% meledak berlipat jadi +70 Qi — gagal, ledakannya memakan energimu (−10)."},
+  {id:"curi",    path:"sesat", thr:-45, icon:"🌀", name:"Curi Qi Langit",        learnQi:80,  learnCoin:300,  cdMin:6,  desc:"Sedot Qi langit & bumi tanpa izin: energi −12 → +55 Qi seketika."},
+  {id:"judi",    path:"sesat", thr:-70, icon:"🎲", name:"Judi Takdir",           learnQi:140, learnCoin:600,  cdMin:3,  desc:"Taruhan 100 🪙 melawan takdir: 50% pulang membawa 220 🪙, 50% hangus begitu saja."},
+  {id:"jiwa",    path:"sesat", thr:-95, icon:"👹", name:"Panen Jiwa",            learnQi:220, learnCoin:1200, cdMin:15, desc:"Bayar energi −20: buff 10 menit — serangan +50% & perolehan Qi +25%."}
+];
+function skill69Def(id){ for(var i=0;i<SKILLS69.length;i++)if(SKILLS69[i].id===id)return SKILLS69[i]; return null; }
+function sk69(){
+  var c=(typeof al62==="function")?al62():null; if(!c)return null;
+  if(!c.skills69||typeof c.skills69!=="object")c.skills69={};
+  if(!c.skillCd69||typeof c.skillCd69!=="object")c.skillCd69={};
+  return c;
+}
+function skill69Unlocked(def){
+  if(!def)return false;
+  var a=alignVal62();
+  return def.path==="lurus" ? a>=def.thr : a<=def.thr;
+}
+function skill69Learned(id){ var c=sk69(); return !!(c&&c.skills69[id]); }
+function skill69CdLeft(id){ var c=sk69(); if(!c)return 0; return Math.max(0,Math.ceil(((c.skillCd69[id]||0)-nowMs())/60000)); }
+try{
+  if(typeof BUFF_INFO!=="undefined"){
+    BUFF_INFO.perisai69=["🛡️","Perisai Cermin: luka −40%"];
+    BUFF_INFO.berkah69=["🌾","Berkah Lurus: energi −30% · Qi +30%"];
+    BUFF_INFO.suci69=["🌟","Cahaya Penyucian: Qi +50%"];
+    BUFF_INFO.jiwa69=["👹","Panen Jiwa: serangan +50% · Qi +25%"];
+  }
+}catch(e){}
+
+/* ---------- kait efek nyata (pembungkus, pola patch sebelumnya) ---------- */
+try{
+  var _dmgP69=damagePlayer;
+  damagePlayer=function(n,src){
+    if(typeof buffActive==="function"&&buffActive("perisai69"))n=Math.max(1,Math.round(n*0.6)); /* 🛡️ Perisai Cermin Danau: luka −40% */
+    return _dmgP69(n,src);
+  };
+}catch(e){}
+try{
+  var _eff69=effCost;
+  effCost=function(n){
+    var v=_eff69(n);
+    if(typeof buffActive==="function"&&buffActive("berkah69"))v=Math.max(1,Math.round(v*0.7)); /* 🌾 Berkah Panen: biaya energi −30% */
+    return v;
+  };
+}catch(e){}
+try{
+  var _atk69=atkDmg;
+  atkDmg=function(){
+    var d=_atk69();
+    if(typeof buffActive==="function"&&buffActive("jiwa69"))d=Math.round(d*1.5); /* 👹 Panen Jiwa: serangan +50% */
+    return d;
+  };
+}catch(e){}
+var _cgq69=cultGainQi, _frac69=0;
+cultGainQi=function(n){
+  if(n>0&&typeof S!=="undefined"&&S&&typeof buffActive==="function"){
+    var mult=1;
+    if(buffActive("suci69"))mult+=0.5;
+    if(buffActive("berkah69"))mult+=0.3;
+    if(buffActive("jiwa69"))mult+=0.25;
+    if(mult>1){ _frac69+=n*mult; var w=Math.floor(_frac69); _frac69-=w; if(w>0)_cgq69(w); return; }
+  }
+  _cgq69(n);
+};
+
+/* ---------- belajar & memakai skill ---------- */
+function learnSkill69(id){
+  var def=skill69Def(id), c=sk69();
+  if(!def||!c||typeof S==="undefined"||!S)return false;
+  if(c.skills69[id])return false;
+  if(!skill69Unlocked(def)){ try{ toast("🔒 "+def.name+" terkunci: butuh Alignment "+(def.thr>0?"+":"")+def.thr+" ("+(def.path==="lurus"?"Lurus":"Sesat")+"). Alignment-mu kini "+alignVal62()+"."); sfx("error"); }catch(e){} return false; }
+  if((S.cult.qi||0)<def.learnQi||(S.coins||0)<def.learnCoin){ try{ toast("Sumber daya kurang: butuh "+def.learnQi+" Qi & "+def.learnCoin+" 🪙 (punyamu "+Math.floor(S.cult.qi||0)+" Qi & "+(S.coins||0)+" 🪙)."); sfx("error"); }catch(e){} return false; }
+  S.cult.qi-=def.learnQi; S.coins-=def.learnCoin;
+  c.skills69[id]=1;
+  alignAdd62(def.path==="lurus"?3:-3); /* belajar = mengikis jalan lawan */
+  try{ sfx("levelup"); burst(S.x,S.y-20,16,def.path==="lurus"?"#8fce6a":"#ff5f8a",0.04); }catch(e){}
+  try{ toast(def.icon+" Kau mempelajari "+def.name+"! Jalan "+(def.path==="lurus"?"Lurus":"Sesat")+" menguat — jalan lawan terkikis "+(def.path==="lurus"?"+3":"−3")+"."); }catch(e){}
+  try{ queueSave(); }catch(e){}
+  return true;
+}
+function useSkill69(id){
+  var def=skill69Def(id), c=sk69();
+  if(!def||!c||typeof S==="undefined"||!S||!S.cult)return false;
+  if(!c.skills69[id])return false;
+  if(!skill69Unlocked(def)){ try{ toast("🔒 "+def.name+" terkunci: alignment-mu ("+alignVal62()+") tak lagi menempuh jalan "+(def.path==="lurus"?"Lurus":"Sesat")+" sejauh "+(def.thr>0?"+":"")+def.thr+". Jurusmu TIDAK hilang — kembali ke jalanmu untuk memakainya lagi."); sfx("error"); }catch(e){} return false; }
+  if((c.skillCd69[id]||0)>nowMs()){ try{ toast("⏳ "+def.name+" masih cooldown "+skill69CdLeft(id)+" menit lagi."); sfx("error"); }catch(e){} return false; }
+  /* syarat pakai per jurus */
+  if(id==="ledakan"&&(S.cult.qi||0)<20){ try{ toast("Qi kurang: Ledakan Qi Liar butuh minimal 20 Qi untuk dibakar."); sfx("error"); }catch(e){} return false; }
+  if(id==="curi"&&(S.energy||0)<12){ try{ toast("Energi kurang: Curi Qi Langit butuh 12 energi."); sfx("error"); }catch(e){} return false; }
+  if(id==="judi"&&(S.coins||0)<100){ try{ toast("Koin kurang: Judi Takdir butuh taruhan 100 🪙."); sfx("error"); }catch(e){} return false; }
+  if(id==="jiwa"&&(S.energy||0)<20){ try{ toast("Energi kurang: Panen Jiwa menagih 20 energi."); sfx("error"); }catch(e){} return false; }
+  /* efek nyata per jurus */
+  if(id==="perisai"){ addBuff("perisai69",10); try{ toast("🛡️ Perisai Cermin Danau menyelimutimu — luka di dungeon −40% selama 10 menit."); sfx("pop"); }catch(e){} }
+  else if(id==="napas"){ S.energy=Math.min(maxEnergy(),(S.energy||0)+45); cultGainQi(25); try{ toast("🌿 Napas Pemulihan: energi +45 & Qi +25. Meridianmu terasa lapang."); sfx("pop"); }catch(e){} }
+  else if(id==="berkah"){ addBuff("berkah69",15); try{ toast("🌾 Berkah Panen Lurus turun: biaya energi −30% & perolehan Qi +30% selama 15 menit."); sfx("pop"); }catch(e){} }
+  else if(id==="suci"){ S.energy=maxEnergy(); if(S.cult.devInjUntil)S.cult.devInjUntil=0; addBuff("suci69",15); try{ toast("🌟 Cahaya Penyucian Agung! Energi pulih penuh, segala cedera penyimpangan lenyap & perolehan Qi +50% selama 15 menit."); sfx("levelup"); burst(S.x,S.y-20,22,"#ffd94d",0.04); }catch(e){} }
+  else if(id==="ledakan"){
+    S.cult.qi-=20;
+    if(Math.random()<0.65){ cultGainQi(70); try{ toast("💥 BOOM! Qi liar meledak berlipat: −20 Qi dibakar → +70 Qi!"); sfx("levelup"); burst(S.x,S.y-20,20,"#ff5f8a",0.05); }catch(e){} }
+    else { S.energy=Math.max(0,(S.energy||0)-10); try{ toast("💥 Qi meledak tak terkendali! 20 Qi hangus & energimu ikut tersedot (−10)."); sfx("error"); vibrate(60); }catch(e){} }
+  }
+  else if(id==="curi"){ S.energy-=12; cultGainQi(55); try{ toast("🌀 Kau mencuri 55 Qi dari langit & bumi (−12 energi). Tak ada yang melihat… kali ini."); sfx("pop"); }catch(e){} }
+  else if(id==="judi"){
+    S.coins-=100;
+    if(Math.random()<0.5){ S.coins+=220; if(S.stats)S.stats.earned=(S.stats.earned||0)+120; try{ toast("🎲 Judi Takdir MEMIHAKIMU! Taruhan 100 🪙 pulang membawa 220 🪙!"); sfx("coin"); }catch(e){} }
+    else { try{ toast("🎲 Takdir berbalik kejam — 100 🪙 hangus ditelan meja judi semesta."); sfx("error"); }catch(e){} }
+  }
+  else if(id==="jiwa"){ S.energy-=20; addBuff("jiwa69",10); try{ toast("👹 Panen Jiwa dimulai (−20 energi): serangan +50% & perolehan Qi +25% selama 10 menit."); sfx("hit"); }catch(e){} }
+  c.skillCd69[id]=nowMs()+def.cdMin*60000;
+  alignAdd62(def.path==="lurus"?1:-1); /* memakai = mengikis jalan lawan sedikit */
+  try{ queueSave(); }catch(e){}
+  return true;
+}
+
+/* ---------- panel: pohon skill dua jalan di bawah meter alignment ---------- */
+function skill69RowHtml(def){
+  var c=sk69(); if(!c)return "";
+  var unlocked=skill69Unlocked(def), learned=!!c.skills69[def.id], cd=skill69CdLeft(def.id);
+  var a=alignVal62();
+  var btn, note="";
+  if(!unlocked){
+    btn='<button class="btn" disabled>🔒 Terkunci</button>';
+    note="Syarat: Alignment "+(def.thr>0?"+":"")+def.thr+" "+(def.path==="lurus"?"Lurus":"Sesat")+" · kini "+(a>0?"+":"")+a+(learned?" · <b>Sudah kau pelajari</b> — kembali ke jalan ini untuk memakainya lagi.":"");
+  } else if(!learned){
+    var afford=(S.cult.qi||0)>=def.learnQi&&(S.coins||0)>=def.learnCoin;
+    btn='<button class="btn jade" data-skill69learn="'+def.id+'"'+(afford?"":" disabled")+'>'+(afford?"📖 Pelajari":"Sumber daya kurang")+'</button>';
+    note="Biaya belajar: <b>"+def.learnQi+" Qi</b> & <b>"+def.learnCoin+" 🪙</b> · cooldown pakai "+def.cdMin+" mnt.";
+  } else if(cd>0){
+    btn='<button class="btn" disabled>⏳ '+cd+' mnt</button>';
+    note="Sudah dipelajari ✔ · cooldown tersisa "+cd+" menit.";
+  } else {
+    btn='<button class="btn jade" data-skill69use="'+def.id+'">✨ Pakai</button>';
+    note="Sudah dipelajari ✔ · cooldown pakai "+def.cdMin+" mnt.";
+  }
+  return '<div class="row" style="'+(unlocked?"":"opacity:.55")+'"><div class="grow"><div class="t">'+def.icon+" "+def.name+' <span class="mut">· ambang '+(def.thr>0?"+":"")+def.thr+'</span></div><div class="d">'+def.desc+(note?("<br>"+note):"")+'</div></div>'+btn+'</div>';
+}
+function skill69Html(){
+  var c=sk69(); if(!c)return "";
+  var a=alignVal62();
+  var html="<h3>🌳 Pohon Skill Dua Jalan</h3>";
+  html+="<p class='mut'>Jurus eksklusif jalanmu — belajar memakai <b>Qi & koin</b>, tersimpan permanen, dan hanya bisa dipakai selama alignment-mu memenuhi ambangnya. Belajar mengikis jalan lawan +3/−3, memakai +1/−1.</p>";
+  html+='<div style="'+(a<0?"opacity:.55":"")+'"><h3>🌟 Jalan Lurus — Bertahan & Penyembuhan</h3>';
+  SKILLS69.forEach(function(d){ if(d.path==="lurus")html+=skill69RowHtml(d); });
+  html+="</div>";
+  html+='<div style="'+(a>0?"opacity:.55":"")+'"><h3>🌑 Jalan Sesat — Agresif & Judi</h3>';
+  SKILLS69.forEach(function(d){ if(d.path==="sesat")html+=skill69RowHtml(d); });
+  html+="</div>";
+  return html;
+}
+try{
+  var _dh69=donghuaSheetHtml;
+  donghuaSheetHtml=function(kind){
+    var html=_dh69(kind);
+    if(kind==="kultivasi"&&html)html+=skill69Html(); /* sesudah meter alignment 62 */
+    return html;
+  };
+}catch(e){}
+try{
+  $("sheetBody").addEventListener("click",function(e){
+    var b=e.target.closest("button"); if(!b||typeof S==="undefined"||!S)return;
+    if(b.dataset.skill69learn){ if(learnSkill69(b.dataset.skill69learn))openSheet("kultivasi"); return; }
+    if(b.dataset.skill69use){ if(useSkill69(b.dataset.skill69use))openSheet("kultivasi"); return; }
+  });
+}catch(e){}
+
+/* Bukti di dalam build: pohon skill dua jalan PATCH 69 terpasang. */
+window.__p69Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST69.length,
+  defs:SKILLS69.length,
+  lurus:SKILLS69.filter(function(d){return d.path==="lurus";}).map(function(d){return d.thr;}).join(","),
+  sesat:SKILLS69.filter(function(d){return d.path==="sesat";}).map(function(d){return d.thr;}).join(","),
+  learn:typeof learnSkill69==="function",
+  use:typeof useSkill69==="function",
+  qiWrapped:String(cultGainQi).indexOf("suci69")>=0,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* ================= SUITE REGRESI HEADLESS PATCH 69 =================
+   Pola sama seperti suite 52–68: TANPA timer pemicu & menolak jalan tanpa
+   gerbang ganda pengembang PATCH 52 — di build produksi suite ini mati
+   total. Skenario: (A) versi & catatan rilis ≤4 poin; (B) ambang tepat:
+   19 tak bisa, 20 bisa (dan cermin negatifnya), tingkat 45/70/95;
+   (C) kunci silang: alignment Lurus mengunci semua skill Sesat & sebaliknya;
+   (D) biaya belajar terpotong & tersimpan di S.cult.skills69 + kikisan ±3;
+   (E) efek aktif terukur: napas (energi/Qi), berkah (effCost & Qi +30%),
+   suci (sembuh cedera + energi penuh + Qi +50%), perisai (luka −40%),
+   ledakan (judi dipaksa menang/kalah), curi (Qi +55), judi takdir
+   (koin dipaksa menang/kalah), panen jiwa (serangan +50%); cooldown
+   menolak pemakaian ulang; (F) melewati nol: skill lama TERKUNCI bukan
+   hilang, kembali ke jalan = bisa lagi; (G) simpan→muat utuh;
+   (H) REGRESI 56–68 utuh. State uji memakai defaultState() + fbOk=false +
+   profileWrite/presenceWrite/announceWorld dibungkam — db asli tak disentuh. */
+window.__patch69TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch69Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevStarted, prevSheet, prevPW, prevPR, prevAW, prevRnd;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevSheet=curSheet; prevPW=profileWrite; prevPR=presenceWrite; prevAW=announceWorld; prevRnd=Math.random; }catch(e){}
+  try{ profileWrite=function(){}; presenceWrite=function(){}; announceWorld=function(){}; }catch(e){}
+  function finish69(){
+    try{ S=prevS; fbOk=prevFbOk; started=prevStarted; curSheet=prevSheet; profileWrite=prevPW; presenceWrite=prevPR; announceWorld=prevAW; Math.random=prevRnd; }catch(e){}
+    try{ closeSheet(); }catch(e){}
+    window.__patch69Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 69 (Skill Alignment Tahap 2): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  function regresi69(){
+    ck("regresi-68-bengkel-bijih",!!window.__p68Proof&&window.__p68Proof.ver>=68&&typeof forgeMatCount68==="function");
+    ck("regresi-67-kos-empang",!!window.__p67Proof&&window.__p67Proof.ver>=67&&typeof kosEmpangAction67==="function");
+    ck("regresi-66-interaksi",!!window.__p66Proof&&window.__p66Proof.ver>=66&&typeof tgt66Scan==="function");
+    ck("regresi-65-stabilisasi2",!!window.__p65Proof&&window.__p65Proof.ver>=65&&typeof chunk65==="function");
+    ck("regresi-64-stabilisasi",!!window.__p64Proof&&typeof bootDefer64==="function"&&typeof slice64==="function");
+    ck("regresi-63-tungku",typeof tungkuNear63==="function"&&!!window.__p63Proof&&window.__p63Proof.wrapped===true);
+    ck("regresi-62-alignment",typeof alignTier62==="function"&&typeof devResolve62==="function"&&!!window.__p62Proof&&window.__p62Proof.eventPanel===true);
+    ck("regresi-61-pohon-kompos",typeof g61==="function"&&!!window.__p61Proof);
+    ck("regresi-60-crafting-pagar",typeof doCraft60==="function"&&typeof ff60CanPlace==="function"&&typeof oreForbidden60==="function");
+    ck("regresi-59-gerbang",typeof plotGateAt==="function");
+    ck("regresi-58-watchdog",typeof trace58==="function"&&typeof wd58Tick==="function");
+    ck("regresi-56-57-fondasi",typeof isSolid==="function"&&typeof currentAction==="function"&&typeof openSheet==="function");
+    ck("bukti-p69-terpasang",!!window.__p69Proof&&window.__p69Proof.ver>=69&&window.__p69Proof.defs===8&&window.__p69Proof.learn===true&&window.__p69Proof.use===true);
+  }
+  try{
+    /* (A) versi & catatan rilis */
+    ck("versi-naik-69",PATCH_VER>=69&&PATCH_NOTES_LATEST===PATCH_NOTES_LATEST69);
+    ck("catatan-rilis-maks-4",PATCH_NOTES_LATEST69.length>=1&&PATCH_NOTES_LATEST69.length<=4);
+    ck("definisi-8-skill-ambang-tepat",window.__p69Proof.lurus==="20,45,70,95"&&window.__p69Proof.sesat==="-20,-45,-70,-95");
+
+    try{ fbOk=false; }catch(e){}
+    started=true;
+    S=defaultState(); S.name="Petani Uji69"; S.faction="Shu"; S.coins=100000; S.energy=100; S._loaded=true;
+    S.cult.qi=10000; S.cult.realm=0; S.cult.medTotal=0;
+    var c=sk69();
+
+    /* (B) ambang tepat */
+    c.align=19; ck("ambang-19-lurus-terkunci",skill69Unlocked(skill69Def("perisai"))===false&&learnSkill69("perisai")===false);
+    c.align=20; ck("ambang-20-lurus-terbuka",skill69Unlocked(skill69Def("perisai"))===true);
+    c.align=-19; ck("ambang--19-sesat-terkunci",skill69Unlocked(skill69Def("ledakan"))===false&&learnSkill69("ledakan")===false);
+    c.align=-20; ck("ambang--20-sesat-terbuka",skill69Unlocked(skill69Def("ledakan"))===true);
+    c.align=69; ck("ambang-69-berkah-terkunci",skill69Unlocked(skill69Def("berkah"))===false);
+    c.align=94; ck("ambang-94-suci-terkunci",skill69Unlocked(skill69Def("suci"))===false);
+    c.align=95; ck("ambang-95-suci-terbuka",skill69Unlocked(skill69Def("suci"))===true);
+
+    /* (C) kunci silang */
+    c.align=50;
+    ck("kunci-silang-lurus-mengunci-sesat",SKILLS69.filter(function(d){return d.path==="sesat";}).every(function(d){return !skill69Unlocked(d);})&&learnSkill69("curi")===false);
+    c.align=-50;
+    ck("kunci-silang-sesat-mengunci-lurus",SKILLS69.filter(function(d){return d.path==="lurus";}).every(function(d){return !skill69Unlocked(d);})&&learnSkill69("napas")===false);
+    var htmlK=donghuaSheetHtml("kultivasi");
+    ck("panel-kultivasi-ada-pohon-skill",htmlK.indexOf("Pohon Skill Dua Jalan")>=0&&htmlK.indexOf("Perisai Cermin Danau")>=0&&htmlK.indexOf("Panen Jiwa")>=0&&htmlK.indexOf("Terkunci")>=0);
+    ck("pohon-skill-di-bawah-meter-62",htmlK.indexOf("Lurus vs Sesat")>=0&&htmlK.indexOf("Lurus vs Sesat")<htmlK.indexOf("Pohon Skill Dua Jalan"));
+
+    /* (D) biaya belajar + kikisan + tersimpan */
+    c.align=20; var qiB=S.cult.qi, coinB=S.coins;
+    ck("belajar-perisai-lolos",learnSkill69("perisai")===true);
+    ck("biaya-belajar-terpotong",S.cult.qi===qiB-40&&S.coins===coinB-150);
+    ck("belajar-mengikis-plus3",c.align===23&&c.skills69.perisai===1);
+    ck("belajar-ulang-ditolak",learnSkill69("perisai")===false&&S.cult.qi===qiB-40);
+
+    /* (E1) perisai: luka −40% */
+    ck("pakai-perisai-buff-aktif",useSkill69("perisai")===true&&buffActive("perisai69")===true);
+    ck("cooldown-menolak-pakai-ulang",useSkill69("perisai")===false&&skill69CdLeft("perisai")>0);
+    S.inDun=true; if(!S.dun)S.dun={hp:0}; S.dun.hp=maxHP(); S._lastHurt=0;
+    Math.random=function(){ return 0.9; }; /* matikan peluang menghindar 15% bawaan game agar luka terukur murni; luka uji 50 agar tak memicu kematian dungeon */
+    damagePlayer(50,"uji69");
+    ck("perisai-luka-jadi-30",S.dun.hp===maxHP()-30);
+    S.buffs=[]; S._lastHurt=0; S.dun.hp=maxHP();
+    damagePlayer(50,"uji69");
+    ck("tanpa-perisai-luka-50",S.dun.hp===maxHP()-50);
+    Math.random=prevRnd;
+    S.inDun=false;
+
+    /* (E2) napas: energi +45 & Qi +25 */
+    c.align=50; learnSkill69("napas");
+    S.energy=10; var mtN=S.cult.medTotal;
+    ck("napas-energi-dan-qi-naik",useSkill69("napas")===true&&S.energy===55&&S.cult.medTotal===mtN+25);
+
+    /* (E3) suci: sembuh cedera, energi penuh, Qi +50% */
+    c.align=100; learnSkill69("suci");
+    S.cult.devInjUntil=nowMs()+30*60000; S.energy=5; S.buffs=[];
+    ck("suci-sembuh-cedera-energi-penuh",useSkill69("suci")===true&&!devInj62()&&S.energy===maxEnergy()&&buffActive("suci69")===true);
+    var mtS=S.cult.medTotal; cultGainQi(100);
+    ck("suci-qi-plus-50persen",S.cult.medTotal===mtS+150);
+    S.buffs=[];
+
+    /* (E4) berkah: effCost −30% & Qi +30% */
+    c.align=80; learnSkill69("berkah");
+    ck("berkah-buff-aktif",useSkill69("berkah")===true&&buffActive("berkah69")===true);
+    ck("berkah-biaya-energi-minus-30",effCost(100)===70);
+    var mtBk=S.cult.medTotal; cultGainQi(100);
+    ck("berkah-qi-plus-30persen",S.cult.medTotal===mtBk+130);
+    S.buffs=[];
+
+    /* (E5) ledakan: judi dipaksa menang lalu kalah */
+    c.align=-25; learnSkill69("ledakan");
+    S.cult.qi=1000; var mtL=S.cult.medTotal;
+    Math.random=function(){ return 0.4; };
+    ck("ledakan-menang-qi-meledak",useSkill69("ledakan")===true&&S.cult.medTotal===mtL+70&&S.cult.qi===1050);
+    c.skillCd69.ledakan=0; S.energy=50;
+    Math.random=function(){ return 0.9; };
+    ck("ledakan-kalah-qi-hangus-energi-turun",useSkill69("ledakan")===true&&S.cult.qi===1030&&S.energy===40);
+    Math.random=prevRnd;
+
+    /* (E6) curi: energi −12 → Qi +55 */
+    c.align=-50; learnSkill69("curi");
+    S.energy=50; var mtC=S.cult.medTotal;
+    ck("curi-qi-plus-55",useSkill69("curi")===true&&S.cult.medTotal===mtC+55&&S.energy===38);
+
+    /* (E7) judi takdir: dipaksa menang lalu kalah */
+    c.align=-75; learnSkill69("judi");
+    var coinJ=S.coins;
+    Math.random=function(){ return 0.4; };
+    ck("judi-menang-koin-plus-120-bersih",useSkill69("judi")===true&&S.coins===coinJ+120);
+    c.skillCd69.judi=0;
+    Math.random=function(){ return 0.9; };
+    ck("judi-kalah-koin-hangus-100",useSkill69("judi")===true&&S.coins===coinJ+20);
+    Math.random=prevRnd;
+
+    /* (E8) panen jiwa: serangan +50% */
+    c.align=-100; learnSkill69("jiwa");
+    S.buffs=[]; var d0=atkDmg();
+    S.energy=80;
+    ck("jiwa-serangan-plus-50persen",useSkill69("jiwa")===true&&buffActive("jiwa69")===true&&atkDmg()===Math.round(d0*1.5)&&S.energy===60);
+    S.buffs=[];
+
+    /* (F) melewati nol: terkunci, bukan hilang */
+    c.align=-30;
+    ck("lewat-nol-skill-lama-terkunci-bukan-hilang",c.skills69.perisai===1&&skill69Unlocked(skill69Def("perisai"))===false&&useSkill69("perisai")===false);
+    c.skillCd69.perisai=0; c.align=25;
+    ck("kembali-ke-jalan-bisa-dipakai-lagi",skill69Unlocked(skill69Def("perisai"))===true&&useSkill69("perisai")===true);
+    S.buffs=[];
+
+    /* (G) simpan → muat utuh */
+    var snap=JSON.parse(JSON.stringify(S)); S=snap;
+    var c2=sk69();
+    ck("roundtrip-skill-dan-cooldown-utuh",!!c2&&c2.skills69.perisai===1&&c2.skills69.jiwa===1&&typeof c2.skillCd69.judi==="number"&&alignVal62()===26);
+
+    regresi69();
+    return finish69();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false; regresi69(); return finish69();
+  }
+};
+</script>
 </body>
 </html>
