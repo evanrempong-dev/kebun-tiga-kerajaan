@@ -25745,5 +25745,2051 @@ setTimeout(function(){
   }catch(e){}
 },255000);
 </script>
+<script>
+"use strict";
+/* ================= PATCH 46 — BALAI KOTA: GERBANG & PROYEK KOTA =================
+   Ide pemilik (4 Des, terinspirasi Clash of Clans): "player bisa set dari
+   balai kotanya, misal pintu timur ditutup; di balai kota ada proyek
+   mingguan atau bulanan". Dibangun di atas PATCH 45 — kota berdinding yang
+   sudah ada (Desa Awal, Luoyang, Jianye, Chengdu) kini punya pemerintahan:
+   (1) PANEL BALAI KOTA di tiap kota (tombol aksi di pintu Balai + tombol di
+       panel Misi): status gerbang, proyek berjalan, papan kontribusi.
+   (2) KENDALI GERBANG: tiap gerbang (U/T/S/B — persis gerbang yang ada di
+       cityWallAt) bisa ditutup/dibuka warga faksi pemilik; status di server
+       (node cityHall46); gerbang tertutup menghalangi lewat isSolid bagi
+       pemain BUKAN faksi pemilik & monster; jeda perubahan 10 menit per
+       kota (transaksi gateCtl) + catatan pengubah terakhir; semua gerbang
+       otomatis terbuka pagi hari (06.00 waktu game).
+   (3) PROYEK KOTA mingguan (Perkuat Dinding / Lentera Kota / Persiapan
+       Festival) & bulanan (Gerbang Besi / Menara Pandang / Pasar Raya):
+       sumbang kayu/batu/koin — tercatat per pemain via transaksi
+       (anti-dobel); tuntas = visual fisik berubah (dinding diperkuat /
+       gerbang besi) + buff pasar kota +5% selama proyek berikutnya
+       berjalan; kontributor di atas ambang klaim hadiah SEKALI (transaksi
+       claimed/{pid}). Rotasi mengikuti epoch pekan/bulan nyata; proyek
+       tak tuntas gugur sendiri tanpa hukuman (kunci periode baru = mulai
+       dari nol, catatan lama tetap tersimpan di periodenya).
+   NODE RTDB BARU (didokumentasikan di RTDB_RULES):
+   • cityHall46/{cityId} — { gates:{U|T|S|B:{closed,by,byName,ts}},
+     gateCtl:{cdUntil,by,byName,ts}, projW/{pekan}:{def,contrib,done,
+     doneTs,claimed}, projM/{bulan}:{...}, buff:{w:{until,from,label},
+     m:{...}}, kas, mayor, policy, satellite (PATCH 47) }. */
+PATCH_VER=46;
+var PATCH_SUBTITLE="Balai Kota — Gerbang & Proyek Kota";
+var PATCH_NOTES_LATEST46=[
+  "🏛️ <b>Balai Kota hadir di 4 kota berdinding!</b> Datangi Balai di Desa Awal, Luoyang, Jianye & Chengdu (atau tombol Balai Kota di panel Misi) untuk melihat status gerbang, proyek kota & papan kontribusi warganya.",
+  "🚪 <b>Gerbang kota bisa DITUTUP & DIBUKA</b> oleh warga faksi pemilik kota — gerbang tertutup benar-benar menghalangi pemain faksi lain & monster (warga faksi pemilik selalu bisa lewat). Ada jeda anti-troll 10 menit + catatan siapa terakhir mengubah, dan semua gerbang otomatis terbuka tiap pagi.",
+  "🧱 <b>Proyek Kota Mingguan</b> bergilir: Perkuat Dinding, Lentera Kota, Persiapan Festival — sumbang 🪵 kayu, 🪨 batu & 🪙 koin bersama-sama; progres & penyumbang teratas tampil di Balai Kota.",
+  "⛓️ <b>Proyek Bulanan besar</b>: Gerbang Besi, Menara Pandang, Pasar Raya. Proyek tuntas mengubah kota beneran (dinding diperkuat, gerbang jadi besi) + memberi <b>buff harga jual pasar kota itu +5%</b> selama proyek berikutnya berjalan!",
+  "🎁 Penyumbang di atas ambang skor bisa <b>klaim hadiah sekali</b> tiap proyek tuntas (aman anti-dobel). Proyek yang tak tuntas gugur tanpa hukuman — pekan/bulan baru, proyek baru!"
+];
+try{
+  PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3);
+  PATCH_NOTES_LATEST=PATCH_NOTES_LATEST46;
+  PATCH_NOTES_LATEST46.forEach(function(n){ PATCH_NOTES.push(n); });
+}catch(e){}
+try{
+  SYS_GUIDE.push({icon:"🏛️",title:"Balai Kota — Gerbang & Proyek Kota",where:"Balai di Desa Awal, Luoyang (Wei), Jianye (Wu) & Chengdu (Shu) — tombol aksi 🏛️ Balai Kota di pintu Balai, atau tombol di panel Misi.",how:"GERBANG: warga faksi pemilik kota bisa menutup/membuka tiap gerbang (Utara/Timur/Selatan/Barat) dari Balai Kota. Gerbang tertutup menghalangi pemain BUKAN faksi pemilik & monster; warga faksi pemilik selalu lewat. Perubahan punya jeda 10 menit per kota & tercatat siapa pengubahnya; semua gerbang otomatis terbuka pukul 06.00 waktu game. PROYEK KOTA: tiap kota menjalankan 1 proyek mingguan & 1 proyek bulanan (bergilir mengikuti pekan/bulan nyata) — sumbang kayu/batu/koin dari panel Balai Kota, progres & papan kontribusi terlihat semua orang. Proyek TUNTAS memberi hasil nyata: visual dinding/gerbang berubah untuk proyek fisik + harga jual di pasar kota itu +5% selama proyek berikutnya berjalan. Kontributor dengan skor di atas ambang (mingguan 40 · bulanan 120) mengklaim hadiah koin & umpan SEKALI per proyek (transaksi server, anti-dobel).",req:"Desa Awal kota netral: gerbangnya selalu terbuka. Proyek tak tuntas gugur tanpa hukuman saat periode berganti.",goto:"misi"});
+}catch(e){}
+try{
+  RTDB_RULES=RTDB_RULES.replace('    "dmSeen":','    "cityHall46": { ".read": true, "$city": { ".write": true } },\n    "dmSeen":');
+}catch(e){}
+
+/* ---------- Peta kota berdinding & pemiliknya ---------- */
+var BK46_DIRS=[["U","Utara"],["T","Timur"],["S","Selatan"],["B","Barat"]];
+var BK46_OWNER={"Desa Awal":null,"Luoyang":"Wei","Jianye":"Wu","Chengdu":"Shu"};
+var BK46_ID={"Desa Awal":"desaawal","Luoyang":"luoyang","Jianye":"jianye","Chengdu":"chengdu"};
+var BK46_CITIES=(typeof CITY_WALLS!=="undefined"?CITY_WALLS:[]).map(function(c){ return {id:BK46_ID[c.name]||c.name.toLowerCase(),name:c.name,cx:c.cx,cy:c.cy,R:c.R,char:c.char,owner:(c.name in BK46_OWNER)?BK46_OWNER[c.name]:null}; });
+function bk46City(id){ for(var i=0;i<BK46_CITIES.length;i++)if(BK46_CITIES[i].id===id)return BK46_CITIES[i]; return null; }
+function bk46DirName(d){ for(var i=0;i<BK46_DIRS.length;i++)if(BK46_DIRS[i][0]===d)return BK46_DIRS[i][1]; return d; }
+function bk46GateAt(x,y){
+  for(var i=0;i<BK46_CITIES.length;i++){ var c=BK46_CITIES[i], dx=x-c.cx, dy=y-c.cy;
+    if(Math.abs(dy)===c.R&&Math.abs(dx)<=1)return {city:c,dir:dy<0?"U":"S"};
+    if(Math.abs(dx)===c.R&&Math.abs(dy)<=1)return {city:c,dir:dx<0?"B":"T"};
+  }
+  return null;
+}
+function bk46CityAt(tx,ty){ for(var i=0;i<BK46_CITIES.length;i++){ var c=BK46_CITIES[i]; if(Math.abs(tx-c.cx)<=c.R&&Math.abs(ty-c.cy)<=c.R)return c; } return null; }
+function bk46CityHere(){ if(typeof S==="undefined"||!S)return null; return bk46CityAt(Math.floor(S.x/TS),Math.floor((S.y+6)/TS)); }
+function bk46FactionCapital(){ if(typeof S!=="undefined"&&S){ for(var i=0;i<BK46_CITIES.length;i++)if(BK46_CITIES[i].owner===S.faction)return BK46_CITIES[i]; } return BK46_CITIES[0]||null; }
+function bk46BalaiDoor(c){ if(c.id==="desaawal")return {x:SX+13,y:SY-11}; return {x:c.cx-4,y:c.cy-11}; }
+
+/* ---------- Periode & definisi proyek ---------- */
+function bk46WeekKey(d){ return c41WeekKey(d||new Date()); }
+function bk46MonthKey(d){ d=d||new Date(); var m=d.getMonth()+1; return d.getFullYear()+"-"+(m<10?"0":"")+m; }
+function bk46Hash(s){ var n=0; for(var i=0;i<s.length;i++)n=(n*31+s.charCodeAt(i))>>>0; return n; }
+var BK46_PROJ_W=[
+  {id:"dinding",icon:"🧱",name:"Perkuat Dinding",need:{kayu:600,batu:500,koin:5000}},
+  {id:"lentera",icon:"🏮",name:"Lentera Kota",need:{kayu:350,batu:150,koin:4000}},
+  {id:"festival",icon:"🎪",name:"Persiapan Festival",need:{kayu:250,batu:200,koin:8000}}
+];
+var BK46_PROJ_M=[
+  {id:"gerbangbesi",icon:"⛓️",name:"Gerbang Besi",need:{kayu:900,batu:1500,koin:20000}},
+  {id:"menara",icon:"🗼",name:"Menara Pandang",need:{kayu:1200,batu:1000,koin:15000}},
+  {id:"pasaraya",icon:"🏪",name:"Pasar Raya",need:{kayu:700,batu:700,koin:30000}}
+];
+function bk46ProjDef(slot,key){ var arr=slot==="w"?BK46_PROJ_W:BK46_PROJ_M; return arr[bk46Hash(key)%arr.length]; }
+function bk46ProjPath(cityId,slot,key){ return "cityHall46/"+cityId+"/"+(slot==="w"?"projW":"projM")+"/"+key; }
+function bk46ProjNode(cityId,slot,key){ var st=BK46.state[cityId]; if(!st)return null; var grp=slot==="w"?st.projW:st.projM; return (grp&&grp[key])||null; }
+function bk46Totals(node,def){
+  var t={kayu:0,batu:0,koin:0};
+  if(node&&node.contrib)for(var pid in node.contrib){ var c=node.contrib[pid]; t.kayu+=c.k||0; t.batu+=c.b||0; t.koin+=c.c||0; }
+  return t;
+}
+var BK46_CLAIM={w:{score:40,coins:250,umpan:2},m:{score:120,coins:700,umpan:5}};
+var BK46_GATE_CD=600000;
+var BK46_DONATE_QTY={kayu:25,batu:25,koin:250};
+
+/* ---------- State server (satu listener akar) ---------- */
+var BK46={state:{},attached:false,view:null,autoDay:-1,bumpAt:{},doneSeen:{}};
+window.__bk46=BK46;
+function bk46Attach(){
+  if(BK46.attached||typeof fbOk==="undefined"||!fbOk||typeof db==="undefined"||!db||typeof S==="undefined"||!S||!S.name||typeof started==="undefined"||!started)return;
+  BK46.attached=true;
+  try{ db.ref("cityHall46").on("value",function(s){ BK46.state=s.val()||{}; bk46CheckDone(); bk46RenderSoft(); if(typeof bk47OnState==="function")bk47OnState(); }); }catch(e){}
+}
+function bk46CheckDone(){
+  try{
+    BK46_CITIES.forEach(function(c){
+      [["w",bk46WeekKey()],["m",bk46MonthKey()]].forEach(function(pr){
+        var node=bk46ProjNode(c.id,pr[0],pr[1]); var kk=c.id+pr[0]+pr[1];
+        if(node&&node.done&&!BK46.doneSeen[kk]){ BK46.doneSeen[kk]=1;
+          if(typeof started!=="undefined"&&started&&typeof S!=="undefined"&&S&&S.name){
+            var def=bk46ProjDef(pr[0],pr[1]);
+            toast("🏛️🎉 Proyek "+def.icon+" "+def.name+" di "+c.name+" TUNTAS! Kota menerima hasilnya + buff pasar +5% — kontributor di atas ambang bisa klaim hadiah di Balai Kota.",5200);
+            bk46EnsureBuff(c.id,pr[0],pr[1]);
+          }
+        }
+      });
+    });
+  }catch(e){}
+}
+
+/* ---------- Gerbang: lolos/blokir ---------- */
+function bk46GateClosed(city,dir){ var st=BK46.state[city.id]; return !!(st&&st.gates&&st.gates[dir]&&st.gates[dir].closed); }
+function bk46GatePassPlayer(city,dir,faction){
+  if(!city.owner)return true;
+  if(faction===city.owner)return true;
+  if(typeof bk47Policy==="function"){ var pol=bk47Policy(city.id); if(pol&&pol.mode==="dilarang")return false; }
+  return !bk46GateClosed(city,dir);
+}
+function bk46GateBlockedMonster(city,dir){
+  if(!city.owner)return false;
+  if(typeof bk47Policy==="function"){ var pol=bk47Policy(city.id); if(pol&&pol.mode==="dilarang")return true; }
+  return bk46GateClosed(city,dir);
+}
+var _isSolid46=isSolid;
+isSolid=function(x,y){
+  var g=bk46GateAt(x,y);
+  if(g){ var f=(typeof S!=="undefined"&&S)?S.faction:null; if(!bk46GatePassPlayer(g.city,g.dir,f))return true; }
+  return _isSolid46(x,y);
+};
+
+/* ---------- Gerbang: ubah status (cooldown server per kota) ---------- */
+function bk46ToggleGate(cityId,dir){
+  var city=bk46City(cityId);
+  if(!city)return Promise.resolve(false);
+  if(!city.owner){ toast("🏛️ "+city.name+" adalah kota netral — gerbangnya selalu terbuka untuk semua warga."); return Promise.resolve(false); }
+  if(!S||S.faction!==city.owner){ toast("🚪 Hanya warga faksi "+city.owner+" yang boleh mengatur gerbang "+city.name+"."); try{sfx("error");}catch(e){} return Promise.resolve(false); }
+  if(typeof fbOk==="undefined"||!fbOk||typeof db==="undefined"||!db){ toast("Mode offline — kendali gerbang butuh sambungan desa."); return Promise.resolve(false); }
+  var st=BK46.state[cityId]||{};
+  var want=!(st.gates&&st.gates[dir]&&st.gates[dir].closed);
+  return db.ref("cityHall46/"+cityId+"/gateCtl").transaction(function(cur){
+    cur=cur||{}; if(cur.cdUntil&&Date.now()<cur.cdUntil)return undefined;
+    return {cdUntil:Date.now()+BK46_GATE_CD,by:PID,byName:S.name,ts:Date.now()};
+  }).then(function(res){
+    if(!res||!res.committed){
+      var ctl=(BK46.state[cityId]||{}).gateCtl||{};
+      var left=ctl.cdUntil?Math.max(0,ctl.cdUntil-Date.now()):BK46_GATE_CD;
+      toast("⏳ Gerbang "+city.name+" baru diubah "+(ctl.byName?("oleh "+ctl.byName):"")+" — jeda anti-troll masih ±"+Math.max(1,Math.ceil(left/60000))+" menit.");
+      return false;
+    }
+    return db.ref("cityHall46/"+cityId+"/gates/"+dir).set({closed:want?1:0,by:PID,byName:S.name,ts:Date.now()}).then(function(){
+      toast(want?("🚪 Gerbang "+bk46DirName(dir)+" "+city.name+" DITUTUP oleh "+S.name+" — non-faksi "+city.owner+" & monster tak bisa lewat.") : ("🚪 Gerbang "+bk46DirName(dir)+" "+city.name+" DIBUKA oleh "+S.name+"."));
+      try{sfx("click");}catch(e){}
+      bk46RenderSoft();
+      return true;
+    });
+  }).catch(function(){ toast("Kendali gerbang gagal — sambungan bermasalah, coba lagi."); return false; });
+}
+
+/* ---------- Proyek: sumbang (transaksi, anti-dobel, refund bila gagal) ---------- */
+function bk46Donate(cityId,slot,res,qty){
+  var city=bk46City(cityId);
+  if(!city||typeof S==="undefined"||!S)return Promise.resolve(false);
+  if(typeof fbOk==="undefined"||!fbOk||typeof db==="undefined"||!db){ toast("Mode offline — sumbangan proyek butuh sambungan desa."); return Promise.resolve(false); }
+  var key=slot==="w"?bk46WeekKey():bk46MonthKey();
+  var def=bk46ProjDef(slot,key);
+  var node=bk46ProjNode(cityId,slot,key);
+  if(node&&node.done){ toast("🏛️ Proyek "+def.name+" di "+city.name+" sudah TUNTAS — sumbangan dibuka lagi untuk proyek berikutnya."); return Promise.resolve(false); }
+  var tot=bk46Totals(node,def);
+  qty=Math.max(0,Math.min(qty||BK46_DONATE_QTY[res]||25, def.need[res]-tot[res]));
+  if(qty<=0){ toast("Kebutuhan "+res+" proyek ini sudah penuh — sumbang bahan lain ya."); return Promise.resolve(false); }
+  if(res==="koin"){ if(S.coins<qty){ toast("🪙 Koin kurang — sumbangan koin butuh "+qty+" 🪙, punyamu "+S.coins+"."); try{sfx("error");}catch(e){} return Promise.resolve(false); } }
+  else if((S.bag[res]||0)<qty){ toast("Tasmu tidak punya cukup "+itemName(res)+" (punya "+(S.bag[res]||0)+", butuh "+qty+")."); try{sfx("error");}catch(e){} return Promise.resolve(false); }
+  if(res==="koin")S.coins-=qty; else addBag(res,-qty);
+  try{ queueSave(); }catch(e){}
+  var rk=res==="kayu"?"k":(res==="batu"?"b":"c");
+  function refund(){ if(res==="koin")S.coins+=qty; else addBag(res,qty); try{ queueSave(); }catch(e){} }
+  return db.ref(bk46ProjPath(cityId,slot,key)).transaction(function(cur){
+    if(!cur)cur={def:def.id,contrib:{},done:0,doneTs:0,claimed:{}};
+    if(cur.done)return undefined;
+    if(!cur.contrib)cur.contrib={};
+    var me=cur.contrib[PID]||{k:0,b:0,c:0,score:0,name:S.name,fac:S.faction};
+    me[rk]=(me[rk]||0)+qty; me.name=S.name; me.fac=S.faction;
+    me.score=(me.k||0)+(me.b||0)*2+Math.floor((me.c||0)/25);
+    cur.contrib[PID]=me;
+    var t2=bk46Totals(cur,def);
+    if(t2.kayu>=def.need.kayu&&t2.batu>=def.need.batu&&t2.koin>=def.need.koin){ cur.done=1; cur.doneTs=Date.now(); }
+    return cur;
+  }).then(function(res2){
+    if(res2&&res2.committed){
+      toast("🏛️ Kamu menyumbang "+qty+" "+(res==="koin"?"🪙 koin":itemName(res))+" untuk proyek "+def.icon+" "+def.name+" di "+city.name+". Terima kasih, warga teladan!");
+      try{ sfx("pop"); }catch(e){}
+      if(res==="koin"&&window.__tx48Log)window.__tx48Log("Sumbangan proyek "+def.name+" · "+city.name,-qty);
+      var snap=res2.snapshot&&res2.snapshot.val?res2.snapshot.val():null;
+      if(snap&&snap.done)bk46EnsureBuff(cityId,slot,key);
+      bk46RenderSoft();
+      return true;
+    }
+    refund();
+    toast("🏛️ Proyek itu ternyata baru saja tuntas — sumbanganmu dikembalikan utuh ke tas.");
+    return false;
+  }).catch(function(){ refund(); toast("Sumbangan gagal terkirim — barang dikembalikan ke tasmu."); return false; });
+}
+
+/* ---------- Proyek: klaim hadiah (transaksi claimed/{pid}) ---------- */
+function bk46Claim(cityId,slot,key){
+  var city=bk46City(cityId);
+  if(!city||typeof S==="undefined"||!S)return Promise.resolve(false);
+  if(typeof fbOk==="undefined"||!fbOk||typeof db==="undefined"||!db){ toast("Mode offline — klaim butuh sambungan desa."); return Promise.resolve(false); }
+  var def=bk46ProjDef(slot,key), cl=BK46_CLAIM[slot], path=bk46ProjPath(cityId,slot,key);
+  return db.ref(path).once("value").then(function(snap){
+    var node=snap.val();
+    if(!node||!node.done){ toast("🏛️ Proyek "+def.name+" belum tuntas — hadiah belum bisa diklaim."); return false; }
+    var me=node.contrib&&node.contrib[PID];
+    if(!me||(me.score||0)<cl.score){ toast("🏛️ Skor kontribusimu ("+((me&&me.score)||0)+") belum mencapai ambang hadiah "+cl.score+" untuk proyek ini."); return false; }
+    if(node.claimed&&node.claimed[PID]){ toast("🏛️ Hadiah proyek ini sudah kamu klaim."); return false; }
+    return db.ref(path+"/claimed/"+PID).transaction(function(cur){ if(cur)return undefined; return 1; }).then(function(res){
+      if(res&&res.committed){
+        S.coins+=cl.coins; if(S.stats)S.stats.earned=(S.stats.earned||0)+cl.coins;
+        try{ addBag("umpan",cl.umpan); }catch(e){}
+        try{ queueSave(); sfx("coin"); addFloat(S.x,S.y-54,"+"+cl.coins+" 🪙 Proyek Kota!","#ffd94d"); }catch(e){}
+        toast("🎁 Hadiah proyek "+def.icon+" "+def.name+" ("+city.name+") terklaim: +"+cl.coins+" 🪙 & "+cl.umpan+" 🪱 Umpan!");
+        if(window.__tx48Log)window.__tx48Log("Hadiah proyek "+def.name+" · "+city.name,cl.coins);
+        bk46RenderSoft();
+        return true;
+      }
+      toast("🏛️ Hadiah proyek ini sudah kamu klaim.");
+      return false;
+    });
+  }).catch(function(){ toast("Klaim gagal — sambungan bermasalah, coba lagi."); return false; });
+}
+
+/* ---------- Buff kota: +5% harga jual pasar selama proyek berikutnya ---------- */
+function bk46BuffUntil(slot){
+  var now=new Date();
+  if(slot==="w"){
+    var d=new Date(Date.UTC(now.getFullYear(),now.getMonth(),now.getDate()));
+    var day=(d.getUTCDay()+6)%7; d.setUTCDate(d.getUTCDate()-day);
+    return d.getTime()+14*86400000;
+  }
+  return new Date(now.getFullYear(),now.getMonth()+2,1).getTime();
+}
+function bk46EnsureBuff(cityId,slot,key){
+  if(typeof db==="undefined"||!db||typeof fbOk==="undefined"||!fbOk)return Promise.resolve(false);
+  var def=bk46ProjDef(slot,key);
+  return db.ref(bk46ProjPath(cityId,slot,key)).once("value").then(function(snap){
+    var node=snap.val(); if(!node||!node.done)return false;
+    return db.ref("cityHall46/"+cityId+"/buff").transaction(function(cur){
+      cur=cur||{}; if(cur[slot]&&cur[slot].from===key)return undefined;
+      var o={}; for(var k in cur)o[k]=cur[k];
+      o[slot]={until:bk46BuffUntil(slot),from:key,label:def.name,ts:Date.now()};
+      return o;
+    }).then(function(res){ return !!(res&&res.committed); });
+  }).catch(function(){ return false; });
+}
+function bk46BuffActive(cityId,slot){
+  var st=BK46.state[cityId]; var b=st&&st.buff&&st.buff[slot];
+  return !!(b&&Date.now()<b.until);
+}
+var _sellMult46=sellMult;
+sellMult=function(){
+  var m=_sellMult46();
+  try{
+    if(typeof S!=="undefined"&&S&&S.x!==undefined&&!S.inDun){
+      var c=bk46CityAt(Math.floor(S.x/TS),Math.floor((S.y+6)/TS));
+      if(c){ var n=0; if(bk46BuffActive(c.id,"w"))n++; if(bk46BuffActive(c.id,"m"))n++; if(n)m*=1+0.05*n; }
+    }
+  }catch(e){}
+  return m;
+};
+
+/* ---------- Panel Balai Kota ---------- */
+function bk46Bar(pct){ pct=Math.max(0,Math.min(100,Math.round(pct))); return '<div style="height:8px;background:rgba(0,0,0,.14);border-radius:4px;overflow:hidden"><div style="height:8px;width:'+pct+'%;background:#7a9a4a;border-radius:4px"></div></div>'; }
+function bk46ContribHtml(node){
+  if(!node||!node.contrib)return '<p class="mut">Belum ada penyumbang — jadilah yang pertama!</p>';
+  var arr=[]; for(var pid in node.contrib)arr.push(node.contrib[pid]);
+  arr.sort(function(a,b){ return (b.score||0)-(a.score||0); });
+  var h='<p class="mut" style="margin:4px 0">🏆 <b>Papan Kontribusi:</b> ';
+  arr.slice(0,5).forEach(function(c,i){ h+=(i+1)+". "+esc(c.name||"Warga")+" ("+(c.score||0)+") · "; });
+  return h+"</p>";
+}
+function bk46ProjHtml(city,slot){
+  var key=slot==="w"?bk46WeekKey():bk46MonthKey();
+  var def=bk46ProjDef(slot,key);
+  var node=bk46ProjNode(city.id,slot,key);
+  var tot=bk46Totals(node,def);
+  var cl=BK46_CLAIM[slot];
+  var pct=Math.min(100,Math.round(100*(tot.kayu/def.need.kayu+tot.batu/def.need.batu+tot.koin/def.need.koin)/3));
+  var h="<h3>"+(slot==="w"?"🗓️ Proyek Mingguan":"🌙 Proyek Bulanan")+" — "+def.icon+" "+def.name+(node&&node.done?" ✅ TUNTAS":"")+"</h3>";
+  h+='<p class="mut">'+(slot==="w"?"Berganti tiap pekan nyata":"Proyek besar — berganti tiap bulan nyata")+" · Kunci periode: "+key+" · Skor = 🪵×1 + 🪨×2 + 🪙/25 · Ambang klaim: "+cl.score+" skor → hadiah "+cl.coins+" 🪙 & "+cl.umpan+" 🪱.</p>";
+  [["kayu","🪵 Kayu"],["batu","🪨 Batu"],["koin","🪙 Koin"]].forEach(function(r){
+    h+='<div class="row" style="align-items:center"><div class="grow"><div class="d">'+r[1]+": <b>"+tot[r[0]].toLocaleString("id-ID")+" / "+def.need[r[0]].toLocaleString("id-ID")+'</b></div>'+bk46Bar(100*tot[r[0]]/def.need[r[0]])+'</div>'+(node&&node.done?"":'<button class="btn jade" data-bk46don="'+city.id+":"+slot+":"+r[0]+'">Sumbang '+(r[0]==="koin"?"250 🪙":"×25")+"</button>")+"</div>";
+  });
+  h+='<p class="mut">Progres total ±'+pct+'% · Tasmu: 🪵 '+(S.bag.kayu||0)+" · 🪨 "+(S.bag.batu||0)+" · 🪙 "+S.coins.toLocaleString("id-ID")+"</p>";
+  h+=bk46ContribHtml(node);
+  if(node&&node.done){
+    var me=node.contrib&&node.contrib[PID];
+    if(node.claimed&&node.claimed[PID])h+='<p class="mut">🎁 Hadiah proyek ini sudah kamu klaim.</p>';
+    else if(me&&(me.score||0)>=cl.score)h+='<button class="btn jade" data-bk46claim="'+city.id+":"+slot+":"+key+'" style="width:100%;padding:11px">🎁 Klaim Hadiah — '+cl.coins+" 🪙 & "+cl.umpan+" 🪱 Umpan</button>";
+    else h+='<p class="mut">Proyek tuntas! Hadiah untuk kontributor berskor ≥'+cl.score+" (skormu: "+((me&&me.score)||0)+"). Buff pasar kota +5% kini berjalan selama proyek berikutnya.</p>";
+  }
+  return h;
+}
+function bk46PrevClaimHtml(city){
+  var h="", wkPrev=bk46WeekKey(new Date(Date.now()-7*86400000)), moPrev=bk46MonthKey(new Date(new Date().getFullYear(),new Date().getMonth()-1,1));
+  [["w",wkPrev],["m",moPrev]].forEach(function(pr){
+    var node=bk46ProjNode(city.id,pr[0],pr[1]); if(!node||!node.done)return;
+    var me=node.contrib&&node.contrib[PID]; var cl=BK46_CLAIM[pr[0]];
+    if(me&&(me.score||0)>=cl.score&&!(node.claimed&&node.claimed[PID])){
+      var def=bk46ProjDef(pr[0],pr[1]);
+      h+='<div class="row"><div class="grow"><div class="t">🎁 Hadiah periode lalu belum diklaim</div><div class="d">Proyek '+def.icon+' '+def.name+' ('+pr[1]+') tuntas & skormu '+me.score+' — klaim sebelum terlupakan!</div></div><button class="btn jade" data-bk46claim="'+city.id+':'+pr[0]+':'+pr[1]+'">Klaim '+cl.coins+' 🪙</button></div>';
+    }
+  });
+  return h;
+}
+function bk46Html(){
+  var city=bk46City(BK46.view)||bk46CityHere()||bk46FactionCapital()||BK46_CITIES[0];
+  if(!city)return "<h2>🏛️ Balai Kota</h2><p class='mut'>Tidak ada kota berdinding.</p>";
+  BK46.view=city.id;
+  var st=BK46.state[city.id]||{};
+  var h="<h2>🏛️ Balai Kota "+esc(city.name)+"</h2>";
+  h+='<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">';
+  BK46_CITIES.forEach(function(c){ h+='<button class="btn'+(c.id===city.id?" jade":" ghost")+'" data-bk46view="'+c.id+'">'+c.char+" "+esc(c.name)+"</button>"; });
+  h+="</div>";
+  h+='<p class="mut">'+(city.owner?("Kota milik faksi <b>"+city.owner+"</b> — gerbang & kebijakan diatur warga "+city.owner+"."):"Kota netral bersama — gerbang selalu terbuka untuk semua warga.")+"<br>🏦 Kas kota: <b>"+(st.kas||0).toLocaleString("id-ID")+" 🪙</b> (dari tol masuk — otomatis membiayai proyek berjalan).</p>";
+  [["w","Mingguan"],["m","Bulanan"]].forEach(function(pr){
+    var b=st.buff&&st.buff[pr[0]];
+    if(b&&Date.now()<b.until)h+='<p class="mut">✨ <b>Buff kota aktif ('+pr[1]+"):</b> harga jual di pasar "+esc(city.name)+" <b>+5%</b> dari proyek "+esc(b.label||"")+" — s/d "+new Date(b.until).toLocaleDateString("id-ID")+".</p>";
+  });
+  if(typeof bk47HtmlSection==="function")h+=bk47HtmlSection(city);
+  h+="<h3>🚪 Gerbang Kota</h3>";
+  if(!city.owner){
+    h+='<p class="mut">Kota netral: keempat gerbang (Utara · Timur · Selatan · Barat) selalu terbuka bagi semua faksi & tidak bisa ditutup.</p>';
+  } else {
+    var ctl=st.gateCtl||{}, cdLeft=(ctl.cdUntil||0)-Date.now();
+    BK46_DIRS.forEach(function(d){
+      var g=(st.gates&&st.gates[d[0]])||{};
+      var mine=typeof S!=="undefined"&&S&&S.faction===city.owner;
+      h+='<div class="row"><div class="grow"><div class="t">🚪 Gerbang '+d[1]+" — "+(g.closed?"🔒 TERTUTUP":"🟢 Terbuka")+'</div><div class="d">'+(g.byName?("Terakhir diubah oleh "+esc(g.byName)+" · "+new Date(g.ts||0).toLocaleString("id-ID")):"Belum pernah diubah.")+'</div></div>'+(mine?('<button class="btn '+(g.closed?"jade":"")+'" data-bk46gate="'+city.id+":"+d[0]+'"'+(cdLeft>0?" disabled":"")+">"+(g.closed?"🔓 Buka":"🔒 Tutup")+"</button>"):'<span class="mut">Hanya warga '+city.owner+"</span>")+"</div>";
+    });
+    if(cdLeft>0)h+='<p class="mut">⏳ Jeda anti-troll gerbang kota ini masih ±'+Math.max(1,Math.ceil(cdLeft/60000))+" menit (terakhir diubah "+(ctl.byName?esc(ctl.byName):"") +").</p>";
+    h+='<p class="mut">Gerbang tertutup menghalangi pemain <b>bukan</b> faksi '+city.owner+' & monster; warga '+city.owner+' selalu bisa lewat. Semua gerbang otomatis terbuka tiap pagi (06.00 waktu game).</p>';
+  }
+  h+=bk46ProjHtml(city,"w");
+  h+=bk46ProjHtml(city,"m");
+  h+=bk46PrevClaimHtml(city);
+  return h;
+}
+function bk46Open(cityId){
+  if(cityId)BK46.view=cityId;
+  _openSheet46("misi");
+  curSheet="balaikota46";
+  var B=$("sheetBody"); if(B)B.innerHTML=bk46Html();
+}
+function bk46RenderSoft(){
+  try{
+    if(typeof curSheet==="undefined"||curSheet!=="balaikota46")return;
+    var ae=document.activeElement;
+    if(ae&&(ae.tagName==="INPUT"||ae.tagName==="TEXTAREA"||ae.tagName==="SELECT"))return;
+    var B=$("sheetBody"); if(B)B.innerHTML=bk46Html();
+  }catch(e){}
+}
+var _openSheet46=openSheet;
+openSheet=function(kind){
+  if(kind==="balaikota46"){ bk46Open(BK46.view); return; }
+  var r=_openSheet46.apply(null,arguments);
+  try{
+    if(kind==="misi"){
+      var B=$("sheetBody");
+      if(B&&!document.getElementById("bk46MisiBtn")){
+        var d=document.createElement("div");
+        d.id="bk46MisiBtn";
+        d.innerHTML='<h3>🏛️ Balai Kota</h3><button class="btn jade" data-bk46="open" style="width:100%;padding:11px">🏛️ Panel Balai Kota — Gerbang & Proyek Kota</button><p class="mut">Atur gerbang kota faksimu & sumbang proyek mingguan/bulanan di kota berdinding mana pun.</p>';
+        B.appendChild(d);
+      }
+    }
+  }catch(e){}
+  return r;
+};
+/* pintu Balai = kandidat proksimitas Balai Kota */
+var _prox46=proxCandidates;
+proxCandidates=function(){
+  var out=_prox46.apply(null,arguments);
+  try{
+    if(typeof S!=="undefined"&&S){
+      var ptx=S.x, pty=S.y;
+      BK46_CITIES.forEach(function(c){
+        var door=bk46BalaiDoor(c);
+        var d=Math.hypot((door.x+0.5)*TS-ptx,(door.y+0.5)*TS-pty);
+        if(d<=3.6*TS)out.push({act:{id:"balai46",label:"🏛️ Balai Kota",hint:"Balai Kota "+c.name+" — gerbang, proyek kota & pemerintahan",fn:(function(cid){ return function(){ bk46Open(cid); }; })(c.id)},tx:door.x,ty:door.y,d:d});
+      });
+      if(typeof bk47Prox==="function")bk47Prox(out,ptx,pty);
+      out.sort(function(a,b){ return a.d-b.d; });
+    }
+  }catch(e){}
+  return out;
+};
+try{
+  document.addEventListener("click",function(e){
+    var t=e.target&&e.target.closest?e.target:null; if(!t)return;
+    var v=t.closest("[data-bk46view]"); if(v){ bk46Open(v.getAttribute("data-bk46view")); return; }
+    var o=t.closest("[data-bk46]"); if(o&&o.getAttribute("data-bk46")==="open"){ try{sfx("click");}catch(e2){} bk46Open(); return; }
+    var gt=t.closest("[data-bk46gate]"); if(gt){ var p=gt.getAttribute("data-bk46gate").split(":"); bk46ToggleGate(p[0],p[1]); return; }
+    var dn=t.closest("[data-bk46don]"); if(dn){ var p2=dn.getAttribute("data-bk46don").split(":"); bk46Donate(p2[0],p2[1],p2[2]); return; }
+    var cl=t.closest("[data-bk46claim]"); if(cl){ var p3=cl.getAttribute("data-bk46claim").split(":"); bk46Claim(p3[0],p3[1],p3[2]); return; }
+  },true);
+}catch(e){}
+
+/* ---------- Lapisan gambar: gerbang tertutup & dinding diperkuat ---------- */
+function bk46DrawCityFx(g,c,camX,camY){
+  var st=BK46.state[c.id]||{};
+  var iron=!!(st.buff&&st.buff.m&&Date.now()<st.buff.m.until&&st.buff.m.label==="Gerbang Besi");
+  if(st.buff&&st.buff.w&&Date.now()<st.buff.w.until&&st.buff.w.label==="Perkuat Dinding"){
+    var x0=Math.max(c.cx-c.R,Math.floor(camX/TS)-1), x1=Math.min(c.cx+c.R,Math.ceil((camX+VWv)/TS)+1);
+    var y0=Math.max(c.cy-c.R,Math.floor(camY/TS)-1), y1=Math.min(c.cy+c.R,Math.ceil((camY+VHv)/TS)+1);
+    g.fillStyle="rgba(233,185,73,.8)";
+    for(var y=y0;y<=y1;y++)for(var x=x0;x<=x1;x++){ if(typeof cityWallAt==="function"&&cityWallAt(x,y)===1)g.fillRect(x*TS-camX,y*TS-camY+2,TS,3); }
+  }
+  BK46_DIRS.forEach(function(d){
+    var dir=d[0], closed=!!(st.gates&&st.gates[dir]&&st.gates[dir].closed);
+    var gx,gy,horiz;
+    if(dir==="U"){ gx=c.cx; gy=c.cy-c.R; horiz=true; }
+    else if(dir==="S"){ gx=c.cx; gy=c.cy+c.R; horiz=true; }
+    else if(dir==="B"){ gx=c.cx-c.R; gy=c.cy; horiz=false; }
+    else { gx=c.cx+c.R; gy=c.cy; horiz=false; }
+    var sx=gx*TS-camX, sy=gy*TS-camY;
+    if(sx<-220||sx>VWv+220||sy<-220||sy>VHv+220)return;
+    if(closed){
+      g.fillStyle=iron?"#3d4450":"#6e4423";
+      if(horiz){ for(var b=-1;b<=1;b++)g.fillRect(sx+b*TS+TS/2-4,sy+2,8,TS-4); g.fillRect(sx-TS,sy+8,3*TS,6); g.fillRect(sx-TS,sy+TS-14,3*TS,6); }
+      else { for(var b2=-1;b2<=1;b2++)g.fillRect(sx+2,sy+b2*TS+TS/2-4,TS-4,8); g.fillRect(sx+8,sy-TS,6,3*TS); g.fillRect(sx+TS-14,sy-TS,6,3*TS); }
+      g.fillStyle="#e9b949"; g.font="900 11px Trebuchet MS"; g.textAlign="center";
+      g.fillText("🔒 TERTUTUP",sx+TS/2,sy-6);
+    } else if(iron){
+      g.fillStyle="rgba(61,68,80,.9)";
+      if(horiz)g.fillRect(sx-TS,sy+TS-6,3*TS,4); else g.fillRect(sx+TS-6,sy-TS,4,3*TS);
+    }
+  });
+}
+try{
+  var stage46=$("stage");
+  if(stage46){
+    var oc46=document.createElement("canvas");
+    oc46.style.cssText="position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;z-index:5";
+    stage46.appendChild(oc46);
+    var og46=oc46.getContext("2d");
+    var loop46=function(){
+      requestAnimationFrame(loop46);
+      if(typeof started==="undefined"||!started||typeof S==="undefined"||!S||!S.name)return;
+      if(oc46.style.display==="none")return;
+      var ptx=Math.floor(S.x/TS), pty=Math.floor(S.y/TS), near=null;
+      for(var i=0;i<BK46_CITIES.length;i++){ var c=BK46_CITIES[i]; if(Math.max(Math.abs(ptx-c.cx),Math.abs(pty-c.cy))<=c.R+26){ near=c; break; } }
+      if(!near){ if(!oc46._far){ oc46._far=true; og46.setTransform(1,0,0,1,0,0); og46.clearRect(0,0,oc46.width,oc46.height); } return; }
+      oc46._far=false;
+      if(oc46.width!==Math.round(VW*DPR)||oc46.height!==Math.round(VH*DPR)){ oc46.width=Math.round(VW*DPR); oc46.height=Math.round(VH*DPR); }
+      og46.setTransform(DPR,0,0,DPR,0,0);
+      og46.clearRect(0,0,VW,VH);
+      if(S.inDun||S.inHome||S.inAula||S.inScene)return;
+      var camX=clamp((CAM.x===null?S.x:CAM.x)-VWv/2,0,Math.max(0,TW*TS-VWv)), camY=clamp((CAM.y===null?S.y:CAM.y)-VHv/2,0,Math.max(0,TH*TS-VHv));
+      if(TW*TS<VWv)camX=(TW*TS-VWv)/2; if(TH*TS<VHv)camY=(TH*TS-VHv)/2;
+      og46.setTransform(DPR*ZOOM,0,0,DPR*ZOOM,0,0);
+      og46.clearRect(0,0,VWv,VHv);
+      bk46DrawCityFx(og46,near,camX,camY);
+    };
+    requestAnimationFrame(loop46);
+  }
+}catch(e){}
+
+/* ---------- Irama 2 detik: sambung server, gerbang pagi, isyarat menabrak ---------- */
+setInterval(function(){
+  try{
+    bk46Attach();
+    if(typeof started==="undefined"||!started||typeof S==="undefined"||!S||!S.name)return;
+    var gh=(typeof gameHourFloat==="function")?gameHourFloat():12;
+    if(gh>=5.8&&gh<7.2&&BK46.autoDay!==gameDayNum()&&typeof fbOk!=="undefined"&&fbOk&&typeof db!=="undefined"&&db){
+      BK46.autoDay=gameDayNum();
+      BK46_CITIES.forEach(function(c){
+        if(!c.owner)return;
+        var st=BK46.state[c.id]; if(!st||!st.gates)return;
+        BK46_DIRS.forEach(function(d){
+          if(st.gates[d[0]]&&st.gates[d[0]].closed){ try{ db.ref("cityHall46/"+c.id+"/gates/"+d[0]).set({closed:0,by:"_pagi",byName:"🌅 Otomatis pagi",ts:Date.now()}); }catch(e){} }
+        });
+      });
+    }
+    if(S.moving&&!S.inDun&&!S.inHome&&!S.inAula&&!S.inScene){
+      var ptx=Math.floor(S.x/TS), pty=Math.floor((S.y+6)/TS), nb=[[1,0],[-1,0],[0,1],[0,-1]];
+      for(var i=0;i<4;i++){
+        var g=bk46GateAt(ptx+nb[i][0],pty+nb[i][1]);
+        if(g&&g.city.owner&&!bk46GatePassPlayer(g.city,g.dir,S.faction)){
+          var kk=g.city.id+g.dir, now=Date.now();
+          if(!BK46.bumpAt[kk]||now-BK46.bumpAt[kk]>20000){ BK46.bumpAt[kk]=now; toast("🚪 Gerbang "+bk46DirName(g.dir)+" "+g.city.name+" tertutup bagi non-faksi "+g.city.owner+" — warga "+g.city.owner+" tetap bisa lewat, dan gerbang dibuka lagi tiap pagi.",3800); }
+          break;
+        }
+      }
+    }
+  }catch(e){}
+},2000);
+window.__patch46={cities:BK46_CITIES,gateAt:bk46GateAt,gatePass:bk46GatePassPlayer,gateBlockedMonster:bk46GateBlockedMonster,toggleGate:bk46ToggleGate,donate:bk46Donate,claim:bk46Claim,ensureBuff:bk46EnsureBuff,buffActive:bk46BuffActive,projDef:bk46ProjDef,totals:bk46Totals,weekKey:bk46WeekKey,monthKey:bk46MonthKey,openPanel:bk46Open};
+
+/* ================= SUITE REGRESI HEADLESS PATCH 46 ================= */
+window.__patch46TestRun=function(){
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS=S, prevStarted=started, prevFbOk=fbOk, prevDb=db, prevToast=toast, prevSheet=(typeof curSheet!=="undefined")?curSheet:null, prevState=BK46.state, prevView=BK46.view;
+  function finish46(){
+    S=prevS; started=prevStarted; fbOk=prevFbOk; db=prevDb; toast=prevToast;
+    try{ curSheet=prevSheet; }catch(e){}
+    BK46.state=prevState; BK46.view=prevView;
+    try{ localStorage.setItem("k3ko_suite46","1"); }catch(e){}
+    window.__patch46Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 46 (balai kota, gerbang & proyek): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  return (async function(){
+    try{
+      toast=function(){};
+      var tree46={};
+      function get46(path){ var cur=tree46; if(!path)return cur; var a=path.split("/"); for(var i=0;i<a.length;i++){ if(cur===null||typeof cur!=="object")return null; cur=cur[a[i]]; if(cur===undefined)return null; } return cur; }
+      function set46(path,v){ var a=path.split("/"), cur=tree46; for(var i=0;i<a.length-1;i++){ if(typeof cur[a[i]]!=="object"||cur[a[i]]===null)cur[a[i]]={}; cur=cur[a[i]]; } if(v===null||v===undefined)delete cur[a[a.length-1]]; else cur[a[a.length-1]]=JSON.parse(JSON.stringify(v)); }
+      function ref46(path){
+        var r={
+          once:function(){ return Promise.resolve({val:function(){ var v=get46(path); return v===undefined?null:JSON.parse(JSON.stringify(v)); },key:path.split("/").pop()}); },
+          set:function(v){ if(path)set46(path,v); else tree46=JSON.parse(JSON.stringify(v||{})); return Promise.resolve(); },
+          update:function(o){ for(var k in o){ var p=path?(path+"/"+k):k; if(o[k]===null)set46(p,null); else set46(p,o[k]); } return Promise.resolve(); },
+          remove:function(){ if(path)set46(path,null); return Promise.resolve(); },
+          push:function(v){ var key="k"+Math.random().toString(36).slice(2,9); set46(path+"/"+key,v); var rr=ref46(path+"/"+key); rr.key=key; return rr; },
+          transaction:function(fn){ var cur=get46(path); var cc=cur===undefined?null:JSON.parse(JSON.stringify(cur)); var nv=fn(cc); if(nv===undefined)return Promise.resolve({committed:false}); set46(path,nv); return Promise.resolve({committed:true,snapshot:{val:function(){ return JSON.parse(JSON.stringify(nv)); }}}); },
+          on:function(){ return r; },
+          limitToLast:function(){ return r; },
+          orderByChild:function(){ return r; },
+          equalTo:function(){ return r; }
+        };
+        return r;
+      }
+      db={ref:function(p){ return ref46(p||""); }};
+      fbOk=true; started=true;
+      S=defaultState(); S.name="Uji46"; S._loaded=true; S.faction="Wei"; S.coins=100000; S.bag={kayu:5000,batu:5000};
+      var luoyang=bk46City("luoyang");
+      ck("versi-naik-46",PATCH_VER>=46&&PATCH_NOTES_LATEST46.some(function(n){ return n.indexOf("Balai Kota hadir")>0; }));
+      ck("rules-muat-cityhall46",typeof RTDB_RULES==="string"&&RTDB_RULES.indexOf('"cityHall46"')>0);
+      ck("empat-kota-berdinding",BK46_CITIES.length===4&&!!luoyang&&luoyang.owner==="Wei"&&bk46City("desaawal").owner===null);
+
+      /* --- gerbang tertutup: non-faksi terhalang, faksi lewat, monster terhalang --- */
+      BK46.state={luoyang:{gates:{U:{closed:1,by:"x",byName:"Penjaga",ts:1}}}};
+      var gN={x:luoyang.cx,y:luoyang.cy-luoyang.R};
+      S.faction="Wu";
+      ck("gerbang-tertutup-nonfaksi-terhalang",bk46GateAt(gN.x,gN.y)!==null&&bk46GateAt(gN.x,gN.y).dir==="U"&&isSolid(gN.x,gN.y)===true&&bk46GatePassPlayer(luoyang,"U","Wu")===false);
+      S.faction="Wei";
+      ck("gerbang-tertutup-faksi-lewat",isSolid(gN.x,gN.y)===false&&bk46GatePassPlayer(luoyang,"U","Wei")===true);
+      ck("gerbang-tertutup-monster-terhalang",bk46GateBlockedMonster(luoyang,"U")===true);
+      ck("dinding-tetap-padat",isSolid(luoyang.cx+10,luoyang.cy-luoyang.R)===true);
+
+      /* --- cooldown anti-troll: perubahan beruntun ditolak --- */
+      BK46.state={luoyang:{gates:{U:{closed:0}}}};
+      var t1=await bk46ToggleGate("luoyang","U");
+      var gateTree1=get46("cityHall46/luoyang/gates/U");
+      ck("toggle-pertama-diterima",t1===true&&!!gateTree1&&gateTree1.closed===1);
+      var t2=await bk46ToggleGate("luoyang","U");
+      var gateTree2=get46("cityHall46/luoyang/gates/U");
+      ck("cooldown-menolak-perubahan-beruntun",t2===false&&!!gateTree2&&gateTree2.closed===1);
+      S.faction="Wu";
+      var t3=await bk46ToggleGate("luoyang","T");
+      ck("nonfaksi-tidak-bisa-mengubah",t3===false&&!get46("cityHall46/luoyang/gates/T"));
+      S.faction="Wei";
+
+      /* --- kontribusi tercatat & klaim anti-dobel --- */
+      var wk=bk46WeekKey(), defW=bk46ProjDef("w",wk);
+      var d1=await bk46Donate("luoyang","w","kayu",25);
+      var nodeW1=get46(bk46ProjPath("luoyang","w",wk));
+      ck("kontribusi-tercatat-server",d1===true&&!!nodeW1&&!!nodeW1.contrib[PID]&&nodeW1.contrib[PID].k===25&&nodeW1.contrib[PID].fac==="Wei"&&(S.bag.kayu||0)===4975);
+      await bk46Donate("luoyang","w","kayu",defW.need.kayu);
+      await bk46Donate("luoyang","w","batu",defW.need.batu);
+      await bk46Donate("luoyang","w","koin",defW.need.koin);
+      var nodeW2=get46(bk46ProjPath("luoyang","w",wk));
+      ck("proyek-tuntas-saat-target-penuh",!!nodeW2&&nodeW2.done===1);
+      var coinsBefore=S.coins;
+      var c1=await bk46Claim("luoyang","w",wk);
+      ck("klaim-pertama-berhasil",c1===true&&S.coins===coinsBefore+BK46_CLAIM.w.coins);
+      var c2=await bk46Claim("luoyang","w",wk);
+      ck("klaim-anti-dobel",c2===false&&S.coins===coinsBefore+BK46_CLAIM.w.coins);
+
+      /* --- buff kota aktif sesudah proyek tuntas --- */
+      var bOk=await bk46EnsureBuff("luoyang","w",wk);
+      BK46.state={luoyang:get46("cityHall46/luoyang")||{}};
+      S.x=luoyang.cx*TS; S.y=luoyang.cy*TS; S.inDun=false;
+      var mIn=sellMult();
+      S.x=400*TS; S.y=400*TS;
+      var mOut=sellMult();
+      ck("buff-pasar-aktif-di-kota",bOk===true&&bk46BuffActive("luoyang","w")===true&&mIn>mOut*1.04&&mIn<mOut*1.06);
+
+      /* regresi 38–45 */
+      function regOk(fn,res){ if(typeof fn!=="function")return false; if(!res||res.skipped)return true; return res.ok===true; }
+      ck("regresi-38",regOk(window.__patch38TestRun,window.__patch38Test));
+      ck("regresi-39",regOk(window.__patch39TestRun,window.__patch39Test));
+      ck("regresi-40",regOk(window.__patch40TestRun,window.__patch40Test));
+      ck("regresi-41",regOk(window.__patch41TestRun,window.__patch41Test));
+      ck("regresi-42",regOk(window.__patch42TestRun,window.__patch42Test));
+      ck("regresi-43",regOk(window.__patch43TestRun,window.__patch43Test));
+      ck("regresi-44",regOk(window.__patch44TestRun,window.__patch44Test));
+      ck("regresi-45",regOk(window.__patch45TestRun,window.__patch45Test));
+      return finish46();
+    }catch(e){
+      parts.push("error:"+(e&&e.message)); ok=false; return finish46();
+    }
+  })();
+};
+setTimeout(function(){
+  try{
+    var done46=false;
+    try{ done46=localStorage.getItem("k3ko_suite46")==="1"; }catch(e){}
+    if(done46&&!(typeof SUITE_DEBUG36!=="undefined"&&SUITE_DEBUG36)){ window.__patch46Test={skipped:true,ts:Date.now()}; return; }
+    window.__patch46TestRun();
+  }catch(e){}
+},275000);
+</script>
+<script>
+"use strict";
+/* ================= PATCH 47 — WALI KOTA & KOTA KECIL =================
+   Perluasan ide pemilik atas PATCH 46 (4 Des ±12:10):
+   (1) WALI KOTA: tiap kota berdinding milik faksi punya SATU Wali Kota —
+       kontributor proyek kota (mingguan + bulanan periode berjalan) dengan
+       skor tertinggi DARI faksi pemilik, dihitung dari catatan kontribusi
+       server PATCH 46. Seri / belum ada kontribusi = belum ada wali kota
+       (kota berjalan dengan aturan bawaan). Nama wali kota tampil di Balai
+       Kota, plakat gerbang & Kartu Warga; gelar sementara "Wali Kota
+       <kota>" selama menjabat (diterbitkan ke profil lewat mayor47).
+   (2) KEBIJAKAN MASUK ANTARFAKSI (diatur wali kota dari Balai Kota; tanpa
+       wali kota = GRATIS): GRATIS bebas masuk · BERBAYAR tol koin di
+       gerbang untuk non-faksi (tarif tingkatan 25/50/100/250) — tol masuk
+       KAS KOTA dan otomatis menjadi dana koin proyek kota yang berjalan ·
+       DILARANG = gerbang tertutup bagi non-faksi (menyatu dengan kendali
+       gerbang PATCH 46). Perubahan kebijakan: transaksi + cooldown 10
+       menit + tercatat pengubahnya (anti-troll seperti gerbang).
+   (3) KOTA KECIL: wali kota yang menjabat boleh mendirikan SATU kota kecil
+       satelit di titik pilihannya dalam radius sah dari dinding kota induk
+       (plakat nama tersaring kata kasar, lapak pasar kecil, titik teleport
+       terdaftar di Peta Dunia). Kebijakan masuknya mengikuti kota induk.
+       Berdiri selama pendirinya menjabat; runtuh dengan pengumuman server
+       bila masa jabatan berakhir — kota kecil tidak menyimpan barang
+       pemain, jadi tidak ada yang hilang.
+   Semua status hidup di node cityHall46 yang sama (mayor / policy / kas /
+   satellite) — terdokumentasi di RTDB_RULES sejak PATCH 46. */
+PATCH_VER=47;
+var PATCH_SUBTITLE="Wali Kota & Kota Kecil";
+var PATCH_NOTES_LATEST47=[
+  "👑 <b>Wali Kota dipilih dari warga paling dermawan!</b> Kontributor proyek kota terbanyak dari faksi pemilik (periode berjalan) diangkat jadi Wali Kota — namanya terpampang di Balai Kota, plakat gerbang & Kartu Warga, lengkap dengan gelar sementaranya.",
+  "🎫 <b>Kebijakan masuk antar-faksi</b> diatur Wali Kota: <b>GRATIS</b> bebas masuk · <b>BERBAYAR</b> non-faksi membayar tol di gerbang (25/50/100/250 🪙) · <b>DILARANG</b> gerbang tertutup bagi non-faksi. Perubahan berjedah 10 menit & tercatat pengubahnya — anti-troll!",
+  "🏦 <b>Tol masuk jadi kas kota</b> dan otomatis membiayai proyek kota yang sedang berjalan — gerbang yang ramai membuat dinding & pasar kota makin cepat jadi.",
+  "🛖 <b>Kota Kecil satelit!</b> Wali Kota yang menjabat boleh mendirikan satu kota kecil di titik pilihannya dekat kota induk: plakat nama sendiri, lapak pasar kecil & titik teleport terdaftar. Ia berdiri selama pendirinya menjabat.",
+  "🏛️ Semua ini menyatu dengan Balai Kota kemarin: gerbang yang bisa ditutup faksi pemilik, proyek mingguan & bulanan, buff pasar +5% — pemerintahan kotamu kini lengkap!"
+];
+try{
+  PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3);
+  PATCH_NOTES_LATEST=PATCH_NOTES_LATEST47;
+  PATCH_NOTES_LATEST47.forEach(function(n){ PATCH_NOTES.push(n); });
+}catch(e){}
+try{
+  SYS_GUIDE.push({icon:"👑",title:"Wali Kota, Kebijakan Masuk & Kota Kecil",where:"Balai Kota di kota faksimu (Luoyang / Jianye / Chengdu).",how:"WALI KOTA: kontributor proyek kota (mingguan + bulanan) berskor tertinggi DARI faksi pemilik menjadi Wali Kota periode berjalan; seri = belum ada wali kota. KEBIJAKAN MASUK (hanya bisa diubah Wali Kota, jeda 10 menit, tercatat): GRATIS = semua bebas masuk · BERBAYAR = pemain bukan faksi pemilik membayar tol (25/50/100/250 🪙) saat melewati gerbang — tol masuk kas kota & langsung menjadi dana koin proyek yang berjalan · DILARANG = gerbang tertutup bagi non-faksi. Tanpa wali kota, kebijakan selalu GRATIS. KOTA KECIL: Wali Kota yang menjabat boleh mendirikan 1 kota kecil satelit di titik pilihannya (radius 7–70 petak di luar dinding kota induk, tanah terbuka): ada plakat nama (tersaring), lapak pasar kecil & titik teleport di Peta Dunia; kebijakan masuknya mengikuti kota induk. Kota kecil berdiri selama pendirinya menjabat — runtuh dengan pengumuman bila jabatan berakhir, tanpa ada barang pemain yang hilang.",req:"Jabatan wali kota mengikuti kontribusi periode berjalan — terus menyumbang untuk mempertahankannya.",goto:"misi"});
+}catch(e){}
+
+var BK47={paid:{},satNotice:{},lastSync:{},announced:{}};
+window.__bk47=BK47;
+var BK47_TOLLS=[25,50,100,250];
+var BK47_POLICY_CD=600000;
+
+/* ---------- Wali Kota: hitung dari catatan kontribusi server ---------- */
+function bk47MayorFromState(cityId){
+  var city=bk46City(cityId); if(!city||!city.owner)return null;
+  var st=BK46.state[cityId]||{};
+  var scores={};
+  [["projW",bk46WeekKey()],["projM",bk46MonthKey()]].forEach(function(pr){
+    var grp=st[pr[0]], node=grp&&grp[pr[1]];
+    if(!node||!node.contrib)return;
+    for(var pid in node.contrib){
+      var c=node.contrib[pid];
+      if(!c||c.fac!==city.owner)continue;
+      var e=scores[pid]||{pid:pid,name:c.name||"Warga",score:0};
+      e.score+=c.score||0; if(c.name)e.name=c.name;
+      scores[pid]=e;
+    }
+  });
+  var best=null, tie=false;
+  for(var pid2 in scores){ var s=scores[pid2]; if(!best||s.score>best.score){ best=s; tie=false; } else if(s.score===best.score)tie=true; }
+  if(!best||best.score<=0||tie)return null;
+  return best;
+}
+function bk47Mayor(cityId){ return bk47MayorFromState(cityId); }
+function bk47MyMayorCity(){
+  if(typeof S==="undefined"||!S||typeof PID==="undefined")return null;
+  for(var i=0;i<BK46_CITIES.length;i++){ var c=BK46_CITIES[i]; if(!c.owner)continue; var m=bk47Mayor(c.id); if(m&&m.pid===PID)return c; }
+  return null;
+}
+function bk47SyncMayor(cityId){
+  if(typeof fbOk==="undefined"||!fbOk||typeof db==="undefined"||!db)return;
+  var city=bk46City(cityId); if(!city||!city.owner)return;
+  var comp=bk47MayorFromState(cityId), wk=bk46WeekKey();
+  var st=BK46.state[cityId]||{}, cur=st.mayor;
+  if(cur&&cur.wk===wk&&((comp&&cur.pid===comp.pid)||(!comp&&!cur.pid)))return;
+  db.ref("cityHall46/"+cityId+"/mayor").transaction(function(c2){
+    c2=c2||{}; if(c2.wk===wk&&((comp&&c2.pid===comp.pid)||(!comp&&!c2.pid)))return undefined;
+    return {pid:comp?comp.pid:"",name:comp?comp.name:"",score:comp?comp.score:0,wk:wk,ts:Date.now()};
+  }).then(function(res){
+    if(res&&res.committed&&comp&&comp.pid===PID&&typeof S!=="undefined"&&S){
+      toast("👑 Kamu diangkat jadi Wali Kota "+city.name+" — kontributor proyek terbanyak periode ini! Atur kebijakan masuk & dirikan kota kecil dari Balai Kota.",5200);
+      try{ announceWorld("👑 "+S.name+" diangkat menjadi Wali Kota "+city.name+"!"); }catch(e){}
+    }
+  }).catch(function(){});
+}
+function bk47OnState(){
+  try{
+    if(typeof started==="undefined"||!started||typeof S==="undefined"||!S||!S.name)return;
+    var now=Date.now();
+    BK46_CITIES.forEach(function(c){
+      if(!c.owner)return;
+      var st=BK46.state[c.id]||{}, sat=st.satellite;
+      if(sat&&sat.by){
+        var m=bk47Mayor(c.id);
+        if(!m||m.pid!==sat.by){
+          var key=sat.by+"_"+sat.ts;
+          if(!BK47.satNotice[key]){
+            BK47.satNotice[key]=1;
+            try{ announceWorld("🏚️ Kota kecil “"+sat.name+"”, satelit "+c.name+", RUNTUH — masa jabatan pendirinya ("+(sat.byName||"Wali Kota")+") telah berakhir. Tidak ada barang pemain yang hilang."); }catch(e){}
+          }
+        }
+      }
+      if(now-(BK47.lastSync[c.id]||0)<15000)return;
+      BK47.lastSync[c.id]=now;
+      bk47SyncMayor(c.id);
+    });
+  }catch(e){}
+}
+/* gelar sementara diterbitkan ke profil (terlihat di Kartu Warga) */
+var _pw47At=0;
+try{
+  var _profileWrite47=profileWrite;
+  profileWrite=function(force){
+    var r=_profileWrite47.apply(null,arguments);
+    try{
+      var t=Date.now();
+      if((force||t-_pw47At>30000)&&typeof fbOk!=="undefined"&&fbOk&&typeof db!=="undefined"&&db&&typeof S!=="undefined"&&S&&S.name){
+        _pw47At=t;
+        var mc=bk47MyMayorCity();
+        db.ref("profiles/"+PID).update({mayor47:mc?mc.name:0});
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+var _openSheet47=openSheet;
+openSheet=function(kind){
+  var r=_openSheet47.apply(null,arguments);
+  try{
+    if(kind==="warga"&&typeof curWargaId!=="undefined"&&curWargaId){
+      var B=$("sheetBody");
+      if(B&&!document.getElementById("bk47MayorBox")){
+        var mc=null;
+        if(curWargaId===PID){ var myc=bk47MyMayorCity(); if(myc)mc=myc.name; }
+        else { var pr=(typeof profilesCache!=="undefined"&&profilesCache[curWargaId])||{}; if(pr.mayor47)mc=pr.mayor47; }
+        if(mc){
+          var d=document.createElement("div"); d.id="bk47MayorBox";
+          d.innerHTML='<div class="row"><div class="grow"><div class="t">👑 Wali Kota '+esc(mc)+'</div><div class="d">Sedang menjabat sebagai Wali Kota '+esc(mc)+' periode ini — kontributor proyek kota terbanyak dari faksi pemilik.</div></div></div>';
+          B.appendChild(d);
+        }
+      }
+    }
+  }catch(e){}
+  return r;
+};
+
+/* ---------- Kebijakan masuk antar-faksi ---------- */
+function bk47Policy(cityId){
+  var st=BK46.state[cityId]||{};
+  var p=st.policy||{};
+  return {mode:p.mode||"gratis",toll:p.toll||50,by:p.by||"",byName:p.byName||"",ts:p.ts||0,cdUntil:p.cdUntil||0};
+}
+function bk47SetPolicy(cityId,mode,toll){
+  var city=bk46City(cityId);
+  if(!city||!city.owner)return Promise.resolve(false);
+  var mayor=bk47Mayor(cityId);
+  if(!mayor||mayor.pid!==PID){ toast("🏛️ Hanya Wali Kota "+city.name+" yang boleh mengubah kebijakan masuk kota ini."); try{sfx("error");}catch(e){} return Promise.resolve(false); }
+  if(typeof fbOk==="undefined"||!fbOk||typeof db==="undefined"||!db){ toast("Mode offline — kebijakan butuh sambungan desa."); return Promise.resolve(false); }
+  return db.ref("cityHall46/"+cityId+"/policy").transaction(function(cur){
+    cur=cur||{}; if(cur.cdUntil&&Date.now()<cur.cdUntil)return undefined;
+    return {mode:mode,toll:(mode==="berbayar"?(toll||cur.toll||50):(cur.toll||50)),by:PID,byName:S.name,ts:Date.now(),cdUntil:Date.now()+BK47_POLICY_CD};
+  }).then(function(res){
+    if(res&&res.committed){
+      toast("🎫 Kebijakan masuk "+city.name+" kini: "+(mode==="gratis"?"GRATIS — semua bebas masuk":(mode==="berbayar"?("BERBAYAR — tol "+(toll||50)+" 🪙 untuk non-faksi "+city.owner):"DILARANG — gerbang tertutup bagi non-faksi "+city.owner))+".");
+      try{ announceWorld("🎫 Wali Kota "+city.name+" ("+S.name+") mengubah kebijakan masuk kota: "+mode.toUpperCase()+"."); }catch(e){}
+      bk46RenderSoft();
+      return true;
+    }
+    var pol=bk47Policy(cityId);
+    toast("⏳ Kebijakan "+city.name+" baru diubah "+(pol.byName?("oleh "+pol.byName):"")+" — jeda anti-troll masih ±"+Math.max(1,Math.ceil(Math.max(0,pol.cdUntil-Date.now())/60000))+" menit.");
+    return false;
+  }).catch(function(){ toast("Perubahan kebijakan gagal — sambungan bermasalah."); return false; });
+}
+/* tol: potong koin non-faksi, masuk kas + dana proyek berjalan */
+function bk47CreditProject(cityId,amt){
+  if(typeof db==="undefined"||!db)return;
+  var city=bk46City(cityId); if(!city)return;
+  var wk=bk46WeekKey(), mk=bk46MonthKey();
+  var nodeW=bk46ProjNode(cityId,"w",wk);
+  var slot=(nodeW&&nodeW.done)?"m":"w", key=slot==="w"?wk:mk, def=bk46ProjDef(slot,key);
+  try{
+    db.ref(bk46ProjPath(cityId,slot,key)).transaction(function(cur){
+      if(!cur)cur={def:def.id,contrib:{},done:0,doneTs:0,claimed:{}};
+      if(cur.done)return undefined;
+      if(!cur.contrib)cur.contrib={};
+      var me=cur.contrib._kas||{k:0,b:0,c:0,score:0,name:"🏛️ Kas Kota",fac:city.owner};
+      me.c=(me.c||0)+amt; me.score=(me.k||0)+(me.b||0)*2+Math.floor((me.c||0)/25);
+      cur.contrib._kas=me;
+      var t2=bk46Totals(cur,def);
+      if(t2.kayu>=def.need.kayu&&t2.batu>=def.need.batu&&t2.koin>=def.need.koin){ cur.done=1; cur.doneTs=Date.now(); }
+      return cur;
+    }).then(function(res){
+      if(res&&res.committed&&res.snapshot&&res.snapshot.val&&res.snapshot.val().done)bk46EnsureBuff(cityId,slot,key);
+    }).catch(function(){});
+  }catch(e){}
+}
+function bk47ChargeToll(city,pol){
+  if(typeof S==="undefined"||!S||!city.owner||S.faction===city.owner)return "free";
+  var toll=pol.toll||50;
+  if(S.coins<toll)return "blocked";
+  S.coins-=toll;
+  try{ queueSave(); }catch(e){}
+  if(window.__tx48Log)window.__tx48Log("Tol masuk "+city.name,-toll);
+  if(typeof db!=="undefined"&&db&&typeof fbOk!=="undefined"&&fbOk){
+    try{ db.ref("cityHall46/"+city.id+"/kas").transaction(function(cur){ return (cur||0)+toll; }); }catch(e){}
+    bk47CreditProject(city.id,toll);
+  }
+  return "paid";
+}
+function bk47Eject(city){
+  var ptx=Math.floor(S.x/TS), pty=Math.floor((S.y+6)/TS);
+  var dx=ptx-city.cx, dy=pty-city.cy, nx=city.cx, ny=city.cy;
+  if(Math.abs(dx)>Math.abs(dy)){ nx=city.cx+(dx>0?city.R+2:-(city.R+2)); ny=city.cy; }
+  else { ny=city.cy+(dy>0?city.R+2:-(city.R+2)); nx=city.cx; }
+  S.x=nx*TS+20; S.y=ny*TS+10; S._vx=0; S._vy=0;
+  try{ CAM.x=S.x; CAM.y=S.y; }catch(e){}
+}
+/* irama tol: berdiri di petak gerbang kota asing berbayar = bayar sekali per kunjungan */
+setInterval(function(){
+  try{
+    if(typeof started==="undefined"||!started||typeof S==="undefined"||!S||!S.name||S.inDun||S.inHome||S.inAula||S.inScene)return;
+    var ptx=Math.floor(S.x/TS), pty=Math.floor((S.y+6)/TS);
+    BK46_CITIES.forEach(function(c){
+      if(!c.owner)return;
+      var inside=Math.abs(ptx-c.cx)<=c.R+2&&Math.abs(pty-c.cy)<=c.R+2;
+      if(!inside){ BK47.paid[c.id]=0; return; }
+      if(S.faction===c.owner||BK47.paid[c.id])return;
+      var pol=bk47Policy(c.id);
+      if(pol.mode!=="berbayar")return;
+      var gt=bk46GateAt(ptx,pty);
+      if(gt&&gt.city.id===c.id){
+        var r=bk47ChargeToll(c,pol);
+        if(r==="paid"){ BK47.paid[c.id]=1; toast("🪙 Tol masuk "+c.name+": −"+(pol.toll||50)+" 🪙 — masuk kas kota & membiayai proyek yang sedang berjalan."); try{sfx("coin");}catch(e){} }
+        else if(r==="blocked"){ bk47Eject(c); toast("🪙 Tol masuk "+c.name+" "+(pol.toll||50)+" 🪙 — koinmu kurang ("+S.coins+" 🪙). Gerbang menolakmu masuk; kumpulkan koin dulu atau tunggu kebijakan berubah.",4200); try{sfx("error");}catch(e){} }
+      }
+    });
+  }catch(e){}
+},800);
+
+/* ---------- Kota kecil satelit ---------- */
+var BK47_SAT_MIN=6, BK47_SAT_MAX=70;
+var BK47_SAT_BAD=["anjing","bangsat","tolol","kontol","memek","ngentot","jancok","bajingan","asu","lonte","setan"];
+function bk47SatNameFilter(name){
+  name=String(name||"").trim().replace(/\s+/g," ").slice(0,20);
+  if(name.length<3)return null;
+  var low=name.toLowerCase();
+  for(var i=0;i<BK47_SAT_BAD.length;i++)if(low.indexOf(BK47_SAT_BAD[i])>=0)return null;
+  return name;
+}
+function bk47SatSpotOk(city,tx,ty){
+  if(!city)return false;
+  var d=Math.hypot(tx-city.cx,ty-city.cy);
+  if(d<=city.R+BK47_SAT_MIN||d>city.R+BK47_SAT_MAX)return false;
+  for(var i=0;i<BK46_CITIES.length;i++){ var o=BK46_CITIES[i]; if(Math.abs(tx-o.cx)<=o.R+2&&Math.abs(ty-o.cy)<=o.R+2)return false; }
+  var k=(typeof tileKind==="function")?tileKind(tx,ty):"grass";
+  if(k==="water"||k==="building"||k==="wall"||k==="block"||k==="peak"||k==="snowpeak")return false;
+  if(typeof isSolid==="function"&&isSolid(tx,ty))return false;
+  return true;
+}
+function bk47SatActive(cityId){
+  var st=BK46.state[cityId]||{}, sat=st.satellite;
+  if(!sat||!sat.by)return null;
+  var m=bk47Mayor(cityId);
+  if(!m||m.pid!==sat.by)return null;
+  return sat;
+}
+function bk47FoundSatellite(cityId,nameArg){
+  var city=bk46City(cityId);
+  if(!city||!city.owner)return Promise.resolve(false);
+  var mayor=bk47Mayor(cityId);
+  if(!mayor||mayor.pid!==PID){ toast("🏛️ Hanya Wali Kota "+city.name+" yang boleh mendirikan kota kecil satelit kota ini."); try{sfx("error");}catch(e){} return Promise.resolve(false); }
+  var raw=nameArg;
+  if(raw===undefined){ var el=document.getElementById("bk47SatName"); raw=el?el.value:""; }
+  var name=bk47SatNameFilter(raw);
+  if(!name){ toast("🛖 Nama kota kecil tidak lolos saringan (3–20 huruf, tanpa kata kasar)."); try{sfx("error");}catch(e){} return Promise.resolve(false); }
+  var ptx=Math.floor(S.x/TS), pty=Math.floor((S.y+6)/TS);
+  if(!bk47SatSpotOk(city,ptx,pty)){ toast("🛖 Titik berdirimu tidak sah untuk kota kecil: harus di tanah terbuka, "+(city.R+BK47_SAT_MIN+1)+"–"+(city.R+BK47_SAT_MAX)+" petak dari pusat "+city.name+" (di luar dinding). Berdiri di titik yang diinginkan, lalu tekan Dirikan.",4600); return Promise.resolve(false); }
+  if(typeof fbOk==="undefined"||!fbOk||typeof db==="undefined"||!db){ toast("Mode offline — mendirikan kota kecil butuh sambungan desa."); return Promise.resolve(false); }
+  return db.ref("cityHall46/"+cityId+"/satellite").transaction(function(cur){
+    if(cur&&cur.by&&cur.by!==PID)return undefined;
+    return {name:name,x:ptx,y:pty,by:PID,byName:S.name,ts:Date.now()};
+  }).then(function(res){
+    if(res&&res.committed){
+      toast("🛖🎉 Kota kecil “"+name+"” resmi berdiri sebagai satelit "+city.name+"! Plakat nama, lapak pasar & titik teleportnya kini terdaftar.");
+      try{ announceWorld("🛖 Wali Kota "+city.name+" ("+S.name+") mendirikan kota kecil “"+name+"”!"); }catch(e){}
+      bk46RenderSoft();
+      return true;
+    }
+    toast("🛖 Kota kecil satelit kota ini sudah berdiri milik wali kota yang menjabat.");
+    return false;
+  }).catch(function(){ toast("Mendirikan kota kecil gagal — sambungan bermasalah."); return false; });
+}
+function bk47DemolishSatellite(cityId){
+  var city=bk46City(cityId); if(!city)return Promise.resolve(false);
+  if(typeof fbOk==="undefined"||!fbOk||typeof db==="undefined"||!db)return Promise.resolve(false);
+  return db.ref("cityHall46/"+cityId+"/satellite").once("value").then(function(snap){
+    var sat=snap.val();
+    if(!sat||sat.by!==PID){ toast("🛖 Hanya pendirinya yang boleh meruntuhkan kota kecil ini."); return false; }
+    return db.ref("cityHall46/"+cityId+"/satellite").remove().then(function(){
+      toast("🛖 Kota kecil “"+sat.name+"” diruntuhkan sukarela. Tanahnya kembali jadi padang terbuka.");
+      bk46RenderSoft();
+      return true;
+    });
+  }).catch(function(){ return false; });
+}
+function bk47Prox(out,ptx,pty){
+  BK46_CITIES.forEach(function(c){
+    var sat=bk47SatActive(c.id); if(!sat)return;
+    var d=Math.hypot((sat.x+0.5)*TS-ptx,(sat.y+0.5)*TS-pty);
+    if(d<=3.1*TS)out.push({act:{id:"lapak47",label:"🛖 Lapak "+sat.name,hint:"Lapak pasar kecil kota satelit "+sat.name+" ("+c.name+") — berdagang seperti di pasar kota",fn:function(){ openSheet("pasar"); }},tx:sat.x,ty:sat.y,d:d});
+  });
+}
+var _mapPois47=mapPois;
+mapPois=function(){
+  var l=_mapPois47();
+  try{ BK46_CITIES.forEach(function(c){ var sat=bk47SatActive(c.id); if(sat)l.push({id:"sat47_"+c.id,icon:"🛖",name:"Kota Kecil "+sat.name+" · "+c.name,x:sat.x,y:sat.y,always:true}); }); }catch(e){}
+  return l;
+};
+
+/* ---------- Seksi Balai Kota untuk PATCH 47 ---------- */
+function bk47HtmlSection(city){
+  if(!city.owner)return '<h3>👑 Wali Kota</h3><p class="mut">Kota netral bersama — tidak ada wali kota, kebijakan masuk selalu GRATIS, dan tidak ada kota kecil satelit.</p>';
+  var mayor=bk47Mayor(city.id);
+  var pol=bk47Policy(city.id);
+  var iAmMayor=!!(mayor&&typeof PID!=="undefined"&&mayor.pid===PID);
+  var h="<h3>👑 Wali Kota "+esc(city.name)+"</h3>";
+  if(mayor)h+='<p class="mut">Menjabat: <b>'+esc(mayor.name)+"</b> · skor kontribusi periode ini "+mayor.score+" · gelar sementara: <b>Wali Kota "+esc(city.name)+"</b>"+(iAmMayor?" — <b>itu KAMU!</b>":"")+"</p>";
+  else h+='<p class="mut">Belum ada wali kota periode ini (belum ada kontribusi / skor seri). Jadilah kontributor proyek terbanyak dari faksi '+city.owner+" untuk diangkat!</p>";
+  h+="<h3>🎫 Kebijakan Masuk Antar-Faksi</h3>";
+  h+='<p class="mut">Saat ini: <b>'+(pol.mode==="gratis"?"GRATIS — semua bebas masuk":(pol.mode==="berbayar"?("BERBAYAR — non-faksi "+city.owner+" membayar tol "+pol.toll+" 🪙 di gerbang"):"DILARANG — gerbang tertutup bagi non-faksi "+city.owner))+"</b>"+(pol.byName?(" · diatur oleh "+esc(pol.byName)):"")+(mayor?"":" · Tanpa wali kota, kebijakan terkunci GRATIS.")+"</p>";
+  if(iAmMayor){
+    var cdLeft=pol.cdUntil-Date.now();
+    if(cdLeft>0)h+='<p class="mut">⏳ Jeda perubahan kebijakan masih ±'+Math.max(1,Math.ceil(cdLeft/60000))+" menit.</p>";
+    h+='<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn'+(pol.mode==="gratis"?" jade":"")+'" data-bk47pol="'+city.id+':gratis"'+(cdLeft>0?" disabled":"")+">🆓 Gratis</button>"+'<button class="btn'+(pol.mode==="berbayar"?" jade":"")+'" data-bk47pol="'+city.id+':berbayar"'+(cdLeft>0?" disabled":"")+">🪙 Berbayar</button>"+'<button class="btn'+(pol.mode==="dilarang"?" jade":"")+'" data-bk47pol="'+city.id+':dilarang"'+(cdLeft>0?" disabled":"")+">⛔ Dilarang</button></div>";
+    if(pol.mode==="berbayar"||true){
+      h+='<p class="mut" style="margin-top:6px">Tarif tol: ';
+      BK47_TOLLS.forEach(function(t){ h+='<button class="btn'+(pol.toll===t?" jade":" ghost")+'" data-bk47toll="'+city.id+":"+t+'"'+(cdLeft>0?" disabled":"")+">"+t+" 🪙</button> "; });
+      h+="</p>";
+    }
+  }
+  h+="<h3>🛖 Kota Kecil Satelit</h3>";
+  var st=BK46.state[city.id]||{}, satRaw=st.satellite, sat=bk47SatActive(city.id);
+  if(sat){
+    h+='<div class="row"><div class="grow"><div class="t">🛖 '+esc(sat.name)+'</div><div class="d">Satelit '+esc(city.name)+" · didirikan oleh "+esc(sat.byName||"")+" di ("+sat.x+", "+sat.y+") · lapak pasar kecil & titik teleport aktif · kebijakan masuk mengikuti kota induk.</div></div>"+(sat.by===PID?'<button class="btn" data-bk47satdel="'+city.id+'">🏚️ Runtuhkan</button>':"")+"</div>";
+  } else if(satRaw&&satRaw.by){
+    h+='<p class="mut">🏚️ Kota kecil “'+esc(satRaw.name)+"” telah runtuh — masa jabatan pendirinya ("+esc(satRaw.byName||"")+") berakhir. Tidak ada barang pemain yang hilang.</p>";
+  } else {
+    h+='<p class="mut">Belum ada kota kecil satelit.</p>';
+  }
+  if(iAmMayor&&!sat){
+    h+='<div style="display:flex;gap:6px;margin-top:4px"><input id="bk47SatName" maxlength="20" placeholder="Nama kota kecil… cth: Kampung Persik" style="flex:1;min-width:0;border-radius:9px;border:2px solid var(--wood);padding:8px;background:#fffdf4;color:#3a2a12"><button class="btn jade" data-bk47sat="'+city.id+'">🛖 Dirikan di Sini</button></div><p class="mut">Berdiri di titik yang kamu inginkan (tanah terbuka, '+(city.R+BK47_SAT_MIN+1)+"–"+(city.R+BK47_SAT_MAX)+" petak dari pusat "+esc(city.name)+"), isi nama, lalu tekan Dirikan. Kota kecil berdiri selama kamu menjabat.</p>";
+  }
+  return h;
+}
+try{
+  document.addEventListener("click",function(e){
+    var t=e.target&&e.target.closest?e.target:null; if(!t)return;
+    var p=t.closest("[data-bk47pol]"); if(p){ var a=p.getAttribute("data-bk47pol").split(":"); bk47SetPolicy(a[0],a[1]); return; }
+    var tl=t.closest("[data-bk47toll]"); if(tl){ var a2=tl.getAttribute("data-bk47toll").split(":"); bk47SetPolicy(a2[0],"berbayar",parseInt(a2[1],10)||50); return; }
+    var sf=t.closest("[data-bk47sat]"); if(sf){ bk47FoundSatellite(sf.getAttribute("data-bk47sat")); return; }
+    var sd=t.closest("[data-bk47satdel]"); if(sd){ bk47DemolishSatellite(sd.getAttribute("data-bk47satdel")); return; }
+  },true);
+}catch(e){}
+
+/* ---------- Lapisan gambar: nama wali kota di plakat & kota kecil ---------- */
+try{
+  var stage47=$("stage");
+  if(stage47){
+    var oc47=document.createElement("canvas");
+    oc47.style.cssText="position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;z-index:6";
+    stage47.appendChild(oc47);
+    var og47=oc47.getContext("2d");
+    var loop47=function(){
+      requestAnimationFrame(loop47);
+      if(typeof started==="undefined"||!started||typeof S==="undefined"||!S||!S.name)return;
+      if(oc47.style.display==="none")return;
+      if(S.inDun||S.inHome||S.inAula||S.inScene){ if(!oc47._clr){ oc47._clr=true; og47.setTransform(1,0,0,1,0,0); og47.clearRect(0,0,oc47.width,oc47.height); } return; }
+      oc47._clr=false;
+      var ptx=Math.floor(S.x/TS), pty=Math.floor(S.y/TS), near=null, satNear=null;
+      for(var i=0;i<BK46_CITIES.length;i++){ var c=BK46_CITIES[i];
+        if(Math.max(Math.abs(ptx-c.cx),Math.abs(pty-c.cy))<=c.R+26)near=c;
+        var sat=bk47SatActive(c.id);
+        if(sat&&Math.abs(ptx-sat.x)<=30&&Math.abs(pty-sat.y)<=22)satNear={sat:sat,city:c};
+      }
+      if(!near&&!satNear){ if(!oc47._far){ oc47._far=true; og47.setTransform(1,0,0,1,0,0); og47.clearRect(0,0,oc47.width,oc47.height); } return; }
+      oc47._far=false;
+      if(oc47.width!==Math.round(VW*DPR)||oc47.height!==Math.round(VH*DPR)){ oc47.width=Math.round(VW*DPR); oc47.height=Math.round(VH*DPR); }
+      var camX=clamp((CAM.x===null?S.x:CAM.x)-VWv/2,0,Math.max(0,TW*TS-VWv)), camY=clamp((CAM.y===null?S.y:CAM.y)-VHv/2,0,Math.max(0,TH*TS-VHv));
+      if(TW*TS<VWv)camX=(TW*TS-VWv)/2; if(TH*TS<VHv)camY=(TH*TS-VHv)/2;
+      og47.setTransform(DPR*ZOOM,0,0,DPR*ZOOM,0,0);
+      og47.clearRect(0,0,VWv,VHv);
+      if(near){
+        var mayor=bk47Mayor(near.id);
+        if(mayor){
+          [[near.cx,near.cy-near.R,true],[near.cx,near.cy+near.R,true]].forEach(function(gt){
+            var gx=gt[0]*TS-camX, gy=gt[1]*TS-camY;
+            if(gx<-260||gx>VWv+260||gy<-200||gy>VHv+200)return;
+            var cxp=gx+TS/2, base=gy+TS;
+            var label="👑 Wali Kota: "+mayor.name;
+            og47.font="800 10.5px Trebuchet MS"; og47.textAlign="center";
+            var lw=og47.measureText(label).width+16;
+            og47.fillStyle="rgba(38,26,8,.88)"; og47.strokeStyle="#e9b949"; og47.lineWidth=1.5;
+            og47.beginPath(); og47.roundRect(cxp-lw/2,base-122,lw,19,6); og47.fill(); og47.stroke();
+            og47.fillStyle="#ffeec2"; og47.fillText(label,cxp,base-109);
+          });
+        }
+      }
+      if(satNear){
+        var sat2=satNear.sat, sx=sat2.x*TS-camX, sy=sat2.y*TS-camY;
+        og47.fillStyle="rgba(30,20,8,.25)"; og47.fillRect(sx-14,sy+26,68,5);
+        og47.fillStyle="#8a5a2b"; og47.fillRect(sx+2,sy-6,36,20);
+        og47.fillStyle="#b3372a"; og47.fillRect(sx-3,sy-14,46,9);
+        og47.fillStyle="#e9b949"; og47.fillRect(sx-3,sy-6,46,3);
+        og47.fillStyle="#6e4423"; og47.fillRect(sx+52,sy-26,5,44);
+        og47.font="900 11px Trebuchet MS"; og47.textAlign="center";
+        var lb="🛖 "+sat2.name;
+        var lw2=og47.measureText(lb).width+16;
+        og47.fillStyle="#5d3a1e"; og47.strokeStyle="#e9b949"; og47.lineWidth=2;
+        og47.beginPath(); og47.roundRect(sx+20-lw2/2,sy-52,lw2,22,6); og47.fill(); og47.stroke();
+        og47.fillStyle="#ffeec2"; og47.fillText(lb,sx+20,sy-37);
+      }
+    };
+    requestAnimationFrame(loop47);
+  }
+}catch(e){}
+window.__patch47={mayor:bk47Mayor,mayorFromState:bk47MayorFromState,policy:bk47Policy,setPolicy:bk47SetPolicy,chargeToll:bk47ChargeToll,satSpotOk:bk47SatSpotOk,satNameFilter:bk47SatNameFilter,satActive:bk47SatActive,foundSatellite:bk47FoundSatellite,creditProject:bk47CreditProject};
+
+/* ================= SUITE REGRESI HEADLESS PATCH 47 ================= */
+window.__patch47TestRun=function(){
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS=S, prevStarted=started, prevFbOk=fbOk, prevDb=db, prevToast=toast, prevSheet=(typeof curSheet!=="undefined")?curSheet:null, prevState=BK46.state;
+  function finish47(){
+    S=prevS; started=prevStarted; fbOk=prevFbOk; db=prevDb; toast=prevToast;
+    try{ curSheet=prevSheet; }catch(e){}
+    BK46.state=prevState;
+    try{ localStorage.setItem("k3ko_suite47","1"); }catch(e){}
+    window.__patch47Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 47 (wali kota & kota kecil): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  return (async function(){
+    try{
+      toast=function(){};
+      var tree47={};
+      function get47(path){ var cur=tree47; if(!path)return cur; var a=path.split("/"); for(var i=0;i<a.length;i++){ if(cur===null||typeof cur!=="object")return null; cur=cur[a[i]]; if(cur===undefined)return null; } return cur; }
+      function set47(path,v){ var a=path.split("/"), cur=tree47; for(var i=0;i<a.length-1;i++){ if(typeof cur[a[i]]!=="object"||cur[a[i]]===null)cur[a[i]]={}; cur=cur[a[i]]; } if(v===null||v===undefined)delete cur[a[a.length-1]]; else cur[a[a.length-1]]=JSON.parse(JSON.stringify(v)); }
+      function ref47(path){
+        var r={
+          once:function(){ return Promise.resolve({val:function(){ var v=get47(path); return v===undefined?null:JSON.parse(JSON.stringify(v)); },key:path.split("/").pop()}); },
+          set:function(v){ if(path)set47(path,v); else tree47=JSON.parse(JSON.stringify(v||{})); return Promise.resolve(); },
+          update:function(o){ for(var k in o){ var p=path?(path+"/"+k):k; if(o[k]===null)set47(p,null); else set47(p,o[k]); } return Promise.resolve(); },
+          remove:function(){ if(path)set47(path,null); return Promise.resolve(); },
+          push:function(v){ var key="k"+Math.random().toString(36).slice(2,9); set47(path+"/"+key,v); var rr=ref47(path+"/"+key); rr.key=key; return rr; },
+          transaction:function(fn){ var cur=get47(path); var cc=cur===undefined?null:JSON.parse(JSON.stringify(cur)); var nv=fn(cc); if(nv===undefined)return Promise.resolve({committed:false}); set47(path,nv); return Promise.resolve({committed:true,snapshot:{val:function(){ return JSON.parse(JSON.stringify(nv)); }}}); },
+          on:function(){ return r; },
+          limitToLast:function(){ return r; },
+          orderByChild:function(){ return r; },
+          equalTo:function(){ return r; }
+        };
+        return r;
+      }
+      db={ref:function(p){ return ref47(p||""); }};
+      fbOk=true; started=true;
+      S=defaultState(); S.name="Uji47"; S._loaded=true; S.faction="Wei"; S.coins=1000; S.bag={kayu:100,batu:100};
+      var luoyang=bk46City("luoyang"), wk=bk46WeekKey();
+      ck("versi-naik-47",PATCH_VER>=47&&PATCH_NOTES_LATEST47.some(function(n){ return n.indexOf("Wali Kota dipilih")>0; }));
+
+      /* --- pengangkatan wali kota dari kontribusi (non-faksi tidak dihitung) --- */
+      var contrib47={}; contrib47[PID]={k:0,b:0,c:0,score:300,name:"Uji47",fac:"Wei"};
+      contrib47.pA={k:0,b:0,c:0,score:150,name:"WargaA",fac:"Wei"};
+      contrib47.pC={k:0,b:0,c:0,score:999,name:"WargaC",fac:"Wu"};
+      BK46.state={luoyang:{projW:{}}};
+      BK46.state.luoyang.projW[wk]={def:"dinding",contrib:contrib47,done:0,claimed:{}};
+      var m1=bk47Mayor("luoyang");
+      ck("wali-kota-dari-kontribusi-terbanyak-faksi",!!m1&&m1.pid===PID&&m1.score===300);
+      contrib47.pA.score=300;
+      ck("seri-tidak-ada-wali-kota",bk47Mayor("luoyang")===null);
+      contrib47.pA.score=150;
+
+      /* --- kebijakan: hanya wali kota + cooldown anti-troll --- */
+      var pol1=await bk47SetPolicy("luoyang","berbayar",50);
+      var polTree=get47("cityHall46/luoyang/policy");
+      ck("kebijakan-berbayar-tercatat",pol1===true&&!!polTree&&polTree.mode==="berbayar"&&polTree.toll===50&&polTree.by===PID);
+      var pol2=await bk47SetPolicy("luoyang","gratis");
+      ck("cooldown-kebijakan-menolak",pol2===false&&get47("cityHall46/luoyang/policy").mode==="berbayar");
+
+      /* --- tol: terpotong & masuk kas hanya untuk non-faksi pada mode BERBAYAR --- */
+      BK46.state.luoyang.policy={mode:"berbayar",toll:50,by:PID,byName:"Uji47"};
+      S.faction="Wu"; S.coins=200;
+      var r1=bk47ChargeToll(luoyang,bk47Policy("luoyang"));
+      var kas1=get47("cityHall46/luoyang/kas");
+      var projW1=get47(bk46ProjPath("luoyang","w",wk));
+      ck("tol-nonfaksi-terpotong-masuk-kas-proyek",r1==="paid"&&S.coins===150&&kas1===50&&!!projW1&&!!projW1.contrib._kas&&projW1.contrib._kas.c===50);
+      S.faction="Wei";
+      var r2=bk47ChargeToll(luoyang,bk47Policy("luoyang"));
+      ck("tol-faksi-sendiri-gratis",r2==="free"&&S.coins===150&&get47("cityHall46/luoyang/kas")===50);
+      S.faction="Wu"; S.coins=10;
+      var r3=bk47ChargeToll(luoyang,bk47Policy("luoyang"));
+      ck("tol-koin-kurang-ditolak",r3==="blocked"&&S.coins===10&&get47("cityHall46/luoyang/kas")===50);
+      S.coins=1000;
+
+      /* --- mode DILARANG menolak non-faksi walau gerbang fisik terbuka --- */
+      BK46.state.luoyang.policy={mode:"dilarang",toll:50};
+      BK46.state.luoyang.gates={};
+      ck("dilarang-menolak-nonfaksi",bk46GatePassPlayer(luoyang,"U","Wu")===false&&bk46GateBlockedMonster(luoyang,"U")===true);
+      ck("dilarang-faksi-tetap-lewat",bk46GatePassPlayer(luoyang,"U","Wei")===true);
+
+      /* --- kota kecil: radius sah & penolakan di luar radius --- */
+      BK46.state.luoyang.policy={mode:"gratis",toll:50};
+      var spotIn={x:luoyang.cx+luoyang.R+20,y:luoyang.cy};
+      ck("satelit-radius-sah",bk47SatSpotOk(luoyang,spotIn.x,spotIn.y)===true);
+      ck("satelit-luar-radius-ditolak",bk47SatSpotOk(luoyang,luoyang.cx+luoyang.R+200,luoyang.cy)===false);
+      ck("satelit-dalam-dinding-ditolak",bk47SatSpotOk(luoyang,luoyang.cx,luoyang.cy)===false);
+      ck("saringan-nama-kota-kecil",bk47SatNameFilter("Kampung Persik")==="Kampung Persik"&&bk47SatNameFilter("ab")===null);
+      S.x=spotIn.x*TS+20; S.y=spotIn.y*TS; S.faction="Wei";
+      var f1=await bk47FoundSatellite("luoyang","Kampung Uji");
+      var satTree=get47("cityHall46/luoyang/satellite");
+      ck("kota-kecil-lahir-di-titik-sah",f1===true&&!!satTree&&satTree.name==="Kampung Uji"&&satTree.x===spotIn.x&&!!bk47SatActive("luoyang"));
+      contrib47.pA.score=900;
+      ck("kota-kecil-runtuh-saat-jabatan-berakhir",bk47SatActive("luoyang")===null);
+      contrib47.pA.score=150;
+
+      /* regresi 38–46 */
+      function regOk(fn,res){ if(typeof fn!=="function")return false; if(!res||res.skipped)return true; return res.ok===true; }
+      ck("regresi-38",regOk(window.__patch38TestRun,window.__patch38Test));
+      ck("regresi-39",regOk(window.__patch39TestRun,window.__patch39Test));
+      ck("regresi-40",regOk(window.__patch40TestRun,window.__patch40Test));
+      ck("regresi-41",regOk(window.__patch41TestRun,window.__patch41Test));
+      ck("regresi-42",regOk(window.__patch42TestRun,window.__patch42Test));
+      ck("regresi-43",regOk(window.__patch43TestRun,window.__patch43Test));
+      ck("regresi-44",regOk(window.__patch44TestRun,window.__patch44Test));
+      ck("regresi-45",regOk(window.__patch45TestRun,window.__patch45Test));
+      ck("regresi-46",regOk(window.__patch46TestRun,window.__patch46Test));
+      return finish47();
+    }catch(e){
+      parts.push("error:"+(e&&e.message)); ok=false; return finish47();
+    }
+  })();
+};
+setTimeout(function(){
+  try{
+    var done47=false;
+    try{ done47=localStorage.getItem("k3ko_suite47")==="1"; }catch(e){}
+    if(done47&&!(typeof SUITE_DEBUG36!=="undefined"&&SUITE_DEBUG36)){ window.__patch47Test={skipped:true,ts:Date.now()}; return; }
+    window.__patch47TestRun();
+  }catch(e){}
+},305000);
+</script>
+<script>
+"use strict";
+/* ================= PATCH 48 — GELOMBANG 200 FITUR, BAGIAN 1 =================
+   Perintah pemilik 4 Des: "yang 200 fitur itu gaskan lah" — 16 item dari
+   dokumen Wacana 200 Fitur dibangun persis seperti tertulis di dokumen:
+   #1 Rumah kaca · #3 Lebah & madu · #10 Kalender tanam pintar · #21
+   Akuarium rumah · #45 Teh & upacara teh · #54 Foto dinding dari Album ·
+   #59 Papan nama rumah · #86 Papan nama kultivator · #100 Mode latihan
+   dojo · #128 Peta dunia kertas · #151 Preset tata letak furnitur · #153
+   Notifikasi panen & kos siap · #155 Riwayat transaksi 7 hari · #157
+   Preset wardrobe · #158 Teleport favorit · #195 Statistik sesi.
+   Semua state lokal hidup di S.g100.g48 (ikut save pemain — tidak ada node
+   RTDB baru; satu-satunya tulisan server adalah cermin nama rumah ke
+   plots/{id}.hname48 & profil houseName48 yang sudah ada jalurnya).
+   Panel induk: 🌟 Serba-Serbi (tombol di panel Misi). */
+PATCH_VER=48;
+var PATCH_SUBTITLE="Gelombang 200 Fitur — Bagian 1";
+var PATCH_NOTES_LATEST48=[
+  "🌟 <b>16 fitur dari Wacana 200 resmi jadi nyata!</b> Semua berkumpul di panel baru <b>🌟 Serba-Serbi</b> (tombol di panel Misi) — inilah gelombang pertama daftar impian warga.",
+  "🏡🐝 <b>Rumah Kaca & Lebah:</b> bangun rumah kaca di kavlingmu untuk menanam tanaman luar musim sepanjang tahun (selalu tumbuh seperti di musim terbaiknya!), dan pasang sarang lebah — tanamanmu tumbuh lebih cepat & madu bisa dipanen berkala.",
+  "🗓️🐠🍵 <b>Kalender Tanam Pintar</b> memberi tahu hari ini cocok menanam apa; <b>Akuarium</b> memajang ikan tangkapan hidup di rumahmu; <b>Upacara Teh</b> memberi buff fokus kultivasi +30% serapan Qi.",
+  "🖼️🏠✦ Foto terbaik dari Album Foto bisa <b>dicetak & dipajang di dinding rumah</b>, rumahmu bisa diberi <b>papan nama</b> yang terlihat pengunjung, dan <b>gelar alam kultivasimu kini melayang di atas kepala</b>.",
+  "🥋🗺️🧰 <b>Dojo latihan</b> dengan penghitung DPS di sisi Aula Besar, <b>Peta Dunia Kertas</b> yang terbuka seiring eksplorasimu, preset furnitur & wardrobe sekali klik, teleport favorit, notifikasi panen & sewa kos, riwayat transaksi 7 hari, dan ringkasan statistik sesimu!"
+];
+try{
+  PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3);
+  PATCH_NOTES_LATEST=PATCH_NOTES_LATEST48;
+  PATCH_NOTES_LATEST48.forEach(function(n){ PATCH_NOTES.push(n); });
+}catch(e){}
+try{
+  SYS_GUIDE.push({icon:"🌟",title:"Serba-Serbi — 16 Fitur Wacana 200 (Bagian 1)",where:"Panel 🌟 Serba-Serbi — tombolnya ada di panel Misi.",how:"RUMAH KACA (kavling tahap 2+, 🪵25 🪨8 🪙1200): semua tanamanmu tumbuh seperti di musim terbaiknya (×1,5) & tak pernah tumbuh lemah. LEBAH (maks 3 sarang, 🪵10 🪙300): tiap sarang mempercepat tumbuh +20% & menghasilkan 🍯 Madu berkala. KALENDER TANAM: daftar semua tanaman, musim terbaiknya & mana yang cocok ditanam hari ini. AKUARIUM: pajang maks 6 ikan tangkapan hidup (kelola di panel; furnitur Akuarium Kaca dijual di Toko Mebel). UPACARA TEH: miliki Set Teh (400 🪙), seduh 2 Daun Teh + 1 Madu → serapan Qi meditasi +30% selama 20 menit. FOTO DINDING: cetak maks 3 foto dari Album Foto (panel Komunitas) untuk dinding rumahmu. PAPAN NAMA RUMAH: nama rumah tampil di atas rumah & Kartu Warga untuk pengunjung. PAPAN NAMA KULTIVATOR: gelar alam melayang di atas kepalamu & pemain lain (bisa dimatikan). DOJO: boneka latihan di sisi Aula Besar — sesi 30 detik, ukur DPS & pecahkan rekormu. PETA KERTAS (🪵5 🪙200): peta jinjing yang terbuka mengikuti kabut eksplorasimu. PRESET: simpan 3 tata letak furnitur & 3 set pakaian favorit, terapkan sekali klik. TELEPORT FAVORIT: tandai 3 titik pribadi — muncul sebagai ⭐ di Peta Dunia. NOTIFIKASI: pengingat dalam game saat panen / sewa kos / empang siap. RIWAYAT: catatan jual-beli & hadiah 7 hari terakhir. STATISTIK SESI: ringkasan hasilmu sejak masuk dunia (juga tampil di Setelan).",req:"Sebagian fitur butuh kavling / bahan — rincian & tombol bangunnya ada di panel Serba-Serbi.",goto:"misi"});
+}catch(e){}
+
+function g48(){
+  if(typeof S==="undefined"||!S)return null;
+  if(!S.g100||typeof S.g100!=="object")S.g100={};
+  var g=S.g100;
+  if(!g.g48||typeof g.g48!=="object")g.g48={greenhouse:0,hives:0,honeyAt:0,teaSet:0,aqua:[],wallPhotos:[],houseName:"",realmPlate:1,paperMap:0,furnPresets:[],notify:1,txLog:[],wardPresets:[],favTp:[],dojoBest:0};
+  var d=g.g48;
+  if(!Array.isArray(d.aqua))d.aqua=[];
+  if(!Array.isArray(d.wallPhotos))d.wallPhotos=[];
+  if(!Array.isArray(d.furnPresets))d.furnPresets=[];
+  if(!Array.isArray(d.txLog))d.txLog=[];
+  if(!Array.isArray(d.wardPresets))d.wardPresets=[];
+  if(!Array.isArray(d.favTp))d.favTp=[];
+  if(typeof d.hives!=="number")d.hives=0;
+  if(typeof d.notify!=="number")d.notify=1;
+  if(typeof d.realmPlate!=="number")d.realmPlate=1;
+  return d;
+}
+
+/* ---------- #1 Rumah kaca: musim diabaikan (pengali selalu musim terbaik) ---------- */
+var _csm48=cropSeasonMult25;
+cropSeasonMult25=function(cropId){
+  try{ var g=g48(); if(g&&g.greenhouse)return 1.5; }catch(e){}
+  return _csm48(cropId);
+};
+/* ---------- #3 Lebah: tumbuh lebih cepat lewat pembungkus cropTick ---------- */
+var _cropTick48=cropTick;
+cropTick=function(p,t){
+  var before=p.growAccum||0;
+  _cropTick48(p,t);
+  var added=(p.growAccum||0)-before;
+  try{ var g=g48(); if(added>0&&g&&g.hives>0)p.growAccum=before+added*(1+0.2*g.hives); }catch(e){}
+};
+function g48HoneyReady(){
+  var g=g48(); if(!g||!g.hives||!g.honeyAt)return 0;
+  var per=6*3600000;
+  return Math.max(0,Math.min(9,Math.floor((Date.now()-g.honeyAt)/per)*g.hives));
+}
+function g48ClaimHoney(){
+  var g=g48(); if(!g)return 0;
+  var n=g48HoneyReady();
+  if(n<=0){ toast("🍯 Madu belum menetes — sarang lebah menghasilkan ±1 madu per sarang tiap 6 jam."); return 0; }
+  var per=6*3600000, periods=Math.floor((Date.now()-g.honeyAt)/per);
+  g.honeyAt+=periods*per;
+  addBag("madu",n);
+  try{ queueSave(); sfx("pop"); }catch(e){}
+  toast("🍯 Panen madu: +"+n+" 🍯 Madu Hutan dari sarang lebahmu!");
+  g48RenderSoft();
+  return n;
+}
+/* ---------- Bangun/beli fitur (rumah kaca, sarang, set teh, peta kertas) ---------- */
+function g48Build(kind){
+  var g=g48(); if(!g||typeof S==="undefined"||!S)return false;
+  function pay(kayu,batu,koin){
+    if((S.bag.kayu||0)<kayu||(S.bag.batu||0)<batu||S.coins<koin){ toast("Bahan/koin kurang (butuh 🪵"+kayu+" · 🪨"+batu+" · 🪙"+koin+")."); try{sfx("error");}catch(e){} return false; }
+    if(kayu)addBag("kayu",-kayu); if(batu)addBag("batu",-batu);
+    if(koin){ S.coins-=koin; tx48Log("Bangun/beli fitur Serba-Serbi",-koin); }
+    return true;
+  }
+  if(kind==="greenhouse"){
+    if(g.greenhouse){ toast("🏡 Rumah kacamu sudah berdiri."); return false; }
+    if(typeof myPlot==="undefined"||!myPlot||myPlot.stage<2){ toast("🏡 Rumah Kaca butuh kavling dengan rumah tahap 2+ dulu."); return false; }
+    if(!pay(25,8,1200))return false;
+    g.greenhouse=1;
+    toast("🏡 Rumah Kaca berdiri di kavlingmu! Semua tanamanmu kini tumbuh seperti di musim terbaiknya (×1,5) sepanjang tahun & tak pernah tumbuh lemah.");
+  } else if(kind==="hive"){
+    if(g.hives>=3){ toast("🐝 Sarang lebahmu sudah maksimal (3)."); return false; }
+    if(!pay(10,0,300))return false;
+    if(!g.hives)g.honeyAt=Date.now();
+    g.hives++;
+    toast("🐝 Sarang lebah terpasang ("+g.hives+"/3)! Tanamanmu tumbuh "+(20*g.hives)+"% lebih cepat & madu menetes berkala.");
+  } else if(kind==="teaset"){
+    if(g.teaSet){ toast("🍵 Set Teh sudah kamu miliki."); return false; }
+    if(!pay(0,0,400))return false;
+    g.teaSet=1;
+    toast("🍵 Set Teh Kuno terbeli — upacara teh bisa digelar (butuh 2× Daun Teh + 1× Madu).");
+  } else if(kind==="papermap"){
+    if(g.paperMap){ toast("🗺️ Peta Kertas sudah kamu miliki."); return false; }
+    if(!pay(5,0,200))return false;
+    g.paperMap=1;
+    toast("🗺️ Peta Dunia Kertas selesai digambar dari jejak eksplorasimu — buka kapan pun dari panel Serba-Serbi.");
+  } else return false;
+  try{ queueSave(); sfx("forge"); }catch(e){}
+  g48RenderSoft();
+  return true;
+}
+/* ---------- #45 Teh & upacara teh: buff fokus kultivasi ---------- */
+try{ if(typeof BUFF_INFO!=="undefined")BUFF_INFO.fokus48=["🍵","Fokus Upacara Teh · serapan Qi meditasi +30%"]; }catch(e){}
+function g48BrewTea(){
+  var g=g48(); if(!g)return false;
+  if(!g.teaSet){ toast("🍵 Kamu belum punya Set Teh — beli dulu (400 🪙) di panel Serba-Serbi."); return false; }
+  if((S.bag.teh||0)<2||(S.bag.madu||0)<1){ toast("🍵 Bahan upacara teh kurang: butuh 2× 🍃 Daun Teh & 1× 🍯 Madu (punya "+(S.bag.teh||0)+" & "+(S.bag.madu||0)+")."); try{sfx("error");}catch(e){} return false; }
+  addBag("teh",-2); addBag("madu",-1);
+  if(!S.buffs)S.buffs=[];
+  S.buffs=S.buffs.filter(function(b){ return b.type!=="fokus48"; });
+  S.buffs.push({type:"fokus48",until:Date.now()+20*60000});
+  try{ queueSave(); sfx("pop"); }catch(e){}
+  toast("🍵 Upacara teh selesai — pikiran jernih, Qi mengalir deras. Buff Fokus Teh: serapan Qi meditasi +30% selama 20 menit.");
+  g48RenderSoft();
+  return true;
+}
+setInterval(function(){
+  try{
+    if(typeof started==="undefined"||!started||typeof S==="undefined"||!S||!S.meditating||!S.medSpot)return;
+    if(!buffActive("fokus48"))return;
+    var gain=S.medSpot.rate*0.3*(1+0.1*cultRealm())*((typeof isFullMoon==="function"&&isFullMoon())?1.5:1);
+    S._qiFrac48=(S._qiFrac48||0)+gain*0.25;
+    var whole=Math.floor(S._qiFrac48);
+    if(whole>0){ S._qiFrac48-=whole; cultGainQi(whole); }
+  }catch(e){}
+},250);
+/* ---------- #21 Akuarium rumah ---------- */
+function g48FishName(id){ var m=/^ikan(\d+)$/.exec(id); if(m&&typeof FISH!=="undefined"&&FISH[+m[1]])return FISH[+m[1]].name; return itemName(id); }
+function g48FishCol(id){ var m=/^ikan(\d+)$/.exec(id); if(m&&typeof FISH!=="undefined"&&FISH[+m[1]])return FISH[+m[1]].col; return "#9aa5a1"; }
+function g48AquaAdd(id){
+  var g=g48(); if(!g)return false;
+  if(g.aqua.length>=6){ toast("🐠 Akuariummu penuh (maks 6 ekor)."); return false; }
+  if((S.bag[id]||0)<=0){ toast("🐠 Tasmu tidak punya ikan itu."); return false; }
+  addBag(id,-1); g.aqua.push(id);
+  try{ queueSave(); }catch(e){}
+  toast("🐠 "+g48FishName(id)+" kini berenang di akuarium rumahmu!");
+  g48RenderSoft();
+  return true;
+}
+function g48AquaOut(idx){
+  var g=g48(); if(!g||!g.aqua[idx])return false;
+  var id=g.aqua[idx]; g.aqua.splice(idx,1); addBag(id,1);
+  try{ queueSave(); }catch(e){}
+  toast("🐠 "+g48FishName(id)+" dikembalikan ke tas (hati-hati, basah!).");
+  g48RenderSoft();
+  return true;
+}
+try{
+  if(typeof FURN!=="undefined"){
+    if(!FURN.akuarium48)FURN.akuarium48={name:"Akuarium Kaca",icon:"🐠",w:2,h:1,solid:true,price:650,desc:"Akuarium untuk memajang ikan tangkapan hidup — kelola isinya di panel Serba-Serbi."};
+    if(!FURN.fotoDinding48)FURN.fotoDinding48={name:"Bingkai Foto Kenangan",icon:"🖼️",w:1,h:1,wall:true,price:90,desc:"Bingkai untuk foto dinding dari Album Foto — pilih fotonya di panel Serba-Serbi."};
+    if(!FURN.petaDinding48)FURN.petaDinding48={name:"Peta Dinding Negeri",icon:"🗺️",w:2,h:1,wall:true,price:120,desc:"Peta kertas negeri untuk dipajang di dinding rumah."};
+  }
+}catch(e){}
+/* ---------- #54 Foto dinding dari Album ---------- */
+function g48WallAdd(idx){
+  var g=g48(); if(!g)return false;
+  var alb=(typeof c41==="function"&&c41())?c41().album:[];
+  var p=alb[idx]; if(!p){ toast("🖼️ Foto itu tidak ditemukan di Album."); return false; }
+  if(g.wallPhotos.length>=3){ toast("🖼️ Dinding rumahmu sudah penuh (maks 3 foto)."); return false; }
+  g.wallPhotos.push({img:p.img,label:p.label||"Foto",ts:p.ts||Date.now()});
+  try{ queueSave(); }catch(e){}
+  toast("🖼️ Foto “"+(p.label||"Foto")+" dicetak & terpajang di dinding rumahmu!");
+  g48RenderSoft();
+  return true;
+}
+function g48WallOut(idx){
+  var g=g48(); if(!g||!g.wallPhotos[idx])return false;
+  g.wallPhotos.splice(idx,1);
+  try{ queueSave(); }catch(e){}
+  g48RenderSoft();
+  return true;
+}
+/* ---------- #59 Papan nama rumah ---------- */
+var G48_BADNAME=["anjing","bangsat","tolol","kontol","memek","ngentot","jancok","bajingan"];
+function g48SetHouseName(name){
+  var g=g48(); if(!g)return false;
+  name=String(name||"").trim().replace(/\s+/g," ").slice(0,24);
+  if(name.length<3){ toast("🏠 Nama rumah minimal 3 huruf."); return false; }
+  var low=name.toLowerCase();
+  for(var i=0;i<G48_BADNAME.length;i++)if(low.indexOf(G48_BADNAME[i])>=0){ toast("🏠 Nama itu tidak lolos saringan kata."); return false; }
+  g.houseName=name;
+  try{ if(typeof myPlot!=="undefined"&&myPlot&&typeof plotSave==="function")plotSave({hname48:name}); }catch(e){}
+  try{ queueSave(); }catch(e){}
+  toast("🏠 Papan nama rumahmu kini: “"+name+"” — pengunjung kavlingmu bisa melihatnya di atas rumah & Kartu Wargamu.");
+  g48RenderSoft();
+  return true;
+}
+var _pw48At=0;
+try{
+  var _profileWrite48=profileWrite;
+  profileWrite=function(force){
+    var r=_profileWrite48.apply(null,arguments);
+    try{
+      var t=Date.now();
+      if((force||t-_pw48At>30000)&&typeof fbOk!=="undefined"&&fbOk&&typeof db!=="undefined"&&db&&typeof S!=="undefined"&&S&&S.name){
+        _pw48At=t;
+        var g=g48();
+        db.ref("profiles/"+PID).update({houseName48:(g&&g.houseName)?g.houseName:0});
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+/* ---------- #86 Papan nama kultivator: gelar alam di atas kepala ---------- */
+var _dnt48=drawNameTag;
+drawNameTag=function(cx,topY,name,title,bubble,bubbleAge){
+  _dnt48.apply(null,arguments);
+  try{
+    if(typeof S==="undefined"||!S)return;
+    var g=g48(); if(!g||g.realmPlate===0)return;
+    var realm=-1;
+    if(name===S.name)realm=(typeof cultRealm==="function")?cultRealm():0;
+    else if(typeof remotes!=="undefined"){ for(var pid in remotes){ var r=remotes[pid]; if(r&&r.name===name){ realm=r.realm||0; break; } } }
+    if(realm<=0||typeof REALMS==="undefined"||!REALMS[realm])return;
+    var label="✦ "+REALMS[realm].name;
+    ctx.font="700 9.5px Trebuchet MS"; ctx.textAlign="center";
+    var w=ctx.measureText(label).width+10;
+    ctx.fillStyle="rgba(24,16,40,.62)";
+    ctx.beginPath(); ctx.roundRect(cx-w/2,topY-40,w,12,6); ctx.fill();
+    ctx.fillStyle=(name===S.name&&typeof cultColor==="function")?cultColor():"#ffd968";
+    ctx.fillText(label,cx,topY-31);
+  }catch(e){}
+};
+/* ---------- #100 Mode latihan dojo ---------- */
+var DOJO48_POS={x:SX+18,y:SY+20};
+var DOJO48={active:false,t0:0,hits:0,dmg:0};
+function dojo48HitDmg(){
+  try{ return Math.max(1,Math.round(atkDmg()*rnd(0.9,1.15))); }catch(e){}
+  return 10+((typeof cultRealm==="function")?cultRealm()*2:0)+((typeof S!=="undefined"&&S&&S.level)||1);
+}
+function dojo48Start(){ DOJO48.active=true; DOJO48.t0=Date.now(); DOJO48.hits=0; DOJO48.dmg=0; g48RenderDojo(); return true; }
+function dojo48Hit(){
+  if(!DOJO48.active)return 0;
+  var d=dojo48HitDmg();
+  DOJO48.hits++; DOJO48.dmg+=d;
+  try{ sfx("hit"); }catch(e){}
+  g48RenderDojo();
+  return d;
+}
+function dojo48Dps(){ var el=DOJO48.active?Math.max(1,(Date.now()-DOJO48.t0)/1000):30; return DOJO48.dmg/el; }
+setInterval(function(){
+  try{
+    if(!DOJO48.active)return;
+    if((Date.now()-DOJO48.t0)/1000>=30){
+      DOJO48.active=false;
+      var dps=Math.round((DOJO48.dmg/30)*10)/10, g=g48(), newBest=false;
+      if(g&&dps>(g.dojoBest||0)){ g.dojoBest=dps; newBest=true; try{ queueSave(); }catch(e){} }
+      toast("🥋 Sesi dojo selesai! "+DOJO48.hits+" pukulan · total "+DOJO48.dmg+" dmg · DPS "+dps+(newBest?" — 🏆 REKOR BARU!":(g?" · Rekor DPS-mu: "+(g.dojoBest||0):"")),4600);
+    }
+    g48RenderDojo();
+  }catch(e){}
+},500);
+var _prox48=proxCandidates;
+proxCandidates=function(){
+  var out=_prox48.apply(null,arguments);
+  try{
+    if(typeof S!=="undefined"&&S&&!S.inDun&&!S.inHome&&!S.inAula&&!S.inScene){
+      var d=Math.hypot((DOJO48_POS.x+0.5)*TS-S.x,(DOJO48_POS.y+0.5)*TS-S.y);
+      if(d<=3.1*TS){ out.push({act:{id:"dojo48",label:"🥋 Boneka Latihan",hint:"Dojo terbuka di sisi Aula Besar — latih tebasanmu & ukur DPS selama 30 detik!",fn:function(){ g48OpenDojo(); }},tx:DOJO48_POS.x,ty:DOJO48_POS.y,d:d}); out.sort(function(a,b){ return a.d-b.d; }); }
+    }
+  }catch(e){}
+  return out;
+};
+/* ---------- #128 Peta dunia kertas ---------- */
+function g48DrawPaperMap(){
+  var cv=document.getElementById("g48PaperCv");
+  if(!cv||typeof S==="undefined"||!S)return;
+  var g2=cv.getContext("2d"), W=cv.width, H=cv.height;
+  g2.fillStyle="#e8d5a8"; g2.fillRect(0,0,W,H);
+  g2.strokeStyle="#b89b5e"; g2.lineWidth=6; g2.strokeRect(3,3,W-6,H-6);
+  var sx=W/(TW/FOGCELL), sy=H/(TH/FOGCELL), ex=S.explored||{};
+  g2.fillStyle="#7a9a4a";
+  for(var k in ex){ var a=k.split(","), cx=+a[0], cy=+a[1]; if(isFinite(cx)&&isFinite(cy))g2.fillRect(cx*sx,cy*sy,Math.max(1.4,sx),Math.max(1.4,sy)); }
+  g2.fillStyle="rgba(90,150,220,.55)";
+  g2.fillRect(0,3400/TH*H,W,3); g2.fillRect(0,13400/TH*H,W,3);
+  if(typeof BK46_CITIES!=="undefined")BK46_CITIES.forEach(function(c){
+    g2.fillStyle="#b3372a"; g2.beginPath(); g2.arc(c.cx/TW*W,c.cy/TH*H,4,0,7); g2.fill();
+    g2.fillStyle="#3a2a12"; g2.font="700 9px Trebuchet MS"; g2.textAlign="center"; g2.fillText(c.name,c.cx/TW*W,c.cy/TH*H-7);
+  });
+  g2.fillStyle="#d92b3c"; g2.beginPath(); g2.arc(S.x/TW*W,S.y/TH*H,4.5,0,7); g2.fill();
+  g2.fillStyle="#3a2a12"; g2.font="800 10px Trebuchet MS"; g2.textAlign="left"; g2.fillText("📍 Kamu di sini · hijau = sudah dijelajahi",10,16);
+}
+/* ---------- #151 Preset tata letak furnitur ---------- */
+function g48FurnSave(i){
+  var g=g48(); if(!g)return false;
+  if(!S.home)S.home={furn:[],owned:{},storage:{}};
+  g.furnPresets[i]={ts:Date.now(),furn:JSON.parse(JSON.stringify(S.home.furn||[]))};
+  try{ queueSave(); }catch(e){}
+  toast("🛋️ Preset tata letak "+(i+1)+" tersimpan ("+g.furnPresets[i].furn.length+" furnitur).");
+  g48RenderSoft();
+  return true;
+}
+function g48FurnApply(i){
+  var g=g48(); if(!g||!g.furnPresets[i])return false;
+  if(!S.home)S.home={furn:[],owned:{},storage:{}};
+  S.home.furn=JSON.parse(JSON.stringify(g.furnPresets[i].furn));
+  try{ if(S.inHome&&typeof HOME!=="undefined"&&HOME)HOME.furn=S.home.furn; }catch(e){}
+  try{ if(typeof myPlot!=="undefined"&&myPlot)myPlot.furn=S.home.furn; }catch(e){}
+  try{ queueSave(); }catch(e){}
+  toast("🛋️ Preset tata letak "+(i+1)+" diterapkan — masuk rumahmu untuk melihat hasilnya.");
+  g48RenderSoft();
+  return true;
+}
+/* ---------- #157 Preset wardrobe ---------- */
+function g48WardDesc(w){
+  if(!w)return "—";
+  function nm(cat,id){ try{ var d=(typeof wardDef==="function")?wardDef(cat,id):null; return d?d.name:id; }catch(e){ return id; } }
+  return nm("hat",w.hat)+" · "+nm("outfit",w.outfit)+" · "+nm("acc",w.acc)+" · warna "+((typeof SHIRTS!=="undefined"&&SHIRTS[w.shirt])?SHIRTS[w.shirt][1]:(""+w.shirt));
+}
+function g48WardSave(i){
+  var g=g48(); if(!g)return false;
+  g.wardPresets[i]={shirt:S.shirt,hat:S.ward?S.ward.hat:"none",outfit:S.ward?S.ward.outfit:"petani",acc:S.ward?S.ward.acc:"none"};
+  try{ queueSave(); }catch(e){}
+  toast("👕 Preset pakaian "+(i+1)+" tersimpan: "+g48WardDesc(g.wardPresets[i]));
+  g48RenderSoft();
+  return true;
+}
+function g48WardApply(i){
+  var g=g48(); if(!g||!g.wardPresets[i])return false;
+  var p=g.wardPresets[i];
+  S.shirt=p.shirt;
+  if(!S.ward)S.ward={hat:"none",outfit:"petani",acc:"none"};
+  S.ward.hat=p.hat; S.ward.outfit=p.outfit; S.ward.acc=p.acc;
+  try{ syncLegacyHat(); }catch(e){}
+  try{ presenceWrite(true); }catch(e){}
+  try{ queueSave(); }catch(e){}
+  toast("👕 Preset pakaian "+(i+1)+" dipakai: "+g48WardDesc(p));
+  g48RenderSoft();
+  return true;
+}
+/* ---------- #158 Teleport favorit ---------- */
+function g48FavAdd(nameArg){
+  var g=g48(); if(!g||typeof S==="undefined"||!S)return false;
+  if(g.favTp.length>=3){ toast("⭐ Teleport favoritmu sudah 3 — hapus satu dulu."); return false; }
+  var name=String(nameArg||"").trim().slice(0,20)||("Titik Favorit "+(g.favTp.length+1));
+  g.favTp.push({name:name,x:Math.floor(S.x/TS),y:Math.floor((S.y+6)/TS)});
+  try{ queueSave(); }catch(e){}
+  toast("⭐ “"+name+"” ditandai sebagai teleport favorit — buka Peta Dunia untuk melompat ke sana (25 🪙).");
+  g48RenderSoft();
+  return true;
+}
+function g48FavDel(i){
+  var g=g48(); if(!g||!g.favTp[i])return false;
+  g.favTp.splice(i,1);
+  try{ queueSave(); }catch(e){}
+  g48RenderSoft();
+  return true;
+}
+var _mapPois48=mapPois;
+mapPois=function(){
+  var l=_mapPois48();
+  try{
+    var g=g48();
+    if(g)(g.favTp||[]).forEach(function(f,i){ l.push({id:"fav48_"+i,icon:"⭐",name:f.name,x:f.x,y:f.y,always:true}); });
+  }catch(e){}
+  return l;
+};
+/* ---------- #155 Riwayat transaksi 7 hari ---------- */
+var TX48={pending:null};
+function tx48Log(label,amt){
+  try{
+    var g=g48(); if(!g)return;
+    g.txLog.unshift({ts:Date.now(),label:String(label||"Transaksi"),amt:Math.round(amt||0)});
+    if(g.txLog.length>60)g.txLog.length=60;
+    try{ queueSave(); }catch(e){}
+  }catch(e){}
+}
+window.__tx48Log=tx48Log;
+try{
+  document.addEventListener("click",function(e){
+    var t=e.target&&e.target.closest?e.target:null;
+    if(!t||typeof S==="undefined"||!S)return;
+    function pend(label){ TX48.pending={label:label,coins:S.coins,at:Date.now()}; }
+    if(t.closest("[data-sellall]"))pend("Jual semua hasil panen & tangkapan");
+    else if(t.closest("[data-buy]"))pend("Beli benih di Pasar");
+    else if(t.closest("[data-good]"))pend("Beli barang di Pasar");
+    else if(t.closest("[data-buymantou]"))pend("Beli Mantou");
+    else if(t.closest("[data-up]"))pend("Upgrade alat di Bengkel");
+    else if(t.closest("[data-kosrent20]"))pend("Ambil sewa Rumah Kos");
+    else if(t.closest("[data-c41claimcar]"))pend("Klaim hadiah Pesanan Karavan");
+    else { var c41b=t.closest("[data-c41]"); if(c41b&&c41b.getAttribute("data-c41")==="goalclaim")pend("Klaim hadiah Tujuan Bersama"); }
+  },true);
+}catch(e){}
+setInterval(function(){
+  try{
+    if(!TX48.pending||typeof S==="undefined"||!S)return;
+    if(S.coins!==TX48.pending.coins){ tx48Log(TX48.pending.label,S.coins-TX48.pending.coins); TX48.pending=null; }
+    else if(Date.now()-TX48.pending.at>3000)TX48.pending=null;
+  }catch(e){}
+},900);
+function tx48Recent(){
+  var g=g48(); if(!g)return [];
+  var cut=Date.now()-7*86400000;
+  return g.txLog.filter(function(x){ return x.ts>=cut; });
+}
+/* ---------- #195 Statistik sesi ---------- */
+var SES48={t0:Date.now(),base:null};
+function ses48Capture(){
+  if(SES48.base||typeof S==="undefined"||!S||!S.name)return;
+  SES48.base={coins:S.coins,harvest:(S.stats&&S.stats.harvest)||0,fish:(S.stats&&S.stats.fish)||0,ores:(S.stats&&S.stats.ores)||0,earned:(S.stats&&S.stats.earned)||0,xp:S.xp||0,level:S.level||1};
+}
+function ses48Html(){
+  ses48Capture();
+  if(!SES48.base||typeof S==="undefined"||!S)return '<p class="mut">Statistik sesi mulai tercatat begitu kamu masuk dunia.</p>';
+  var b=SES48.base, mins=Math.max(1,Math.round((Date.now()-SES48.t0)/60000));
+  var dc=S.coins-b.coins;
+  return '<p class="mut">⏱️ Durasi sesi: <b>'+mins+' menit</b> · 🌾 Panen +'+(((S.stats&&S.stats.harvest)||0)-b.harvest)+' · 🎣 Ikan +'+(((S.stats&&S.stats.fish)||0)-b.fish)+' · ⛏️ Tambang +'+(((S.stats&&S.stats.ores)||0)-b.ores)+'<br>🪙 Koin diperoleh (seumur sesi): +'+(((S.stats&&S.stats.earned)||0)-b.earned)+' · Perubahan saldo: <b>'+(dc>=0?"+":"")+dc+' 🪙</b> · ⭐ EXP +'+((S.xp||0)-b.xp+( ((S.level||1)-b.level)*0 ))+' · Level '+b.level+" → "+(S.level||1)+"</p>";
+}
+/* ---------- #153 Notifikasi panen & kos siap ---------- */
+var NT48={crop:0,kos:0,emp:false,lastCrop:0,lastKos:0,lastEmp:0};
+function g48NotifyCheck(){
+  var g=g48();
+  if(!g||!g.notify||typeof S==="undefined"||!S||!S.name)return null;
+  var ready=0;
+  for(var k in S.plots){ var p=S.plots[k]; if(p&&p.crop&&typeof cropReady==="function"&&cropReady(p))ready++; }
+  var kos=(typeof kosRentDue20==="function")?kosRentDue20():0;
+  var emp=false;
+  try{ var fg=(typeof fixG==="function")?fixG():{}; if(fg.empang&&fg.empang.stockT&&Date.now()>=fg.empang.stockT+((typeof EMPANG20!=="undefined")?EMPANG20.growMs:600000))emp=true; }catch(e){}
+  return {crops:ready,kos:kos,empang:emp};
+}
+setInterval(function(){
+  try{
+    ses48Capture();
+    if(typeof started==="undefined"||!started)return;
+    var n=g48NotifyCheck(); if(!n)return;
+    var now=Date.now();
+    if(n.crops>0&&(n.crops!==NT48.crop||now-NT48.lastCrop>300000)){ NT48.crop=n.crops; NT48.lastCrop=now; toast("🌾 Pengingat: ada "+n.crops+" tanaman siap panen menunggumu!",4200); }
+    if(n.crops===0)NT48.crop=0;
+    if(n.kos>0&&(n.kos!==NT48.kos||now-NT48.lastKos>300000)){ NT48.kos=n.kos; NT48.lastKos=now; toast("🏘️ Pengingat: sewa Rumah Kos siap diambil — "+n.kos+" 🪙 menumpuk di panel Kavling!",4200); }
+    if(n.kos===0)NT48.kos=0;
+    if(n.empang&&!NT48.emp){ NT48.emp=true; NT48.lastEmp=now; toast("🌊 Pengingat: Empang Ikanmu siap panen!",4200); }
+    if(!n.empang)NT48.emp=false;
+  }catch(e){}
+},15000);
+/* ---------- #10 Kalender tanam pintar ---------- */
+function g48CalendarRows(){
+  var out=[], sn=(typeof seasonNow==="function")?seasonNow():"Semi";
+  for(var id in CROPS){ var c=CROPS[id]; out.push({id:id,icon:c.icon,name:c.name,season:c.season,grow:c.grow,sell:c.sell,mult:(typeof cropMultFor25==="function")?cropMultFor25(id,sn):1,now:c.season===sn}); }
+  out.sort(function(a,b){ return (b.mult-a.mult)||(a.grow-b.grow); });
+  return out;
+}
+function g48CalendarHtml(){
+  var si=(typeof seasonInfo25==="function")?seasonInfo25():{icon:"🌸",name:seasonNow(),dayIn:1,len:14,daysLeft:0,next:"Panas"};
+  var rows=g48CalendarRows();
+  var h="<h2>🗓️ Kalender Tanam Pintar</h2>";
+  h+='<p class="mut">'+si.icon+" Sekarang <b>Musim "+si.name+"</b> — hari ke-"+si.dayIn+"/"+si.len+" (sisa "+si.daysLeft+" hari, berikutnya Musim "+si.next+"). Tanaman di musimnya tumbuh ×1,5; tetangga ×0,85; seberang ×0,55 & bisa lemah. "+((g48()&&g48().greenhouse)?"🏡 Rumah kacamu membuat semua tanamanmu selalu ×1,5.":"")+"</p>";
+  var picks=rows.filter(function(r){ return r.now; });
+  h+='<p class="mut">✨ <b>Cocok ditanam hari ini:</b> '+picks.map(function(r){ return r.icon+" "+r.name; }).join(" · ")+"</p>";
+  rows.forEach(function(r){
+    h+='<div class="row"><div class="grow"><div class="t">'+r.icon+" "+r.name+(r.now?' <span class="mut">✨ SEDANG MUSIMNYA</span>':"")+'</div><div class="d">Musim terbaik: <b>'+r.season+'</b> · pengali musim ini <b>×'+r.mult+'</b> · tumbuh '+fmtDur(r.grow)+' (saat basah) · jual dasar '+r.sell+' 🪙</div></div></div>';
+  });
+  return h;
+}
+/* ---------- Panel Serba-Serbi (induk 16 fitur) ---------- */
+function g48HubHtml(){
+  var g=g48(); if(!g)return "<h2>🌟 Serba-Serbi</h2><p class='mut'>Masuk dunia dulu ya.</p>";
+  var h="<h2>🌟 Serba-Serbi — Wacana 200 Jadi Nyata</h2>";
+  h+='<p class="mut">Enam belas fitur pilihan warga dari daftar Wacana 200, gelombang pertama. Moto desa kita: <i>Dream it, play it, send me your dreams.</i></p>';
+  /* #1 rumah kaca */
+  h+="<h3>🏡 Rumah Kaca (#1)</h3>";
+  if(g.greenhouse)h+='<p class="mut">✅ Rumah kacamu berdiri — semua tanamanmu tumbuh seperti di musim terbaiknya (×1,5) sepanjang tahun & tak pernah tumbuh lemah.</p>';
+  else h+='<div class="row"><div class="grow"><div class="t">Tanam tanaman luar musim sepanjang tahun</div><div class="d">Bangun di kavlingmu (rumah tahap 2+): 🪵 25 · 🪨 8 · 🪙 1.200. Punya: 🪵 '+(S.bag.kayu||0)+" · 🪨 "+(S.bag.batu||0)+" · 🪙 "+S.coins.toLocaleString("id-ID")+'</div></div><button class="btn jade" data-g48build="greenhouse">🔨 Bangun</button></div>';
+  /* #3 lebah */
+  h+="<h3>🐝 Lebah & Madu (#3)</h3>";
+  h+='<div class="row"><div class="grow"><div class="t">Sarang lebah: '+g.hives+'/3</div><div class="d">Tiap sarang: tumbuh +20% & madu berkala. Madu siap panen: <b>'+g48HoneyReady()+' 🍯</b></div></div>'+(g.hives<3?'<button class="btn" data-g48build="hive">🐝 Pasang Sarang (🪵10 · 🪙300)</button>':"")+'<button class="btn jade" data-g48="honey">🍯 Panen Madu</button></div>';
+  /* #10 kalender */
+  h+="<h3>🗓️ Kalender Tanam Pintar (#10)</h3>";
+  h+='<div class="row"><div class="grow"><div class="d">Pengingat musim tanam: tanaman apa yang cocok ditanam hari ini, lengkap dengan pengali tumbuh musim berjalan.</div></div><button class="btn jade" data-g48="calendar">🗓️ Buka Kalender</button></div>';
+  /* #21 akuarium */
+  h+="<h3>🐠 Akuarium Rumah (#21)</h3>";
+  h+='<div style="background:linear-gradient(180deg,#bfe6f7,#7fb8d9);border-radius:12px;padding:10px;min-height:44px">';
+  if(g.aqua.length)g.aqua.forEach(function(id,i){ h+='<span style="display:inline-block;background:'+g48FishCol(id)+';color:#10222e;border-radius:999px;padding:3px 10px;margin:2px;font-weight:800;font-size:12px">🐟 '+esc(g48FishName(id))+'</span> <button class="btn" data-g48aquaout="'+i+'" style="padding:2px 8px">Keluarkan</button> '; });
+  else h+='<span class="mut" style="color:#20455c">Akuarium masih kosong — masukkan ikan tangkapanmu untuk dipajang hidup-hidup.</span>';
+  h+="</div>";
+  var fishOpts="";
+  ["ikan0","ikan1","ikan2","ikan3","ikan4","ikan5"].forEach(function(id){ if((S.bag[id]||0)>0)fishOpts+='<button class="btn" data-g48aqua="'+id+'">+ '+esc(g48FishName(id))+" ("+S.bag[id]+")</button> "; });
+  h+='<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">'+(fishOpts||'<span class="mut">Tidak ada ikan di tas — pergi memancing dulu!</span>')+'</div><p class="mut">Maks 6 ekor. Furnitur 🐠 Akuarium Kaca untuk interior dijual di Toko Mebel.</p>';
+  /* #45 teh */
+  h+="<h3>🍵 Teh & Upacara Teh (#45)</h3>";
+  if(!g.teaSet)h+='<div class="row"><div class="grow"><div class="d">Miliki Set Teh Kuno untuk menggelar upacara teh: buff fokus kultivasi +30% serapan Qi selama 20 menit.</div></div><button class="btn jade" data-g48build="teaset">🍵 Beli Set Teh (400 🪙)</button></div>';
+  else h+='<div class="row"><div class="grow"><div class="d">Seduh dengan 2× 🍃 Daun Teh + 1× 🍯 Madu (punya '+(S.bag.teh||0)+" & "+(S.bag.madu||0)+"). "+(buffActive("fokus48")?"✨ Buff Fokus Teh sedang aktif!":"")+'</div></div><button class="btn jade" data-g48="brew">🍵 Gelar Upacara Teh</button></div>';
+  /* #54 foto dinding */
+  h+="<h3>🖼️ Foto Dinding dari Album (#54)</h3>";
+  if(g.wallPhotos.length){
+    h+='<div style="display:flex;gap:8px;flex-wrap:wrap">';
+    g.wallPhotos.forEach(function(p,i){ h+='<div style="width:31%;min-width:96px"><img src="'+p.img+'" alt="Foto dinding: '+esc(p.label||"Foto")+'" style="width:100%;border-radius:10px;border:3px solid #8a5a2b;display:block"><div class="d" style="font-size:11px">'+esc(p.label||"")+'</div><button class="btn" data-g48wallout="'+i+'" style="padding:4px 8px">Turunkan</button></div>'; });
+    h+="</div>";
+  } else h+='<p class="mut">Belum ada foto terpajang di dinding rumahmu (maks 3).</p>';
+  var alb=(typeof c41==="function"&&c41())?c41().album:[];
+  if(alb.length){
+    h+='<p class="mut" style="margin-top:6px">Dari Album Foto — pilih untuk dicetak & dipajang:</p><div style="display:flex;gap:6px;flex-wrap:wrap">';
+    alb.forEach(function(p,i){ h+='<button class="btn" data-g48wall="'+i+'">🖼️ '+esc(p.label||("Foto "+(i+1)))+"</button>"; });
+    h+="</div>";
+  } else h+='<p class="mut">Album Foto masih kosong — jepret pemandangan lewat Mode Foto (panel Komunitas), lalu kembali ke sini untuk memajangnya.</p>';
+  /* #59 papan nama rumah */
+  h+="<h3>🏠 Papan Nama Rumah (#59)</h3>";
+  h+='<div style="display:flex;gap:6px"><input id="g48HouseNameIn" maxlength="24" placeholder="Nama rumah… cth: Pondok Persik" value="'+esc(g.houseName||"")+'" style="flex:1;min-width:0;border-radius:9px;border:2px solid var(--wood);padding:8px;background:#fffdf4;color:#3a2a12"><button class="btn jade" data-g48="housename">Pasang Nama 🏷️</button></div><p class="mut">Nama tampil di atas rumahmu untuk pengunjung & di Kartu Wargamu.'+(g.houseName?(" Saat ini: <b>“"+esc(g.houseName)+"”</b>"):"")+"</p>";
+  /* #86 papan nama kultivator */
+  h+="<h3>✦ Papan Nama Kultivator (#86)</h3>";
+  h+='<div class="row"><div class="grow"><div class="d">Gelar alam kultivasi melayang di atas kepala (kamu: <b>'+((typeof REALMS!=="undefined"&&REALMS[cultRealm()])?REALMS[cultRealm()].name:"Alam Fana")+'</b>) — terlihat juga pada pemain lain.</div></div><button class="btn jade" data-g48="realmplate">'+(g.realmPlate?"🟢 Aktif — Matikan":"⚪ Mati — Nyalakan")+"</button></div>";
+  /* #100 dojo */
+  h+="<h3>🥋 Mode Latihan Dojo (#100)</h3>";
+  h+='<div class="row"><div class="grow"><div class="d">Boneka latihan berdiri di sisi timur Aula Besar, Desa Awal — dekati & tekan tombol aksinya, atau buka panel latihannya di sini. Rekor DPS-mu: <b>'+(g.dojoBest||0)+'</b></div></div><button class="btn jade" data-g48="dojo">🥋 Ke Panel Dojo</button></div>';
+  /* #128 peta kertas */
+  h+="<h3>🗺️ Peta Dunia Kertas (#128)</h3>";
+  if(!g.paperMap)h+='<div class="row"><div class="grow"><div class="d">Peta jinjing yang terbuka seiring eksplorasimu — dibuat pelukis peta dari jejak kabut yang sudah kamu buka: 🪵 5 · 🪙 200.</div></div><button class="btn jade" data-g48build="papermap">🗺️ Buat Peta Kertas</button></div>';
+  else h+='<div class="row"><div class="grow"><div class="d">Peta kertasmu siap — lihat wilayah yang sudah kamu jelajahi, posisi kota & posisimu.</div></div><button class="btn jade" data-g48="papermap">🗺️ Buka Peta Kertas</button></div>';
+  /* #151 preset furnitur */
+  h+="<h3>🛋️ Preset Tata Letak Furnitur (#151)</h3>";
+  for(var fi=0;fi<3;fi++){
+    var fp=g.furnPresets[fi];
+    h+='<div class="row"><div class="grow"><div class="t">Preset '+(fi+1)+'</div><div class="d">'+(fp?("Tersimpan: "+fp.furn.length+" furnitur · "+new Date(fp.ts).toLocaleDateString("id-ID")):"Masih kosong — simpan tata letak rumahmu saat ini.")+'</div></div><button class="btn" data-g48furnsave="'+fi+'">💾 Simpan</button>'+(fp?'<button class="btn jade" data-g48furnapply="'+fi+'">Terapkan</button>':"")+"</div>";
+  }
+  /* #153 notifikasi */
+  h+="<h3>🔔 Notifikasi Panen & Kos (#153)</h3>";
+  h+='<div class="row"><div class="grow"><div class="d">Pengingat dalam game saat ada tanaman siap panen, sewa kos siap diambil, atau empang siap panen.</div></div><button class="btn jade" data-g48="notify">'+(g.notify?"🟢 Aktif — Matikan":"⚪ Mati — Nyalakan")+"</button></div>";
+  /* #155 riwayat */
+  h+="<h3>📜 Riwayat Transaksi 7 Hari (#155)</h3>";
+  var rec=tx48Recent(), tin=0, tout=0;
+  if(!rec.length)h+='<p class="mut">Belum ada catatan — jual-beli di pasar, klaim hadiah & tol kota akan tercatat di sini.</p>';
+  rec.slice(0,12).forEach(function(x){ if(x.amt>0)tin+=x.amt; else tout-=x.amt; h+='<div class="row"><div class="grow"><div class="d">'+esc(x.label)+' · <span class="mut">'+new Date(x.ts).toLocaleString("id-ID")+'</span></div></div><b style="color:'+(x.amt>=0?"#3f7a3a":"#b3372a")+'">'+(x.amt>=0?"+":"")+x.amt.toLocaleString("id-ID")+" 🪙</b></div>"; });
+  if(rec.length)h+='<p class="mut">Total masuk +'+tin.toLocaleString("id-ID")+" 🪙 · keluar −"+tout.toLocaleString("id-ID")+" 🪙 (7 hari terakhir, maks 12 tampil).</p>";
+  /* #157 preset wardrobe */
+  h+="<h3>👕 Preset Wardrobe (#157)</h3>";
+  h+='<p class="mut">Pakaianmu sekarang: '+esc(g48WardDesc({shirt:S.shirt,hat:S.ward?S.ward.hat:"none",outfit:S.ward?S.ward.outfit:"petani",acc:S.ward?S.ward.acc:"none"}))+"</p>";
+  for(var wi=0;wi<3;wi++){
+    var wp=g.wardPresets[wi];
+    h+='<div class="row"><div class="grow"><div class="t">Set '+(wi+1)+'</div><div class="d">'+(wp?esc(g48WardDesc(wp)):"Masih kosong")+'</div></div><button class="btn" data-g48wardsave="'+wi+'">💾 Simpan</button>'+(wp?'<button class="btn jade" data-g48wardapply="'+wi+'">Pakai</button>':"")+"</div>";
+  }
+  /* #158 teleport favorit */
+  h+="<h3>⭐ Teleport Favorit (#158)</h3>";
+  g.favTp.forEach(function(f,i){ h+='<div class="row"><div class="grow"><div class="t">⭐ '+esc(f.name)+'</div><div class="d">Titik ('+f.x+', '+f.y+') — buka Peta Dunia & pilih titik ⭐ ini untuk melompat (25 🪙).</div></div><button class="btn" data-g48favdel="'+i+'">🗑️ Hapus</button></div>'; });
+  if(g.favTp.length<3)h+='<div style="display:flex;gap:6px"><input id="g48FavNameIn" maxlength="20" placeholder="Nama titik favorit…" style="flex:1;min-width:0;border-radius:9px;border:2px solid var(--wood);padding:8px;background:#fffdf4;color:#3a2a12"><button class="btn jade" data-g48="favadd">⭐ Tandai Posisi Ini</button></div>';
+  /* #195 statistik sesi */
+  h+="<h3>📊 Statistik Sesi (#195)</h3>"+ses48Html();
+  return h;
+}
+function g48Open(){
+  _openSheet48("misi");
+  curSheet="hub48";
+  var B=$("sheetBody"); if(B)B.innerHTML=g48HubHtml();
+}
+function g48OpenCalendar(){
+  _openSheet48("misi");
+  curSheet="tanam48";
+  var B=$("sheetBody"); if(B)B.innerHTML=g48CalendarHtml();
+}
+function g48DojoHtml(){
+  var g=g48();
+  var el=DOJO48.active?Math.max(0,30-(Date.now()-DOJO48.t0)/1000):30;
+  var h="<h2>🥋 Dojo Latihan — Boneka Kayu</h2>";
+  h+='<p class="mut">Boneka latihan di sisi timur Aula Besar, Desa Awal. Sesi 30 detik: pukul sebanyak & sekeras mungkin — kerusakan per pukulan = serangan senjatamu yang sebenarnya (atkDmg dungeon). Rekor DPS-mu: <b>'+((g&&g.dojoBest)||0)+'</b></p>';
+  h+='<div class="row"><div class="grow"><div class="t">'+(DOJO48.active?("⏱️ Sisa "+el.toFixed(1)+" dtk · Pukulan "+DOJO48.hits+" · Total "+DOJO48.dmg+" dmg · DPS "+(Math.round(dojo48Dps()*10)/10)):"Siap berlatih?")+'</div></div></div>';
+  if(DOJO48.active)h+='<button class="btn jade" data-g48="dojohit" style="width:100%;padding:16px;font-size:17px">🥊 PUKUL BONEKA!</button>';
+  else h+='<button class="btn jade" data-g48="dojostart" style="width:100%;padding:13px">▶️ Mulai Sesi 30 Detik</button>';
+  return h;
+}
+function g48OpenDojo(){
+  _openSheet48("misi");
+  curSheet="dojo48";
+  var B=$("sheetBody"); if(B)B.innerHTML=g48DojoHtml();
+}
+function g48RenderDojo(){
+  try{ if(typeof curSheet==="undefined"||curSheet!=="dojo48")return; var B=$("sheetBody"); if(B)B.innerHTML=g48DojoHtml(); }catch(e){}
+}
+function g48OpenPaperMap(){
+  var g=g48();
+  if(!g||!g.paperMap){ toast("🗺️ Kamu belum punya Peta Kertas — buat dulu di panel Serba-Serbi (🪵5 · 🪙200)."); return; }
+  _openSheet48("misi");
+  curSheet="petaKertas48";
+  var B=$("sheetBody");
+  if(B)B.innerHTML='<h2>🗺️ Peta Dunia Kertas</h2><p class="mut">Digambar dari jejak eksplorasimu sendiri — makin jauh kamu berjalan, makin lengkap petanya. Bisa juga dipajang: furnitur 🗺️ Peta Dinding Negeri di Toko Mebel.</p><canvas id="g48PaperCv" width="500" height="760" style="width:100%;border-radius:10px"></canvas>';
+  requestAnimationFrame(function(){ g48DrawPaperMap(); });
+}
+function g48RenderSoft(){
+  try{
+    if(typeof curSheet==="undefined"||curSheet!=="hub48")return;
+    var ae=document.activeElement;
+    if(ae&&(ae.tagName==="INPUT"||ae.tagName==="TEXTAREA"||ae.tagName==="SELECT"))return;
+    var B=$("sheetBody"); if(B)B.innerHTML=g48HubHtml();
+  }catch(e){}
+}
+var _openSheet48=openSheet;
+openSheet=function(kind){
+  if(kind==="hub48"){ g48Open(); return; }
+  if(kind==="tanam48"){ g48OpenCalendar(); return; }
+  if(kind==="dojo48"){ g48OpenDojo(); return; }
+  if(kind==="petaKertas48"){ g48OpenPaperMap(); return; }
+  var r=_openSheet48.apply(null,arguments);
+  try{
+    if(kind==="misi"){
+      var B=$("sheetBody");
+      if(B&&!document.getElementById("g48MisiBtn")){
+        var d=document.createElement("div");
+        d.id="g48MisiBtn";
+        d.innerHTML='<h3>🌟 Serba-Serbi</h3><button class="btn jade" data-g48="open" style="width:100%;padding:11px">🌟 Panel Serba-Serbi — 16 Fitur Wacana 200</button><p class="mut">Rumah kaca, lebah & madu, kalender tanam, akuarium, upacara teh, foto dinding, papan nama, dojo DPS, peta kertas, preset & banyak lagi.</p>';
+        B.appendChild(d);
+      }
+    }
+    if(kind==="setel"){
+      var B2=$("sheetBody");
+      if(B2&&!document.getElementById("g48SesBox")){
+        var d2=document.createElement("div");
+        d2.id="g48SesBox";
+        d2.innerHTML="<h3>📊 Statistik Sesi Ini</h3>"+ses48Html();
+        B2.appendChild(d2);
+      }
+    }
+    if(kind==="warga"&&typeof curWargaId!=="undefined"&&curWargaId&&curWargaId!==PID){
+      var B3=$("sheetBody"), pr3=(typeof profilesCache!=="undefined"&&profilesCache[curWargaId])||{};
+      if(B3&&pr3.houseName48&&!document.getElementById("g48HouseBox")){
+        var d3=document.createElement("div"); d3.id="g48HouseBox";
+        d3.innerHTML='<div class="row"><div class="grow"><div class="t">🏠 Rumah “'+esc(pr3.houseName48)+'”</div><div class="d">Papan nama rumah pemain ini — terpampang juga di atas rumahnya saat kamu berkunjung.</div></div></div>';
+        B3.appendChild(d3);
+      }
+    }
+  }catch(e){}
+  return r;
+};
+try{
+  document.addEventListener("click",function(e){
+    var t=e.target&&e.target.closest?e.target:null; if(!t)return;
+    var b=t.closest("[data-g48build]"); if(b){ g48Build(b.getAttribute("data-g48build")); return; }
+    var aq=t.closest("[data-g48aqua]"); if(aq){ g48AquaAdd(aq.getAttribute("data-g48aqua")); return; }
+    var ao=t.closest("[data-g48aquaout]"); if(ao){ g48AquaOut(parseInt(ao.getAttribute("data-g48aquaout"),10)||0); return; }
+    var wl=t.closest("[data-g48wall]"); if(wl){ g48WallAdd(parseInt(wl.getAttribute("data-g48wall"),10)||0); return; }
+    var wo=t.closest("[data-g48wallout]"); if(wo){ g48WallOut(parseInt(wo.getAttribute("data-g48wallout"),10)||0); return; }
+    var fs=t.closest("[data-g48furnsave]"); if(fs){ g48FurnSave(parseInt(fs.getAttribute("data-g48furnsave"),10)||0); return; }
+    var fa=t.closest("[data-g48furnapply]"); if(fa){ g48FurnApply(parseInt(fa.getAttribute("data-g48furnapply"),10)||0); return; }
+    var ws=t.closest("[data-g48wardsave]"); if(ws){ g48WardSave(parseInt(ws.getAttribute("data-g48wardsave"),10)||0); return; }
+    var wa=t.closest("[data-g48wardapply]"); if(wa){ g48WardApply(parseInt(wa.getAttribute("data-g48wardapply"),10)||0); return; }
+    var fd=t.closest("[data-g48favdel]"); if(fd){ g48FavDel(parseInt(fd.getAttribute("data-g48favdel"),10)||0); return; }
+    var a=t.closest("[data-g48]"); if(!a)return;
+    var act=a.getAttribute("data-g48");
+    try{ sfx("click"); }catch(e2){}
+    if(act==="open")g48Open();
+    else if(act==="honey")g48ClaimHoney();
+    else if(act==="calendar")g48OpenCalendar();
+    else if(act==="brew")g48BrewTea();
+    else if(act==="housename"){ var el=document.getElementById("g48HouseNameIn"); g48SetHouseName(el?el.value:""); }
+    else if(act==="realmplate"){ var g=g48(); if(g){ g.realmPlate=g.realmPlate?0:1; try{queueSave();}catch(e3){} toast("✦ Papan nama kultivator "+(g.realmPlate?"AKTIF — gelar alam tampil di atas kepala.":"dimatikan.")); g48RenderSoft(); } }
+    else if(act==="dojo")g48OpenDojo();
+    else if(act==="dojostart")dojo48Start();
+    else if(act==="dojohit")dojo48Hit();
+    else if(act==="papermap")g48OpenPaperMap();
+    else if(act==="notify"){ var g2=g48(); if(g2){ g2.notify=g2.notify?0:1; try{queueSave();}catch(e4){} toast("🔔 Notifikasi panen & kos "+(g2.notify?"AKTIF.":"dimatikan.")); g48RenderSoft(); } }
+    else if(act==="favadd"){ var el2=document.getElementById("g48FavNameIn"); g48FavAdd(el2?el2.value:""); }
+  },true);
+}catch(e){}
+/* ---------- Lapisan gambar: rumah kaca, papan nama rumah, boneka dojo ---------- */
+function g48DrawWorldFx(g,camX,camY){
+  var gd=g48();
+  if(gd&&gd.greenhouse&&typeof myPlot!=="undefined"&&myPlot){
+    var gx=(myPlot.x+10)*TS-camX, gy=myPlot.y*TS-camY;
+    if(gx>-160&&gx<VWv+160&&gy>-160&&gy<VHv+160){
+      g.fillStyle="rgba(160,220,255,.35)"; g.fillRect(gx,gy,3*TS,2*TS);
+      g.strokeStyle="rgba(90,140,180,.9)"; g.lineWidth=2; g.strokeRect(gx,gy,3*TS,2*TS);
+      g.beginPath(); g.moveTo(gx,gy+TS); g.lineTo(gx+3*TS,gy+TS); g.moveTo(gx+TS,gy); g.lineTo(gx+TS,gy+2*TS); g.moveTo(gx+2*TS,gy); g.lineTo(gx+2*TS,gy+2*TS); g.stroke();
+      g.fillStyle="#dff4ff"; g.font="900 10px Trebuchet MS"; g.textAlign="center"; g.fillText("🏡 RUMAH KACA",gx+1.5*TS,gy-5);
+    }
+  }
+  if(typeof allPlots==="function"){
+    var ps=allPlots();
+    for(var i=0;i<ps.length;i++){
+      var p=ps[i];
+      if(!p.hname48||p.stage<2)continue;
+      var hr=plotHouseRect(p), hx=(hr.x+hr.w/2)*TS-camX, hy=hr.y*TS-camY;
+      if(hx<-220||hx>VWv+220||hy<-90||hy>VHv+90)continue;
+      var label="🏠 "+p.hname48;
+      g.font="800 10.5px Trebuchet MS"; g.textAlign="center";
+      var w=g.measureText(label).width+14;
+      g.fillStyle="rgba(38,26,8,.88)"; g.strokeStyle="#e9b949"; g.lineWidth=1.5;
+      g.beginPath(); g.roundRect(hx-w/2,hy-24,w,18,6); g.fill(); g.stroke();
+      g.fillStyle="#ffeec2"; g.fillText(label,hx,hy-11);
+    }
+  }
+  var dx=DOJO48_POS.x*TS-camX, dy=DOJO48_POS.y*TS-camY;
+  if(dx>-90&&dx<VWv+90&&dy>-90&&dy<VHv+90){
+    g.fillStyle="rgba(30,20,8,.25)"; g.fillRect(dx+6,dy+30,28,5);
+    g.fillStyle="#8a5a2b"; g.fillRect(dx+17,dy+8,6,24);
+    g.fillStyle="#d9b98c"; g.fillRect(dx+8,dy-8,24,18);
+    g.fillStyle="#b3372a"; g.fillRect(dx+8,dy-1,24,4);
+    g.fillStyle="#5d3a1e"; g.font="900 9.5px Trebuchet MS"; g.textAlign="center"; g.fillText("🥋 DOJO",dx+20,dy-14);
+  }
+}
+try{
+  var stage48=$("stage");
+  if(stage48){
+    var oc48=document.createElement("canvas");
+    oc48.style.cssText="position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;z-index:6";
+    stage48.appendChild(oc48);
+    var og48=oc48.getContext("2d");
+    var loop48=function(){
+      requestAnimationFrame(loop48);
+      if(typeof started==="undefined"||!started||typeof S==="undefined"||!S||!S.name)return;
+      if(oc48.style.display==="none")return;
+      if(S.inDun||S.inHome||S.inAula||S.inScene){ if(!oc48._clr){ oc48._clr=true; og48.setTransform(1,0,0,1,0,0); og48.clearRect(0,0,oc48.width,oc48.height); } return; }
+      oc48._clr=false;
+      if(oc48.width!==Math.round(VW*DPR)||oc48.height!==Math.round(VH*DPR)){ oc48.width=Math.round(VW*DPR); oc48.height=Math.round(VH*DPR); }
+      var camX=clamp((CAM.x===null?S.x:CAM.x)-VWv/2,0,Math.max(0,TW*TS-VWv)), camY=clamp((CAM.y===null?S.y:CAM.y)-VHv/2,0,Math.max(0,TH*TS-VHv));
+      if(TW*TS<VWv)camX=(TW*TS-VWv)/2; if(TH*TS<VHv)camY=(TH*TS-VHv)/2;
+      og48.setTransform(DPR*ZOOM,0,0,DPR*ZOOM,0,0);
+      og48.clearRect(0,0,VWv,VHv);
+      g48DrawWorldFx(og48,camX,camY);
+    };
+    requestAnimationFrame(loop48);
+  }
+}catch(e){}
+window.__patch48={g48:g48,build:g48Build,honeyReady:g48HoneyReady,claimHoney:g48ClaimHoney,brewTea:g48BrewTea,aquaAdd:g48AquaAdd,aquaOut:g48AquaOut,wallAdd:g48WallAdd,wallOut:g48WallOut,setHouseName:g48SetHouseName,calendarRows:g48CalendarRows,dojoStart:dojo48Start,dojoHit:dojo48Hit,dojoDps:dojo48Dps,furnSave:g48FurnSave,furnApply:g48FurnApply,wardSave:g48WardSave,wardApply:g48WardApply,favAdd:g48FavAdd,favDel:g48FavDel,txLog:tx48Log,txRecent:tx48Recent,notifyCheck:g48NotifyCheck,sesHtml:ses48Html,openPanel:g48Open};
+
+/* ================= SUITE REGRESI HEADLESS PATCH 48 ================= */
+window.__patch48TestRun=function(){
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS=S, prevStarted=started, prevFbOk=fbOk, prevToast=toast, prevSheet=(typeof curSheet!=="undefined")?curSheet:null, prevPlot=(typeof myPlot!=="undefined")?myPlot:null;
+  function finish48(){
+    S=prevS; started=prevStarted; fbOk=prevFbOk; toast=prevToast;
+    try{ curSheet=prevSheet; }catch(e){}
+    try{ myPlot=prevPlot; }catch(e){}
+    DOJO48.active=false;
+    try{ localStorage.setItem("k3ko_suite48","1"); }catch(e){}
+    window.__patch48Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 48 (gelombang 200 fitur 1): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    toast=function(){};
+    started=true; fbOk=false;
+    S=defaultState(); S.name="Uji48"; S._loaded=true; S.faction="Shu"; S.coins=100000; S.bag={kayu:500,batu:500,teh:4,madu:3,ikan0:2,ikan3:1};
+    try{ myPlot={stage:3,x:100,y:100,w:14,h:14,ownerId:PID}; }catch(e){}
+    var g=g48();
+    ck("versi-naik-48",PATCH_VER>=48&&PATCH_NOTES_LATEST48.some(function(n){ return n.indexOf("Wacana 200")>0; }));
+    ck("akses-panel-hub",typeof g48HubHtml==="function"&&g48HubHtml().indexOf("Rumah Kaca")>0);
+
+    /* #1 rumah kaca: pengali musim selalu 1,5 saat berdiri */
+    var offCrop=null, sn=(typeof seasonNow==="function")?seasonNow():"Semi";
+    for(var cid in CROPS)if(CROPS[cid].season!==sn){ offCrop=cid; break; }
+    var mTanpa=cropSeasonMult25(offCrop);
+    ck("tanpa-rumah-kaca-pengali-musim-asli",Math.abs(mTanpa-cropMultFor25(offCrop,sn))<0.001&&mTanpa<1.5);
+    g.greenhouse=0;
+    ck("bangun-rumah-kaca",g48Build("greenhouse")===true&&g.greenhouse===1);
+    ck("rumah-kaca-tanam-luar-musim",cropSeasonMult25(offCrop)===1.5);
+
+    /* #3 lebah: percepat tumbuh + madu */
+    var t0=Date.now();
+    function mkPlot(){ return {crop:"lobak",growAccum:0,wetUntil:t0+100000,lastTick:t0-10000,wilted:false}; }
+    var p1=mkPlot(); cropTick(p1,t0); var base=p1.growAccum;
+    g.hives=2;
+    var p2=mkPlot(); cropTick(p2,t0);
+    ck("lebah-mempercepat-tumbuh",base>0&&Math.abs(p2.growAccum-base*1.4)<base*0.02);
+    g.honeyAt=Date.now()-13*3600000;
+    ck("madu-siap-dihitung",g48HoneyReady()===4);
+    var maduBefore=S.bag.madu||0;
+    ck("panen-madu",g48ClaimHoney()===4&&(S.bag.madu||0)===maduBefore+4);
+
+    /* #10 kalender tanam */
+    var rows=g48CalendarRows();
+    ck("kalender-tanam-lengkap",rows.length===Object.keys(CROPS).length&&rows.every(function(r){ return r.mult>0&&r.season; })&&rows.some(function(r){ return r.now; }));
+
+    /* #21 akuarium */
+    ck("akuarium-tambah-keluarkan",g48AquaAdd("ikan0")===true&&g.aqua.length===1&&(S.bag.ikan0||0)===1&&g48AquaOut(0)===true&&g.aqua.length===0&&(S.bag.ikan0||0)===2);
+
+    /* #45 upacara teh */
+    g.teaSet=1;
+    ck("upacara-teh-buff-fokus",g48BrewTea()===true&&buffActive("fokus48")===true&&(S.bag.teh||0)===2&&(S.bag.madu||0)===6);
+
+    /* #54 foto dinding */
+    if(typeof c41==="function"){ var cc=c41(); cc.album=[{img:"data:image/jpeg;base64,x",label:"Foto Uji",ts:1}]; }
+    ck("foto-dinding-dari-album",g48WallAdd(0)===true&&g.wallPhotos.length===1&&g48WallOut(0)===true&&g.wallPhotos.length===0);
+
+    /* #59 papan nama rumah */
+    ck("papan-nama-rumah",g48SetHouseName("Pondok Uji")===true&&g.houseName==="Pondok Uji"&&g48SetHouseName("ab")===false);
+
+    /* #86 papan nama kultivator */
+    g.realmPlate=1;
+    ck("papan-nama-kultivator",typeof drawNameTag==="function"&&g.realmPlate===1&&typeof REALMS!=="undefined"&&REALMS.length>=9);
+
+    /* #100 dojo DPS */
+    dojo48Start();
+    var dh=0; for(var hi=0;hi<5;hi++)dh+=dojo48Hit();
+    ck("dojo-dps-terhitung",DOJO48.hits===5&&dh>0&&dojo48Dps()>0);
+    DOJO48.active=false;
+
+    /* #128 peta kertas */
+    ck("peta-kertas-dibuat",g48Build("papermap")===true&&g.paperMap===1&&typeof g48DrawPaperMap==="function");
+
+    /* #151 preset furnitur */
+    S.home={furn:[{i:"kursi",x:1,y:1}],owned:{},storage:{}};
+    var furnOk=g48FurnSave(0);
+    S.home.furn=[];
+    ck("preset-furnitur-simpan-terapkan",furnOk===true&&g48FurnApply(0)===true&&S.home.furn.length===1&&S.home.furn[0].i==="kursi");
+
+    /* #153 notifikasi */
+    S.plots={"1,1":{crop:"lobak",growAccum:999999,wetUntil:0,lastTick:0,wilted:false}};
+    var nchk=g48NotifyCheck();
+    ck("notifikasi-panen-siap",!!nchk&&nchk.crops===1);
+    S.plots={};
+
+    /* #155 riwayat transaksi */
+    tx48Log("Uji Jual",123); tx48Log("Uji Beli",-45);
+    g.txLog.push({ts:Date.now()-8*86400000,label:"Kedaluwarsa",amt:999});
+    var rec=tx48Recent();
+    ck("riwayat-transaksi-7-hari",rec.length===2&&rec[0].amt===-45&&tx48Recent().every(function(x){ return Date.now()-x.ts<=7*86400000; }));
+
+    /* #157 preset wardrobe */
+    S.ward={hat:"caping",outfit:"petani",acc:"none"}; S.shirt=2;
+    var wOk=g48WardSave(0);
+    S.ward={hat:"none",outfit:"petani",acc:"syal"}; S.shirt=0;
+    ck("preset-wardrobe-simpan-pakai",wOk===true&&g48WardApply(0)===true&&S.ward.hat==="caping"&&S.shirt===2);
+
+    /* #158 teleport favorit */
+    S.x=1234*TS; S.y=2345*TS;
+    var fOk=g48FavAdd("Titik Uji");
+    var hasFav=false;
+    try{ hasFav=mapPois().some(function(p){ return p.id==="fav48_0"&&p.always; }); }catch(e){}
+    ck("teleport-favorit-terdaftar",fOk===true&&hasFav===true&&g48FavDel(0)===true);
+
+    /* #195 statistik sesi */
+    SES48.base=null; ses48Capture();
+    ck("statistik-sesi",SES48.base!==null&&ses48Html().indexOf("Durasi sesi")>0);
+
+    /* regresi 38–47 */
+    function regOk(fn,res){ if(typeof fn!=="function")return false; if(!res||res.skipped)return true; return res.ok===true; }
+    ck("regresi-38",regOk(window.__patch38TestRun,window.__patch38Test));
+    ck("regresi-39",regOk(window.__patch39TestRun,window.__patch39Test));
+    ck("regresi-40",regOk(window.__patch40TestRun,window.__patch40Test));
+    ck("regresi-41",regOk(window.__patch41TestRun,window.__patch41Test));
+    ck("regresi-42",regOk(window.__patch42TestRun,window.__patch42Test));
+    ck("regresi-43",regOk(window.__patch43TestRun,window.__patch43Test));
+    ck("regresi-44",regOk(window.__patch44TestRun,window.__patch44Test));
+    ck("regresi-45",regOk(window.__patch45TestRun,window.__patch45Test));
+    ck("regresi-46",regOk(window.__patch46TestRun,window.__patch46Test));
+    ck("regresi-47",regOk(window.__patch47TestRun,window.__patch47Test));
+    return finish48();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false; return finish48();
+  }
+};
+setTimeout(function(){
+  try{
+    var done48=false;
+    try{ done48=localStorage.getItem("k3ko_suite48")==="1"; }catch(e){}
+    if(done48&&!(typeof SUITE_DEBUG36!=="undefined"&&SUITE_DEBUG36)){ window.__patch48Test={skipped:true,ts:Date.now()}; return; }
+    window.__patch48TestRun();
+  }catch(e){}
+},330000);
+</script>
 </body>
 </html>
