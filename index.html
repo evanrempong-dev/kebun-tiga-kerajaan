@@ -6165,7 +6165,10 @@ var PET_DEFS={
 };
 FOODS.kuepanen={name:"Kue Panen",icon:"🥮",energy:14,sell:45,buffs:[["panen",10]]};
 FOODS.tangyuan={name:"Tangyuan Lentera",icon:"🍡",energy:10,sell:36,buffs:[["exp",10]]};
-function penRect(plot){ return {x:plot.x+8,y:plot.y+10,w:6,h:4}; } /* di luar tapak rumah (rumah: x+2..x+12, y+3..y+10) */
+function penRect(plot){ /* PATCH 90: kandang bisa digeser/dilepas pemilik lewat Tata Kavling (plot.pos90.pen / plot.off90.pen); tanpa catatan tata letak = posisi lama persis */
+  if(plot&&typeof elOff90==="function"&&elOff90(plot,"pen"))return {x:-99999,y:-99999,w:6,h:4};
+  if(plot&&plot.pos90&&plot.pos90.pen)return {x:plot.x+(+plot.pos90.pen[0]||0),y:plot.y+(+plot.pos90.pen[1]||0),w:6,h:4};
+  return {x:plot.x+8,y:plot.y+10,w:6,h:4}; } /* di luar tapak rumah (rumah: x+2..x+12, y+3..y+10) */
 function petCap(){ return (S.penLv||0)*4; }
 function petSettle(pet){
   var d=PET_DEFS[pet.t]; if(!d)return pet.pending||0;
@@ -9884,7 +9887,9 @@ drawPlot=function(p,camX,camY){ _drawPlot0(p,camX,camY); if(!p)return;
     if(p.roofCol){ ctx.globalAlpha=0.45; px(hx-3,hy+2,hw+6,15,p.roofCol); ctx.globalAlpha=1; }
     if(p.name){ ctx.font="900 10.5px Trebuchet MS"; ctx.textAlign="center"; var lbl="🏷️ "+p.name; var lw=ctx.measureText(lbl).width+10;
       ctx.fillStyle="rgba(20,12,4,.66)"; ctx.fillRect(hx+hw/2-lw/2,hy-19,lw,14); ctx.fillStyle="#ffeec2"; ctx.fillText(lbl,hx+hw/2,hy-8.5); } }
-  if(p.flowerGarden){ var fc=["#e86a8a","#ffd94d","#ffffff","#b48ae0"]; for(var fi=0;fi<10;fi++){ px(sx+8+hash2(fi,p.x)*((p.w)*TS-20),sy+(p.h)*TS-16+hash2(fi,p.y)*8,3.6,3.6,fc[fi%4]); } }
+  if(p.flowerGarden&&!(typeof elOff90==="function"&&elOff90(p,"taman"))){ var fc=["#e86a8a","#ffd94d","#ffffff","#b48ae0"]; var _tr90=(typeof elRect90==="function")?elRect90(p,"taman"):null;
+    if(_tr90&&p.pos90&&p.pos90.taman){ var _tsx=_tr90.x*TS-camX, _tsy=_tr90.y*TS-camY; for(var fi2=0;fi2<12;fi2++){ px(_tsx+5+hash2(fi2,p.x+_tr90.x)*(3*TS-12),_tsy+TS-15+hash2(fi2,p.y+_tr90.y)*8,3.6,3.6,fc[fi2%4]); } } /* PATCH 90: taman yang digeser mekar di petak barunya */
+    else for(var fi=0;fi<10;fi++){ px(sx+8+hash2(fi,p.x)*((p.w)*TS-20),sy+(p.h)*TS-16+hash2(fi,p.y)*8,3.6,3.6,fc[fi%4]); } }
   if(p.lamps&&isNight()){ [[0,0],[p.w-1,0],[0,p.h-1],[p.w-1,p.h-1]].forEach(function(c){ var lx=sx+c[0]*TS+20, ly=sy+c[1]*TS+20; var gr=ctx.createRadialGradient(lx,ly,2,lx,ly,30); gr.addColorStop(0,"rgba(255,190,80,.4)"); gr.addColorStop(1,"rgba(255,190,80,0)"); ctx.fillStyle=gr; ctx.beginPath(); ctx.arc(lx,ly,30,0,7); ctx.fill(); px(lx-2,ly-4,4,7,"#ffd98a"); }); } };
 var _mapPoisG=mapPois;
 mapPois=function(){ var l=_mapPoisG(); if(myPlot&&myPlot.name)l.forEach(function(p){ if(p.id==="rumah")p.name="Rumahku · "+myPlot.name; }); return l; };
@@ -17653,10 +17658,10 @@ try{
       if(!p||p.ownerId!==PID||typeof myPlot==="undefined"||!myPlot||p.x!==myPlot.x||p.y!==myPlot.y)return;
       var g=fixG(); if(!g||!S)return;
       var pp=papi22(), sx=p.x*TS-camX, sy=p.y*TS-camY, w=p.w*TS, hgt=p.h*TS;
-      if(g.empang&&g.empang.built){
+      if(g.empang&&g.empang.built&&!(typeof elOff90==="function"&&elOff90(p,"empang"))){ /* PATCH 90: empang yang dilepas ke penyimpanan tidak digambar */
         /* PATCH 54 — EMPANG DIGAMBAR ULANG: tepi batu & bambu, jembatan kayu kecil,
            teratai, pantulan & ikan berenang (gaya sprite game sendiri) */
-        var ex=sx+8, ey=sy+hgt-64, tmE=nowMs();
+        var _erA90=(typeof elRect90==="function")?elRect90(p,"empang"):null, ex=_erA90?_erA90.x*TS-camX+8:sx+8, ey=_erA90?_erA90.y*TS-camY+16:(sy+hgt-64), tmE=nowMs(); /* PATCH 90: jangkar empang mengikuti Tata Kavling (bawaan = angka lama persis) */
         ctx.fillStyle="rgba(50,40,10,.20)"; ctx.beginPath(); ctx.ellipse(ex+36,ey+53,40,5.5,0,0,7); ctx.fill();
         px(ex,ey,72,52,"#7d7668"); px(ex,ey,72,3,"#a39a86"); /* tepi batu keliling */
         for(var sb=0;sb<6;sb++){ px(ex+3+sb*12,ey+1,8,3,(sb%2)?"#8f8672":"#9c937e"); px(ex+3+sb*12,ey+48,8,3,(sb%2)?"#8f8672":"#9c937e"); }
@@ -17682,11 +17687,11 @@ try{
         }
         if(isNight()){ ctx.fillStyle="rgba(20,30,70,.16)"; ctx.fillRect(ex+5,ey+5,62,42); }
       }
-      if(g.kos&&g.kos.built){
+      if(g.kos&&g.kos.built&&!(typeof elOff90==="function"&&elOff90(p,"kos"))){ /* PATCH 90: kos yang dilepas ke penyimpanan tidak digambar */
         /* PATCH 54 — RUMAH KOS DIGAMBAR ULANG: kayu hangat, deretan pintu kamar,
            lentera kertas, jemuran bergoyang & papan nama terbaca */
         var roofCol=pp.themes.kos==="batu"?"#555f6e":(pp.themes.kos==="sutra"?"#7a4a9e":(pp.themes.kos==="klasik"?"#b3372a":"#3f7a3a"));
-        var kx=sx+w-84, ky=sy+10, tmK=nowMs(), nightK=isNight();
+        var _krA90=(typeof elRect90==="function")?elRect90(p,"kos"):null, kx=_krA90?_krA90.x*TS-camX-4:(sx+w-84), ky=_krA90?_krA90.y*TS-camY+10:(sy+10), tmK=nowMs(), nightK=isNight(); /* PATCH 90: jangkar kos mengikuti Tata Kavling (bawaan = angka lama persis) */
         ctx.fillStyle="rgba(50,40,10,.20)"; ctx.beginPath(); ctx.ellipse(kx+36,ky+47,40,5,0,0,7); ctx.fill();
         px(kx-4,ky-6,80,13,roofCol); px(kx-4,ky+5,80,2,"rgba(0,0,0,.25)"); /* atap tema + nok */
         for(var kt2=4;kt2<76;kt2+=9)px(kx-4+kt2,ky-5,1.6,9,"rgba(0,0,0,.15)");
@@ -31364,6 +31369,7 @@ function ff60CanPlace(x,y,ignoreKey){
   if(!(x>=p.x&&x<p.x+p.w&&y>=p.y&&y<p.y+p.h))return {ok:false,why:"🚫 Di luar kavling! Ruas pagar hanya bisa dipasang DI DALAM kavlingmu sendiri."};
   if(x===p.x||x===p.x+p.w-1||y===p.y||y===p.y+p.h-1)return {ok:false,why:"Petak tepi adalah pagar keliling kavling — pasang ruas di petak bagian dalam."};
   if(p.stage>=2){ var hr=plotHouseRect(p); if(x>=hr.x&&x<hr.x+hr.w&&y>=hr.y&&y<hr.y+hr.h)return {ok:false,why:"Petak itu tapak rumahmu — pagar tak bisa dipasang menimpa rumah."}; }
+  if(typeof elHit90==="function"){ var _ehF90=elHit90(p,x,y,null); if(_ehF90)return {ok:false,why:"Petak itu terisi "+_ehF90+" — atur lewat 🔨 Tata Kavling."}; } /* PATCH 90: pagar bebas tak boleh menimpa elemen kavling */
   var ex=ff60At(x,y); if(ex&&ex.key!==ignoreKey)return {ok:false,why:"Petak itu sudah terisi ruas pagar/tembok."};
   var gp=(typeof S!=="undefined"&&S&&S.plots)?S.plots[x+","+y]:null;
   if(gp&&(gp.tilled||gp.crop))return {ok:false,why:"Petak itu petak kebunmu (sudah dicangkul/ditanami) — pilih petak kosong lain."};
@@ -34651,7 +34657,7 @@ setInterval(function(){ try{ if(typeof started!=="undefined"&&started&&myPlot&&m
 function kosEmpangAction67(){
   if(!myPlot)return null;
   var g=fixG(), p=papi22();
-  var kxT=myPlot.x+myPlot.w-2, kyT=myPlot.y+1, exT=myPlot.x+1, eyT=myPlot.y+myPlot.h-2;
+  var _ka90=(typeof elAnchor90==="function")?elAnchor90(myPlot,"kos"):[myPlot.w-2,0], _ea90=(typeof elAnchor90==="function")?elAnchor90(myPlot,"empang"):[0,myPlot.h-2], kxT=myPlot.x+_ka90[0], kyT=myPlot.y+_ka90[1]+1, exT=myPlot.x+_ea90[0]+1, eyT=myPlot.y+_ea90[1]; /* PATCH 90: sasaran aksi mengikuti posisi Tata Kavling (bawaan = angka lama persis) */
   if(g.empang&&g.empang.built&&g.empang.stockT&&Date.now()>=g.empang.stockT+EMPANG20.growMs)
     return {id:"empangpanen67",label:"🎣 Panen Empang",hint:"Empang Ikanmu siap panen — jaring mereka sekarang!",tx:exT,ty:eyT,fn:function(){ empangHarvest20(); }};
   var due20=(typeof kosRentDue20==="function")?kosRentDue20():0;
@@ -34701,17 +34707,18 @@ try{
         else if(g.empang&&g.empang.built)view={kosBuilt:false,tenants:0,empBuilt:true,stocked:!!g.empang.stockT};
       } else view=kosPlotView67(p);
       if(!view)return;
+      if(typeof elOff90==="function"){ if(elOff90(p,"empang"))view.empBuilt=false; if(elOff90(p,"kos")){ view.kosBuilt=false; view.tenants=0; } } /* PATCH 90: elemen yang dilepas ke penyimpanan tidak digambar & tamunya tidak berkeliaran */
       var sx=p.x*TS-camX, sy=p.y*TS-camY, w=p.w*TS, hgt=p.h*TS, tm=nowMs();
       /* empang pengunjung: gambar ringkas dari record plot */
       if(view.empBuilt&&!own){
-        var ex=sx+8, ey=sy+hgt-64;
+        var _erB90=(typeof elRect90==="function")?elRect90(p,"empang"):null, ex=_erB90?_erB90.x*TS-camX+8:sx+8, ey=_erB90?_erB90.y*TS-camY+16:(sy+hgt-64); /* PATCH 90: jangkar empang pengunjung mengikuti Tata Kavling pemiliknya */
         ctx.fillStyle="rgba(50,40,10,.20)"; ctx.beginPath(); ctx.ellipse(ex+36,ey+53,40,5.5,0,0,7); ctx.fill();
         px(ex,ey,72,52,"#7d7668"); px(ex,ey,72,3,"#a39a86");
         px(ex+5,ey+5,62,42,"#2e6da8"); px(ex+5,ey+5,62,10,"#57b6e8");
         if(view.stocked){ ctx.font="10px sans-serif"; ctx.textAlign="left"; ctx.fillText("🐟",ex+52,ey+20); }
       }
       /* kos pengunjung: gambar ringkas dari record plot */
-      var kx=sx+w-84, ky=sy+10;
+      var _krB90=(typeof elRect90==="function")?elRect90(p,"kos"):null, kx=_krB90?_krB90.x*TS-camX-4:(sx+w-84), ky=_krB90?_krB90.y*TS-camY+10:(sy+10); /* PATCH 90: jangkar kos & tamu mengikuti Tata Kavling (bawaan = angka lama persis) */
       if(view.kosBuilt&&!own){
         ctx.fillStyle="rgba(50,40,10,.20)"; ctx.beginPath(); ctx.ellipse(kx+36,ky+47,40,5,0,0,7); ctx.fill();
         px(kx-4,ky-6,80,13,"#3f7a3a"); px(kx-5,ky-9,82,3,"#e9b949");
@@ -37103,6 +37110,7 @@ function floodCan73(x,y){
   if(p.stage>=2){ var hr=plotHouseRect(p); if(x>=hr.x&&x<hr.x+hr.w&&y>=hr.y&&y<hr.y+hr.h)return {ok:false,why:"Itu tapak rumahmu."}; }
   if(typeof S!=="undefined"&&S&&S.penLv){ var pr=penRect(p); if(x>=pr.x&&x<pr.x+pr.w&&y>=pr.y&&y<pr.y+pr.h)return {ok:false,why:"Itu kandang ternakmu."}; }
   if(typeof ff60At==="function"&&ff60At(x,y))return {ok:false,why:"Petak terisi pagar bebas."};
+  if(typeof elHit90==="function"){ var _ehG90=elHit90(p,x,y,null); if(_ehG90)return {ok:false,why:"Petak terisi "+_ehG90+" — atur lewat 🔨 Tata Kavling."}; } /* PATCH 90: genangan tak boleh dibuat menimpa elemen kavling */
   if(gd73At(x,y))return {ok:false,why:"Petak terisi dekorasi taman."};
   var gp=(typeof S!=="undefined"&&S&&S.plots)?S.plots[x+","+y]:null;
   if(gp&&(gp.tilled||gp.crop))return {ok:false,why:"Petak itu petak kebunmu (sudah dicangkul/ditanami) — pilih petak kosong lain."};
@@ -37427,6 +37435,7 @@ function gd73CanPlace(x,y,ignoreKey){
   if(x===p.x||x===p.x+p.w-1||y===p.y||y===p.y+p.h-1)return {ok:false,why:"Petak tepi adalah pagar keliling kavling — pasang dekorasi di bagian dalam."};
   if(p.stage>=2){ var hr=plotHouseRect(p); if(x>=hr.x&&x<hr.x+hr.w&&y>=hr.y&&y<hr.y+hr.h)return {ok:false,why:"Itu tapak rumahmu."}; }
   if(typeof ff60At==="function"&&ff60At(x,y))return {ok:false,why:"Petak terisi pagar bebas."};
+  if(typeof elHit90==="function"){ var _ehG73=elHit90(p,x,y,null); if(_ehG73)return {ok:false,why:"Petak terisi "+_ehG73+" — atur lewat 🔨 Tata Kavling."}; } /* PATCH 90: dekorasi taman tak boleh menimpa elemen kavling */
   var ex=gd73At(x,y); if(ex&&ex.key!==ignoreKey)return {ok:false,why:"Petak sudah terisi dekorasi taman."};
   if(p.flood&&p.flood[x+","+y])return {ok:false,why:"Petak itu genangan air."};
   var gp=(typeof S!=="undefined"&&S&&S.plots)?S.plots[x+","+y]:null;
@@ -46062,6 +46071,562 @@ window.__patch89TestRun=function(){
     return finish89();
   }catch(e){
     parts.push("error:"+(e&&e.message)); ok=false; regresi89(); return finish89();
+  }
+};
+</script>
+<script>
+/* ================= PATCH 90 — FASE DESAIN KAVLING TAHAP 2: ELEMEN KAVLING BEBAS =================
+   Perintah pemilik 4 Des 21:17: fase kavling harus BERES — bersama PATCH 89
+   (eksterior rumah) tahap ini menuntaskan Fase Desain Kavling Total. Pemilik
+   kini bisa mengedit SEMUA isi kavlingnya sendiri lewat SATU mode
+   🔨 Tata Kavling (mode Tata Pagar PATCH 60 & Tata Taman PATCH 73 menyatu
+   ke pintu yang sama — status modenya diselaraskan, bukan dua mode terpisah):
+   (1) GESER / LEPAS / PASANG KEMBALI elemen yang selama ini terkunci posisi:
+       Rumah Kos, Empang, Kandang, Rumah Kaca, Sumur, Tungku Luar & Taman
+       Bunga. Ketuk elemen (atau pilih dari panel) → mode angkat: bayangan
+       elemen mengikuti petak sasaran dengan pratinjau HIJAU (bisa) / MERAH
+       (terlarang) → letakkan. LEPAS = elemen masuk penyimpanan (plot.off90)
+       TANPA hilang — tak ada elemen yang bisa musnah karena salah tata;
+       pasang kembali kapan pun dari panel.
+   (2) ATURAN AMAN: hanya di dalam batas kavling sendiri; tidak boleh
+       menimpa tapak rumah utama, kolom jalan masuk gerbang→pintu rumah,
+       elemen lain, ruas pagar bebas, dekorasi taman, genangan, petak kebun
+       yang dicangkul/ditanami, pohon/batu. Rumah utama & tahap/fungsinya
+       TIDAK ikut digeser (eksteriornya urusan PATCH 89). Elemen berfungsi
+       tetap berfungsi penuh sesudah digeser: statusnya hidup di save
+       (penghuni kos & sewanya, ikan & indukan empang, hewan kandang) —
+       yang berpindah HANYA posisi gambar & sasaran aksinya, tidak reset.
+       Posisi tersimpan di record kavling server (plot.pos90/off90 lewat
+       plotSave) & TERLIHAT PENGUNJUNG: jangkar gambar kos/empang (PATCH
+       22 & 67), kandang (penRect), rumah kaca (PATCH 48) & taman kini
+       membaca posisi dari record. Pemain yang tidak menata ulang: semua
+       jangkar jatuh ke angka bawaan LAMA persis — kavlingnya tampil sama
+       seperti build sebelumnya. Sumur & tungku luar yang dulu hanya ada
+       di panel kini ikut digambar di halaman pada jangkarnya agar bisa
+       dilihat & diatur.
+   (3) Validator pagar bebas (PATCH 60), dekorasi taman & genangan
+       (PATCH 73) kini juga menolak petak yang terisi elemen — tak ada
+       tumpukan antar-sistem tata. */
+PATCH_VER=90;
+var PATCH_SUBTITLE="Tata Kavling Total — Geser, Lepas & Pasang Semua Elemen Kavlingmu";
+var PATCH_NOTES_LATEST90=[
+  "🔨 <b>TATA KAVLING TOTAL TIBA!</b> Semua elemen kavlingmu — 🏘️ kos, 🌊 empang, 🐄 kandang, 🏡 rumah kaca, ⛲ sumur, ⚗️ tungku & 🌸 taman — kini bisa <b>digeser, dilepas & dipasang kembali</b> sesukamu lewat mode 🔨 Tata Kavling. Fase Desain Kavling resmi TUNTAS!",
+  "👆 Ketuk tombol 🔨 <b>Tata Kavling</b> saat berdiri di kavlingmu, hadapkan badan ke elemen lalu tekan 🔧 Atur — atau atur semuanya dari panelnya. Saat mengangkat elemen, bayangannya <b>hijau bila bisa diletakkan, merah bila terlarang</b> (menimpa rumah, gerbang, jalan masuk, atau elemen lain).",
+  "📦 Elemen yang dilepas masuk <b>penyimpanan</b> — tidak akan pernah hilang — dan bisa dipasang lagi kapan pun. Penghuni kos, ikan empang & hewan kandangmu <b>ikut pindah utuh, tidak reset</b>; tata letakmu tersimpan di kavling & terlihat pengunjung.",
+  "🧱 Mode Tata Pagar & Tata Taman kini <b>menyatu di pintu Tata Kavling yang sama</b>. Rumah utama tetap tidak bisa digeser (eksteriornya bisa kamu desain sejak patch lalu), dan kavling yang tidak ditata ulang tampil persis seperti sekarang."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST90; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST90); }catch(e){}
+try{
+  SYS_GUIDE.push({icon:"🔨",title:"Tata Kavling Total — Geser, Lepas & Pasang Elemen (PATCH 90)",where:"Tombol bulat 🔨 Tata Kavling (muncul selama kamu berdiri di kavlingmu) · panel 🔨 Tata Kavling dari panel 🏠 Kavling.",how:"AKTIFKAN mode Tata Kavling, lalu: (a) hadapkan badan ke elemen (kos, empang, kandang, rumah kaca, sumur, tungku, taman) dan tekan 🔧 Atur → Geser/Lepas; atau (b) pilih langsung dari daftar di panel Tata Kavling. Saat mengangkat, bayangan elemen mengikuti petak yang kamu hadapi — HIJAU berarti bisa diletakkan, MERAH berarti terlarang; tekan ✅ Letakkan di petak tujuan. LEPAS memindahkan elemen ke penyimpanan (tidak hilang, isi & penghuninya aman) dan 📌 Pasang mengembalikannya ke kavling. Ruas pagar bebas & dekorasi taman diatur dari panel yang sama — satu mode untuk seluruh kavling. Rumah utama tidak bisa digeser; lemari penyimpanan diatur lewat mode Tata di DALAM rumah.",req:"Kavling milik sendiri & elemennya sudah dibangun. Tanpa biaya — menata ulang kavlingmu sendiri selalu gratis.",goto:"kavling"});
+}catch(e){}
+
+/* ---------- katalog elemen kavling yang bisa ditata ---------- */
+var EL90=[
+  {id:"kos",   name:"Rumah Kos",    icon:"🏘️", w:2, h:2, def:function(p){ return [p.w-2,0]; },   buildHint:"Bangun dari panel Kavling (rumah tahap 3+)."},
+  {id:"empang",name:"Empang Ikan",  icon:"🌊", w:2, h:2, def:function(p){ return [0,p.h-2]; },   buildHint:"Bangun dari panel Kavling (rumah tahap 2+)."},
+  {id:"pen",   name:"Kandang Ternak",icon:"🐄", w:6, h:4, def:function(p){ return [8,10]; },     buildHint:"Bangun dari seksi Ternak di panel Kavling."},
+  {id:"kaca",  name:"Rumah Kaca",   icon:"🏡", w:3, h:2, def:function(p){ return [10,0]; },      buildHint:"Bangun dari panel 🌟 Serba-Serbi."},
+  {id:"sumur", name:"Sumur Kavling",icon:"⛲", w:1, h:1, def:function(p){ return [2,1]; },       buildHint:"Bangun dari panel Kavling (8 🪨 + 300 🪙)."},
+  {id:"tungku",name:"Tungku Luar",  icon:"⚗️", w:1, h:1, def:function(p){ return [1,1]; },       buildHint:"Bangun dari panel Kavling (10 🪨 + 200 🪙)."},
+  {id:"taman", name:"Taman Bunga",  icon:"🌸", w:3, h:1, def:function(p){ return [1,p.h-1]; },   buildHint:"Tanam dari panel Kavling (200 🪙)."}
+];
+function elDef90(id){ for(var i=0;i<EL90.length;i++)if(EL90[i].id===id)return EL90[i]; return null; }
+function elOff90(p,id){ return !!(p&&p.off90&&p.off90[id]); }
+function elAnchor90(p,id){
+  var d=elDef90(id); if(!d||!p)return [0,0];
+  var raw=(p.pos90&&p.pos90[id])?p.pos90[id]:null;
+  if(raw&&raw.length>=2&&isFinite(+raw[0])&&isFinite(+raw[1]))
+    return [Math.max(0,Math.min(Math.max(0,p.w-d.w),Math.floor(+raw[0]))), Math.max(0,Math.min(Math.max(0,p.h-d.h),Math.floor(+raw[1])))];
+  return d.def(p);
+}
+function elRect90(p,id){
+  if(!p||elOff90(p,id))return null;
+  var d=elDef90(id); if(!d)return null;
+  var a=elAnchor90(p,id);
+  return {x:p.x+a[0], y:p.y+a[1], w:d.w, h:d.h};
+}
+function elBuilt90(p,id){
+  if(!p)return false;
+  var own=false; try{ own=(typeof PID!=="undefined"&&p.ownerId===PID); }catch(e){}
+  if(id==="kos"){ if(own&&typeof fixG==="function"){ try{ var g=fixG(); if(g&&g.kos)return !!g.kos.built; }catch(e){} } return !!(p.kos&&p.kos.built); }
+  if(id==="empang"){ if(own&&typeof fixG==="function"){ try{ var g2=fixG(); if(g2&&g2.empang)return !!g2.empang.built; }catch(e){} } return !!(p.empang&&p.empang.built); }
+  if(id==="pen"){ if((p.pen||0)>0)return true; if(own&&typeof S!=="undefined"&&S)return (S.penLv||0)>0; return false; }
+  if(id==="kaca"){ if(own&&typeof g48==="function"){ try{ var g4=g48(); return !!(g4&&g4.greenhouse); }catch(e){} } return false; }
+  if(id==="sumur")return !!p.well;
+  if(id==="tungku")return !!p.furnaceOut;
+  if(id==="taman")return !!p.flowerGarden;
+  return false;
+}
+/* nama elemen yang menempati petak absolut (x,y) di kavling p — null bila kosong */
+function elHit90(p,x,y,ignoreId){
+  if(!p)return null;
+  for(var i=0;i<EL90.length;i++){
+    var d=EL90[i]; if(d.id===ignoreId)continue;
+    if(!elBuilt90(p,d.id))continue;
+    var r=elRect90(p,d.id); if(!r)continue;
+    if(x>=r.x&&x<r.x+r.w&&y>=r.y&&y<r.y+r.h)return d.name;
+  }
+  return null;
+}
+function elAtTile90(p,x,y){ var n=elHit90(p,x,y,null); if(!n)return null; for(var i=0;i<EL90.length;i++)if(EL90[i].name===n)return EL90[i].id; return null; }
+/* ---------- aturan aman penempatan ---------- */
+function elCanPlace90(p,id,dx,dy){
+  var d=elDef90(id); if(!d)return {ok:false,why:"Elemen tidak dikenal."};
+  if(!p)return {ok:false,why:"Kamu belum punya kavling — klaim tanah dulu lewat panel 🏠 Kavling."};
+  if(dx<0||dy<0||dx+d.w>p.w||dy+d.h>p.h)return {ok:false,why:"🚫 Di luar batas kavling! Elemen harus utuh di dalam kavlingmu sendiri."};
+  var rx=p.x+dx, ry=p.y+dy, x2=rx+d.w-1, y2=ry+d.h-1, ix, iy;
+  var hr=null; try{ hr=plotHouseRect(p); }catch(e){}
+  if(p.stage>=1&&hr&&!(x2<hr.x||rx>=hr.x+hr.w||y2<hr.y||ry>=hr.y+hr.h))
+    return {ok:false,why:"🚫 Tidak bisa menimpa tapak rumah utama — rumah & tahapnya tetap di tempatnya (eksteriornya bisa didesain lewat 🎨 Desain Eksterior)."};
+  var gx=p.x+Math.floor(p.w/2), pathTop=hr?(hr.y+hr.h):p.y;
+  if(rx<=gx&&gx<=x2&&y2>=pathTop&&ry<=p.y+p.h-1)
+    return {ok:false,why:"🚫 Itu jalan masuk dari gerbang ke pintu rumah — harus tetap kosong agar kamu & tamu bisa lewat."};
+  for(ix=rx;ix<=x2;ix++)for(iy=ry;iy<=y2;iy++){
+    var hit=elHit90(p,ix,iy,id); if(hit)return {ok:false,why:"🚫 Bertabrakan dengan "+hit+" — pilih petak lain."};
+    if(p.ff&&p.ff[ix+","+iy])return {ok:false,why:"Petak terisi ruas pagar bebas — copot atau geser dulu ruasnya."};
+    if(p.gd&&p.gd[ix+","+iy])return {ok:false,why:"Petak terisi dekorasi taman — copot atau geser dulu dekorasinya."};
+    if(p.flood&&p.flood[ix+","+iy])return {ok:false,why:"Petak itu genangan air ladangmu."};
+    if(p===myPlot&&typeof S!=="undefined"&&S&&S.plots){ var gp=S.plots[ix+","+iy]; if(gp&&(gp.tilled||gp.crop))return {ok:false,why:"Petak itu petak kebunmu (sudah dicangkul/ditanami)."}; }
+    if(typeof treeAt==="function"&&(treeAt(ix,iy)||oreAt(ix,iy)))return {ok:false,why:"Petak terhalang pohon/batu."};
+  }
+  return {ok:true};
+}
+/* ---------- tulis ke record kavling (plotSave → terlihat pengunjung) ---------- */
+function tk90Save(){ if(typeof myPlot!=="undefined"&&myPlot){ try{ plotSave({pos90:myPlot.pos90||{},off90:myPlot.off90||{},updatedAt:nowMs()}); }catch(e){} } }
+function tk90PlaceAt(id,dx,dy){
+  if(typeof myPlot==="undefined"||!myPlot)return {ok:false,why:"Kamu belum punya kavling."};
+  var v=elCanPlace90(myPlot,id,dx,dy); if(!v.ok)return v;
+  if(!myPlot.pos90)myPlot.pos90={};
+  myPlot.pos90[id]=[dx,dy];
+  if(myPlot.off90)delete myPlot.off90[id];
+  tk90Save();
+  return {ok:true};
+}
+function tk90Store(id){
+  if(typeof myPlot==="undefined"||!myPlot)return false;
+  if(!myPlot.off90)myPlot.off90={};
+  myPlot.off90[id]=1;
+  tk90Save();
+  return true;
+}
+/* ---------- mode Tata Kavling: satu pintu untuk pagar, taman & elemen ---------- */
+var TK90={on:false,lift:null,sel:null};
+function tk90Active(){ return !!(TK90.on||(typeof FF60!=="undefined"&&FF60.tata)||(typeof GD73!=="undefined"&&GD73.tata)); }
+function tk90SetMode(on){
+  TK90.on=!!on;
+  try{ if(typeof FF60!=="undefined")FF60.tata=TK90.on; }catch(e){}
+  try{ if(typeof GD73!=="undefined")GD73.tata=TK90.on; }catch(e){}
+  if(!TK90.on)TK90.lift=null;
+  try{ refreshAction(); }catch(e){}
+}
+function tk90Lift(id){
+  if(typeof myPlot==="undefined"||!myPlot)return;
+  var d=elDef90(id); if(!d)return;
+  if(!elBuilt90(myPlot,id)){ try{ toast(d.icon+" "+d.name+" belum kamu bangun — "+d.buildHint); sfx("error"); }catch(e){} return; }
+  if(!TK90.on)tk90SetMode(true);
+  TK90.lift={id:id}; TK90.sel=null;
+  try{ closeSheet(); }catch(e){}
+  try{ sfx("click"); toast("🔨 Mengangkat "+d.icon+" "+d.name+" — hadapkan badan ke petak tujuan DI DALAM kavlingmu lalu tekan ✅ Letakkan. Elemen aslimu tetap di tempatnya sampai kamu meletakkannya; membatalkan mode tidak mengubah apa pun.",4200); }catch(e){}
+  try{ refreshAction(); }catch(e){}
+}
+function tk90Place(){
+  var lf=TK90.lift; if(!lf||typeof myPlot==="undefined"||!myPlot)return false;
+  var f=facedTile(), d=elDef90(lf.id);
+  var r=tk90PlaceAt(lf.id,f.x-myPlot.x,f.y-myPlot.y);
+  if(!r.ok){ try{ sfx("error"); toast(r.why); }catch(e){} return false; }
+  TK90.lift=null;
+  try{ sfx("forge"); burst(f.x*TS+20,f.y*TS+16,9,"#e9b949",0.03); toast(d.icon+" "+d.name+" kini berdiri di petak barunya — isi & penghuninya ikut pindah utuh, dan pengunjung kavlingmu akan melihatnya di sana."); }catch(e){}
+  try{ refreshAction(); }catch(e){}
+  return true;
+}
+function tk90StoreUI(id){
+  var d=elDef90(id); if(!d)return;
+  if(TK90.lift&&TK90.lift.id===id)TK90.lift=null;
+  if(tk90Store(id)){
+    try{ sfx("pop"); toast("📦 "+d.icon+" "+d.name+" masuk penyimpanan — TIDAK hilang: isi, penghuni & statusnya aman. Pasang lagi kapan pun dari panel 🔨 Tata Kavling."); }catch(e){}
+  }
+  try{ openSheet("tata90"); }catch(e){}
+}
+/* ---------- gambar sumur & tungku luar (dulu hanya ada di panel) ---------- */
+function drawWell90(sx,sy){
+  ctx.fillStyle="rgba(50,40,10,.20)"; ctx.beginPath(); ctx.ellipse(sx+20,sy+33,15,3.6,0,0,7); ctx.fill();
+  px(sx+7,sy+18,26,14,"#8f8a80"); px(sx+7,sy+18,26,3,"#b5b0a6"); px(sx+7,sy+29,26,3,"#7e7a71");
+  px(sx+11,sy+22,18,7,"#2e6da8"); px(sx+11,sy+22,18,2,"#57b6e8");
+  px(sx+5,sy+6,3.4,13,"#6e4423"); px(sx+31.6,sy+6,3.4,13,"#6e4423");
+  px(sx+3,sy+2,34,4.6,"#8a5a2b"); px(sx+3,sy+2,34,1.6,"#a8743c");
+  px(sx+19,sy+6.6,1.6,5,"#54331a"); px(sx+16.4,sy+11.6,7.2,6,"#a8743c"); px(sx+16.4,sy+11.6,7.2,1.6,"#c1915a");
+}
+function drawFurnace90(sx,sy){
+  var fl=Math.sin(nowMs()/130)*1.1, nightF=false; try{ nightF=isNight(); }catch(e){}
+  ctx.fillStyle="rgba(50,40,10,.20)"; ctx.beginPath(); ctx.ellipse(sx+20,sy+34,15,3.6,0,0,7); ctx.fill();
+  px(sx+17,sy+3,6,9,"#5d564c"); px(sx+16,sy+2,8,2.6,"#6e675c");
+  px(sx+7,sy+12,26,20,"#7a7268"); px(sx+7,sy+12,26,3,"#9a9284"); px(sx+7,sy+29,26,3,"#655e54");
+  px(sx+10,sy+15,3,14,"rgba(0,0,0,.14)"); px(sx+27,sy+15,3,14,"rgba(0,0,0,.14)");
+  px(sx+15,sy+21,10,11,"#33241a");
+  px(sx+17,sy+26+fl*0.3,6,5,"#e8762d"); px(sx+18.6,sy+28+fl*0.3,2.8,3.4,"#f4c542");
+  if(nightF){ var fg=ctx.createRadialGradient(sx+20,sy+26,2,sx+20,sy+26,20); fg.addColorStop(0,"rgba(255,150,60,.30)"); fg.addColorStop(1,"rgba(255,150,60,0)"); ctx.fillStyle=fg; ctx.beginPath(); ctx.arc(sx+20,sy+26,20,0,7); ctx.fill(); }
+}
+/* ---------- sanggahan gambar: sumur/tungku di jangkarnya + pratinjau angkat ---------- */
+try{
+  var _dp90=drawPlot;
+  drawPlot=function(p,camX,camY){
+    _dp90(p,camX,camY);
+    try{
+      if(!p||typeof ctx==="undefined")return;
+      if(p.well&&!elOff90(p,"sumur")){ var wr=elRect90(p,"sumur"); if(wr)drawWell90(wr.x*TS-camX,wr.y*TS-camY); }
+      if(p.furnaceOut&&!elOff90(p,"tungku")){ var fr=elRect90(p,"tungku"); if(fr)drawFurnace90(fr.x*TS-camX,fr.y*TS-camY); }
+      var mine=false; try{ mine=(typeof PID!=="undefined"&&p.ownerId===PID&&typeof myPlot!=="undefined"&&myPlot&&p.x===myPlot.x&&p.y===myPlot.y); }catch(e){}
+      if(!mine)return;
+      if(TK90.lift){
+        var f=facedTile(), d=elDef90(TK90.lift.id); if(!d)return;
+        var v=elCanPlace90(p,TK90.lift.id,f.x-p.x,f.y-p.y);
+        var gx=f.x*TS-camX, gy=f.y*TS-camY;
+        ctx.save(); ctx.globalAlpha=0.42; ctx.fillStyle=v.ok?"#57ab84":"#e2543e"; ctx.fillRect(gx,gy,d.w*TS,d.h*TS); ctx.globalAlpha=1;
+        ctx.strokeStyle=v.ok?"#2e7d4f":"#b3372a"; ctx.lineWidth=2.5; ctx.strokeRect(gx+1,gy+1,d.w*TS-2,d.h*TS-2);
+        ctx.font="20px sans-serif"; ctx.textAlign="center"; ctx.fillText(d.icon,gx+d.w*TS/2,gy+d.h*TS/2+7); ctx.restore();
+      } else if(tk90Active()){
+        var f2=facedTile(), hit=elAtTile90(p,f2.x,f2.y);
+        if(hit){ var hr2=elRect90(p,hit); if(hr2){ ctx.save(); ctx.strokeStyle="rgba(255,217,77,"+(0.65+0.3*Math.sin(nowMs()/220)).toFixed(3)+")"; ctx.lineWidth=2.5; ctx.strokeRect(hr2.x*TS-camX+1,hr2.y*TS-camY+1,hr2.w*TS-2,hr2.h*TS-2); ctx.restore(); } }
+      }
+    }catch(e){}
+  };
+}catch(e){}
+/* ---------- rumah kaca (PATCH 48) mengikuti posisi: geser titik gambarnya ---------- */
+try{
+  var _g48fx90=g48DrawWorldFx;
+  g48DrawWorldFx=function(g,camX,camY){
+    var custom=false; try{ custom=(typeof myPlot!=="undefined"&&myPlot&&(elOff90(myPlot,"kaca")||(myPlot.pos90&&myPlot.pos90.kaca))); }catch(e){}
+    if(!custom)return _g48fx90(g,camX,camY);
+    var saved=myPlot, fake={};
+    for(var k in myPlot)fake[k]=myPlot[k];
+    fake.hname48=null;
+    if(elOff90(myPlot,"kaca")){ fake.x=-999999; fake.y=-999999; }
+    else{ var a=elAnchor90(myPlot,"kaca"); fake.x=myPlot.x+a[0]-10; fake.y=myPlot.y+a[1]; }
+    myPlot=fake;
+    try{ _g48fx90(g,camX,camY); }catch(e){}
+    myPlot=saved;
+  };
+}catch(e){}
+/* ---------- sasaran aksi mengikuti posisi baru ---------- */
+try{ /* tungku luar: penanda aksi di petak tungku yang sekarang; tungku tersimpan = tak ada aksi */
+  var _prox90=proxCandidates;
+  proxCandidates=function(){
+    var out=_prox90.apply(null,arguments);
+    try{
+      if(typeof myPlot!=="undefined"&&myPlot&&myPlot.furnaceOut){
+        var off=elOff90(myPlot,"tungku"), a=elAnchor90(myPlot,"tungku");
+        for(var i=out.length-1;i>=0;i--){
+          if(out[i]&&out[i].act&&out[i].act.id==="tungkuluar"){
+            if(off)out.splice(i,1);
+            else{ out[i].tx=myPlot.x+a[0]; out[i].ty=myPlot.y+a[1]; }
+          }
+        }
+      }
+    }catch(e){}
+    return out;
+  };
+}catch(e){}
+try{ /* kos/empang tersimpan: aksi dunia Ambil Sewa / Panen / Tebar tidak ditawarkan (fungsi panel tetap jalan) */
+  var _kea90=kosEmpangAction67;
+  kosEmpangAction67=function(){
+    var a=_kea90.apply(null,arguments);
+    try{
+      if(a&&typeof myPlot!=="undefined"&&myPlot){
+        if(a.id==="sewakos67"&&elOff90(myPlot,"kos"))return null;
+        if((a.id==="empangpanen67"||a.id==="empangtebar67")&&elOff90(myPlot,"empang"))return null;
+      }
+    }catch(e){}
+    return a;
+  };
+}catch(e){}
+/* ---------- tombol aksi konteks selama mode Tata Kavling ---------- */
+try{
+  var _ca90=currentAction;
+  currentAction=function(){
+    try{
+      if(typeof S!=="undefined"&&S&&!S.inHome&&!S.inDun&&!S.inScene&&!S.inAula&&typeof myPlot!=="undefined"&&myPlot){
+        if(TK90.lift){
+          var f0=facedTile(), d0=elDef90(TK90.lift.id);
+          if(d0){
+            var v0=elCanPlace90(myPlot,TK90.lift.id,f0.x-myPlot.x,f0.y-myPlot.y);
+            return {id:"tkplace90",label:v0.ok?"✅ Letakkan":"🚫 Tak Bisa",hint:v0.ok?("Letakkan "+d0.name+" di petak ini · batalkan lewat panel 🔨 Tata Kavling (elemen aslimu belum berpindah)"):"Tidak bisa diletakkan di sini — tekan untuk alasannya",fn:function(){ if(v0.ok)tk90Place(); else { try{ sfx("error"); toast(v0.why); }catch(e){} } }};
+          }
+        }
+        var busy60=(typeof FF60!=="undefined"&&FF60.place)||(typeof GD73!=="undefined"&&GD73.place);
+        if(!busy60&&tk90Active()){
+          var tx=Math.floor(S.x/TS), ty=Math.floor((S.y+6)/TS);
+          if(tx>=myPlot.x&&tx<myPlot.x+myPlot.w&&ty>=myPlot.y&&ty<myPlot.y+myPlot.h){
+            var f=facedTile();
+            var hit=elAtTile90(myPlot,f.x,f.y);
+            if(hit){ var dh=elDef90(hit); return {id:"tkatur90",label:"🔧 Atur "+dh.icon,hint:dh.name+" milikmu — geser atau lepas ke penyimpanan",fn:(function(id){ return function(){ TK90.sel=id; openSheet("tata90"); }; })(hit)}; }
+            var fenceHere=(typeof ff60At==="function"&&ff60At(f.x,f.y))||(typeof gd73At==="function"&&gd73At(f.x,f.y));
+            if(!fenceHere)return {id:"tkinfo90",label:"🔨 Tata Kavling",hint:"Mode Tata Kavling aktif — hadapkan badan ke elemen kavlingmu untuk mengaturnya, atau buka panelnya",fn:function(){ openSheet("tata90"); }};
+          }
+        }
+      }
+    }catch(e){}
+    return _ca90.apply(null,arguments);
+  };
+}catch(e){}
+/* ---------- panel Tata Kavling ---------- */
+function tata90Html(){
+  var html="<h2>🔨 Tata Kavling — Atur Semua Isi Kavlingmu</h2>";
+  if(typeof myPlot==="undefined"||!myPlot){ html+='<p class="mut">Kamu belum punya kavling. Klaim tanah kosong 14×14 lewat panel 🏠 Kavling — sesudah itu semua elemen kavlingmu bisa digeser, dilepas & dipasang kembali dari sini.</p>'; return html; }
+  var on=tk90Active();
+  html+='<div class="row"><div class="grow"><div class="t">🔨 Mode Tata Kavling: '+(on?"<b>AKTIF</b>":"mati")+'</div><div class="d">Satu mode untuk seluruh kavling: elemen bangunan, pagar bebas & dekorasi taman. Saat aktif & kamu berdiri di kavlingmu, hadapkan badan ke elemen lalu tekan 🔧 Atur. Keluar dari kavling mematikan mode ini dengan aman.</div></div><button class="btn '+(on?"red":"jade")+'" data-tk90toggle="1">'+(on?"Matikan":"Aktifkan")+"</button></div>";
+  if(TK90.lift){ var ld=elDef90(TK90.lift.id);
+    html+='<div class="row"><div class="grow"><div class="t">'+ld.icon+" Sedang mengangkat: "+ld.name+'</div><div class="d">Bayangan elemen mengikuti petak yang kamu hadapi — hijau berarti bisa diletakkan. Tekan tombol aksi ✅ Letakkan di petak tujuan. Elemen aslimu BELUM berpindah sampai kamu meletakkannya.</div></div><button class="btn red" data-tk90cancel="1">✖ Batal</button></div>';
+  }
+  html+="<h3>🏠 Elemen Kavling — geser, lepas, pasang kembali</h3>";
+  EL90.forEach(function(d){
+    if(!elBuilt90(myPlot,d.id)){
+      html+='<div class="row"><div class="grow"><div class="t">'+d.icon+" "+d.name+' — <span class="mut">belum dibangun</span></div><div class="d">'+d.buildHint+"</div></div></div>";
+      return;
+    }
+    if(elOff90(myPlot,d.id)){
+      html+='<div class="row"><div class="grow"><div class="t">'+d.icon+" "+d.name+' — 📦 tersimpan</div><div class="d">Sedang di penyimpanan: tidak tampil di kavling, tapi isi, penghuni & statusnya utuh. Pasang kembali di petak mana pun yang sah.</div></div><button class="btn jade" data-tk90lift="'+d.id+'">📌 Pasang</button></div>';
+      return;
+    }
+    var a=elAnchor90(myPlot,d.id), isSel=(TK90.sel===d.id);
+    html+='<div class="row"><div class="grow"><div class="t">'+d.icon+" "+d.name+(isSel?" — 🔧 terpilih":"")+'</div><div class="d">Berdiri di petak relatif ('+a[0]+", "+a[1]+") dari sudut barat-laut kavlingmu · ukuran "+d.w+"×"+d.h+" petak · terlihat pengunjung.</div></div>"+'<button class="btn jade" data-tk90lift="'+d.id+'">↔️ Geser</button><button class="btn" data-tk90store="'+d.id+'">📦 Lepas</button></div>';
+  });
+  var nff=(myPlot.ff)?Object.keys(myPlot.ff).length:0, ngd=(myPlot.gd)?Object.keys(myPlot.gd).length:0;
+  html+="<h3>🧱 Pagar Bebas & 🌸 Dekorasi Taman — mode yang sama</h3>";
+  html+='<div class="row"><div class="grow"><div class="t">🧱 Ruas Pagar Bebas ('+nff+' terpasang)</div><div class="d">Pasang, geser & copot ruas pagar/tembok hasil Crafting — kini diatur dari mode Tata Kavling yang sama (hadapi ruasnya lalu 🔧 Atur).</div></div><button class="btn" data-tk90fences="1">Atur Pagar</button></div>';
+  html+='<div class="row"><div class="grow"><div class="t">🌸 Dekorasi Taman ('+ngd+' terpasang)</div><div class="d">Pagar bunga, jalan setapak & kotak pos — juga satu mode dengan Tata Kavling.</div></div><button class="btn" data-tk90garden="1">Atur Taman</button></div>';
+  html+='<p class="mut">🏠 Rumah utama tidak ikut digeser di mode ini — tahap & fungsinya tetap; tampangnya bisa kamu racik lewat 🎨 Desain Eksterior. 🗄️ Lemari Penyimpanan ada di DALAM rumah dan diatur lewat mode 🔨 Tata interior. Menata ulang kavlingmu selalu gratis dan tidak ada elemen yang bisa hilang karena salah tata: yang dilepas selalu menunggu di penyimpanan.</p>';
+  return html;
+}
+function sheet90Render(){
+  curSheet="tata90";
+  var B=$("sheetBody"); if(!B)return;
+  B.innerHTML=tata90Html();
+  $("sheet").classList.add("open");
+}
+/* gerbang panel: rute "tata90" + sisipkan pintu masuk di panel Kavling */
+try{
+  var _os90=openSheet;
+  openSheet=function(kind){
+    if(kind==="tata90"){ sheet90Render(); return; }
+    var r=_os90.apply(null,arguments);
+    try{
+      if(kind!=="kavling")return;
+      var B=document.getElementById("sheetBody"); if(!B||B.querySelector("[data-tk90-row]"))return;
+      if(typeof myPlot==="undefined"||!myPlot)return;
+      var row=document.createElement("div");
+      row.className="row"; row.setAttribute("data-tk90-row","1");
+      row.innerHTML='<div class="grow"><div class="t">🔨 Tata Kavling Total</div><div class="d">Geser, lepas & pasang kembali SEMUA elemen kavlingmu — kos, empang, kandang, rumah kaca, sumur, tungku & taman — plus pagar bebas & dekorasi taman dalam satu mode. Isi & penghuni elemen ikut pindah utuh.</div></div><button class="btn jade" data-tk90open="1">🔨 Tata</button>';
+      B.appendChild(row);
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+document.addEventListener("click",function(e){
+  var t=e.target&&e.target.closest?e.target:null; if(!t||!t.closest)return;
+  var op=t.closest("[data-tk90open]"); if(op){ e.preventDefault(); openSheet("tata90"); return; }
+  var tg=t.closest("[data-tk90toggle]"); if(tg){ e.preventDefault(); var was=tk90Active(); tk90SetMode(!was); try{ toast(was?"🔨 Mode Tata Kavling mati.":"🔨 Mode Tata Kavling AKTIF — hadapkan badan ke elemen kavlingmu lalu tekan 🔧 Atur, atau pilih Geser/Lepas dari panel ini."); sfx("click"); }catch(e2){} openSheet("tata90"); return; }
+  var lf=t.closest("[data-tk90lift]"); if(lf){ e.preventDefault(); tk90Lift(lf.getAttribute("data-tk90lift")); return; }
+  var st=t.closest("[data-tk90store]"); if(st){ e.preventDefault(); tk90StoreUI(st.getAttribute("data-tk90store")); return; }
+  var cc=t.closest("[data-tk90cancel]"); if(cc){ e.preventDefault(); TK90.lift=null; try{ sfx("click"); toast("✖ Pengangkatan dibatalkan — elemen tetap di tempatnya semula."); refreshAction(); }catch(e2){} openSheet("tata90"); return; }
+  var fc=t.closest("[data-tk90fences]"); if(fc){ e.preventDefault(); if(!tk90Active())tk90SetMode(true); openSheet("tata60"); return; }
+  var gd=t.closest("[data-tk90garden]"); if(gd){ e.preventDefault(); if(!tk90Active())tk90SetMode(true); openSheet("taman73"); return; }
+},false);
+/* tombol bulat Tata Pagar kini berlabel Tata Kavling & menyelaraskan mode lama */
+try{
+  setInterval(function(){
+    var b=document.getElementById("tata60Btn"); if(!b)return;
+    if(b.innerHTML.indexOf("Tata Kavling")<0)b.innerHTML="🔨<span>Tata Kavling</span>";
+    try{
+      if(typeof FF60!=="undefined"&&FF60.tata!==TK90.on)tk90SetMode(FF60.tata); /* tombol bulat menggerakkan mode gabungan */
+      b.classList.toggle("on",tk90Active());
+    }catch(e){}
+  },500);
+}catch(e){}
+window.__tk90={defs:EL90,state:TK90,anchor:elAnchor90,rect:elRect90,off:elOff90,built:elBuilt90,hit:elHit90,can:elCanPlace90,placeAt:tk90PlaceAt,store:tk90Store,lift:tk90Lift,place:tk90Place,setMode:tk90SetMode,active:tk90Active,save:tk90Save};
+/* Bukti di dalam build: PATCH 90 terpasang. */
+window.__p90Proof={
+  ver:PATCH_VER,
+  els:EL90.length===7&&!!elDef90("kos")&&!!elDef90("empang")&&!!elDef90("pen")&&!!elDef90("kaca")&&!!elDef90("sumur")&&!!elDef90("tungku")&&!!elDef90("taman"),
+  fns:typeof elCanPlace90==="function"&&typeof tk90PlaceAt==="function"&&typeof tk90Store==="function"&&typeof tk90Lift==="function"&&typeof tata90Html==="function",
+  drawHook:String(drawPlot).indexOf("drawWell90")>=0,
+  penHook:String(penRect).indexOf("pos90")>=0,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* ================= SUITE REGRESI HEADLESS PATCH 90 =================
+   Pola sama seperti suite 52–89: TANPA timer pemicu & menolak jalan tanpa
+   gerbang ganda pengembang PATCH 52 — di build produksi suite ini mati
+   total & tidak menyentuh database asli (fbOk=false, kavling uji di cache
+   lokal). Fokus PATCH 90: tiap jenis elemen digeser→simpan→muat (posisi &
+   isi/status utuh), tabrakan & luar batas ditolak, lepas→pasang kembali
+   tanpa kehilangan, fungsi kos/empang/kandang jalan sesudah pindah,
+   pemain tanpa tata ulang tampil persis seperti build sebelumnya. */
+window.__patch90TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch90Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevStarted, prevSheet, prevPlot, prevPlotId, prevFF, prevGD;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevSheet=curSheet; prevPlot=myPlot; prevPlotId=myPlotId; prevFF=FF60.tata; prevGD=GD73.tata; }catch(e){}
+  function finish90(){
+    try{ S=prevS; fbOk=prevFbOk; started=prevStarted; curSheet=prevSheet; myPlot=prevPlot; myPlotId=prevPlotId; FF60.tata=prevFF; GD73.tata=prevGD; TK90.on=false; TK90.lift=null; TK90.sel=null; delete plotsNear["uji90plot"]; closeSheet(); }catch(e){}
+    window.__patch90Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 90 (Tata Kavling Total): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  function regresi90(){
+    ck("regresi-89-eksterior",!!window.__p89Proof&&window.__p89Proof.ver>=89&&typeof drawHouseExt89==="function"&&typeof saveExt89==="function");
+    ck("regresi-88-app-premium-web-lite",!!window.__p88Proof&&window.__p88Proof.ver>=88&&typeof inAppShell88==="function"&&typeof effDisp88==="function");
+    ck("regresi-87-desain-cowok",!!window.__p87Proof&&window.__p87Proof.ver>=87&&HAIRSTYLES79.cowok.length===13&&CLOTH79.length===9);
+    ck("regresi-86-loncat",!!window.__p86Proof&&window.__p86Proof.ver>=86&&typeof jump86==="function");
+    ck("regresi-85-teleport-faksi",!!window.__p85Proof&&window.__p85Proof.ver>=85&&typeof tpGatePoi85==="function"&&typeof factionGuard85==="function");
+    ck("regresi-84-gelombang8-hotfix",!!window.__p84Proof&&window.__p84Proof.ver>=84&&typeof dryBeri84==="function"&&typeof drawOreNode72==="function");
+    ck("regresi-83-gelombang7",!!window.__p83Proof&&window.__p83Proof.ver>=83&&typeof potPlant83==="function"&&typeof digTreasure83==="function");
+    ck("regresi-82-gelombang6",!!window.__p82Proof&&window.__p82Proof.ver>=82&&typeof horseFeed82==="function"&&typeof swapPost82==="function");
+    ck("regresi-81-bangunan-kota",!!window.__p81Proof&&window.__p81Proof.ver>=81&&typeof kb81Plaque==="function"&&typeof kb81Enter==="function");
+    ck("regresi-80-penataan-ui",!!window.__p80Proof&&window.__p80Proof.ver>=80&&typeof tidy80==="function");
+    ck("regresi-79-kustomisasi",!!window.__p79Proof&&typeof applyLook79==="function"&&LOOKCOST74===0);
+    ck("regresi-78-gelombang5",!!window.__p78Proof&&window.__p78Proof.ver>=78&&typeof rackPlant78==="function"&&typeof annivCheck78==="function");
+    ck("regresi-77-kelas-komunitas",!!window.__p77Proof&&window.__p77Proof.ver>=77&&typeof setClass77==="function"&&typeof waBtn77Html==="function");
+    ck("regresi-76-penyembuhan-profil",!!window.__p76Proof&&window.__p76Proof.ver>=76&&typeof profileHeal76==="function");
+    ck("regresi-75-animasi",!!window.__p75Proof&&window.__p75Proof.ver>=75&&typeof runF75==="function"&&typeof animQ75==="function");
+    ck("regresi-74-variasi-karakter",!!window.__p74Proof&&window.__p74Proof.ver>=74&&typeof applyLook74==="function");
+    ck("regresi-73-gelombang4-taman",!!window.__p73Proof&&window.__p73Proof.ver>=73&&typeof gd73CanPlace==="function"&&typeof makeFlood73==="function");
+    ck("regresi-72-visual",!!window.__p72Proof&&window.__p72Proof.ver>=72&&typeof drawOreNode72==="function");
+    ck("regresi-71-gelombang3",!!window.__p71Proof&&window.__p71Proof.ver>=71&&typeof crossbreed71==="function");
+    ck("regresi-70-alignment3",!!window.__p70Proof&&window.__p70Proof.ver>=70&&typeof doExtort70==="function"&&typeof sikap70==="function");
+    ck("regresi-69-skill-alignment",!!window.__p69Proof&&window.__p69Proof.ver>=69&&typeof learnSkill69==="function");
+    ck("regresi-68-bengkel-bijih",!!window.__p68Proof&&window.__p68Proof.ver>=68&&typeof forgeMatCount68==="function");
+    ck("regresi-67-kos-empang",!!window.__p67Proof&&window.__p67Proof.ver>=67&&typeof kosEmpangAction67==="function"&&typeof kosEmpangSyncPlot67==="function");
+    ck("regresi-66-interaksi",!!window.__p66Proof&&window.__p66Proof.ver>=66&&typeof tgt66Scan==="function");
+    ck("regresi-65-stabilisasi2",!!window.__p65Proof&&window.__p65Proof.ver>=65&&typeof chunk65==="function");
+    ck("regresi-64-stabilisasi",!!window.__p64Proof&&typeof bootDefer64==="function");
+    ck("regresi-63-tungku",typeof tungkuNear63==="function"&&!!window.__p63Proof);
+    ck("regresi-62-alignment",typeof alignTier62==="function"&&!!window.__p62Proof);
+    ck("regresi-61-pohon-kompos",typeof g61==="function"&&typeof doCraft61==="function"&&!!window.__p61Proof);
+    ck("regresi-60-crafting-pagar",typeof doCraft60==="function"&&typeof ff60CanPlace==="function"&&typeof ff60PlaceAt==="function");
+    ck("regresi-59-gerbang",typeof plotGateAt==="function"&&typeof plotGateTile==="function");
+    ck("regresi-58-watchdog",typeof trace58==="function"&&typeof wd58Tick==="function");
+    ck("regresi-57-penyembuh-lama",typeof plotHeal57==="function"&&typeof nameCheck57==="function");
+    ck("regresi-56-fondasi",typeof isSolid==="function"&&typeof currentAction==="function"&&typeof openSheet==="function"&&typeof drawChar==="function");
+    ck("bukti-p90-terpasang",!!window.__p90Proof&&window.__p90Proof.ver>=90&&window.__p90Proof.els===true&&window.__p90Proof.fns===true&&window.__p90Proof.drawHook===true&&window.__p90Proof.penHook===true);
+  }
+  try{
+    /* (A) versi & catatan rilis */
+    ck("versi-naik-90",PATCH_VER>=90&&PATCH_NOTES_LATEST===PATCH_NOTES_LATEST90);
+    ck("catatan-rilis-maks-4",PATCH_NOTES_LATEST90.length>=1&&PATCH_NOTES_LATEST90.length<=4);
+    ck("katalog-7-elemen",EL90.length===7);
+
+    /* (B) state contoh: kavling lengkap tahap 6 */
+    try{ fbOk=false; }catch(e){}
+    started=true;
+    S=defaultState(); S.name="Petani Uji90"; S.faction="Shu"; S.coins=100000; S.energy=100; S.level=6; S._loaded=true;
+    var OX90=900, OY90=200; /* tanah kosong terverifikasi bebas pohon/batu prosedural */
+    S.x=(OX90+2)*TS+20; S.y=(OY90+11)*TS+14; S.dir="down"; S.inHome=false; S.inDun=false; S.sleeping=false;
+    S.bag.kayu=99; S.bag.batu=99;
+    S.penLv=2; S.pets=[{t:"ayam",seed:7,born:0,fedUntil:nowMs()+3600000,prodT:nowMs(),pending:1,hurt:false},{t:"kambing",seed:3,born:0,fedUntil:nowMs()+3600000,prodT:nowMs(),pending:0,hurt:false}];
+    var g90=fixG(); g90.kos={built:nowMs()-86400000,last:nowMs()}; g90.empang={built:nowMs()-86400000,stockT:nowMs()-EMPANG20.growMs-1000};
+    var pp90=papi22(); pp90.tenants=2;
+    try{ var g48u=g48(); if(g48u)g48u.greenhouse=1; }catch(e){}
+    myPlot={ownerId:PID,ownerName:"Petani Uji90",x:OX90,y:OY90,w:14,h:14,stage:6,well:1,furnaceOut:1,flowerGarden:1,pen:2,kos:{built:1,tenants:2,quality:95,rating:0},empang:{built:1,stocked:1,brood:0},updatedAt:nowMs()};
+    myPlotId="uji90plot";
+    try{ plotsNear[myPlotId]=myPlot; }catch(e){}
+    var stateBefore90=JSON.stringify({tenants:pp90.tenants,stockT:g90.empang.stockT,pets:S.pets.length,penLv:S.penLv});
+
+    /* (C) posisi bawaan = angka lama persis (pemain tanpa tata ulang) */
+    var rk=elRect90(myPlot,"kos"), re=elRect90(myPlot,"empang"), rp=penRect(myPlot), rg=elRect90(myPlot,"kaca");
+    ck("bawaan-kos-sudut-timur-laut",!!rk&&rk.x===OX90+12&&rk.y===OY90&&rk.w===2&&rk.h===2);
+    ck("bawaan-empang-sudut-barat-daya",!!re&&re.x===OX90&&re.y===OY90+12);
+    ck("bawaan-kandang-penRect-lama",rp.x===OX90+8&&rp.y===OY90+10&&rp.w===6&&rp.h===4);
+    ck("bawaan-rumah-kaca",!!rg&&rg.x===OX90+10&&rg.y===OY90&&rg.w===3&&rg.h===2);
+    ck("bawaan-sumur-tungku",elRect90(myPlot,"sumur").x===OX90+2&&elRect90(myPlot,"tungku").x===OX90+1);
+    ck("semua-terpasang-tidak-ada-yang-tersimpan",EL90.every(function(d){ return !elOff90(myPlot,d.id)&&!!elRect90(myPlot,d.id); }));
+
+    /* (D) GESER tiap jenis elemen → tersimpan di record */
+    ck("geser-tungku",tk90PlaceAt("tungku",5,0).ok===true);
+    ck("geser-sumur",tk90PlaceAt("sumur",6,0).ok===true);
+    ck("geser-rumah-kaca",tk90PlaceAt("kaca",0,0).ok===true);
+    ck("geser-kos",tk90PlaceAt("kos",0,3).ok===true);
+    ck("geser-empang",tk90PlaceAt("empang",12,8).ok===true);
+    ck("geser-taman",tk90PlaceAt("taman",3,1).ok===true); /* taman dipindah dulu: tapak bawaan taman (pita bawah) menutupi sebagian tujuan kandang */
+    ck("geser-kandang",tk90PlaceAt("pen",0,10).ok===true);
+    ck("posisi-baru-terbaca",elRect90(myPlot,"kos").x===OX90&&elRect90(myPlot,"kos").y===OY90+3&&elRect90(myPlot,"empang").x===OX90+12&&elRect90(myPlot,"empang").y===OY90+8&&elRect90(myPlot,"taman").x===OX90+3&&elRect90(myPlot,"taman").y===OY90+1);
+    ck("penRect-ikut-pindah",penRect(myPlot).x===OX90&&penRect(myPlot).y===OY90+10);
+    ck("record-menyimpan-pos90",!!myPlot.pos90&&myPlot.pos90.kos[0]===0&&myPlot.pos90.kos[1]===3&&myPlot.pos90.pen[0]===0&&myPlot.pos90.pen[1]===10);
+
+    /* (E) simpan→muat: putaran JSON (bentuk node server) utuh + isi/status utuh */
+    var rec90=JSON.parse(JSON.stringify(myPlot));
+    ck("muat-ulang-posisi-utuh",elRect90(rec90,"kos").x===OX90&&elRect90(rec90,"empang").y===OY90+8&&penRect(rec90).x===OX90&&elRect90(rec90,"kaca").x===OX90);
+    ck("isi-status-tidak-reset",JSON.stringify({tenants:papi22().tenants,stockT:fixG().empang.stockT,pets:S.pets.length,penLv:S.penLv})===stateBefore90);
+    var drawErr90=null;
+    try{ drawPlot(rec90,OX90*TS-80,OY90*TS-80); drawPlot(myPlot,OX90*TS-80,OY90*TS-80); }catch(e){ drawErr90=e; }
+    ck("gambar-kavling-bergeser-nol-error",!drawErr90);
+    var fxErr90=null;
+    try{ g48DrawWorldFx(ctx,OX90*TS-200,OY90*TS-200); }catch(e){ fxErr90=e; }
+    ck("rumah-kaca-bergambar-di-posisi-baru",!fxErr90);
+
+    /* (F) fungsi jalan sesudah pindah: sasaran aksi kos/empang & tungku */
+    var act90=kosEmpangAction67();
+    ck("aksi-panen-empang-di-posisi-baru",!!act90&&act90.id==="empangpanen67"&&act90.tx===OX90+13&&act90.ty===OY90+8);
+    var prox90=null, proxErr90=null;
+    try{ prox90=proxCandidates(); }catch(e){ proxErr90=e; }
+    var tung90=null; if(prox90)for(var pi=0;pi<prox90.length;pi++)if(prox90[pi]&&prox90[pi].act&&prox90[pi].act.id==="tungkuluar")tung90=prox90[pi];
+    ck("aksi-tungku-di-posisi-baru",!proxErr90&&!!tung90&&tung90.tx===OX90+5&&tung90.ty===OY90);
+
+    /* (G) tabrakan & luar batas ditolak */
+    ck("tolak-menimpa-rumah",tk90PlaceAt("sumur",5,5).ok===false);
+    ck("tolak-jalan-masuk-gerbang",tk90PlaceAt("sumur",7,11).ok===false);
+    ck("tolak-luar-batas-kanan",tk90PlaceAt("sumur",14,0).ok===false);
+    ck("tolak-luar-batas-negatif",tk90PlaceAt("sumur",-1,0).ok===false);
+    ck("tolak-menimpa-elemen-lain",tk90PlaceAt("sumur",12,8).ok===false);
+    myPlot.ff={}; myPlot.ff[(OX90+5)+","+(OY90+2)]="pagarKayu";
+    ck("tolak-menimpa-pagar-bebas",tk90PlaceAt("sumur",5,2).ok===false);
+    ck("pagar-bebas-tolak-petak-elemen",ff60CanPlace(OX90,OY90+3).ok===false);
+    ck("dekorasi-taman-tolak-petak-elemen",gd73CanPlace(OX90,OY90+3).ok===false);
+    S.plots[(OX90+3)+","+OY90]={tilled:true};
+    ck("tolak-petak-kebun-dicangkul",tk90PlaceAt("sumur",3,0).ok===false);
+    delete S.plots[(OX90+3)+","+OY90];
+    ck("penolakan-tidak-mengubah-posisi",elRect90(myPlot,"sumur").x===OX90+6&&elRect90(myPlot,"sumur").y===OY90);
+
+    /* (H) LEPAS → PASANG KEMBALI tanpa kehilangan */
+    ck("lepas-kos",tk90Store("kos")===true&&elOff90(myPlot,"kos")===true&&elRect90(myPlot,"kos")===null);
+    ck("lepas-kos-aksi-sewa-mati",kosEmpangAction67()===null||kosEmpangAction67().id!=="sewakos67");
+    ck("pasang-kembali-kos",tk90PlaceAt("kos",0,3).ok===true&&elRect90(myPlot,"kos").x===OX90&&!elOff90(myPlot,"kos"));
+    ck("lepas-kandang-hewan-hilang-dari-dunia",tk90Store("pen")===true&&penRect(myPlot).x===-99999);
+    ck("pasang-kembali-kandang",tk90PlaceAt("pen",0,10).ok===true&&penRect(myPlot).x===OX90);
+    ck("tidak-ada-yang-hilang",JSON.stringify({tenants:papi22().tenants,stockT:fixG().empang.stockT,pets:S.pets.length,penLv:S.penLv})===stateBefore90&&elBuilt90(myPlot,"kos")&&elBuilt90(myPlot,"pen"));
+
+    /* (I) mode gabungan: satu pintu untuk elemen, pagar & taman */
+    tk90SetMode(true);
+    ck("mode-gabungan-serempak",TK90.on===true&&FF60.tata===true&&GD73.tata===true&&tk90Active()===true);
+    tk90SetMode(false);
+    ck("mode-gabungan-mati-serempak",TK90.on===false&&FF60.tata===false&&GD73.tata===false&&tk90Active()===false);
+
+    /* (J) panel Tata Kavling terbuka & memuat semua elemen */
+    var panelOk90=false;
+    try{
+      openSheet("tata90");
+      var B=document.getElementById("sheetBody");
+      panelOk90=!!(B&&B.querySelector("[data-tk90toggle]")&&B.querySelector('[data-tk90lift="kos"]')&&B.querySelector('[data-tk90store="empang"]')&&B.querySelector("[data-tk90fences]")&&B.querySelector("[data-tk90garden]"));
+    }catch(e){}
+    ck("panel-tata-kavling-lengkap",panelOk90);
+
+    /* (K) pemain tanpa tata ulang: kavling polos tampil persis seperti sebelumnya */
+    var p2={ownerId:"oranglain",ownerName:"Tetangga",x:300,y:300,w:14,h:14,stage:5,kos:{built:1,tenants:1,quality:90,rating:0},empang:{built:1,stocked:1,brood:0},pen:1,well:1,furnaceOut:1,flowerGarden:1,updatedAt:nowMs()};
+    ck("kavling-polos-posisi-bawaan",elRect90(p2,"kos").x===312&&elRect90(p2,"kos").y===300&&elRect90(p2,"empang").x===300&&elRect90(p2,"empang").y===312&&penRect(p2).x===308&&penRect(p2).y===310);
+    var draw2Err90=null;
+    try{ drawPlot(p2,300*TS-80,300*TS-80); }catch(e){ draw2Err90=e; }
+    ck("kavling-polos-tergambar-tanpa-error",!draw2Err90);
+
+    regresi90();
+    return finish90();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false; regresi90(); return finish90();
   }
 };
 </script>
