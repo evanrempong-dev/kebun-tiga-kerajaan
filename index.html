@@ -1280,7 +1280,7 @@ function isSolid(x,y){
   var ps=allPlots();
   for(i=0;i<ps.length;i++){ var p=ps[i];
     if(p.stage>=2){ var hr=plotHouseRect(p); if(x>=hr.x&&x<hr.x+hr.w&&y>=hr.y&&y<hr.y+hr.h)return true; }
-    if(p.stage>=5&&(x===p.x||x===p.x+p.w-1||y===p.y||y===p.y+p.h-1))return true;
+    if(p.stage>=5&&(((x===p.x||x===p.x+p.w-1)&&y>=p.y&&y<p.y+p.h)||((y===p.y||y===p.y+p.h-1)&&x>=p.x&&x<p.x+p.w)))return true; /* PATCH 56 HOTFIX PAGAR GAIB: tepi kavling kini dibatasi rentang sisi lainnya — cek lama tanpa batas membuat tepi kavling tahap ≥5 jadi garis padat tak berujung melintasi seluruh peta (pagar tak terlihat jauh dari kavlingnya). */
   }
   return false;
 }
@@ -30187,6 +30187,34 @@ window.__patch55TestRun=function(){
     });
   }catch(e){}
 })();
+</script>
+<script>
+"use strict";
+/* ================= PATCH 56 — HOTFIX PAGAR GAIB =================
+   Dibangun di atas PATCH 55; SATU perbaikan saja. Akar bug: di isSolid(),
+   cek pagar kavling tahap ≥5 lama berbunyi
+   `p.stage>=5&&(x===p.x||x===p.x+p.w-1||y===p.y||y===p.y+p.h-1)` TANPA
+   batas rentang di sisi lain — tepi kavling tahap 5 menjadi garis padat
+   tak berujung melintasi seluruh peta (pagar tak terlihat di sekitar Desa
+   Awal & arah selatan desa; hanya tembus dengan terbang karena isSolidFly
+   memang tidak memblokir pagar). Perbaikan di isSolid(): pagar hanya padat
+   di petak tepi kavling itu sendiri — sisi vertikal wajib
+   y>=p.y&&y<p.y+p.h, sisi horizontal wajib x>=p.x&&x<p.x+p.w. Karena
+   solid dihitung langsung dari data kavling (tidak disimpan terpisah),
+   semua kavling pemain lama sembuh seketika tanpa reset apa pun.
+   Tidak ada perubahan lain: tanpa angka gameplay, fitur, atau node baru. */
+PATCH_VER=56;
+var PATCH_SUBTITLE="Pagar Gaib Dibersihkan — Jalanan Bebas Lagi";
+var PATCH_NOTES_LATEST56=[
+  "🧱 <b>Pagar tak terlihat di sekitar desa sudah dibersihkan — jalanan bebas lagi!</b> Garis pagar kavling yang kemarin memanjang tanpa ujung melintasi peta (paling terasa di sekitar Desa Awal & jalan ke selatan) kini terpotong persis sebatas kavling pemiliknya.",
+  "🏡 <b>Pagar kavlingmu sendiri tetap berfungsi penuh</b> — petak pagar di sekeliling kavling tahap pagar tetap padat seperti sebelumnya; yang hilang hanya garis gaibnya di luar kavling.",
+  "🛠️ Hotfix kecil khusus perbaikan ini — <b>tanpa perubahan angka gameplay atau data pemain</b>; progresmu aman seperti biasa."
+];
+try{
+  PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3);
+  PATCH_NOTES_LATEST=PATCH_NOTES_LATEST56;
+  PATCH_NOTES_LATEST56.forEach(function(n){ PATCH_NOTES.push(n); });
+}catch(e){}
 </script>
 </body>
 </html>
