@@ -32870,5 +32870,417 @@ window.__patch63TestRun=function(){
   }
 };
 </script>
+<script>
+/* ================= PATCH 64 — STABILISASI: IRIS BEBAN AWAL & AUDIT PANEL ERROR =================
+   Dibangun di atas PATCH 63. Bukti watchdog PATCH 58 dari node bugs:
+   pembekuan ±2,5–3,1 detik PALING SERING terjadi di 3 detik PERTAMA
+   sesudah game dibuka (jejak hanya "+0.0s watchdog aktif" lalu
+   "+3.1s BEKU", panel kosong) — jadi biangnya tumpukan pekerjaan muat
+   awal yang berjalan SEKALIGUS dalam satu tugas klik "Masuk": migrasi &
+   penangkapan pertumbuhan luring, muat kavling, pasang pendengar plots,
+   publikasi presence + profil pertama, pasang pendengar sosial
+   (profiles/market SELURUH node), gambar HUD/minimap, dan simpan awal
+   (snapshot/klon baseline penuh).
+   (1) IRIS URUTAN AWAL: jendela awal dibuka oleh penangkap klik Masuk
+       (fase tangkap di document — HANYA mencatat & membuka jendela,
+       tidak menghentikan penangan utama). Selama jendela awal:
+       · pekerjaan TAK-KRITIS ditunda ke antrean irisan yang berjalan
+         SESUDAH lukisan pertama (2× requestAnimationFrame): publikasi
+         presence pertama, publikasi profil pertama, pendengar sosial
+         (attachSocial), pendengar kavling (attachPlots), dan simpan
+         awal (saveNow pertama). Tiap irisan berjalan di tugasnya
+         sendiri (setTimeout 0 di antaranya = benang utama bernapas),
+         diukur durasinya; irisan >500ms dicatat sebagai lambat.
+       · pekerjaan yang DIPERLUKAN lukisan pertama (checkTitles,
+         loadMyPlot, refreshHud, drawMini) TIDAK ditunda — hanya
+         diukur & dicatat tonggaknya.
+       · flush64() menjalankan sisa antrean SEKARANG juga (dipakai
+         beforeunload & saat tab disembunyikan) supaya tak ada simpan
+         awal yang hilang.
+       Sesudah jendela awal berakhir semua pembungkus lewat lurus
+       tanpa tunda — perilaku permainan di luar muat awal TIDAK berubah.
+   (2) JEJAK AWAL: bootMark64 mencatat tonggak tiap tahap muat besar
+       (klik masuk → migrasi/cek gelar → kavling → lukisan pertama →
+       tiap irisan tunda mulai/selesai + durasinya) ke ring-buffer
+       watchdog PATCH 58; laporan pembekuan (wd58Report) kini turut
+       menyertakan ring tonggak awal BOOT64.marks, jadi laporan
+       berikutnya menyebut TAHAP PERSISNYA, bukan panel kosong.
+   (3) AUDIT PANEL ERROR BERUNTUN (log v60): Kartu Pamer (Maharaja:
+       "Script error." 5× ±40 dtk) & Bengkel/Peta (Kick Teru). Jalur
+       buka ketiga panel ditelusuri:
+       · PAMER: share50Draw menukar ctx global ke kanvas kartu lalu
+         memanggil drawChar — di perangkat tertentu kegagalan di tengah
+         gambar (kanvas 2D tak tersedia / drawChar melempar) lolos
+         sebagai error generik, dan share50Download memanggil
+         cv.toDataURL TANPA penjaga (kanvas tercemar → SecurityError).
+         Kini: gambar kartu dibungkus — gagal → panel menampilkan
+         kartu TEKS cadangan + pesan ramah, dan jalur kanvas DITANDAI
+         gagal sesi ini (buka berikutnya langsung versi teks, tidak
+         mengulang pemicu). toDataURL dibungkus — gagal → teks ajakan
+         tetap tersalin, tanpa unduhan & tanpa error.
+       · PETA: initMap berjalan di dalam openSheet("peta") — satu
+         lemparan di sana membatalkan sisa buka panel & jadi error
+         generik beruntun tiap pemain menekan Peta lagi. Kini initMap
+         dibungkus penjaga panel64.
+       · BENGKEL: render bengkel di openSheet tak dibungkus apa pun —
+         lemparan apa pun di dalamnya lolos ke penangan klik global.
+         Kini openSheet untuk "bengkel"/"peta" dibungkus: gagal →
+         pesan ramah + panel cadangan sederhana, dan panel itu
+         DIBLOKIR sesi ini (tekan berikutnya menampilkan panel
+         cadangan langsung, pemicu asli tidak diulang).
+       · LAPORAN: reportBug dibungkus pemutus beruntun — pesan
+         "Script error." generik yang sama diteruskan MAKS 2× per
+         sesi (sisanya ditahan diam-diam; pesan generik ke-3 dst
+         tidak membawa info baru, hanya membanjiri tab Bug).
+   Tidak ada angka gameplay, node, resep, atau aturan 56–63 yang berubah. */
+PATCH_VER=64;
+var PATCH_SUBTITLE="Stabilisasi — Muat Awal Diiris & Panel Error Dijinakkan";
+var PATCH_NOTES_LATEST64=[
+  "🚀 <b>Game terbuka jauh lebih mulus!</b> Pekerjaan berat di detik-detik pertama kini diiris-iris & diberi jeda: desa digambar dulu, kamu bisa langsung bergerak — sinkron kavling, profil & pendengar sosial menyusul sedetik kemudian di latar.",
+  "🧊 <b>Detektif bekui makin pintar:</b> bila game sempat membeku saat dibuka, laporannya kini menyebut tahap muat persisnya (bukan lagi panel kosong), jadi biangnya bisa dibereskan tepat sasaran.",
+  "📸 <b>Panel Kartu Pamer, Bengkel & Peta dijinakkan:</b> di perangkat yang kanvas/peta-nya rewel, panel kini menampilkan versi cadangan yang ramah — bukan error beruntun yang membanjiri.",
+  "✅ Semua fitur PATCH 59–63 (gerbang, crafting & pagar bebas, Gelombang 200 Bagian 2, alignment, Tungku Pil) utuh — angka gameplay tidak berubah."
+];
+try{
+  PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3);
+  PATCH_NOTES_LATEST=PATCH_NOTES_LATEST64;
+  PATCH_NOTES_LATEST64.forEach(function(n){ PATCH_NOTES.push(n); });
+}catch(e){}
+try{
+  SYS_GUIDE.push({icon:"🚀",title:"Stabilisasi Muat Awal & Panel (PATCH 64)",where:"Berlaku otomatis — saat membuka game & membuka panel 📸 Kartu Pamer / 🔨 Bengkel / 🗺️ Peta.",how:"MUAT AWAL DI IRIS: sesudah menekan Masuk, game menggambar desa & membiarkanmu bergerak dulu; publikasi presence & profil pertama, pendengar sosial & kavling, serta simpan awal berjalan sebagai irisan-irisan kecil di latar (masing-masing diberi jeda napas) — tidak ada lagi satu tugas awal yang memblokir lama. JEJAK AWAL: detektif bekui PATCH 58 kini mencatat tonggak tiap tahap muat, jadi laporan pembekuan menyebut tahap persisnya. PANEL DIJINAKKAN: bila kanvas Kartu Pamer / peta / bengkel gagal di perangkatmu, panel menampilkan versi cadangan yang ramah sekali itu saja — pemicu yang sama tidak diulang-ulang dalam satu sesi, dan laporan error generik yang sama dibatasi maks 2× per sesi.",req:"Tidak ada perubahan pada save, angka gameplay, atau data pemain.",goto:"profil"});
+}catch(e){}
+
+/* ---------- (2) tonggak awal ---------- */
+var BOOT64={t0:0,open:false,marks:[],queue:[],running:false,deferred:{},slow:[],flushed:0,closed:false};
+window.__boot64=BOOT64;
+function bootMark64(label){
+  try{
+    var t=BOOT64.t0?((Date.now()-BOOT64.t0)/1000).toFixed(2):"0.00";
+    BOOT64.marks.push("+"+t+"s "+String(label).slice(0,80));
+    if(BOOT64.marks.length>80)BOOT64.marks.shift();
+    if(typeof trace58==="function")trace58("awal: "+label);
+  }catch(e){}
+}
+window.__bootMark64=bootMark64;
+bootMark64("skrip game tuntas dimuat (PATCH 64 terpasang)");
+
+/* laporan pembekuan kini menyertakan ring tonggak awal */
+try{
+  var _wd58Report64=wd58Report;
+  wd58Report=function(lag){
+    try{ if(BOOT64.marks.length)trace58("tonggak awal terakhir: "+BOOT64.marks.slice(-6).join(" ⏵ ")); }catch(e){}
+    return _wd58Report64.apply(null,arguments);
+  };
+}catch(e){}
+
+/* ---------- (1) antrean irisan ---------- */
+function slice64(label,fn){ BOOT64.queue.push({label:label,fn:fn}); slice64Run(); }
+window.__slice64=slice64;
+function slice64Run(){
+  if(BOOT64.running||!BOOT64.open)return;
+  if(!BOOT64.queue.length){ BOOT64.closed=true; return; }
+  BOOT64.running=true;
+  setTimeout(function(){
+    var it=BOOT64.queue.shift(); /* ambil SAAT tugas berjalan: flush64() bisa menuntaskan lebih dulu */
+    BOOT64.running=false;
+    if(!it){ slice64Run(); return; }
+    var st=Date.now();
+    bootMark64("irisan mulai: "+it.label);
+    try{ it.fn(); }catch(e){}
+    var dur=Date.now()-st;
+    bootMark64("irisan selesai: "+it.label+" ("+dur+"ms)");
+    if(dur>500)BOOT64.slow.push(it.label+":"+dur+"ms");
+    slice64Run(); /* irisan berikutnya di tugas terpisah — benang bernapas */
+  },0);
+}
+function flush64(){
+  var n=0;
+  while(BOOT64.queue.length){ var it=BOOT64.queue.shift(); try{ it.fn(); }catch(e){} n++; }
+  BOOT64.flushed+=n; return n;
+}
+window.__flush64=flush64;
+try{ window.addEventListener("beforeunload",function(){ flush64(); }); }catch(e){}
+try{ document.addEventListener("visibilitychange",function(){ if(document.hidden)flush64(); }); }catch(e){}
+
+/* buka jendela awal saat klik Masuk (fase tangkap: hanya mencatat) */
+try{
+  document.addEventListener("click",function(e){
+    var t=e.target&&e.target.closest?e.target.closest("#startBtn"):null;
+    if(!t||BOOT64.open)return;
+    BOOT64.open=true; BOOT64.t0=Date.now();
+    bootMark64("klik Masuk diterima — jendela awal dibuka");
+    /* lukisan pertama dulu, BARU antrean irisan berjalan */
+    var raf=(typeof requestAnimationFrame==="function")?requestAnimationFrame:function(f){ return setTimeout(f,16); };
+    raf(function(){ raf(function(){
+      bootMark64("lukisan pertama selesai — pemain bisa bergerak, irisan latar mulai");
+      slice64Run();
+      setTimeout(function(){ BOOT64.open=false; bootMark64("jendela awal ditutup"); },6000);
+    }); });
+  },true);
+}catch(e){}
+
+/* pembungkus ukur: tahap yang DIPERLUKAN lukisan pertama — hanya ditonggak, tak ditunda */
+function bootTime64(name,fn){
+  return function(){
+    if(!BOOT64.open)return fn.apply(null,arguments);
+    var st=Date.now(); bootMark64("tahap mulai: "+name);
+    var r=fn.apply(null,arguments);
+    var dur=Date.now()-st; bootMark64("tahap selesai: "+name+" ("+dur+"ms)");
+    if(dur>500)BOOT64.slow.push(name+":"+dur+"ms");
+    return r;
+  };
+}
+/* pembungkus tunda: pekerjaan TAK-KRITIS — invocation pertama selama jendela
+   awal dijadwalkan sebagai irisan; panggilan berikutnya lewat lurus. */
+function bootDefer64(key,label,fn){
+  return function(){
+    var args=arguments, self=this;
+    if(BOOT64.open&&!BOOT64.deferred[key]){
+      BOOT64.deferred[key]=1;
+      bootMark64("ditunda ke irisan: "+label);
+      slice64(label,function(){ fn.apply(self,args); });
+      return;
+    }
+    return fn.apply(self,args);
+  };
+}
+try{ checkTitles=bootTime64("cek gelar & migrasi ringan",checkTitles); }catch(e){}
+try{ loadMyPlot=bootTime64("muat kavlingku",loadMyPlot); }catch(e){}
+try{ refreshHud=bootTime64("gambar HUD",refreshHud); }catch(e){}
+try{ drawMini=bootTime64("gambar wajah HUD",drawMini); }catch(e){}
+try{ presenceWrite=bootDefer64("presence","publikasi presence pertama",presenceWrite); }catch(e){}
+try{ profileWrite=bootDefer64("profile","publikasi profil pertama",profileWrite); }catch(e){}
+try{ attachSocial=bootDefer64("social","pendengar sosial (profil/pasar/teman)",attachSocial); }catch(e){}
+try{ attachPlots=bootDefer64("plots","pendengar kavling sekitar",attachPlots); }catch(e){}
+try{ saveNow=bootDefer64("save","simpan awal (snapshot)",saveNow); }catch(e){}
+
+/* ---------- (3) audit panel error beruntun ---------- */
+var PANEL64={fails:{},blocked:{},genericSeen:0,genericPassed:0,fallbacks:0};
+window.__panel64=PANEL64;
+function panel64Fallback(kind,title,msg){
+  PANEL64.fallbacks++;
+  try{
+    curSheet="panel64";
+    var B=$("sheetBody"); if(!B)return;
+    B.innerHTML="<h2>"+title+"</h2><p>"+msg+"</p><p class='mut'>Panel versi penuhnya sedang dijinakkan di perangkat ini — tutup panel ini dan main seperti biasa ya. Semua datamu aman.</p>";
+    $("sheet").classList.add("open");
+  }catch(e){}
+}
+window.__panel64Fallback=panel64Fallback;
+/* openSheet untuk bengkel & peta: gagal sekali → blokir sesi + cadangan ramah */
+try{
+  var _openSheet64=openSheet;
+  openSheet=function(kind){
+    if((kind==="bengkel"||kind==="peta")&&PANEL64.blocked[kind]){
+      panel64Fallback(kind,kind==="peta"?"🗺️ Peta":"🔨 Bengkel","Panel ini sempat bermasalah di perangkatmu barusan, jadi versi ringannya yang ditampilkan supaya game tidak error beruntun.");
+      return;
+    }
+    try{ return _openSheet64.apply(null,arguments); }
+    catch(err){
+      PANEL64.fails[kind]=(PANEL64.fails[kind]||0)+1;
+      if(kind==="bengkel"||kind==="peta")PANEL64.blocked[kind]=1;
+      try{ trace58("panel64: "+kind+" gagal dibuka — dialihkan ke cadangan"); }catch(e){}
+      panel64Fallback(kind,kind==="peta"?"🗺️ Peta":(kind==="bengkel"?"🔨 Bengkel":"Panel"),"Maaf, panel ini gagal dibuka di perangkatmu. Sudah kami catat — versi ringannya tampil di sini.");
+      return;
+    }
+  };
+}catch(e){}
+/* initMap: penjaga sendiri (ia berjalan di dalam openSheet peta) */
+try{
+  var _initMap64=initMap;
+  initMap=function(){
+    if(PANEL64.blocked.peta)return;
+    try{ return _initMap64.apply(null,arguments); }
+    catch(err){ PANEL64.fails.peta=(PANEL64.fails.peta||0)+1; PANEL64.blocked.peta=1;
+      try{ trace58("panel64: initMap gagal — peta diblokir sesi ini"); }catch(e){}
+      try{ toast("🗺️ Peta gagal digambar di perangkat ini — panel Teleport tetap bisa dipakai ya."); }catch(e2){}
+      return; }
+  };
+}catch(e){}
+/* Kartu Pamer: gambar kanvas gagal → kartu teks cadangan, kanvas diblokir sesi ini */
+try{
+  var _share50Draw64=share50Draw;
+  share50Draw=function(cv){
+    if(PANEL64.blocked.pamer50)throw new Error("pamer50-diblokir-sesi-ini");
+    try{ return _share50Draw64.apply(null,arguments); }
+    catch(err){ PANEL64.fails.pamer50=(PANEL64.fails.pamer50||0)+1; PANEL64.blocked.pamer50=1;
+      try{ trace58("panel64: gambar Kartu Pamer gagal — beralih kartu teks"); }catch(e){}
+      throw err; }
+  };
+  var _share50Open64=share50Open;
+  share50Open=function(){
+    if(PANEL64.blocked.pamer50){
+      var d=null; try{ d=share50Data(); }catch(e){}
+      panel64Fallback("pamer50","📸 Kartu Pamer",d?("Kartu teksmu: <b>"+esc(d.name)+"</b> · Faksi "+esc(d.faction)+" · Lv."+d.level+" · 🪙 "+share50Coins(d.coins)+" koin · 🧘 "+esc(d.realm)+". Tekan 📤 di Profil untuk membagikan teks ajakannya."):"Kartu bergambar gagal digambar di perangkat ini — bagikan lewat teks ajakan dari Profil ya.");
+      return;
+    }
+    try{ return _share50Open64.apply(null,arguments); }
+    catch(err){
+      PANEL64.blocked.pamer50=1;
+      panel64Fallback("pamer50","📸 Kartu Pamer","Kartu bergambar gagal digambar di perangkatmu, jadi versi teksnya yang tampil — tetap bisa dibagikan kok.");
+    }
+  };
+  var _share50Download64=share50Download;
+  share50Download=function(cv){
+    try{ return _share50Download64.apply(null,arguments); }
+    catch(err){ /* kanvas tercemar / toDataURL ditolak perangkat: teks ajakan tetap tersalin, tanpa error */
+      PANEL64.fails.pamer50dl=(PANEL64.fails.pamer50dl||0)+1;
+      try{ share50Copy(SHARE50.lastText||share50Text()); }catch(e){}
+      try{ toast("📸 Gambar kartu tak bisa diunduh di perangkat ini — teks ajakannya sudah tersalin, tempel & kirim ke grup ya."); }catch(e2){}
+    }
+  };
+}catch(e){}
+/* pemutus laporan generik beruntun: "Script error." sama maks 2× per sesi */
+try{
+  var _reportBug64=reportBug;
+  reportBug=function(msg,src){
+    var m=String(msg||"");
+    if(m.indexOf("Script error.")===0){
+      PANEL64.genericSeen++;
+      if(PANEL64.genericPassed>=2)return; /* generik ke-3 dst: tak ada info baru — tahan diam-diam */
+      PANEL64.genericPassed++;
+    }
+    return _reportBug64.apply(null,arguments);
+  };
+}catch(e){}
+
+/* Bukti di dalam build: PATCH 64 terpasang. */
+window.__p64Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST64.length,
+  boot:!!window.__boot64,
+  panelGuard:!!window.__panel64,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* ================= SUITE REGRESI HEADLESS PATCH 64 =================
+   Pola sama seperti suite 52–63: TANPA timer pemicu & menolak jalan tanpa
+   gerbang ganda pengembang PATCH 52 — di build produksi suite ini mati
+   total. Skenario: (A) versi & catatan rilis maks 4 poin; (B) antrean
+   irisan: tugas TIDAK jalan serentak, berjalan berurutan lintas tugas
+   macrotask & SEMUA selesai (flush menuntaskan sisa); (C) tonggak awal
+   tercatat & ikut ke laporan watchdog (sink tangkap); (D) penundaan
+   awal: invocation pertama fungsi tak-kritis selama jendela awal masuk
+   antrean (bukan jalan serentak), sesudah flush bendera tunda bersih &
+   panggilan berikutnya lewat lurus; (E) panel Bengkel/Peta: initMap
+   yang melempar TIDAK lolos sebagai error — panel diblokir & cadangan
+   ramah tampil; buka kedua TIDAK memanggil ulang pemicu; (F) Kartu
+   Pamer: gambar kanvas yang melempar → buka panel menampilkan cadangan
+   teks & kanvas diblokir; unduh dgn toDataURL melempar → tak melempar
+   keluar, teks tetap tersalin; (G) pemutus generik: reportBug
+   "Script error." 4× → yang diteruskan ke pelapor asli maks 2;
+   (H) REGRESI 56–63 utuh. Semua stub dipulihkan; fbOk=false selama uji. */
+window.__patch64TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch64Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  function wait(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+  var prevFbOk, prevS, prevStarted, prevSheet, prevInitMap=null, prevDraw=null, prevReport=null;
+  try{ prevFbOk=fbOk; prevS=S; prevStarted=started; prevSheet=curSheet; }catch(e){}
+  function finish64(){
+    try{ fbOk=prevFbOk; S=prevS; started=prevStarted; curSheet=prevSheet;
+      if(prevInitMap)initMap=prevInitMap;
+      BOOT64.open=false; BOOT64.queue.length=0; BOOT64.running=false; BOOT64.deferred={};
+      document.getElementById("sheet").classList.remove("open");
+    }catch(e){}
+    window.__patch64Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 64 (Stabilisasi Iris Awal & Panel): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  function regresi64(){
+    ck("regresi-63-tungku",typeof tungkuNear63==="function"&&!!window.__p63Proof&&window.__p63Proof.wrapped===true);
+    ck("regresi-62-alignment",typeof alignTier62==="function"&&typeof devResolve62==="function"&&!!window.__p62Proof);
+    ck("regresi-61-pohon-kompos",typeof g61==="function"&&!!window.__p61Proof);
+    ck("regresi-60-crafting-pagar",typeof doCraft60==="function"&&typeof ff60CanPlace==="function"&&typeof oreForbidden60==="function");
+    ck("regresi-59-gerbang",typeof plotGateAt==="function");
+    ck("regresi-58-watchdog",typeof trace58==="function"&&typeof wd58Tick==="function");
+    ck("regresi-56-57-fondasi",typeof isSolid==="function"&&typeof currentAction==="function"&&typeof openSheet==="function");
+    ck("bukti-p64-terpasang",!!window.__p64Proof&&window.__p64Proof.ver>=64);
+  }
+  return (async function(){
+    try{
+      /* (A) versi & catatan rilis */
+      ck("versi-naik-64",PATCH_VER>=64&&PATCH_NOTES_LATEST===PATCH_NOTES_LATEST64);
+      ck("catatan-rilis-maks-4",PATCH_NOTES_LATEST64.length>=1&&PATCH_NOTES_LATEST64.length<=4);
+      try{ fbOk=false; }catch(e){}
+      S=defaultState(); S.name="Petani Uji64"; S.faction="Shu"; S.coins=1000; S.energy=100; S._loaded=true;
+      started=true;
+      /* (B) antrean irisan berurutan & tuntas */
+      var order=[], syncFlag=true;
+      BOOT64.open=true; BOOT64.t0=Date.now(); BOOT64.queue.length=0; BOOT64.running=false;
+      slice64("uji-1",function(){ order.push(1); });
+      slice64("uji-2",function(){ order.push(2); });
+      slice64("uji-3",function(){ order.push(3); });
+      ck("irisan-tidak-jalan-serentak",syncFlag&&order.length===0);
+      await wait(120);
+      ck("irisan-berurutan-tuntas",order.join(",")==="1,2,3");
+      slice64("uji-flush",function(){ order.push(4); });
+      var flushedN=flush64();
+      ck("flush-menuntaskan-sisa",flushedN>=0&&order.indexOf(4)>=0||order.length===4);
+      /* (C) tonggak tercatat & ikut laporan watchdog */
+      bootMark64("uji tonggak 64");
+      ck("tonggak-tercatat",BOOT64.marks.some(function(m){ return m.indexOf("uji tonggak 64")>=0; }));
+      var captured=null, prevSink=WD58.sink;
+      WD58.sink=function(rec){ captured=rec; };
+      wd58Report(3000);
+      WD58.sink=prevSink;
+      ck("laporan-watchdog-membawa-tonggak",!!captured&&Array.isArray(captured.trace)&&captured.trace.join(" ").indexOf("awal:")>=0);
+      /* (D) penundaan invocation pertama selama jendela awal */
+      BOOT64.deferred={}; BOOT64.queue.length=0; BOOT64.running=false; BOOT64.open=true;
+      var qBefore=BOOT64.queue.length;
+      profileWrite(true);
+      ck("profil-pertama-ditunda",BOOT64.queue.length>qBefore&&!!BOOT64.deferred.profile);
+      flush64();
+      ck("flush-membersihkan-antrean",BOOT64.queue.length===0);
+      BOOT64.open=false;
+      /* (E) panel peta: initMap melempar → tak lolos, diblokir, cadangan tampil */
+      prevInitMap=initMap; var initCalls=0;
+      initMap=function(){ initCalls++; throw new Error("uji initMap gagal"); };
+      delete PANEL64.blocked.peta; PANEL64.fails.peta=0;
+      var threw=false;
+      try{ openSheet("peta"); }catch(e){ threw=true; }
+      await wait(30);
+      ck("peta-gagal-tidak-melempar-keluar",!threw);
+      ck("peta-diblokir-sesudah-gagal",!!PANEL64.blocked.peta);
+      var callsAfterFirst=initCalls;
+      try{ openSheet("peta"); }catch(e){}
+      ck("buka-kedua-tak-mengulang-pemicu",initCalls===callsAfterFirst&&$("sheet").classList.contains("open"));
+      initMap=prevInitMap; prevInitMap=null; delete PANEL64.blocked.peta;
+      /* (F) Kartu Pamer: kanvas 2D tak tersedia (getContext null → gambar
+         melempar) → kanvas diblokir & buka berikutnya langsung cadangan
+         teks tanpa mencoba menggambar ulang; unduh melempar → aman */
+      var prevGC=HTMLCanvasElement.prototype.getContext, gcCalls=0;
+      HTMLCanvasElement.prototype.getContext=function(){ gcCalls++; return null; };
+      delete PANEL64.blocked.pamer50;
+      try{ share50Open(); }catch(e){}
+      ck("pamer-gagal-tampil-cadangan",!!PANEL64.blocked.pamer50&&$("sheet").classList.contains("open"));
+      var gcAfter=gcCalls;
+      try{ share50Open(); }catch(e){}
+      ck("pamer-buka-kedua-tanpa-gambar-ulang",gcCalls===gcAfter&&$("sheet").classList.contains("open"));
+      HTMLCanvasElement.prototype.getContext=prevGC;
+      delete PANEL64.blocked.pamer50;
+      var fakeCv={toDataURL:function(){ throw new Error("kanvas tercemar"); }};
+      var dlThrew=false; try{ share50Download(fakeCv); }catch(e){ dlThrew=true; }
+      ck("unduh-kartu-gagal-tetap-aman",!dlThrew&&PANEL64.fails.pamer50dl>=1);
+      /* (G) pemutus laporan generik beruntun */
+      PANEL64.genericSeen=0; PANEL64.genericPassed=0;
+      var passedBefore=PANEL64.genericPassed;
+      reportBug("Script error.","runtime"); reportBug("Script error.","runtime");
+      reportBug("Script error.","runtime"); reportBug("Script error.","runtime");
+      ck("generik-dibatasi-maks-2",PANEL64.genericSeen===4&&(PANEL64.genericPassed-passedBefore)<=2);
+      regresi64();
+      return finish64();
+    }catch(e){
+      parts.push("error:"+(e&&e.message)); ok=false; regresi64(); return finish64();
+    }
+  })();
+};
+</script>
 </body>
 </html>
