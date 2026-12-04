@@ -29173,5 +29173,374 @@ window.__suite52Proof={
   ts:Date.now()
 };
 </script>
+<script>
+"use strict";
+/* ================= PATCH 53 — "SERVER MENANG" UNTUK AKUN TERIKAT + BLOKIR NAMA FIXTURE =================
+   Perbaikan permanen kelas insiden 4 Des, dibangun di atas PATCH 52 (gerbang
+   38–52 TIDAK diubah). Sesudah save pemain DIPULIHKAN di server, peramban
+   pemain yang masih menyimpan state fixture lokal (suite lama: "PemainBesar49"
+   Lv.87/989.246 koin) menyinkronkan state palsu itu BALIK ke server dan
+   menimpa restorasi (terbukti 13:23 — save Khristopher Samu tertimpa lagi
+   dari peramban PC pemilik) — karena penjaga anti-timpa lama membandingkan
+   BESARAN progres (fixture tampak "lebih tinggi") dan sinkronisasi
+   mempercayai state lokal. Obat PATCH 53 = PENJAGA IDENTITAS:
+   (1) SERVER MENANG UNTUK AKUN TERIKAT (PID "g_" Google / "a_" nama
+       pengguna): identitas karakter = (nama + joinedAt). Sebelum tulis save
+       akun apa pun boleh lewat, identitas state lokal WAJIB diverifikasi ke
+       save server. Bila server punya save DAN identitas lokal tidak cocok →
+       state lokal DIBUANG TOTAL (tanpa dialog, tanpa menggabung field apa
+       pun) dan save server dipakai apa adanya. Bila server belum punya save
+       (pemain baru) → alur normal: identitas lokal disahkan & save pertama
+       boleh ditulis. Baca server gagal = tulis DITAHAN (fail-closed), tidak
+       pernah menulis buta. Pemeriksaan berjalan proaktif saat muat save /
+       masuk akun / berkala, bukan hanya saat menulis.
+   (2) BLOKIR NAMA FIXTURE di jalur publikasi profil & simpan (SEMUA sesi,
+       termasuk tamu): nama diawali "__suite__", "PemainBesar"+angka,
+       "Pemula"+angka, atau persis "Penguji" TIDAK PERNAH boleh ditulis ke
+       server sebagai profil/save pemain. Tulis ditolak SENYAP dan state
+       lokal ditandai tidak sah (_invalid53) agar sesi memuat ulang dari
+       server (untuk akun: probe identitas langsung mengadopsi save server).
+   (3) Pemain tamu (PID "p_") tidak berubah perilakunya kecuali aturan 2:
+       tanpa probe identitas, tanpa adopsi — tulis normal seperti sebelumnya. */
+PATCH_VER=53;
+var PATCH_SUBTITLE="Server Menang — Akun Makin Aman";
+var PATCH_NOTES_LATEST53=[
+  "🛡️ <b>Data akunmu sekarang selalu menang dari server!</b> Bila sebuah perangkat masih menyimpan data lama/asing yang tidak cocok dengan akunmu, game membuangnya dan memakai data server — progres aslimu tidak bisa tertimpa lagi.",
+  "🔐 Masuk dengan akun Google / nama pengguna makin aman: save, profil & levelmu hanya bisa ditulis oleh sesi yang identitas karakternya terbukti cocok dengan save akunmu di server.",
+  "🚫 Nama pemain contoh dari uji internal lama — seperti “PemainBesar…” & “Pemula…” berkode angka dan “Penguji” — kini <b>diblokir permanen</b>: tidak akan pernah muncul lagi sebagai pemain sungguhan atau menimpa akun siapa pun.",
+  "👤 Pemain baru & pemain tamu <b>tidak berubah sama sekali</b> — tetap bisa langsung membuat karakter dan main seperti biasa.",
+  "🎮 <b>Tidak ada perubahan gameplay</b> — yang berubah hanya penjaga di balik layar yang melindungi akunmu."
+];
+try{
+  PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3);
+  PATCH_NOTES_LATEST=PATCH_NOTES_LATEST53;
+  PATCH_NOTES_LATEST53.forEach(function(n){ PATCH_NOTES.push(n); });
+}catch(e){}
+try{
+  SYS_GUIDE.push({icon:"🛡️",title:"Server Menang — Akun Makin Aman (PATCH 53)",where:"Berlaku otomatis di balik layar — tidak ada tombol atau panel baru.",how:"Untuk pemain yang masuk akun (Google / nama pengguna), identitas karakter (nama + tanggal bergabung) kini diverifikasi ke save server sebelum progres apa pun boleh ditulis. Bila data di perangkat tidak cocok dengan save akun di server, data perangkat dibuang dan save server yang dipakai — tanpa menggabung apa pun. Nama-nama contoh uji internal lama (awalan “__suite__”, “PemainBesar”+angka, “Pemula”+angka, dan persis “Penguji”) diblokir permanen dari profil & save semua sesi. Pemain tamu & pemain baru tidak berubah.",req:"Tidak ada perubahan pada save, angka gameplay, atau data pemain.",goto:"setel"});
+}catch(e){}
+
+/* ---------- (2) daftar blokir nama fixture ---------- */
+function fixtureName53(name){
+  if(typeof name!=="string"||!name)return false;
+  return name.indexOf("__suite__")===0||/^PemainBesar\d+$/.test(name)||/^Pemula\d+$/.test(name)||name==="Penguji";
+}
+window.__fixtureName53=fixtureName53;
+
+/* ---------- (1) penjaga identitas: server menang untuk akun terikat ---------- */
+var IDENT53={okKey:"",probing:false,probeAt:0,probeKey:"",lastReloadAt:0,serverWins:0,adoptions:0,blockedFixture:0,blockedPending:0,invalid:false};
+window.__ident53=IDENT53;
+function ident53IsAccount(){
+  try{ if(typeof isAccount28==="function")return isAccount28(); }catch(e){}
+  return typeof PID==="string"&&(PID.indexOf("a_")===0||PID.indexOf("g_")===0);
+}
+function ident53Key(){
+  if(typeof S==="undefined"||!S)return String(PID)+"||0";
+  return String(PID)+"|"+(S.name||"")+"|"+(+S.joinedAt||0);
+}
+function ident53Adopt(v,pidAt){
+  /* save server dipakai APA ADANYA — normalisasi bentuk saja (pola yang sama
+     persis dengan loadPrefill: array Firebase yang kembali sebagai objek),
+     TANPA menggabung satu field pun dari state lokal yang tidak cocok. */
+  try{
+    if(typeof normPtsInline==="function")v.savePts=normPtsInline(v.savePts);
+    if(v.buffs&&!Array.isArray(v.buffs))v.buffs=Object.keys(v.buffs).sort(function(a,b){return (+a)-(+b);}).map(function(k){return v.buffs[k];});
+    if(v.pets&&!Array.isArray(v.pets))v.pets=Object.keys(v.pets).sort(function(a,b){return (+a)-(+b);}).map(function(k){return v.pets[k];});
+    if(v.ind&&typeof v.ind==="object")for(var iik in v.ind){ var iis=v.ind[iik]; if(!iis||typeof iis!=="object")continue; var rawJobs=iis.jobs; iis.jobs=Array.isArray(rawJobs)?rawJobs:((rawJobs&&typeof rawJobs==="object")?Object.keys(rawJobs).sort(function(a,b){return (+a)-(+b);}).map(function(k){return +rawJobs[k];}).filter(function(f){return isFinite(f);}):[]); if(!isFinite(+iis.ready))iis.ready=0; }
+  }catch(e){}
+  S=Object.assign(defaultState(),v); S._loaded=true; S._pid32=pidAt;
+  try{ delete S._invalid53; }catch(e){}
+  IDENT53.okKey=ident53Key(); IDENT53.invalid=false; IDENT53.serverWins++; IDENT53.adoptions++;
+  try{ if(typeof SAVE20!=="undefined"&&SAVE20){ SAVE20.dirty=false; SAVE20.busy=false; } }catch(e){}
+  try{ if(typeof SNAP32!=="undefined"&&SNAP32){ SNAP32.base=null; SNAP32.partialCount=0; } }catch(e){}
+  try{ if(typeof PREFILL!=="undefined"){ PREFILL.pid=pidAt; PREFILL.done=true; PREFILL.has=true; } }catch(e){}
+  try{ if(typeof IDENT32!=="undefined"&&IDENT32.verdict)IDENT32.verdict[pidAt]="has"; }catch(e){}
+  try{ var inp=$("inName"); if(inp&&inp.value!==S.name)inp.value=S.name; }catch(e){}
+  try{ if(typeof sessUi32==="function")sessUi32(); }catch(e){}
+  try{ if(typeof sync24Status==="function")sync24Status(); }catch(e){}
+  /* profil di server ikut dipulihkan dari save yang menang ini */
+  try{ if(typeof profileWrite==="function")profileWrite(true); }catch(e){}
+}
+function ident53Retry(){
+  try{ if(typeof SAVE20!=="undefined"&&SAVE20&&SAVE20.dirty&&typeof started!=="undefined"&&started&&typeof scheduleSync24==="function")scheduleSync24(); }catch(e){}
+}
+function ident53Probe(force){
+  if(!ident53IsAccount())return;
+  if(typeof fbOk==="undefined"||!fbOk||typeof db==="undefined"||!db)return;
+  if(typeof S==="undefined"||!S||!S.name)return;
+  var now=Date.now();
+  if(IDENT53.probing)return;
+  /* jeda 3 dtk hanya untuk identitas yang SAMA — identitas yang berganti
+     (masuk akun lain / state lokal berubah) langsung diperiksa sekarang */
+  if(!force&&now-IDENT53.probeAt<3000&&IDENT53.probeKey===ident53Key())return;
+  IDENT53.probing=true; IDENT53.probeAt=now; IDENT53.probeKey=ident53Key();
+  var pidAt=PID;
+  try{
+    db.ref("saves/"+pidAt).once("value").then(function(snap){
+      IDENT53.probing=false;
+      if(pidAt!==PID)return;
+      var v=snap&&snap.val();
+      if(!v||!v.name){
+        /* server belum punya save → pemain baru: identitas lokal (non-fixture)
+           sah, alur normal berlaku & save pertama boleh ditulis */
+        if(typeof S!=="undefined"&&S&&S.name&&!fixtureName53(S.name)){ IDENT53.okKey=ident53Key(); IDENT53.invalid=false; ident53Retry(); }
+        return;
+      }
+      if(typeof S!=="undefined"&&S&&S.name===v.name&&(+S.joinedAt||0)===(+v.joinedAt||0)&&!fixtureName53(S.name)){
+        IDENT53.okKey=ident53Key(); IDENT53.invalid=false;
+        ident53Retry();
+        return;
+      }
+      /* identitas lokal TIDAK cocok dengan save server → SERVER MENANG UTUH */
+      ident53Adopt(v,pidAt);
+    }).catch(function(){ IDENT53.probing=false; /* baca gagal = fail-closed: tulis tetap ditahan, probe dicoba lagi oleh pemicu berikutnya */ });
+  }catch(e){ IDENT53.probing=false; }
+}
+window.__ident53Probe=ident53Probe;
+function ident53MarkInvalid(){
+  IDENT53.invalid=true;
+  try{ if(typeof S!=="undefined"&&S)S._invalid53=true; }catch(e){}
+  var now=Date.now();
+  if(now-IDENT53.lastReloadAt<8000)return;
+  IDENT53.lastReloadAt=now;
+  if(ident53IsAccount())ident53Probe(true); /* sesi akun: muat ulang dari server lewat adopsi */
+  else { try{ if(typeof loadPrefill==="function")loadPrefill(true); }catch(e){} }
+}
+/* Keputusan tulis sinkron untuk semua jalur publikasi profil & simpan:
+   true = boleh lewat sekarang; false = ditolak/ditahan senyap. */
+function ident53Gate(){
+  if(typeof S==="undefined"||!S||!S.name)return true; /* belum ada state yang bisa diterbitkan */
+  if(fixtureName53(S.name)){ IDENT53.blockedFixture++; ident53MarkInvalid(); return false; }
+  if(!ident53IsAccount())return true; /* tamu: aturan 1 tidak berlaku */
+  if(typeof fbOk==="undefined"||!fbOk)return true; /* offline: perilaku lama, tak ada server untuk dibandingkan */
+  if(IDENT53.okKey===ident53Key())return true; /* identitas sesi ini sudah terverifikasi cocok */
+  IDENT53.blockedPending++;
+  ident53Probe();
+  return false; /* fail-closed: tahan dulu sampai identitas terbukti */
+}
+window.__ident53Gate=ident53Gate;
+
+/* ---------- pembungkus TERLUAR jalur publikasi & simpan ---------- */
+try{
+  var _profileWrite53=profileWrite;
+  profileWrite=function(){ if(!ident53Gate())return; return _profileWrite53.apply(null,arguments); };
+}catch(e){}
+try{
+  var _presenceWrite53=presenceWrite;
+  presenceWrite=function(){
+    if(typeof S!=="undefined"&&S&&fixtureName53(S.name)){ IDENT53.blockedFixture++; ident53MarkInvalid(); return; }
+    return _presenceWrite53.apply(null,arguments);
+  };
+}catch(e){}
+try{
+  var _saveNow53=saveNow;
+  saveNow=function(){ if(!ident53Gate())return; return _saveNow53.apply(null,arguments); };
+}catch(e){}
+try{
+  if(typeof syncNow24==="function"){
+    var _syncNow24_53=syncNow24;
+    syncNow24=function(){ if(!ident53Gate())return; return _syncNow24_53.apply(null,arguments); };
+  }
+}catch(e){}
+try{
+  if(typeof syncFlush24==="function"){
+    var _syncFlush24_53=syncFlush24;
+    syncFlush24=function(){ if(!ident53Gate())return; return _syncFlush24_53.apply(null,arguments); };
+  }
+}catch(e){}
+try{
+  if(typeof manualSave20==="function"){
+    var _manualSave20_53=manualSave20;
+    manualSave20=function(){ if(!ident53Gate())return; return _manualSave20_53.apply(null,arguments); };
+  }
+}catch(e){}
+
+/* ---------- pemicu proaktif: saat muat save & masuk akun ---------- */
+try{
+  var _loadPrefill53=loadPrefill;
+  loadPrefill=function(resetUi){
+    var preName=(typeof S!=="undefined"&&S&&S._loaded)?S.name:null;
+    var preJoined=(typeof S!=="undefined"&&S)?(+S.joinedAt||0):0;
+    var p=_loadPrefill53(resetUi);
+    if(p&&p.then)return p.then(function(has){
+      try{
+        if(has&&ident53IsAccount()&&typeof S!=="undefined"&&S&&S._loaded){
+          if(preName&&(preName!==S.name||preJoined!==( +S.joinedAt||0)))IDENT53.serverWins++; /* muatan server menggantikan state lokal beridentitas lain */
+          if(IDENT53.okKey!==ident53Key())ident53Probe();
+        }
+      }catch(e){}
+      return has;
+    });
+    return p;
+  };
+}catch(e){}
+try{
+  var _accStart53=accSessionStart;
+  accSessionStart=function(){
+    var r=_accStart53.apply(null,arguments);
+    if(r&&r.then)return r.then(function(){ try{ ident53Probe(); }catch(e){} });
+    try{ ident53Probe(); }catch(e){}
+    return r;
+  };
+}catch(e){}
+setTimeout(function(){ try{ ident53Probe(); }catch(e){} },6000);
+setInterval(function(){
+  try{ if(ident53IsAccount()&&typeof S!=="undefined"&&S&&S.name&&IDENT53.okKey!==ident53Key())ident53Probe(); }catch(e){}
+},15000);
+
+/* Bukti di dalam build: penjaga identitas terpasang & pola blokir aktif. */
+window.__ident53Proof={
+  gateInstalled:typeof ident53Gate==="function",
+  fixturePatterns:["__suite__*","PemainBesar<angka>","Pemula<angka>","Penguji (persis)"],
+  serverWinsAtBuildEnd:IDENT53.serverWins,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* ================= SUITE REGRESI HEADLESS PATCH 53 =================
+   Sama seperti suite 52: TANPA timer pemicu & menolak jalan tanpa gerbang
+   ganda pengembang PATCH 52 — di build produksi suite ini mati total.
+   Skenario: (A) lokal fixture/asing vs server asli → server menang utuh;
+   (B) pemain baru tetap bisa mulai & save pertamanya mendarat; (C) blokir
+   nama fixture untuk semua sesi + tamu normal tidak berubah; (D) regresi 52. */
+window.__patch53TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch53Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  function note(t){ parts.push(t); }
+  function wait(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+  var prevS, prevDb, prevFbOk, prevPID, prevStarted, prevPlot, prevToast, prevReal51;
+  try{ prevS=S; }catch(e){}
+  try{ prevDb=db; }catch(e){}
+  try{ prevFbOk=fbOk; }catch(e){}
+  try{ prevPID=PID; }catch(e){}
+  try{ prevStarted=started; }catch(e){}
+  try{ prevPlot=myPlot; }catch(e){}
+  try{ prevToast=toast; }catch(e){}
+  try{ prevReal51=(typeof SUITE51!=="undefined")?SUITE51.realDb:null; }catch(e){}
+  var prevOkKey=IDENT53.okKey, prevInvalid=IDENT53.invalid;
+  var prevSave20=(typeof SAVE20!=="undefined"&&SAVE20)?{busy:SAVE20.busy,dirty:SAVE20.dirty}:null;
+  /* mock db perekam: pohon objek + update multi-jalur di root (pola suite 49) */
+  var tree53={};
+  function get53(path){ var cur=tree53; if(!path)return cur; var a=path.split("/"); for(var i=0;i<a.length;i++){ if(cur===null||typeof cur!=="object")return null; cur=cur[a[i]]; if(cur===undefined)return null; } return cur; }
+  function set53(path,v){ var a=path.split("/"), cur=tree53; for(var i=0;i<a.length-1;i++){ if(typeof cur[a[i]]!=="object"||cur[a[i]]===null)cur[a[i]]={}; cur=cur[a[i]]; } if(v===null||v===undefined)delete cur[a[a.length-1]]; else cur[a[a.length-1]]=JSON.parse(JSON.stringify(v)); }
+  function ref53(path){
+    return {
+      once:function(){ return Promise.resolve({val:function(){ var v=get53(path); return v===undefined?null:JSON.parse(JSON.stringify(v)); },key:path.split("/").pop()}); },
+      set:function(v){ if(path)set53(path,v); else tree53=JSON.parse(JSON.stringify(v||{})); return Promise.resolve(); },
+      update:function(o){ for(var k in o){ var p=path?(path+"/"+k):k; if(o[k]===null)set53(p,null); else set53(p,o[k]); } return Promise.resolve(); },
+      remove:function(){ if(path)set53(path,null); return Promise.resolve(); },
+      push:function(v){ var key="k"+Math.random().toString(36).slice(2,9); set53(path+"/"+key,v); var r=ref53(path+"/"+key); r.key=key; return r; },
+      on:function(){}, off:function(){},
+      transaction:function(fn){ var cur=get53(path); var cc=cur===undefined?null:JSON.parse(JSON.stringify(cur)); var nv=fn(cc); if(nv===undefined)return Promise.resolve({committed:false}); set53(path,nv); return Promise.resolve({committed:true}); }
+    };
+  }
+  function finish53(){
+    try{ S=prevS; }catch(e){}
+    try{ db=prevDb; }catch(e){}
+    try{ fbOk=prevFbOk; }catch(e){}
+    try{ PID=prevPID; }catch(e){}
+    try{ started=prevStarted; }catch(e){}
+    try{ myPlot=prevPlot; }catch(e){}
+    try{ toast=prevToast; }catch(e){}
+    try{ if(typeof SUITE51!=="undefined")SUITE51.realDb=prevReal51; }catch(e){}
+    IDENT53.okKey=prevOkKey; IDENT53.invalid=prevInvalid; IDENT53.probing=false;
+    if(prevSave20&&typeof SAVE20!=="undefined"&&SAVE20){ SAVE20.busy=prevSave20.busy; SAVE20.dirty=prevSave20.dirty; }
+    try{ document.documentElement.classList.remove("suiteShield36"); }catch(e){}
+    window.__patch53Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 53 (server menang + blokir fixture): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  (async function(){
+    try{
+      try{ document.documentElement.classList.add("suiteShield36"); }catch(e){}
+      toast=function(){};
+      var mockDb={ref:function(p){ return ref53(p||""); }};
+      db=mockDb; fbOk=true; started=true; myPlot=null;
+      try{ if(typeof SUITE51!=="undefined")SUITE51.realDb=mockDb; }catch(e){}
+      try{ if(typeof SAVE20!=="undefined"&&SAVE20){ SAVE20.busy=false; SAVE20.dirty=false; } }catch(e){}
+      try{ if(typeof SYNC24!=="undefined"&&SYNC24){ SYNC24.syncedOnce=false; SYNC24.pending=false; } }catch(e){}
+      try{ if(typeof SNAP32!=="undefined"&&SNAP32){ SNAP32.base=null; SNAP32.partialCount=0; } }catch(e){}
+      try{ if(typeof SAVE39!=="undefined"&&SAVE39){ SAVE39.etag=null; SAVE39.etagDirty=true; SAVE39.disabled=false; SAVE39.failStreak=0; SAVE39.fastCycles=0; } }catch(e){}
+
+      ck("versi-naik-53",PATCH_VER>=53&&PATCH_NOTES_LATEST53.some(function(n){ return n.indexOf("selalu menang dari server")>0; }));
+      ck("catatan-rilis-maks-5",PATCH_NOTES_LATEST.length>=1&&PATCH_NOTES_LATEST.length<=5);
+      ck("penjaga-identitas-terpasang",typeof ident53Gate==="function"&&typeof ident53Probe==="function"&&typeof fixtureName53==="function"&&!!window.__ident53Proof&&window.__ident53Proof.gateInstalled===true);
+      ck("pola-blokir-fixture",fixtureName53("__suite__abc")&&fixtureName53("PemainBesar49")&&fixtureName53("Pemula7")&&fixtureName53("Penguji")&&!fixtureName53("PengujiHebat")&&!fixtureName53("PemainBesar")&&!fixtureName53("Pemula")&&!fixtureName53("Petani Rajin"));
+
+      /* ---------- (A) lokal fixture/asing vs server asli → SERVER MENANG UTUH ---------- */
+      PID="g_uji53";
+      var serverSave={name:"Khristopher Uji",faction:"Shu",shirt:1,level:3,xp:120,coins:1081,joinedAt:1700000000000,storyIdx:2,bag:{kayu:5},seeds:{},stats:{harvest:4},dun:{maxFloor:1},cult:{realm:1,qi:10,medTotal:2},g100:{},savePts:[],buffs:[],pets:[],ind:{}};
+      set53("saves/g_uji53",serverSave);
+      /* A1: state lokal asing (bukan pola fixture) berprogres jauh lebih tinggi */
+      S=defaultState(); S.name="SesiPalsu53"; S.joinedAt=1799999999999; S.level=87; S.xp=99999; S.coins=989246; S._loaded=true; S._pid32=PID;
+      IDENT53.okKey=""; SAVE20.dirty=true;
+      var wins0=IDENT53.serverWins;
+      saveNow();
+      await wait(400);
+      var svA=get53("saves/g_uji53");
+      ck("A1-server-tidak-tertimpa-lokal-asing",!!svA&&svA.name==="Khristopher Uji"&&svA.coins===1081&&svA.level===3);
+      ck("A1-lokal-dibuang-server-dipakai-utuh",!!S&&S.name==="Khristopher Uji"&&S.coins===1081&&S.level===3&&(+S.joinedAt||0)===1700000000000&&IDENT53.serverWins>wins0);
+      ck("A1-profil-ikut-pulih-dari-server",!!(get53("profiles/g_uji53")&&get53("profiles/g_uji53").name==="Khristopher Uji"));
+      /* A2: state lokal fixture persis insiden (PemainBesar49) */
+      S=defaultState(); S.name="PemainBesar49"; S.joinedAt=1799999999998; S.level=87; S.coins=989186; S._loaded=true; S._pid32=PID;
+      IDENT53.okKey=""; SAVE20.dirty=true;
+      var bf0=IDENT53.blockedFixture;
+      profileWrite(true); saveNow();
+      await wait(400);
+      var svA2=get53("saves/g_uji53");
+      ck("A2-fixture-tertolak-senyap",IDENT53.blockedFixture>bf0);
+      ck("A2-server-tetap-utuh",!!svA2&&svA2.name==="Khristopher Uji"&&svA2.coins===1081);
+      ck("A2-lokal-fixture-dibuang",!!S&&S.name==="Khristopher Uji"&&S.coins===1081);
+
+      /* ---------- (B) pemain baru tetap bisa mulai ---------- */
+      PID="g_baru53";
+      S=defaultState(); S.name="Petani Baru53"; S.joinedAt=Date.now(); S.level=1; S.coins=500; S._loaded=true; S._pid32=PID;
+      IDENT53.okKey=""; SAVE20.dirty=true; SAVE20.busy=false;
+      saveNow();
+      var landedB=false, tB=Date.now();
+      while(Date.now()-tB<9000){
+        var svB=get53("saves/g_baru53");
+        if(svB&&svB.name==="Petani Baru53"){ landedB=true; break; }
+        if(!SAVE20.busy&&IDENT53.okKey===ident53Key()){ try{ saveNow(); }catch(e){} }
+        await wait(200);
+      }
+      ck("B-penjaga-mengesahkan-pemain-baru",IDENT53.okKey===ident53Key());
+      ck("B-save-pertama-pemain-baru-mendarat",landedB);
+
+      /* ---------- (C) blokir nama fixture semua sesi; tamu normal tak berubah ---------- */
+      PID="p_tamu53";
+      var fixtureNames=["__suite__x53","PemainBesar49","Pemula12","Penguji"];
+      var allBlocked=true, allInvalid=true;
+      for(var fi=0;fi<fixtureNames.length;fi++){
+        S=defaultState(); S.name=fixtureNames[fi]; S._loaded=true; S.coins=5000;
+        var bfC=IDENT53.blockedFixture;
+        profileWrite(true); saveNow();
+        if(!(IDENT53.blockedFixture>bfC))allBlocked=false;
+        if(S._invalid53!==true)allInvalid=false;
+      }
+      ck("C-semua-pola-fixture-tertolak",allBlocked);
+      ck("C-state-fixture-ditandai-tidak-sah",allInvalid);
+      ck("C-nol-profil-save-fixture-di-server",!get53("profiles/p_tamu53")&&!get53("saves/p_tamu53"));
+      S=defaultState(); S.name="Petani Tamu53"; S._loaded=true;
+      profileWrite(true);
+      ck("C-tamu-normal-tetap-menulis",!!(get53("profiles/p_tamu53")&&get53("profiles/p_tamu53").name==="Petani Tamu53"));
+
+      /* ---------- (D) regresi PATCH 52: suite tetap mati di produksi ---------- */
+      ck("D-gerbang-ganda-52-utuh",typeof window.__suite52Gate==="function"&&suite52Allowed()===true&&typeof SUITE52!=="undefined"&&SUITE52.dbGuard===true&&SUITE52.fetchGuard===true&&SUITE52.wrapped.length>=40);
+      ck("D-suite-52-tetap-terkunci",!!(window.__patch52TestRun&&window.__patch52TestRun.__suite52Wrapped===true));
+      ck("D-suite-53-terkunci-gerbang-ganda",String(window.__patch53TestRun).indexOf("suite52Allowed")>=0);
+      note("serverWins="+IDENT53.serverWins+",blockedFixture="+IDENT53.blockedFixture+",blockedPending="+IDENT53.blockedPending);
+      return finish53();
+    }catch(e){
+      parts.push("error:"+(e&&e.message)); ok=false; return finish53();
+    }
+  })();
+};
+</script>
 </body>
 </html>
