@@ -45145,5 +45145,925 @@ window.__patch87TestRun=function(){
   }
 };
 </script>
+<script>
+"use strict";
+/* ================= PATCH 88 — APP PREMIUM & WEB LITE =================
+   Perintah pemilik 4 Des 20:57: SATU berkas kode & SATU database tetap sama —
+   yang berbeda hanya RASA TAMPILAN menurut tempat main:
+   (1) Di dalam cangkang aplikasi Android (APK WebView resmi) → bawaan
+       "App Premium": kualitas visual penuh (bayangan & tekstur PATCH 72,
+       VISQ penuh), partikel FX penuh, animasi PATCH 75/86 penuh
+       (animQ75 = 2), musik lengkap termasuk nada hiasan.
+   (2) Di browser biasa (web) → bawaan "Web Lite": visual disederhanakan
+       sekelas Mode HP Ringan — resolusi kanvas dikunci 1×, VISQ hemat,
+       lapisan FX disembunyikan, partikel dipangkas (burst ¼, debu langkah
+       ⅓), tingkat efek PATCH 35 diringankan, animasi disederhanakan
+       (animQ75 = 0 lewat __liteMode), nada hiasan musik tidak dijadwalkan.
+   (3) Pemain mengganti sendiri kapan pun di Setelan → 🖥️ Mode Tampilan:
+       Premium / Lite / Ikuti Tempat Main. Pilihan tersimpan di setelan
+       lokal perangkat (k3ko_disp88 — pola yang sama seperti k3ko_lite,
+       k3ko_quality & k3ko_musvol) dan MENGALAHKAN bawaan tempat main.
+   Deteksi aplikasi memakai penanda yang SUDAH dipakai game ini sendiri
+   (layar masuk & panel Setelan): user-agent WebView "; wv", penanda paket
+   "com.kebun.tigakerajaan", atau penanda "KebunApp" pada UA cangkang APK.
+   TIDAK ada berkas kode / database terpisah: blok ini murni menggerakkan
+   tuas tampilan yang sudah ada (VISQ, __perfDprCap, lapisan fxCv,
+   p35FxAuto, __liteMode, pembungkus partikel & musPluck). Gameplay,
+   fitur, harga, save & database TIDAK disentuh sama sekali — pemain app
+   & web tetap satu dunia. Preferensi Mode HP Ringan lama (k3ko_lite)
+   diselaraskan nilainya supaya kedua sistem sepakat sesudah muat ulang. */
+PATCH_VER=88;
+var PATCH_SUBTITLE="App Premium & Web Lite — Satu Dunia, Dua Rasa Tampilan";
+var PATCH_NOTES_LATEST88=[
+  "📱✨ <b>APP PREMIUM & WEB LITE!</b> Main lewat <b>aplikasi Android</b> kini otomatis tampil <b>Premium</b> — bayangan, tekstur, partikel & animasi penuh. Main lewat <b>browser</b> otomatis <b>Lite</b> — tampilan disederhanakan supaya cepat dibuka & ringan di HP kentang.",
+  "⚙️ Kamu yang pegang kendali: ganti kapan pun di <b>Setelan → 🖥️ Mode Tampilan</b> (Premium / Lite / Ikuti Tempat Main). Pilihanmu tersimpan di perangkatmu dan mengalahkan bawaan tempat main.",
+  "🤝 Ini murni soal tampilan saja: <b>gameplay, harga, save & dunianya tetap satu</b> — pemain aplikasi & browser tetap main bareng di desa yang sama."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST88; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST88); }catch(e){}
+try{
+  SYS_GUIDE.push({icon:"🖥️",title:"Mode Tampilan — App Premium & Web Lite (PATCH 88)",where:"⚙️ Setelan → 🖥️ Mode Tampilan.",how:"Game mendeteksi tempatmu bermain: di dalam APLIKASI Android = bawaan PREMIUM (bayangan & tekstur penuh, partikel & animasi penuh, musik lengkap); di BROWSER biasa = bawaan LITE (bayangan sederhana, resolusi gambar diringankan, partikel & animasi dikurangi — sekelas Mode HP Ringan). Di Setelan kamu bisa memilih Premium, Lite, atau Ikuti Tempat Main; pilihanmu tersimpan di perangkat ini & mengalahkan bawaan, dan berlaku seketika tanpa muat ulang. Yang berubah HANYA lapisan tampilan & beban gambar — gameplay, fitur, harga, save & database sama persis; pemain app & web tetap satu dunia.",req:"Tanpa syarat — berlaku otomatis sejak game dibuka.",goto:"setel"});
+}catch(e){}
+
+/* ---------- deteksi cangkang aplikasi: penanda yang sama dengan layar masuk ---------- */
+function inAppShell88(ua){
+  var s=(ua===undefined||ua===null)?(navigator.userAgent||""):String(ua);
+  return /;\s*wv/.test(s)||/com\.kebun\.tigakerajaan/i.test(s)||/\bKebunApp\b/.test(s);
+}
+var INAPP88=inAppShell88();
+var DISP88_PREF="auto";
+try{ var _dp88=localStorage.getItem("k3ko_disp88"); if(_dp88==="premium"||_dp88==="lite"||_dp88==="auto")DISP88_PREF=_dp88; }catch(e){}
+function effDisp88(pref,inApp){
+  if(pref==="premium")return "premium";
+  if(pref==="lite")return "lite";
+  return inApp?"premium":"lite";
+}
+var EFF88=effDisp88(DISP88_PREF,INAPP88);
+var _fxForced88=false;
+function applyDisp88(){
+  try{
+    /* selaraskan preferensi Mode HP Ringan lama agar muat ulang berikutnya
+       kedua sistem sepakat (liteUser lama mengalahkan heuristik perangkat) */
+    try{ localStorage.setItem("k3ko_lite",EFF88==="lite"?"1":"0"); }catch(e){}
+    var fx=document.getElementById("fxCv");
+    if(EFF88==="lite"){
+      window.__perfDprCap=1;
+      if(typeof VISQ!=="undefined")VISQ=0;
+      if(fx)fx.style.display="none";
+      try{ if(typeof p35FxAuto!=="undefined"&&p35FxAuto>0){ p35FxAuto=0; _fxForced88=true; } }catch(e){}
+    } else {
+      window.__perfDprCap=2;
+      try{ if(typeof VISQ!=="undefined")VISQ=(localStorage.getItem("k3ko_quality")==="0"?0:1); }catch(e){ if(typeof VISQ!=="undefined")VISQ=1; }
+      if(fx)fx.style.display=(window.__perf&&window.__perf.level>=3)?"none":"";
+      try{ if(_fxForced88&&typeof p35FxAuto!=="undefined"){ p35FxAuto=2; _fxForced88=false; } }catch(e){}
+    }
+    if(typeof resize==="function")resize();
+  }catch(e){}
+}
+/* pengawas: tegaskan tuas mode aktif tiap 2 detik (pola pengawas Mode HP
+   Ringan) — watchdog FPS boleh menurunkan demi panas, mode Lite tidak
+   boleh diam-diam dinaikkan lagi oleh pemulihan watchdog. */
+setInterval(function(){
+  try{
+    if(EFF88==="lite"){
+      if(window.__perfDprCap!==1){ window.__perfDprCap=1; if(typeof resize==="function")resize(); }
+      if(typeof VISQ!=="undefined"&&VISQ!==0)VISQ=0;
+      var fx=document.getElementById("fxCv"); if(fx&&fx.style.display!=="none")fx.style.display="none";
+      if(typeof p35FxAuto!=="undefined"&&p35FxAuto!==0)p35FxAuto=0;
+    } else if((!window.__perf||window.__perf.level<2)&&window.__perfDprCap!==2){
+      window.__perfDprCap=2; if(typeof resize==="function")resize();
+    }
+  }catch(e){}
+},2000);
+/* animQ75 & fx54Lite membaca __liteMode(): mulai PATCH 88 fungsi itu
+   menjawab menurut MODE TAMPILAN aktif, jadi animasi & FX ikut mode. */
+try{
+  var _liteModeOrig88=window.__liteMode;
+  window.__liteMode=function(){ return EFF88==="lite"; };
+}catch(e){}
+/* partikel dipangkas khusus Mode Lite (membaca EFF88 dinamis — ganti mode
+   langsung terasa tanpa muat ulang; menumpuk aman di atas pembungkus lama) */
+try{
+  var _burst88=burst;
+  burst=function(x,y,n,col,grav){
+    if(EFF88==="lite")n=Math.max(1,Math.ceil(n/4));
+    _burst88(x,y,n,col,grav);
+    if(EFF88==="lite"&&typeof parts!=="undefined"&&parts.length>70)parts.splice(0,parts.length-70);
+  };
+}catch(e){}
+try{
+  var _dust88=stepDust, _dustN88=0;
+  stepDust=function(x,y,n){ if(EFF88==="lite"){ _dustN88++; if(_dustN88%3!==0)return; } _dust88(x,y,n); };
+}catch(e){}
+/* musik: Mode Lite tidak menjadwalkan nada hiasan kelima (vol ±setengah
+   melodi & dur 0,8 dtk — pola persis hiasan di musSched & radio prosedural);
+   melodi, bass & bunyi ambien (vol sangat kecil) utuh. Premium = lengkap. */
+try{
+  var _pluck88=musPluck;
+  musPluck=function(freq,vol,dur,when){
+    if(EFF88==="lite"&&vol>0.02&&vol<0.048&&dur<=0.85)return;
+    return _pluck88(freq,vol,dur,when);
+  };
+}catch(e){}
+/* ---------- ganti mode (dipakai panel Setelan & suite uji) ---------- */
+function setDisp88(p){
+  if(p!=="premium"&&p!=="lite")p="auto";
+  DISP88_PREF=p;
+  try{ localStorage.setItem("k3ko_disp88",p); }catch(e){}
+  EFF88=effDisp88(DISP88_PREF,INAPP88);
+  applyDisp88();
+  try{ toast(EFF88==="premium"?"✨ Mode Premium AKTIF — visual, partikel & animasi penuh!":"🍃 Mode Lite AKTIF — tampilan diringankan, dunianya tetap sama persis."); }catch(e){}
+}
+/* ---------- baris Mode Tampilan di panel Setelan (pola sisipan kartu) ---------- */
+try{
+  var _os88=openSheet;
+  openSheet=function(kind){
+    _os88(kind);
+    try{
+      if(kind!=="setel")return;
+      var B=document.getElementById("sheetBody"); if(!B||B.querySelector("[data-disp88-row]"))return;
+      var row=document.createElement("div");
+      row.className="row"; row.setAttribute("data-disp88-row","1");
+      row.innerHTML='<div class="grow"><div class="t">🖥️ Mode Tampilan — '+(EFF88==="premium"?"✨ Premium":"🍃 Lite")+' aktif</div><div class="d">Tempat main terdeteksi: <b>'+(INAPP88?"📱 Aplikasi Android":"🌐 Browser (web)")+'</b> → bawaan '+(INAPP88?"Premium":"Lite")+'. <b>Premium</b> = bayangan, tekstur, partikel & animasi penuh + musik lengkap. <b>Lite</b> = tampilan disederhanakan sekelas Mode HP Ringan — cepat dibuka & ringan. Gameplay, harga & save TIDAK berubah sama sekali.</div><div class="chips" style="margin-top:6px"><button class="chip'+(DISP88_PREF==="auto"?" sel":"")+'" data-disp88="auto">Ikuti Tempat Main</button><button class="chip'+(DISP88_PREF==="premium"?" sel":"")+'" data-disp88="premium">✨ Premium</button><button class="chip'+(DISP88_PREF==="lite"?" sel":"")+'" data-disp88="lite">🍃 Lite</button></div></div>';
+      if(B.children.length>1)B.insertBefore(row,B.children[1]); else B.appendChild(row);
+    }catch(e){}
+  };
+}catch(e){}
+document.addEventListener("click",function(e){
+  var t=e.target&&e.target.closest?e.target.closest("[data-disp88]"):null;
+  if(!t)return;
+  e.preventDefault();
+  setDisp88(t.getAttribute("data-disp88"));
+  try{ openSheet("setel"); }catch(e){}
+},false);
+applyDisp88();
+var _disp88Iv=setInterval(function(){ if(typeof started!=="undefined"&&started){ applyDisp88(); clearInterval(_disp88Iv); } },1200);
+window.__disp88={inAppShell:inAppShell88,eff:effDisp88,setPref:setDisp88,getPref:function(){return DISP88_PREF;},getEff:function(){return EFF88;},isInApp:function(){return INAPP88;},apply:applyDisp88};
+/* Bukti di dalam build: PATCH 88 terpasang. */
+window.__p88Proof={
+  ver:PATCH_VER,
+  inApp:INAPP88,
+  pref:DISP88_PREF,
+  eff:EFF88,
+  detectFn:typeof inAppShell88==="function",
+  effFn:typeof effDisp88==="function",
+  liteHook:(typeof window.__liteMode==="function")&&(window.__liteMode()===(EFF88==="lite")),
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* ================= SUITE REGRESI HEADLESS PATCH 88 =================
+   Pola sama seperti suite 52–87: TANPA timer pemicu & menolak jalan tanpa
+   gerbang ganda pengembang (suite52Allowed) — di build live suite ini tidak
+   pernah jalan sendiri & tidak menyentuh database asli. Fokus PATCH 88:
+   deteksi app/web dalam SIMULASI kedua lingkungan (UA contoh), matriks
+   mode efektif, ganti manual mengalahkan bawaan & tersimpan, tuas tampilan
+   benar-benar bergerak, dan NOL perbedaan state gameplay antar mode. */
+window.__patch88TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch88Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevStarted, prevSheet, prevPW, prevPR, prevAW;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevSheet=curSheet; prevPW=profileWrite; prevPR=presenceWrite; prevAW=announceWorld; }catch(e){}
+  try{ profileWrite=function(){}; presenceWrite=function(){}; announceWorld=function(){}; }catch(e){}
+  var prevPref88=null, prevLite88=null;
+  try{ prevPref88=localStorage.getItem("k3ko_disp88"); prevLite88=localStorage.getItem("k3ko_lite"); }catch(e){}
+  function finish88(){
+    try{ if(prevPref88===null)localStorage.removeItem("k3ko_disp88"); else localStorage.setItem("k3ko_disp88",prevPref88); }catch(e){}
+    try{ if(prevLite88===null)localStorage.removeItem("k3ko_lite"); else localStorage.setItem("k3ko_lite",prevLite88); }catch(e){}
+    try{ setDisp88(prevPref88||"auto"); }catch(e){}
+    try{ S=prevS; fbOk=prevFbOk; started=prevStarted; curSheet=prevSheet; profileWrite=prevPW; presenceWrite=prevPR; announceWorld=prevAW; if(S){ S.sleeping=false; S.inDun=false; S.inHome=false; } }catch(e){}
+    try{ clearTimeout(saveTimer); }catch(e){}
+    try{ closeSheet(); }catch(e){}
+    window.__patch88Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 88 (App Premium & Web Lite): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  function regresi88(){
+    ck("regresi-87-desain-cowok",!!window.__p87Proof&&window.__p87Proof.ver>=87&&HAIRSTYLES79.cowok.length===13&&CLOTH79.length===9);
+    ck("regresi-86-loncat",!!window.__p86Proof&&window.__p86Proof.ver>=86&&typeof jump86==="function"&&typeof jumpH86==="function");
+    ck("regresi-85-teleport-faksi",!!window.__p85Proof&&window.__p85Proof.ver>=85&&typeof tpGatePoi85==="function"&&typeof factionGuard85==="function");
+    ck("regresi-84-gelombang8-hotfix",!!window.__p84Proof&&window.__p84Proof.ver>=84&&typeof dryBeri84==="function"&&typeof drawOreNode72==="function"&&window.__p84Proof.oreGuard===true);
+    ck("regresi-83-gelombang7",!!window.__p83Proof&&window.__p83Proof.ver>=83&&typeof potPlant83==="function"&&typeof digTreasure83==="function");
+    ck("regresi-82-gelombang6",!!window.__p82Proof&&window.__p82Proof.ver>=82&&typeof horseFeed82==="function"&&typeof swapPost82==="function");
+    ck("regresi-81-bangunan-kota",!!window.__p81Proof&&window.__p81Proof.ver>=81&&typeof kb81Plaque==="function"&&typeof kb81Enter==="function");
+    ck("regresi-80-penataan-ui",!!window.__p80Proof&&window.__p80Proof.ver>=80&&typeof tidy80==="function");
+    ck("regresi-79-kustomisasi",!!window.__p79Proof&&typeof applyLook79==="function"&&LOOKCOST74===0&&HAIRSTYLES79.cewek.length===12);
+    ck("regresi-78-gelombang5",!!window.__p78Proof&&window.__p78Proof.ver>=78&&typeof rackPlant78==="function"&&typeof annivCheck78==="function");
+    ck("regresi-77-kelas-komunitas",!!window.__p77Proof&&window.__p77Proof.ver>=77&&typeof setClass77==="function"&&typeof waBtn77Html==="function");
+    ck("regresi-76-penyembuhan-profil",!!window.__p76Proof&&window.__p76Proof.ver>=76&&typeof profileHeal76==="function");
+    ck("regresi-75-animasi",!!window.__p75Proof&&window.__p75Proof.ver>=75&&typeof runF75==="function"&&typeof animQ75==="function");
+    ck("regresi-74-variasi-karakter",!!window.__p74Proof&&window.__p74Proof.ver>=74&&typeof applyLook74==="function");
+    ck("regresi-73-gelombang4",!!window.__p73Proof&&window.__p73Proof.ver>=73&&typeof makeFlood73==="function"&&typeof joinClub73==="function");
+    ck("regresi-72-visual",!!window.__p72Proof&&window.__p72Proof.ver>=72&&typeof drawOreNode72==="function");
+    ck("regresi-71-gelombang3",!!window.__p71Proof&&window.__p71Proof.ver>=71&&typeof crossbreed71==="function");
+    ck("regresi-70-alignment3",!!window.__p70Proof&&window.__p70Proof.ver>=70&&typeof doExtort70==="function"&&typeof sikap70==="function");
+    ck("regresi-69-skill-alignment",!!window.__p69Proof&&window.__p69Proof.ver>=69&&typeof learnSkill69==="function");
+    ck("regresi-68-bengkel-bijih",!!window.__p68Proof&&window.__p68Proof.ver>=68&&typeof forgeMatCount68==="function");
+    ck("regresi-67-kos-empang",!!window.__p67Proof&&window.__p67Proof.ver>=67&&typeof kosEmpangAction67==="function");
+    ck("regresi-66-interaksi",!!window.__p66Proof&&window.__p66Proof.ver>=66&&typeof tgt66Scan==="function");
+    ck("regresi-65-stabilisasi2",!!window.__p65Proof&&window.__p65Proof.ver>=65&&typeof chunk65==="function");
+    ck("regresi-64-stabilisasi",!!window.__p64Proof&&typeof bootDefer64==="function");
+    ck("regresi-63-tungku",typeof tungkuNear63==="function"&&!!window.__p63Proof);
+    ck("regresi-62-alignment",typeof alignTier62==="function"&&!!window.__p62Proof);
+    ck("regresi-61-pohon-kompos",typeof g61==="function"&&typeof doCraft61==="function"&&!!window.__p61Proof);
+    ck("regresi-60-crafting-pagar",typeof doCraft60==="function"&&typeof ff60CanPlace==="function");
+    ck("regresi-59-gerbang",typeof plotGateAt==="function");
+    ck("regresi-58-watchdog",typeof trace58==="function"&&typeof wd58Tick==="function");
+    ck("regresi-57-penyembuh-lama",typeof plotHeal57==="function"&&typeof nameCheck57==="function");
+    ck("regresi-56-fondasi",typeof isSolid==="function"&&typeof currentAction==="function"&&typeof openSheet==="function"&&typeof talkNpc==="function"&&typeof drawChar==="function");
+    ck("bukti-p88-terpasang",!!window.__p88Proof&&window.__p88Proof.ver>=88&&window.__p88Proof.detectFn===true&&window.__p88Proof.effFn===true&&window.__p88Proof.liteHook===true);
+  }
+  try{
+    /* (A) versi & catatan rilis */
+    ck("versi-naik-88",PATCH_VER>=88&&PATCH_NOTES_LATEST===PATCH_NOTES_LATEST88);
+    ck("catatan-rilis-maks-3",PATCH_NOTES_LATEST88.length>=1&&PATCH_NOTES_LATEST88.length<=3);
+
+    /* (B) deteksi lingkungan — SIMULASI dua dunia lewat UA contoh */
+    var UA_APP_WV="Mozilla/5.0 (Linux; Android 13; SM-G991B Build/TP1A.220624.014; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0.6099.43 Mobile Safari/537.36";
+    var UA_APP_PKG="Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.6099.43 Mobile Safari/537.36 com.kebun.tigakerajaan";
+    var UA_APP_BRAND="KebunApp/1.3 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36";
+    var UA_WEB_PC="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.6099.43 Safari/537.36";
+    var UA_WEB_HP="Mozilla/5.0 (Linux; Android 13; SM-G991B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.6099.43 Mobile Safari/537.36";
+    var UA_WEB_IOS="Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
+    ck("simulasi-app-webview-wv",inAppShell88(UA_APP_WV)===true);
+    ck("simulasi-app-paket-apk",inAppShell88(UA_APP_PKG)===true);
+    ck("simulasi-app-penanda-kebunapp",inAppShell88(UA_APP_BRAND)===true);
+    ck("simulasi-web-pc-bukan-app",inAppShell88(UA_WEB_PC)===false);
+    ck("simulasi-web-hp-bukan-app",inAppShell88(UA_WEB_HP)===false);
+    ck("simulasi-web-ios-bukan-app",inAppShell88(UA_WEB_IOS)===false);
+    ck("deteksi-lingkungan-nyata-konsisten",inAppShell88()===INAPP88&&window.__disp88.isInApp()===INAPP88);
+
+    /* (C) matriks mode efektif: bawaan per tempat + pilihan mengalahkan bawaan */
+    ck("bawaan-app-premium",effDisp88("auto",true)==="premium");
+    ck("bawaan-web-lite",effDisp88("auto",false)==="lite");
+    ck("manual-premium-menang-di-web",effDisp88("premium",false)==="premium");
+    ck("manual-lite-menang-di-app",effDisp88("lite",true)==="lite");
+    ck("manual-premium-tetap-di-app",effDisp88("premium",true)==="premium");
+    ck("manual-lite-tetap-di-web",effDisp88("lite",false)==="lite");
+
+    /* (D) state gameplay contoh — dipakai untuk bukti nol perbedaan antar mode */
+    try{ fbOk=false; }catch(e){}
+    started=true;
+    S=defaultState(); S.name="Petani Uji88"; S.faction="Shu"; S.coins=5000; S.energy=100; S.level=5; S._loaded=true;
+    S.x=SX*TS+20; S.y=SY*TS+20; S.dir="down"; S.inHome=false; S.inDun=false; S.sleeping=false;
+    if(!S.cult)S.cult={qi:0,realm:0,medTotal:0};
+    S.bag.kayu=17; S.bag.batu=9; S.bag.beri=4;
+    var snapGame88=JSON.stringify(S);
+    var stagesJson88=JSON.stringify(STAGES);
+
+    /* (E) ganti manual ke PREMIUM: tuas penuh menyala & pilihan tersimpan */
+    setDisp88("premium");
+    ck("premium-efektif",EFF88==="premium"&&window.__disp88.getEff()==="premium");
+    ck("premium-tersimpan-di-setelan-lokal",localStorage.getItem("k3ko_disp88")==="premium"&&window.__disp88.getPref()==="premium");
+    ck("premium-dpr-penuh",window.__perfDprCap===2);
+    var expVisq88=1; try{ expVisq88=(localStorage.getItem("k3ko_quality")==="0"?0:1); }catch(e){}
+    ck("premium-visq-sesuai-pref-kualitas",typeof VISQ==="undefined"||VISQ===expVisq88);
+    ck("premium-litemode-mati",window.__liteMode()===false);
+    if(expVisq88===1)ck("premium-animasi-penuh",typeof animQ75!=="function"||animQ75()===2);
+    ck("premium-k3ko-lite-selaraskan-0",localStorage.getItem("k3ko_lite")==="0");
+    ck("premium-state-gameplay-utuh",JSON.stringify(S)===snapGame88);
+
+    /* (F) ganti manual ke LITE: tuas ringan menyala & pilihan tersimpan */
+    setDisp88("lite");
+    ck("lite-efektif",EFF88==="lite"&&window.__disp88.getEff()==="lite");
+    ck("lite-tersimpan-di-setelan-lokal",localStorage.getItem("k3ko_disp88")==="lite"&&window.__disp88.getPref()==="lite");
+    ck("lite-dpr-dikunci-1",window.__perfDprCap===1);
+    ck("lite-visq-hemat",typeof VISQ==="undefined"||VISQ===0);
+    ck("lite-litemode-nyala",window.__liteMode()===true);
+    ck("lite-animasi-disederhanakan",typeof animQ75!=="function"||animQ75()===0);
+    ck("lite-fx-level-0",typeof p35FxLevel!=="function"||p35FxLevel()===0);
+    var fxCv88=document.getElementById("fxCv");
+    ck("lite-lapisan-fx-tersembunyi",!fxCv88||fxCv88.style.display==="none");
+    ck("lite-k3ko-lite-selaraskan-1",localStorage.getItem("k3ko_lite")==="1");
+    ck("lite-state-gameplay-utuh",JSON.stringify(S)===snapGame88);
+
+    /* (G) kembali ke Ikuti Tempat Main: bawaan lingkungan berlaku lagi */
+    setDisp88("auto");
+    ck("auto-kembali-ke-bawaan-lingkungan",EFF88===effDisp88("auto",INAPP88)&&(INAPP88?(EFF88==="premium"):(EFF88==="lite")));
+    ck("auto-tersimpan",localStorage.getItem("k3ko_disp88")==="auto");
+    ck("harga-tahap-tidak-berubah-antar-mode",JSON.stringify(STAGES)===stagesJson88);
+    ck("state-gameplay-akhir-utuh",JSON.stringify(S)===snapGame88);
+
+    /* (H) panel Setelan memuat baris Mode Tampilan dengan pilihan aktif */
+    var rowOk88=false;
+    try{
+      openSheet("setel");
+      var B=document.getElementById("sheetBody");
+      rowOk88=!!(B&&B.querySelector("[data-disp88-row]")&&B.querySelector('[data-disp88="premium"]')&&B.querySelector('[data-disp88="lite"]')&&B.querySelector('[data-disp88="auto"]'));
+    }catch(e){}
+    ck("panel-setelan-ada-pilihan-mode",rowOk88);
+
+    regresi88();
+    return finish88();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false; regresi88(); return finish88();
+  }
+};
+</script>
+<script>
+"use strict";
+/* ================= PATCH 89 — DESAIN EKSTERIOR RUMAH (Fase Desain Kavling Tahap 1) =================
+   Perintah pemilik 4 Des 20:59: pemilik rumah mendesain ulang EKSTERIOR
+   rumahnya sendiri dari panel desain di kavlingnya:
+   (1) PILIHAN: bahan & warna DINDING (Kayu Klasik / Bambu / Bata Merah /
+       Batu Alam × 8 warna cat), gaya & warna ATAP (Genteng / Sirap /
+       Jerami / Lengkung Donghua × 6 warna), gaya PINTU & JENDELA (Klasik /
+       Ukiran Emas / Kertas Putih), ORNAMEN (Lentera Pintu, Papan Nama
+       Ukiran, Pot Bunga Depan). Semua digambar prosedural lewat jalur
+       gambar bangunan yang ada (drawPlot → drawBuilding) dengan kedalaman
+       PATCH 72 (outline, sorot tepi, bayangan) — bukan mesin baru.
+       Pratinjau LANGSUNG di dunia: rumah berubah di layar saat memilih,
+       sebelum disimpan; tombol Simpan/Batal jelas.
+   (2) ADIL: desain hanya KULIT — tahap, ukuran & fungsi rumah tidak
+       berubah (tahap 1 tetap tahap 1 walau dicat mewah). Ganti elemen
+       memakai bahan/koin wajar (dinding & atap lebih mahal dari ornamen).
+       Desain tersimpan di RECORD KAVLING server (field ext89 pada node
+       plots/<id>, pola tulis yang sama seperti kenaikan tahap) sehingga
+       TERLIHAT PENGUNJUNG seperti elemen kavling lain. Pemain yang tidak
+       mendesain: jalur gambar lama persis — rumahnya tampil sama seperti
+       build sebelumnya.
+   (3) Interior (mode Tata) tidak disentuh; sistem tema rumah PATCH 22
+       (paket cepat daya tarik) tetap jalan sendiri — desain ini racik
+       manual per elemen yang melengkapinya. */
+PATCH_VER=89;
+var PATCH_SUBTITLE="Desain Eksterior Rumah — Racik Dinding, Atap, Pintu & Ornamen Kavlingmu";
+var PATCH_NOTES_LATEST89=[
+  "🎨 <b>DESAIN EKSTERIOR RUMAH TIBA!</b> Racik tampang rumahmu sendiri: <b>bahan & warna dinding</b> (Kayu, Bambu, Bata, Batu × 8 cat), <b>gaya & warna atap</b> (Genteng, Sirap, Jerami, Lengkung Donghua), <b>pintu & jendela</b> (Klasik, Ukiran Emas, Kertas Putih) plus <b>ornamen</b> lentera, papan nama ukiran & pot bunga.",
+  "👀 Buka lewat <b>panel 🏠 Kavling → 🎨 Desain Eksterior</b> (rumah tahap 2+): rumahmu <b>berubah langsung di dunia</b> saat kamu memilih — tekan <b>Simpan</b> untuk menetapkan, <b>Batal</b> untuk kembali seperti semula.",
+  "🏡 Desainmu <b>tersimpan di kavling & terlihat pengunjung</b> yang mampir, seperti elemen kavling lainnya. Ganti elemen memakai bahan/koin yang wajar — dinding & atap lebih mahal dari ornamen.",
+  "⚖️ Tenang, ini murni kulit: <b>tahap, ukuran & fungsi rumah tidak berubah</b> oleh desain. Yang tidak mendesain, tampilan rumahnya persis seperti sekarang."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST89; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST89); }catch(e){}
+try{
+  SYS_GUIDE.push({icon:"🎨",title:"Desain Eksterior Rumah (PATCH 89)",where:"Panel 🏠 Kavling → 🎨 Desain Eksterior (rumah tahap 2 ke atas).",how:"Pilih bahan dinding (Kayu Klasik/Bambu/Bata Merah/Batu Alam) & warna catnya, gaya atap (Genteng/Sirap/Jerami/Lengkung Donghua) & warnanya, model pintu & jendela (Klasik Kayu/Ukiran Emas/Kertas Putih), dan ornamen (Lentera Pintu, Papan Nama Ukiran, Pot Bunga Depan). Rumahmu berubah LANGSUNG di dunia sebagai pratinjau; tekan 💾 Simpan Desain untuk membayar biaya perubahan & menetapkannya (tersimpan di kavling, terlihat pengunjung), atau ↩️ Batal untuk membuang pratinjau. Dinding/atap digambar penuh sesudah rumah beratap (tahap 3+); di tahap 2 yang berubah dinding & pintu/jendela dulu.",req:"Punya kavling dengan rumah tahap 2+; biaya per elemen berubah: bahan dinding 150–320 🪙 + bahan, gaya atap 120–380 🪙, pintu & jendela 120–220 🪙, cat ulang 60 🪙, ornamen 60–100 🪙 (melepas ornamen gratis). Desain tidak mengubah tahap/fungsi rumah.",goto:"kavling"});
+}catch(e){}
+
+/* ---------- katalog desain eksterior ---------- */
+var WALLMAT89=[
+  {id:"kayu", name:"Kayu Klasik", coins:150, mats:{kayu:6},  base:"#f0e3c0", dark:"#6e4423", light:"#fbf3da", line:"rgba(120,85,40,.28)"},
+  {id:"bambu",name:"Bambu",       coins:150, mats:{kayu:4},  base:"#bcc26e", dark:"#67742f", light:"#e2e69e", line:"rgba(88,102,38,.42)"},
+  {id:"bata", name:"Bata Merah",  coins:260, mats:{batu:6},  base:"#b3613f", dark:"#7e3b22", light:"#d98a63", line:"rgba(70,30,15,.35)"},
+  {id:"batu", name:"Batu Alam",   coins:320, mats:{batu:10}, base:"#a49e93", dark:"#6f6a5f", light:"#cbc5b8", line:"rgba(60,55,45,.40)"}
+];
+var WALLCOL89=[
+  {name:"Alami",        base:null,      dark:null,      light:null,      line:null},
+  {name:"Putih Kapur",  base:"#f6f1e3", dark:"#8a7a5c", light:"#fffdf4", line:"rgba(120,105,75,.30)"},
+  {name:"Kuning Mentega",base:"#f2cd6e",dark:"#a97c2f", light:"#ffe9a3", line:"rgba(140,100,35,.30)"},
+  {name:"Hijau Lumut",  base:"#7fae5c", dark:"#44682c", light:"#a9cf87", line:"rgba(50,85,35,.32)"},
+  {name:"Biru Langit",  base:"#8fb8dd", dark:"#4a6d99", light:"#c2dcf2", line:"rgba(55,85,120,.30)"},
+  {name:"Merah Muda",   base:"#eda9b8", dark:"#a85a72", light:"#ffd3de", line:"rgba(140,70,95,.30)"},
+  {name:"Abu Asap",     base:"#b9bcc0", dark:"#6d7076", light:"#e2e4e7", line:"rgba(80,82,88,.30)"},
+  {name:"Cokelat Tua",  base:"#8a5f3d", dark:"#54331a", light:"#b98a5c", line:"rgba(50,30,12,.42)"}
+];
+var ROOFSTY89=[
+  {id:"genteng", name:"Genteng Klasik",   coins:200, mats:{}},
+  {id:"sirap",   name:"Sirap Kayu",       coins:160, mats:{kayu:4}},
+  {id:"jerami",  name:"Jerami",           coins:120, mats:{}},
+  {id:"lengkung",name:"Lengkung Donghua", coins:380, mats:{}}
+];
+var ROOFCOL89=[
+  {name:"Merah Klasik", base:"#b3372a", dark:"#7e241b", light:"#d95f4a"},
+  {name:"Biru Malam",   base:"#33549e", dark:"#22355e", light:"#5a7cc0"},
+  {name:"Hijau Lumut",  base:"#3f7a3a", dark:"#2a5527", light:"#63a35c"},
+  {name:"Abu Arang",    base:"#4a4038", dark:"#2e2823", light:"#6e6459"},
+  {name:"Cokelat Tanah",base:"#5a4632", dark:"#3a2c1e", light:"#82664a"},
+  {name:"Ungu Anggur",  base:"#6b3a6e", dark:"#452348", light:"#92589a"}
+];
+var DOOR89=[
+  {id:"klasik", name:"Klasik Kayu",  coins:120},
+  {id:"ukir",   name:"Ukiran Emas",  coins:220},
+  {id:"kertas", name:"Kertas Putih", coins:160}
+];
+var ORN89=[
+  {id:"lentera", name:"Lentera Pintu",     coins:80},
+  {id:"papan",   name:"Papan Nama Ukiran", coins:100},
+  {id:"pot",     name:"Pot Bunga Depan",   coins:60}
+];
+var REPAINT89=60; /* biaya cat ulang warna dinding / warna atap */
+
+/* ---------- bentuk desain: normalisasi & bawaan ---------- */
+function defExt89(){ return {wm:0,wc:0,rs:0,rc:0,dr:0,orn:{lentera:0,papan:0,pot:0}}; }
+function normExt89(raw){
+  if(!raw||typeof raw!=="object")return null;
+  function cl(v,m){ v=+v||0; if(v<0)v=0; if(v>m)v=m; return Math.floor(v); }
+  var o=(raw.orn&&typeof raw.orn==="object")?raw.orn:{};
+  return { wm:cl(raw.wm,WALLMAT89.length-1), wc:cl(raw.wc,WALLCOL89.length-1),
+           rs:cl(raw.rs,ROOFSTY89.length-1), rc:cl(raw.rc,ROOFCOL89.length-1),
+           dr:cl(raw.dr,DOOR89.length-1),
+           orn:{lentera:o.lentera?1:0, papan:o.papan?1:0, pot:o.pot?1:0} };
+}
+function curExt89(){ try{ return (typeof myPlot!=="undefined"&&myPlot&&myPlot.ext89)?normExt89(myPlot.ext89):null; }catch(e){ return null; } }
+var DRAFT89=null, PREVIEW89=null, EXT89_CUR=null, EXT89_INI="P";
+function ext89ForPlot(p){
+  if(!p)return null;
+  try{
+    if(PREVIEW89&&typeof myPlot!=="undefined"&&myPlot&&p.ownerId===myPlot.ownerId&&p.x===myPlot.x&&p.y===myPlot.y)return PREVIEW89;
+  }catch(e){}
+  return normExt89(p.ext89);
+}
+
+/* ---------- biaya perubahan (adil: kulit saja, dinding/atap > ornamen) ---------- */
+function ext89Cost(from,to){
+  var f=from||defExt89(), c={coins:0,mats:{},lines:[]};
+  function addMats(m){ for(var k in m){ c.mats[k]=(c.mats[k]||0)+m[k]; } }
+  function matTxt(m){ var s=[]; for(var k in m)s.push(m[k]+" "+(k==="kayu"?"🪵 Kayu":"🪨 Batu")); return s.length?(" + "+s.join(" + ")):""; }
+  if(to.wm!==f.wm){ var M=WALLMAT89[to.wm]; c.coins+=M.coins; addMats(M.mats); c.lines.push("Dinding "+M.name+": "+M.coins+" 🪙"+matTxt(M.mats)); }
+  if(to.wc!==f.wc){ c.coins+=REPAINT89; c.lines.push("Cat dinding "+WALLCOL89[to.wc].name+": "+REPAINT89+" 🪙"); }
+  if(to.rs!==f.rs){ var R=ROOFSTY89[to.rs]; c.coins+=R.coins; addMats(R.mats); c.lines.push("Atap "+R.name+": "+R.coins+" 🪙"+matTxt(R.mats)); }
+  if(to.rc!==f.rc){ c.coins+=REPAINT89; c.lines.push("Cat atap "+ROOFCOL89[to.rc].name+": "+REPAINT89+" 🪙"); }
+  if(to.dr!==f.dr){ var D=DOOR89[to.dr]; c.coins+=D.coins; c.lines.push("Pintu & jendela "+D.name+": "+D.coins+" 🪙"); }
+  ORN89.forEach(function(o){
+    if(to.orn[o.id]&&!f.orn[o.id]){ c.coins+=o.coins; c.lines.push("Ornamen "+o.name+": "+o.coins+" 🪙"); }
+  });
+  return c;
+}
+function ext89Afford(c){
+  if(!c)return false;
+  if((S.coins||0)<c.coins)return false;
+  for(var k in c.mats){ if(((S.bag||{})[k]||0)<c.mats[k])return false; }
+  return true;
+}
+
+/* ---------- pola dinding per bahan (di atas warna dasar terpilih) ---------- */
+function wallPattern89(matId,x,y,w,h,T){
+  var i, r;
+  if(matId==="bambu"){
+    for(i=8;i<w-4;i+=12)px(x+i,y+2,1.8,h-4,T.line);
+    for(r=14;r<h-6;r+=26){ px(x+2,y+r,w-4,2,T.line); }
+    px(x+2,y+3,w-4,2,"rgba(255,255,255,.18)");
+  } else if(matId==="bata"){
+    for(r=6;r<h-2;r+=9)px(x+1,y+r,w-2,1.4,T.line);
+    for(r=0;r<h;r+=9){ var off=(Math.floor(r/9)%2)?9:2; for(i=off;i<w-4;i+=18)px(x+i,y+r+1,1.4,7,T.line); }
+  } else if(matId==="batu"){
+    for(r=8;r<h-2;r+=13)px(x+1,y+r,w-2,1.8,T.line);
+    for(r=0;r<h;r+=13){ var off2=(Math.floor(r/13)%2)?14:3; for(i=off2;i<w-4;i+=26)px(x+i,y+r+1,1.8,11,T.line); }
+    for(i=0;i<7;i++)px(x+6+((i*53)%Math.max(10,w-14)),y+5+((i*31)%Math.max(10,h-12)),3,2,T.light);
+  } else { /* kayu klasik: rangka kayu + alur papan vertikal ala PATCH 72 */
+    px(x,y,5,h,T.dark); px(x+w-5,y,5,h,T.dark);
+    px(x,y+4,w,3,T.dark); px(x,y+h-6,w,3,T.dark);
+    for(i=15;i<w-13;i+=16)px(x+i,y+9,1.6,Math.max(4,h-18),T.line);
+  }
+}
+/* ---------- atap per gaya ---------- */
+function roofDraw89(styleId,sx,sy,w,RC){
+  var r, rx, ry, rw, tl;
+  var gold="#e9b949";
+  if(styleId==="sirap"){
+    for(r=0;r<4;r++){ rw=w+r*4; rx=sx-r*2; ry=sy+13-r*5;
+      px(rx,ry,rw,6,RC.base); px(rx,ry+4.4,rw,1.6,"rgba(0,0,0,.25)");
+      for(tl=5;tl<rw-3;tl+=7)px(rx+tl,ry+0.8,1.2,4.4,RC.dark);
+    }
+    px(sx-2,sy+2,w+4,3.4,RC.dark);
+  } else if(styleId==="jerami"){
+    for(r=0;r<3;r++){ rw=w+r*6; rx=sx-r*3; ry=sy+13-r*7;
+      px(rx,ry,rw,10,RC.base); px(rx,ry+8,rw,2,"rgba(0,0,0,.20)");
+      for(tl=3;tl<rw-2;tl+=5)px(rx+tl,ry+1,1.3,7.4,(tl%10<5)?RC.light:RC.dark);
+    }
+    px(sx-2,sy+3,w+4,4.4,RC.light); px(sx+w/2-3,sy+1.6,6,4,RC.dark);
+  } else if(styleId==="lengkung"){
+    for(r=0;r<3;r++){ rw=w+r*7; rx=sx-r*3.5; ry=sy+12-r*6;
+      px(rx,ry,rw,7,RC.base); px(rx,ry+5,rw,2,"rgba(0,0,0,.22)");
+      px(rx-3,ry-5,7,5,RC.base); px(rx-4,ry-8,4,4,gold);
+      px(rx+rw-4,ry-5,7,5,RC.base); px(rx+rw,ry-8,4,4,gold);
+      for(tl=6;tl<rw-4;tl+=9)px(rx+tl,ry+1,1.6,5,"rgba(0,0,0,.14)");
+    }
+    px(sx-3,sy+2,w+6,4,gold); px(sx+w/2-2,sy-3,4,5,"#b3372a");
+    px(sx-6,sy-1,4,6,gold); px(sx+w+2,sy-1,4,6,gold);
+    px(sx-4,sy+6,3,3,gold); px(sx+w+1,sy+6,3,3,gold);
+  } else { /* genteng klasik — geometri yang sama seperti bangunan lama */
+    for(r=0;r<3;r++){ rw=w+r*6; rx=sx-r*3; ry=sy+12-r*6;
+      px(rx,ry,rw,7,RC.base); px(rx,ry+5,rw,2,"rgba(0,0,0,.22)");
+      px(rx-2,ry-3,5,4,RC.base); px(rx-3,ry-5,3,3,gold);
+      px(rx+rw-3,ry-3,5,4,RC.base); px(rx+rw,ry-5,3,3,gold);
+      for(tl=6;tl<rw-4;tl+=9)px(rx+tl,ry+1,1.6,5,"rgba(0,0,0,.14)");
+    }
+    px(sx-3,sy+2,w+6,4,gold); px(sx+w/2-2,sy-3,4,5,"#b3372a");
+  }
+  try{
+    if(typeof seasonNow==="function"&&seasonNow()==="Dingin"){ /* tutup salju musim dingin */
+      px(sx-3,sy+0.4,w+6,2.6,"rgba(244,248,255,.92)");
+      px(sx-6,sy+1.4,w+12,1.8,"rgba(244,248,255,.65)");
+    }
+  }catch(e){}
+}
+/* ---------- pintu & jendela per gaya (dipakai tahap 3+ dan tahap 2) ---------- */
+function doorWin89(styleId,dx,dy,dw,dh,wins,winBox){
+  var night=false; try{ night=isNight(); }catch(e){}
+  var winC=night?"#ffcf6e":"#7fb2e0", i, wx, wy, ww, wh;
+  function oneWin(w){
+    wx=w[0]; wy=w[1]; ww=w[2]; wh=w[3];
+    if(winBox){ px(wx,wy,ww,wh,"#54331a"); px(wx+2,wy+2,ww-4,wh-4,styleId==="kertas"?(night?"#ffd98a":"#f7f2df"):winC); }
+    else px(wx,wy,ww,wh,styleId==="kertas"?(night?"#ffd98a":"#f7f2df"):winC);
+    var fx0=winBox?wx+2:wx, fw=winBox?ww-4:ww, fy0=winBox?wy+2:wy, fh=winBox?wh-4:wh;
+    if(styleId==="ukir"){
+      px(fx0,fy0,fw,1.6,"#e9b949"); px(fx0,fy0+fh-1.6,fw,1.6,"#e9b949");
+      px(fx0+fw/2-0.8,fy0,1.6,fh,"#e9b949"); px(fx0,fy0+fh/2-0.8,fw,1.6,"#e9b949");
+    } else if(styleId==="kertas"){
+      px(fx0+fw/3,fy0,1,fh,"#b09a72"); px(fx0+2*fw/3,fy0,1,fh,"#b09a72"); px(fx0,fy0+fh/2,fw,1,"#b09a72");
+      px(wx,wy,ww,1.8,"#8a5a2b");
+      if(night){ var g=ctx.createRadialGradient(wx+ww/2,wy+wh/2,2,wx+ww/2,wy+wh/2,17); g.addColorStop(0,"rgba(255,190,80,.28)"); g.addColorStop(1,"rgba(255,190,80,0)"); ctx.fillStyle=g; ctx.beginPath(); ctx.arc(wx+ww/2,wy+wh/2,17,0,7); ctx.fill(); }
+    } else {
+      px(wx,wy,ww,2,"#6e4423"); px(wx+ww/2-1,wy,2,wh,"#6e4423"); px(wx,wy+wh/2-1,ww,2,"#6e4423");
+    }
+  }
+  for(i=0;i<wins.length;i++)oneWin(wins[i]);
+  /* pintu */
+  if(styleId==="ukir"){
+    px(dx-1.6,dy-1.6,dw+3.2,3,"#e9b949"); px(dx-1.6,dy-1.6,3,dh+1.6,"#e9b949"); px(dx+dw-1.4,dy-1.6,3,dh+1.6,"#e9b949");
+    px(dx,dy,dw,dh,"#54331a");
+    px(dx+2.4,dy+2.4,dw-4.8,dh-4.8,"#6e4423");
+    ctx.fillStyle="#e9b949"; ctx.beginPath(); ctx.arc(dx+dw/2,dy+9.4,3.1,0,7); ctx.fill();
+    ctx.fillStyle="#b3372a"; ctx.beginPath(); ctx.arc(dx+dw/2,dy+9.4,1.4,0,7); ctx.fill();
+    px(dx+2.6,dy+dh-7.4,2.6,2.6,"#e9b949"); px(dx+dw-5.2,dy+dh-7.4,2.6,2.6,"#e9b949");
+  } else if(styleId==="kertas"){
+    px(dx,dy,dw,dh,"#a97c50"); px(dx,dy,dw,3,"#8a5a2b");
+    px(dx+3,dy+4.4,dw-6,dh*0.42,"#f7f2df");
+    px(dx+3+ (dw-6)/2-0.5,dy+4.4,1,dh*0.42,"#b09a72"); px(dx+3,dy+4.4+(dh*0.42)/2,dw-6,1,"#b09a72");
+    px(dx+dw-5.4,dy+dh-8,2.8,2.8,"#54331a");
+  } else {
+    px(dx,dy,dw,dh,"#6e4423"); px(dx,dy,dw,3,"#8a5a2b"); px(dx+dw-6,dy+dh/2-1.5,3,3,"#e9b949");
+  }
+}
+/* ---------- penggambar rumah berdesain (menimpa jalur drawBuilding kind house) ---------- */
+function drawHouseExt89(b,sx,sy,d){
+  window.__ext89Draws=(window.__ext89Draws||0)+1;
+  var w=b.w*TS, h=b.h*TS;
+  var M=WALLMAT89[d.wm], C=WALLCOL89[d.wc];
+  var T={ base:C.base||M.base, dark:C.dark||M.dark, light:C.light||M.light, line:C.line||M.line };
+  var RC=ROOFCOL89[d.rc];
+  /* bayangan tanah + alas batu — sama seperti bangunan lain (PATCH 72) */
+  ctx.fillStyle="rgba(50,40,10,.20)"; ctx.beginPath(); ctx.ellipse(sx+w/2,sy+h+3,w/2+4,7,0,0,7); ctx.fill();
+  px(sx+1,sy+h-3,w-2,5,"#9a8d72"); px(sx+1,sy+h-3,w-2,2,"#b3a78d");
+  /* dinding: warna dasar + sorot/bayangan tepi + pola bahan */
+  px(sx+3,sy+16,w-6,h-14,T.base);
+  px(sx+3,sy+h-8,w-6,6,"rgba(120,85,40,.16)");
+  px(sx+3,sy+16,2.4,h-14,"rgba(255,255,255,.20)"); px(sx+w-5.4,sy+16,2.4,h-14,"rgba(90,58,25,.30)");
+  px(sx+3,sy+16,w-6,2,"rgba(90,58,25,.35)"); px(sx+3,sy+20,w-6,1.6,"rgba(90,58,25,.16)");
+  wallPattern89(M.id,sx+3,sy+16,w-6,h-14,T);
+  /* atap per gaya & warna */
+  roofDraw89(ROOFSTY89[d.rs].id,sx,sy,w,RC);
+  /* pintu & jendela per gaya */
+  doorWin89(DOOR89[d.dr].id, sx+w/2-9, sy+h-26, 18, 26, [[sx+10,sy+24,14,12],[sx+w-24,sy+24,14,12]], false);
+  /* papan nama: papan kecil bawaan, atau papan ukiran besar berinisial pemilik */
+  if(d.orn.papan){
+    px(sx+w/2-16,sy+10.4,32,15.4,"#4a3220");
+    px(sx+w/2-16,sy+10.4,32,2.2,"#e9b949"); px(sx+w/2-16,sy+23.6,32,2.2,"#e9b949");
+    px(sx+w/2-16,sy+10.4,2.2,15.4,"#e9b949"); px(sx+w/2+13.8,sy+10.4,2.2,15.4,"#e9b949");
+    ctx.fillStyle="#ffeec2"; ctx.font="900 10.5px serif"; ctx.textAlign="center";
+    ctx.fillText(EXT89_INI||"P",sx+w/2,sy+21.4);
+  } else {
+    px(sx+w/2-11,sy+13,22,13,"#5d3a1e"); px(sx+w/2-11,sy+13,22,2.4,"#e9b949");
+    ctx.font="10px sans-serif"; ctx.textAlign="center"; ctx.fillText("🏠",sx+w/2,sy+23.5);
+  }
+  /* ornamen lentera pintu (berayun pelan; menyala saat malam) */
+  if(d.orn.lentera){
+    var nightL=false; try{ nightL=isNight(); }catch(e){}
+    [-1,1].forEach(function(sd){
+      var lx=sx+w/2+sd*23-3.5, swy=Math.sin(nowMs()/900+sd*2)*1.1, ly=sy+h-40;
+      px(lx+3+swy,ly-4,1.6,5,"#4a3220");
+      px(lx+swy,ly,7,10,"#d93a2b"); px(lx+swy,ly,7,1.8,"#e9b949"); px(lx+swy,ly+8.2,7,1.8,"#e9b949");
+      if(nightL){ var lg=ctx.createRadialGradient(lx+3.5,ly+5,2,lx+3.5,ly+5,17); lg.addColorStop(0,"rgba(255,150,70,.38)"); lg.addColorStop(1,"rgba(255,150,70,0)"); ctx.fillStyle=lg; ctx.beginPath(); ctx.arc(lx+3.5,ly+5,17,0,7); ctx.fill(); }
+    });
+  }
+  /* ornamen pot bunga di kaki pintu */
+  if(d.orn.pot){
+    [-1,1].forEach(function(sd){
+      var px0=sx+w/2+sd*21-5.5, py0=sy+h-9;
+      px(px0+1,py0-3.4,3,3,"#e86a8a"); px(px0+5,py0-4.4,3,3,"#f4e04d"); px(px0+8,py0-3.2,3,3,"#e86a8a");
+      px(px0+2.4,py0-2.2,6,2.2,"#4e9a44");
+      px(px0,py0,11,8,"#a85f38"); px(px0-1,py0,13,2.6,"#8a4a2a");
+    });
+  }
+}
+/* tahap 2 belum beratap: gambar ulang dinding & pintu/jendela berdesain di
+   atas gambar bawaan (geometri sama persis dengan gambar tahap 2 lama) */
+function ext89Stage2(p,camX,camY,d){
+  var hr=plotHouseRect(p), hx=hr.x*TS-camX, hy=hr.y*TS-camY, hw=hr.w*TS, hh=hr.h*TS;
+  var M=WALLMAT89[d.wm], C=WALLCOL89[d.wc];
+  var T={ base:C.base||M.base, dark:C.dark||M.dark, light:C.light||M.light, line:C.line||M.line };
+  px(hx+3,hy+16,hw-6,hh-14,T.base);
+  px(hx+3,hy+hh-8,hw-6,4,"rgba(90,58,25,.35)");
+  wallPattern89(M.id,hx+3,hy+16,hw-6,hh-14,T);
+  px(hx,hy+10,hw,8,"#6e4423"); px(hx,hy+10,hw,2.4,"#8a5a2b");
+  doorWin89(DOOR89[d.dr].id, hx+hw/2-10, hy+hh-27, 20, 27, [[hx+10,hy+22,16,14],[hx+hw-26,hy+22,16,14]], true);
+}
+/* ---------- sanggahan jalur gambar: drawPlot menetapkan desain aktif,
+   drawBuilding kind "house" memakainya; tanpa desain jalur lama utuh ---------- */
+try{
+  var _drawPlot89=drawPlot;
+  drawPlot=function(p,camX,camY){
+    var d=null;
+    try{ d=ext89ForPlot(p); EXT89_INI=((p&&p.ownerName)||"P").charAt(0).toUpperCase(); }catch(e){}
+    EXT89_CUR=d;
+    _drawPlot89(p,camX,camY);
+    try{ if(d&&p&&p.stage===2)ext89Stage2(p,camX,camY,d); }catch(e){}
+    EXT89_CUR=null;
+  };
+  var _drawBuilding89=drawBuilding;
+  drawBuilding=function(b,sx,sy){
+    if(b&&b.kind==="house"&&EXT89_CUR){ try{ drawHouseExt89(b,sx,sy,EXT89_CUR); return; }catch(e){} }
+    return _drawBuilding89(b,sx,sy);
+  };
+}catch(e){}
+
+/* ---------- simpan / batal ---------- */
+function saveExt89(){
+  if(!DRAFT89||typeof myPlot==="undefined"||!myPlot)return false;
+  var cost=ext89Cost(curExt89(),DRAFT89);
+  if(!ext89Afford(cost)){
+    try{ toast("🚫 Bahan/koin belum cukup — total perlu "+cost.coins+" 🪙"+(cost.mats.kayu?(", "+cost.mats.kayu+" 🪵 Kayu"):"")+(cost.mats.batu?(", "+cost.mats.batu+" 🪨 Batu"):"")+"."); }catch(e){}
+    return false;
+  }
+  S.coins-=cost.coins;
+  for(var k in cost.mats)addBag(k,-cost.mats[k]);
+  myPlot.ext89=JSON.parse(JSON.stringify(DRAFT89));
+  myPlot.updatedAt=nowMs();
+  try{ if(myPlotId)plotsNear[myPlotId]=myPlot; }catch(e){}
+  try{ if(fbOk&&myPlotId)db.ref("plots/"+myPlotId).update({ext89:JSON.parse(JSON.stringify(myPlot.ext89)),updatedAt:myPlot.updatedAt}); }catch(e){}
+  DRAFT89=null; PREVIEW89=null;
+  try{ toast("🎨 Desain eksterior tersimpan — pengunjung kavlingmu akan melihat rumah barumu!"); }catch(e){}
+  try{ openSheet("kavling"); }catch(e){}
+  return true;
+}
+function cancelExt89(){
+  DRAFT89=null; PREVIEW89=null;
+  try{ toast("↩️ Pratinjau desain dibuang — rumahmu kembali seperti semula."); }catch(e){}
+  try{ openSheet("kavling"); }catch(e){}
+}
+/* ---------- panel desain ---------- */
+function ext89Html(){
+  var d=DRAFT89||defExt89();
+  function chips(cat,arr,label){
+    var h='<div class="chips" style="margin:2px 0 8px">';
+    arr.forEach(function(it,i){
+      var sel=(d[cat]===i)?" sel":"";
+      var dot="";
+      if(cat==="wc"&&it.base)dot='<span style="display:inline-block;width:11px;height:11px;border-radius:3px;background:'+it.base+';vertical-align:-1px;border:1px solid rgba(0,0,0,.25)"></span> ';
+      if(cat==="rc")dot='<span style="display:inline-block;width:11px;height:11px;border-radius:3px;background:'+it.base+';vertical-align:-1px;border:1px solid rgba(0,0,0,.25)"></span> ';
+      h+='<button class="chip'+sel+'" data-ext89="'+cat+'" data-i="'+i+'">'+dot+label(it,i)+'</button>';
+    });
+    return h+"</div>";
+  }
+  var h="<h2>🎨 Desain Eksterior Rumah</h2>";
+  h+='<p class="mut">Rumahmu berubah <b>langsung di dunia</b> saat kamu memilih (panel ini tembus pandang ke pratinjau di belakangnya — geser panel bila perlu). Tekan <b>💾 Simpan Desain</b> untuk membayar & menetapkan, atau <b>↩️ Batal</b> untuk membuang pratinjau. Desain hanya kulit: tahap & fungsi rumah tidak berubah.</p>';
+  if(myPlot&&myPlot.stage===2)h+='<p class="mut">🏠 Rumahmu masih tahap 2 (belum beratap): dinding & pintu/jendela berubah sekarang; atap & ornamen tampil penuh sesudah rumah beratap (tahap 3).</p>';
+  h+="<h3>🧱 Bahan Dinding</h3>"+chips("wm",WALLMAT89,function(it){ return it.name+" · "+it.coins+"🪙"; });
+  h+="<h3>🎨 Warna Dinding</h3>"+chips("wc",WALLCOL89,function(it,i){ return it.name+(i>0?" · "+REPAINT89+"🪙":""); });
+  h+="<h3>🏠 Gaya Atap</h3>"+chips("rs",ROOFSTY89,function(it){ return it.name+" · "+it.coins+"🪙"; });
+  h+="<h3>🎨 Warna Atap</h3>"+chips("rc",ROOFCOL89,function(it,i){ return it.name+(i>0?" · "+REPAINT89+"🪙":""); });
+  h+="<h3>🚪 Pintu & Jendela</h3>"+chips("dr",DOOR89,function(it){ return it.name+" · "+it.coins+"🪙"; });
+  h+="<h3>✨ Ornamen</h3><div class='chips' style='margin:2px 0 8px'>";
+  ORN89.forEach(function(o){ h+='<button class="chip'+(d.orn[o.id]?" sel":"")+'" data-ext89orn="'+o.id+'">'+(d.orn[o.id]?"✅ ":"")+o.name+" · "+o.coins+"🪙</button>"; });
+  h+="</div>";
+  var cost=ext89Cost(curExt89(),d);
+  h+='<div class="row"><div class="grow"><div class="t">💰 Biaya Perubahan</div><div class="d">'+(cost.lines.length?cost.lines.join("<br>"):"Belum ada perubahan dari desain tersimpan — memilih ulang elemen yang sama gratis.")+'<br><b>Total: '+cost.coins+' 🪙</b>'+(cost.mats.kayu?(" + "+cost.mats.kayu+" 🪵 Kayu"):"")+(cost.mats.batu?(" + "+cost.mats.batu+" 🪨 Batu"):"")+' · Saldo kamu: '+(S?S.coins:0)+' 🪙</div></div></div>';
+  h+='<div style="display:flex;gap:8px;margin-top:8px"><button class="btn jade" data-ext89save="1" style="flex:1;padding:12px">💾 Simpan Desain</button><button class="btn" data-ext89back="1" style="padding:12px">↩️ Batal</button></div>';
+  return h;
+}
+function sheet89Render(){
+  curSheet="ext89";
+  var B=$("sheetBody"); if(!B)return;
+  B.innerHTML=ext89Html();
+  $("sheet").classList.add("open");
+}
+function openExt89(){
+  if(typeof myPlot==="undefined"||!myPlot){ try{ toast("🏠 Kamu belum punya kavling — klaim kavling dulu lewat panel Kavling."); }catch(e){} return; }
+  if(myPlot.stage<2){ try{ toast("🏠 Bangun rumahmu sampai tahap 2 (Dinding Kayu) dulu — baru eksteriornya bisa didesain."); }catch(e){} return; }
+  DRAFT89=curExt89()||defExt89();
+  PREVIEW89=DRAFT89;
+  sheet89Render();
+}
+/* sisipkan tombol masuk di panel Kavling + tangani panel "ext89" */
+try{
+  var _os89=openSheet;
+  openSheet=function(kind){
+    if(kind!=="ext89"&&PREVIEW89){ PREVIEW89=null; DRAFT89=null; } /* pindah panel lain = pratinjau gugur */
+    _os89(kind);
+    try{
+      if(kind!=="kavling")return;
+      var B=document.getElementById("sheetBody"); if(!B||B.querySelector("[data-ext89-row]"))return;
+      if(typeof myPlot==="undefined"||!myPlot||myPlot.stage<2)return;
+      var row=document.createElement("div");
+      row.className="row"; row.setAttribute("data-ext89-row","1");
+      row.innerHTML='<div class="grow"><div class="t">🎨 Desain Eksterior Rumah</div><div class="d">Racik bahan & warna dinding, gaya atap, pintu & jendela, dan ornamen rumahmu — pratinjau langsung di dunia, tersimpan di kavling & terlihat pengunjung.</div></div><button class="btn jade" data-ext89open="1">🎨 Desain</button>';
+      B.appendChild(row);
+    }catch(e){}
+  };
+  var _cs89=closeSheet;
+  closeSheet=function(){ if(PREVIEW89){ PREVIEW89=null; DRAFT89=null; } _cs89(); };
+}catch(e){}
+document.addEventListener("click",function(e){
+  var t=e.target&&e.target.closest?e.target:null;
+  if(!t||!t.closest)return;
+  var open=t.closest("[data-ext89open]");
+  if(open){ e.preventDefault(); openExt89(); return; }
+  var sv=t.closest("[data-ext89save]");
+  if(sv){ e.preventDefault(); saveExt89(); return; }
+  var bk=t.closest("[data-ext89back]");
+  if(bk){ e.preventDefault(); cancelExt89(); return; }
+  var orn=t.closest("[data-ext89orn]");
+  if(orn&&DRAFT89){ e.preventDefault(); var oid=orn.getAttribute("data-ext89orn"); DRAFT89.orn[oid]=DRAFT89.orn[oid]?0:1; PREVIEW89=DRAFT89; sheet89Render(); return; }
+  var chip=t.closest("[data-ext89]");
+  if(chip&&DRAFT89){ e.preventDefault(); var cat=chip.getAttribute("data-ext89"), ii=+chip.getAttribute("data-i"); if(cat==="wm"||cat==="wc"||cat==="rs"||cat==="rc"||cat==="dr"){ DRAFT89[cat]=ii; PREVIEW89=DRAFT89; try{ sfx("pop"); }catch(e2){} sheet89Render(); } return; }
+},false);
+window.__ext89={norm:normExt89,def:defExt89,cost:ext89Cost,forPlot:ext89ForPlot,drawHouse:drawHouseExt89,save:saveExt89,open:openExt89,
+  getDraft:function(){ return DRAFT89; }, setDraft:function(d){ DRAFT89=d; PREVIEW89=d; },
+  getPreview:function(){ return PREVIEW89; }, clearPreview:function(){ PREVIEW89=null; DRAFT89=null; }};
+/* Bukti di dalam build: PATCH 89 terpasang. */
+window.__p89Proof={
+  ver:PATCH_VER,
+  mats:WALLMAT89.length===4&&WALLCOL89.length===8&&ROOFSTY89.length===4&&ROOFCOL89.length===6&&DOOR89.length===3&&ORN89.length===3,
+  drawFn:typeof drawHouseExt89==="function"&&typeof wallPattern89==="function"&&typeof roofDraw89==="function"&&typeof doorWin89==="function",
+  normFn:typeof normExt89==="function"&&typeof ext89Cost==="function"&&typeof saveExt89==="function",
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* ================= SUITE REGRESI HEADLESS PATCH 89 =================
+   Pola sama seperti suite 52–88: TANPA timer pemicu & menolak jalan tanpa
+   gerbang ganda pengembang (suite52Allowed) — di build live suite ini tidak
+   pernah jalan sendiri & tidak menyentuh database asli. Fokus PATCH 89:
+   semua kombinasi dinding×atap×pintu tergambar di 4 musim tanpa error,
+   simpan→muat desain utuh dari record kavling & terlihat pengunjung,
+   tahap/fungsi rumah tidak berubah oleh desain, dan pemain tanpa desain
+   tampil lewat jalur gambar lama persis. */
+window.__patch89TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch89Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevStarted, prevSheet, prevPW, prevPR, prevAW, prevPlot, prevPlotId, prevSeason;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevSheet=curSheet; prevPW=profileWrite; prevPR=presenceWrite; prevAW=announceWorld; prevPlot=myPlot; prevPlotId=myPlotId; prevSeason=seasonNow; }catch(e){}
+  try{ profileWrite=function(){}; presenceWrite=function(){}; announceWorld=function(){}; }catch(e){}
+  function finish89(){
+    try{ window.__ext89.clearPreview(); }catch(e){}
+    try{ S=prevS; fbOk=prevFbOk; started=prevStarted; curSheet=prevSheet; profileWrite=prevPW; presenceWrite=prevPR; announceWorld=prevAW; myPlot=prevPlot; myPlotId=prevPlotId; seasonNow=prevSeason; if(S){ S.sleeping=false; S.inDun=false; S.inHome=false; } }catch(e){}
+    try{ clearTimeout(saveTimer); }catch(e){}
+    try{ closeSheet(); }catch(e){}
+    window.__patch89Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 89 (Desain Eksterior Rumah): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  function regresi89(){
+    ck("regresi-88-app-premium-web-lite",!!window.__p88Proof&&window.__p88Proof.ver>=88&&typeof inAppShell88==="function"&&typeof effDisp88==="function"&&typeof setDisp88==="function");
+    ck("regresi-87-desain-cowok",!!window.__p87Proof&&window.__p87Proof.ver>=87&&HAIRSTYLES79.cowok.length===13&&CLOTH79.length===9);
+    ck("regresi-86-loncat",!!window.__p86Proof&&window.__p86Proof.ver>=86&&typeof jump86==="function"&&typeof jumpH86==="function");
+    ck("regresi-85-teleport-faksi",!!window.__p85Proof&&window.__p85Proof.ver>=85&&typeof tpGatePoi85==="function"&&typeof factionGuard85==="function");
+    ck("regresi-84-gelombang8-hotfix",!!window.__p84Proof&&window.__p84Proof.ver>=84&&typeof dryBeri84==="function"&&typeof drawOreNode72==="function"&&window.__p84Proof.oreGuard===true);
+    ck("regresi-83-gelombang7",!!window.__p83Proof&&window.__p83Proof.ver>=83&&typeof potPlant83==="function"&&typeof digTreasure83==="function");
+    ck("regresi-82-gelombang6",!!window.__p82Proof&&window.__p82Proof.ver>=82&&typeof horseFeed82==="function"&&typeof swapPost82==="function");
+    ck("regresi-81-bangunan-kota",!!window.__p81Proof&&window.__p81Proof.ver>=81&&typeof kb81Plaque==="function"&&typeof kb81Enter==="function");
+    ck("regresi-80-penataan-ui",!!window.__p80Proof&&window.__p80Proof.ver>=80&&typeof tidy80==="function");
+    ck("regresi-79-kustomisasi",!!window.__p79Proof&&typeof applyLook79==="function"&&LOOKCOST74===0&&HAIRSTYLES79.cewek.length===12);
+    ck("regresi-78-gelombang5",!!window.__p78Proof&&window.__p78Proof.ver>=78&&typeof rackPlant78==="function"&&typeof annivCheck78==="function");
+    ck("regresi-77-kelas-komunitas",!!window.__p77Proof&&window.__p77Proof.ver>=77&&typeof setClass77==="function"&&typeof waBtn77Html==="function");
+    ck("regresi-76-penyembuhan-profil",!!window.__p76Proof&&window.__p76Proof.ver>=76&&typeof profileHeal76==="function");
+    ck("regresi-75-animasi",!!window.__p75Proof&&window.__p75Proof.ver>=75&&typeof runF75==="function"&&typeof animQ75==="function");
+    ck("regresi-74-variasi-karakter",!!window.__p74Proof&&window.__p74Proof.ver>=74&&typeof applyLook74==="function");
+    ck("regresi-73-gelombang4",!!window.__p73Proof&&window.__p73Proof.ver>=73&&typeof makeFlood73==="function"&&typeof joinClub73==="function");
+    ck("regresi-72-visual",!!window.__p72Proof&&window.__p72Proof.ver>=72&&typeof drawOreNode72==="function");
+    ck("regresi-71-gelombang3",!!window.__p71Proof&&window.__p71Proof.ver>=71&&typeof crossbreed71==="function");
+    ck("regresi-70-alignment3",!!window.__p70Proof&&window.__p70Proof.ver>=70&&typeof doExtort70==="function"&&typeof sikap70==="function");
+    ck("regresi-69-skill-alignment",!!window.__p69Proof&&window.__p69Proof.ver>=69&&typeof learnSkill69==="function");
+    ck("regresi-68-bengkel-bijih",!!window.__p68Proof&&window.__p68Proof.ver>=68&&typeof forgeMatCount68==="function");
+    ck("regresi-67-kos-empang",!!window.__p67Proof&&window.__p67Proof.ver>=67&&typeof kosEmpangAction67==="function");
+    ck("regresi-66-interaksi",!!window.__p66Proof&&window.__p66Proof.ver>=66&&typeof tgt66Scan==="function");
+    ck("regresi-65-stabilisasi2",!!window.__p65Proof&&window.__p65Proof.ver>=65&&typeof chunk65==="function");
+    ck("regresi-64-stabilisasi",!!window.__p64Proof&&typeof bootDefer64==="function");
+    ck("regresi-63-tungku",typeof tungkuNear63==="function"&&!!window.__p63Proof);
+    ck("regresi-62-alignment",typeof alignTier62==="function"&&!!window.__p62Proof);
+    ck("regresi-61-pohon-kompos",typeof g61==="function"&&typeof doCraft61==="function"&&!!window.__p61Proof);
+    ck("regresi-60-crafting-pagar",typeof doCraft60==="function"&&typeof ff60CanPlace==="function");
+    ck("regresi-59-gerbang",typeof plotGateAt==="function");
+    ck("regresi-58-watchdog",typeof trace58==="function"&&typeof wd58Tick==="function");
+    ck("regresi-57-penyembuh-lama",typeof plotHeal57==="function"&&typeof nameCheck57==="function");
+    ck("regresi-56-fondasi",typeof isSolid==="function"&&typeof currentAction==="function"&&typeof openSheet==="function"&&typeof talkNpc==="function"&&typeof drawChar==="function");
+    ck("bukti-p89-terpasang",!!window.__p89Proof&&window.__p89Proof.ver>=89&&window.__p89Proof.mats===true&&window.__p89Proof.drawFn===true&&window.__p89Proof.normFn===true);
+  }
+  try{
+    /* (A) versi & catatan rilis */
+    ck("versi-naik-89",PATCH_VER>=89&&PATCH_NOTES_LATEST===PATCH_NOTES_LATEST89);
+    ck("catatan-rilis-maks-4",PATCH_NOTES_LATEST89.length>=1&&PATCH_NOTES_LATEST89.length<=4);
+
+    /* (B) katalog & keadilan harga: dinding/atap lebih mahal dari ornamen */
+    ck("katalog-lengkap",WALLMAT89.length===4&&WALLCOL89.length===8&&ROOFSTY89.length===4&&ROOFCOL89.length===6&&DOOR89.length===3&&ORN89.length===3);
+    var minWall89=9999, maxOrn89=0, maxRoof89=0;
+    WALLMAT89.forEach(function(m){ if(m.coins<minWall89)minWall89=m.coins; });
+    ORN89.forEach(function(o){ if(o.coins>maxOrn89)maxOrn89=o.coins; });
+    ROOFSTY89.forEach(function(r){ if(r.coins>maxRoof89)maxRoof89=r.coins; });
+    ck("harga-adil-dinding-diatas-ornamen",minWall89>maxOrn89&&maxRoof89===ROOFSTY89[3].coins&&DOOR89[1].coins>DOOR89[0].coins);
+
+    /* (C) normalisasi desain: nilai liar ter-clamp aman, non-objek ditolak */
+    var nBad89=normExt89({wm:99,wc:-3,rs:77,rc:1.9,dr:42,orn:{lentera:5,papan:0}});
+    ck("norm-clamp-aman",!!nBad89&&nBad89.wm===3&&nBad89.wc===0&&nBad89.rs===3&&nBad89.rc===1&&nBad89.dr===2&&nBad89.orn.lentera===1&&nBad89.orn.papan===0&&nBad89.orn.pot===0);
+    ck("norm-tolak-nonobjek",normExt89(null)===null&&normExt89(undefined)===null&&normExt89("x")===null);
+
+    /* (D) state contoh */
+    try{ fbOk=false; }catch(e){}
+    started=true;
+    S=defaultState(); S.name="Petani Uji89"; S.faction="Shu"; S.coins=100000; S.energy=100; S.level=5; S._loaded=true;
+    S.x=SX*TS+20; S.y=SY*TS+20; S.dir="down"; S.inHome=false; S.inDun=false; S.sleeping=false;
+    if(!S.cult)S.cult={qi:0,realm:0,medTotal:0};
+    S.bag.kayu=999; S.bag.batu=999;
+    myPlot={ownerId:PID,ownerName:"Petani Uji89",x:100,y:100,w:14,h:14,stage:3,updatedAt:nowMs()};
+    myPlotId="uji89plot";
+    try{ plotsNear[myPlotId]=myPlot; }catch(e){}
+
+    /* (E) gambar SEMUA kombinasi bahan×gaya atap×pintu di 4 musim, nol error */
+    var drawErr89=null, combos89=0;
+    try{
+      var b89={x:0,y:0,w:8,h:6,kind:"house",label:"",door:{x:0,y:0}};
+      ["Semi","Panas","Gugur","Dingin"].forEach(function(sn){
+        seasonNow=function(){ return sn; };
+        for(var wm=0;wm<4;wm++)for(var rs=0;rs<4;rs++)for(var dr=0;dr<3;dr++){
+          var d=normExt89({wm:wm,wc:(wm+rs)%8,rs:rs,rc:(rs+dr)%6,dr:dr,orn:{lentera:1,papan:1,pot:1}});
+          drawHouseExt89(b89,120,120,d); combos89++;
+        }
+        /* sapuan warna dinding × warna atap untuk satu kombinasi */
+        for(var wc=0;wc<8;wc++)for(var rc=0;rc<6;rc++){
+          drawHouseExt89(b89,420,120,normExt89({wm:1,wc:wc,rs:3,rc:rc,dr:1,orn:{lentera:0,papan:1,pot:0}})); combos89++;
+        }
+      });
+    }catch(e){ drawErr89=e; }
+    try{ seasonNow=prevSeason; }catch(e){}
+    ck("gambar-semua-kombinasi-4-musim-nol-error",!drawErr89&&combos89===384);
+
+    /* (F) jalur drawPlot: tanpa desain = jalur lama persis; berdesain = renderer baru */
+    var drawsBefore89=window.__ext89Draws||0, plotErr89=null;
+    try{
+      var pNo89={ownerId:"oranglain",ownerName:"Tetangga",x:100,y:100,w:14,h:14,stage:3,updatedAt:nowMs()};
+      drawPlot(pNo89,100*TS-80,100*TS-80);
+      ck("tanpa-desain-jalur-lama", (window.__ext89Draws||0)===drawsBefore89);
+      var pYes89={ownerId:"oranglain",ownerName:"Tetangga",x:100,y:100,w:14,h:14,stage:3,updatedAt:nowMs(),ext89:{wm:2,wc:3,rs:3,rc:1,dr:1,orn:{lentera:1,papan:1,pot:1}}};
+      drawPlot(pYes89,100*TS-80,100*TS-80);
+      ck("kavling-pengunjung-berdesain-tergambar", (window.__ext89Draws||0)===drawsBefore89+1);
+      var pTwo89={ownerId:"oranglain",ownerName:"Tetangga",x:100,y:100,w:14,h:14,stage:2,updatedAt:nowMs(),ext89:{wm:1,wc:2,rs:0,rc:0,dr:2,orn:{lentera:0,papan:0,pot:0}}};
+      drawPlot(pTwo89,100*TS-80,100*TS-80); /* tahap 2: gambar ulang dinding berdesain */
+      ck("desain-dari-record-kavling-terbaca",!!ext89ForPlot(pYes89)&&ext89ForPlot(pYes89).wm===2&&ext89ForPlot(pNo89)===null);
+    }catch(e){ plotErr89=e; ck("drawplot-error:"+(e&&e.message),false); }
+
+    /* (G) pratinjau langsung: draft tampil untuk kavling sendiri, batal membuangnya */
+    var draft89={wm:3,wc:4,rs:3,rc:5,dr:2,orn:{lentera:1,papan:1,pot:1}};
+    window.__ext89.setDraft(JSON.parse(JSON.stringify(draft89)));
+    var pv89=ext89ForPlot(myPlot);
+    ck("pratinjau-aktif-untuk-rumah-sendiri",!!pv89&&pv89.wm===3&&pv89.rs===3);
+    window.__ext89.clearPreview();
+    ck("batal-pratinjau-bersih",ext89ForPlot(myPlot)===null&&window.__ext89.getPreview()===null);
+
+    /* (H) simpan: biaya benar terpotong, desain masuk record, tahap/fungsi utuh */
+    var stageBefore89=myPlot.stage, rectBefore89=JSON.stringify(plotHouseRect(myPlot));
+    var coinsBefore89=S.coins, batuBefore89=S.bag.batu, kayuBefore89=S.bag.kayu;
+    var cost89=ext89Cost(null,draft89);
+    ck("biaya-sesuai-katalog",cost89.coins===320+60+380+60+160+80+100+60&&cost89.mats.batu===10&&!cost89.mats.kayu);
+    window.__ext89.setDraft(JSON.parse(JSON.stringify(draft89)));
+    var saved89=saveExt89();
+    ck("simpan-berhasil",saved89===true);
+    ck("desain-masuk-record-kavling",!!myPlot.ext89&&myPlot.ext89.wm===3&&myPlot.ext89.wc===4&&myPlot.ext89.rs===3&&myPlot.ext89.rc===5&&myPlot.ext89.dr===2&&myPlot.ext89.orn.lentera===1&&myPlot.ext89.orn.papan===1&&myPlot.ext89.orn.pot===1);
+    ck("biaya-terpotong-tepat",S.coins===coinsBefore89-cost89.coins&&S.bag.batu===batuBefore89-10&&S.bag.kayu===kayuBefore89);
+    ck("tahap-rumah-tidak-berubah",myPlot.stage===stageBefore89&&JSON.stringify(plotHouseRect(myPlot))===rectBefore89);
+    ck("pratinjau-bersih-sesudah-simpan",window.__ext89.getPreview()===null&&window.__ext89.getDraft()===null);
+
+    /* (I) simpan→muat dari record: putaran JSON (bentuk node server) utuh */
+    var rec89=JSON.parse(JSON.stringify(myPlot));
+    var loaded89=normExt89(rec89.ext89);
+    ck("muat-ulang-desain-utuh",JSON.stringify(loaded89)===JSON.stringify(normExt89(draft89)));
+    var drawsB89=window.__ext89Draws||0, recErr89=null;
+    try{ drawPlot(rec89,100*TS-80,100*TS-80); }catch(e){ recErr89=e; }
+    ck("record-dimuat-tergambar-kustom",(window.__ext89Draws||0)===drawsB89+1&&!recErr89);
+
+    /* (J) koin kurang: simpan ditolak & desain lama tidak berubah */
+    S.coins=0;
+    var draftMahal89=JSON.parse(JSON.stringify(myPlot.ext89)); draftMahal89.wm=2; /* ganti bahan → berbayar */
+    window.__ext89.setDraft(draftMahal89);
+    var tolak89=saveExt89();
+    ck("simpan-ditolak-saat-miskin",tolak89===false&&myPlot.ext89.wm===3);
+    window.__ext89.clearPreview();
+
+    /* (K) panel desain terbuka & memuat semua kelompok pilihan */
+    var panelOk89=false;
+    try{
+      openExt89();
+      var B=document.getElementById("sheetBody");
+      panelOk89=!!(B&&B.querySelector('[data-ext89="wm"]')&&B.querySelector('[data-ext89="rs"]')&&B.querySelector('[data-ext89="dr"]')&&B.querySelector("[data-ext89orn]")&&B.querySelector("[data-ext89save]")&&B.querySelector("[data-ext89back]"));
+    }catch(e){}
+    ck("panel-desain-lengkap",panelOk89);
+    window.__ext89.clearPreview();
+
+    regresi89();
+    return finish89();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false; regresi89(); return finish89();
+  }
+};
+</script>
 </body>
 </html>
