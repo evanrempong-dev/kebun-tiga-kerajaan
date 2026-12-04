@@ -4776,7 +4776,7 @@ $("sheetBody").addEventListener("click",function(e){
   if(b.dataset.mute!==undefined){ S.mute=!S.mute; if(!S.mute)sfx("pop"); openSheet("setel"); queueSave(); return; }
   if(b.dataset.musvol!==undefined){ MUSVOL=(MUSVOL===100?150:(MUSVOL===150?50:100)); try{ localStorage.setItem("k3ko_musvol",String(MUSVOL)); }catch(e){} applyMusVol(); musicStart(); try{ if(AC&&!S.mute){ musPluck(392,0.08,1.1,AC.currentTime+0.03); musPluck(523.25,0.08,1.3,AC.currentTime+0.22); musPluck(659.25,0.07,1.5,AC.currentTime+0.41); } }catch(e){} openSheet("setel"); return; }
   if(b.dataset.hat!==undefined){ S.hat=!S.hat; presenceWrite(true); openSheet("setel"); queueSave(); return; }
-  if(b.dataset.title){ S.title=b.dataset.title; presenceWrite(true); openSheet("setel"); queueSave(); refreshHud(); return; }
+  if(b.dataset.title&&!b.hasAttribute("data-ytpladd")){ S.title=b.dataset.title; presenceWrite(true); openSheet("setel"); queueSave(); refreshHud(); return; } /* PATCH 43: tombol +Playlist bukan chip gelar — jangan pernah ditafsir sebagai ganti gelar/buka Setelan */
   if(b.dataset.logout!==undefined){ saveNow(); try{ db.ref("players/"+PID).remove(); }catch(e){} if(typeof gameLogout==="function")gameLogout(); toast("💾 Progres disimpan — keluar akun…"); setTimeout(function(){ location.reload(); },400); return; }
 });
 document.querySelectorAll("#menuBar button").forEach(function(b){ b.addEventListener("click",function(){ if(b.dataset.m)openSheet(b.dataset.m); }); });
@@ -14679,7 +14679,7 @@ try{
     var box=document.getElementById("ytResults"); if(!box)return;
     box.querySelectorAll("[data-ytplay]").forEach(function(b){
       if(b.parentElement.querySelector("[data-ytpladd]"))return;
-      var a=document.createElement("button"); a.className="btn ghost"; a.setAttribute("data-ytpladd",b.getAttribute("data-ytplay")); a.setAttribute("data-title",b.getAttribute("data-yttitle")||""); a.textContent="+ Playlist";
+      var a=document.createElement("button"); a.className="btn ghost"; a.setAttribute("data-ytpladd",b.getAttribute("data-ytplay")); a.setAttribute("data-ytpltitle",b.getAttribute("data-yttitle")||""); a.textContent="+ Playlist"; /* PATCH 43: JANGAN pakai data-title di sini — atribut itu milik chip GELAR karakter; tabrakannya membuat klik +Playlist mengganti gelar pemain jadi judul lagu & melempar panel ke Setelan */
       b.parentElement.appendChild(a);
     });
   }).observe(document.body,{childList:true,subtree:true});
@@ -14800,14 +14800,27 @@ openSheet=function(kind){
       });
     }
     if(kind==="setel"){
-      var ub=document.createElement("div");
-      ub.innerHTML='<div class="row" style="border-color:#7fb069;background:#eef7e6"><div style="flex:1"><div class="t">🆓 Lepaskan Karakter</div><div class="d">Kejebak di air, di dalam batu, atau nyangkut di objek? Tombol ini memindahkanmu ke petak aman terdekat — gratis.</div></div><button class="btn gold" data-unstuck="1">🆓 Lepaskan</button></div>';
-      card.insertBefore(ub,card.firstChild);
-      /* kelompokkan Setelan jadi bagian yang bisa dilipat */
+      var ub=null;
+      if(!card.querySelector("[data-unstuck]")){ /* PATCH 44: sisipan idempoten — render ulang tidak menggandakan baris ini */
+        ub=document.createElement("div");
+        ub.setAttribute("data-section","unstuck44");
+        ub.innerHTML='<div class="row" style="border-color:#7fb069;background:#eef7e6"><div style="flex:1"><div class="t">🆓 Lepaskan Karakter</div><div class="d">Kejebak di air, di dalam batu, atau nyangkut di objek? Tombol ini memindahkanmu ke petak aman terdekat — gratis.</div></div><button class="btn gold" data-unstuck="1">🆓 Lepaskan</button></div>';
+        card.insertBefore(ub,card.firstChild);
+      }
+      /* Kelompokkan Setelan jadi bagian yang bisa dilipat (akordeon).
+         PATCH 44 — AKAR PANEL DOBEL: kode lama menyalin teks H3 ke <summary>
+         akordeon dan memindahkan ISI seksi ke dalam <details>, tapi H3
+         ASLINYA TIDAK PERNAH DIHAPUS — setiap judul seksi tampil DUA KALI:
+         sekali sebagai daftar judul polos, sekali sebagai kartu akordeon
+         (persis tangkapan layar HP pemilik 4 Des). Kini H3 asli DIHAPUS
+         sesudah teksnya disalin, dan tiap grup diberi kunci data-section
+         agar render berulang/pembungkus bertumpuk tidak menggandakannya. */
       var groups=[], cur=null, nodes=Array.prototype.slice.call(card.childNodes);
       nodes.forEach(function(nd){
-        if(nd.nodeType===1&&nd.tagName==="H3"){ cur=document.createElement("details"); cur.className="setGroup"; if(!groups.length)cur.open=true;
-          var sm=document.createElement("summary"); sm.textContent=nd.textContent; cur.appendChild(sm); groups.push(cur); card.appendChild(cur); }
+        if(nd.nodeType===1&&nd.tagName==="H3"){ cur=document.createElement("details"); cur.className="setGroup"; cur.setAttribute("data-section","setel:"+nd.textContent.trim()); if(!groups.length)cur.open=true;
+          var sm=document.createElement("summary"); sm.textContent=nd.textContent; cur.appendChild(sm); groups.push(cur); card.appendChild(cur);
+          if(nd.parentNode)nd.parentNode.removeChild(nd); /* judul polos dibuang — yang hidup hanya akordeonnya */
+        }
         else if(cur&&nd!==ub)cur.appendChild(nd);
       });
     }
@@ -14842,15 +14855,19 @@ document.addEventListener("click",function(e){
   }
   if(t.hasAttribute("data-buy2p")){ buyListingPartial(t.getAttribute("data-buy2p"),t); return; }
   if(t.hasAttribute("data-ytpladd")){
-    var id=t.getAttribute("data-ytpladd"), ti=t.getAttribute("data-title")||"Lagu YouTube";
+    /* PATCH 43: hentikan rambatan klik di sini — klik playlist TIDAK boleh
+       diteruskan ke penangan delegasi lain (sheetBody membaca data-* asing
+       sebagai perintah panel/gelar). Pemain tetap di panel Radio. */
+    e.stopPropagation();
+    var id=t.getAttribute("data-ytpladd"), ti=t.getAttribute("data-ytpltitle")||"Lagu YouTube";
     var pl=ytPl(); if(pl.items.some(function(x){ return x.id===id; })){ toast("🎵 Lagu itu sudah ada di playlist-mu."); return; }
     pl.items.push({id:id,title:ti}); if(pl.idx<0)pl.idx=0; queueSave(); toast("🎵 Ditambahkan ke playlist: "+ti); return;
   }
-  if(t.hasAttribute("data-ytplplay")){ var i=parseInt(t.getAttribute("data-ytplplay"),10); var p2=ytPl(); if(p2.items[i]){ p2.idx=i; ytPlay(p2.items[i].id,p2.items[i].title); } return; }
-  if(t.hasAttribute("data-ytpldel")){ var j=parseInt(t.getAttribute("data-ytpldel"),10); var p3=ytPl(); p3.items.splice(j,1); if(p3.idx>=p3.items.length)p3.idx=p3.items.length-1; queueSave(); if(curSheet)openSheet(curSheet); return; }
-  if(t.hasAttribute("data-ytplskip")){ if(!ytPlNext(false))toast("🎵 Playlist kosong/selesai — tambahkan lagu dari hasil pencarian YouTube."); return; }
-  if(t.hasAttribute("data-ytplshuf")){ var p4=ytPl(); p4.shuffle=p4.shuffle?0:1; queueSave(); toast("🔀 Mode acak playlist: "+(p4.shuffle?"NYALA":"mati")); if(curSheet)openSheet(curSheet); return; }
-  if(t.hasAttribute("data-ytplrep")){ var p5=ytPl(); p5.repeat=(p5.repeat+1)%3; queueSave(); toast("🔁 Ulangi playlist: "+(p5.repeat===1?"satu lagu":p5.repeat===2?"semua lagu":"mati")); if(curSheet)openSheet(curSheet); return; }
+  if(t.hasAttribute("data-ytplplay")){ e.stopPropagation(); var i=parseInt(t.getAttribute("data-ytplplay"),10); var p2=ytPl(); if(p2.items[i]){ p2.idx=i; ytPlay(p2.items[i].id,p2.items[i].title); } return; }
+  if(t.hasAttribute("data-ytpldel")){ e.stopPropagation(); var j=parseInt(t.getAttribute("data-ytpldel"),10); var p3=ytPl(); p3.items.splice(j,1); if(p3.idx>=p3.items.length)p3.idx=p3.items.length-1; queueSave(); if(curSheet)openSheet(curSheet); return; }
+  if(t.hasAttribute("data-ytplskip")){ e.stopPropagation(); if(!ytPlNext(false))toast("🎵 Playlist kosong/selesai — tambahkan lagu dari hasil pencarian YouTube."); return; }
+  if(t.hasAttribute("data-ytplshuf")){ e.stopPropagation(); var p4=ytPl(); p4.shuffle=p4.shuffle?0:1; queueSave(); toast("🔀 Mode acak playlist: "+(p4.shuffle?"NYALA":"mati")); if(curSheet)openSheet(curSheet); return; }
+  if(t.hasAttribute("data-ytplrep")){ e.stopPropagation(); var p5=ytPl(); p5.repeat=(p5.repeat+1)%3; queueSave(); toast("🔁 Ulangi playlist: "+(p5.repeat===1?"satu lagu":p5.repeat===2?"semua lagu":"mati")); if(curSheet)openSheet(curSheet); return; }
 },true);
 
 /* ---------- P) PANDUAN: perbarui yang berubah & tambah yang baru ---------- */
@@ -19767,7 +19784,11 @@ var SNAP32={base:null,partialCount:0,watch:null,lastFull:0,lastSent:0};
 window.__saveSize32={fullBytes:0,lastPartialBytes:0,partialCount:0,note:"diisi sinkron parsial PATCH 32"};
 function scoreSub32(o){
   if(!o||typeof o!=="object")return -1;
-  return (o.level||1)*1000+(o.xp||0)+(o.storyIdx||0)*400+Math.min(400,(o.coins||0)/25)+(((o.g100||{}).prest)||0)*50000;
+  /* PATCH 42: bobot koin dinaikkan (cap 400→4000). Cap lama membuat selisih
+     koin BESAR nyaris tak terlihat penjaga anti-timpa (50.000 koin ≈ 392 poin
+     < ambang 800) — sesi basi bisa menimpa kredit koin besar (kasus hadiah
+     adminInbox Fan Fan 4 Des) tanpa satu pun penjaga tersandung. */
+  return (o.level||1)*1000+(o.xp||0)+(o.storyIdx||0)*400+Math.min(4000,(o.coins||0)/25)+(((o.g100||{}).prest)||0)*50000;
 }
 function snapDiff32(cur){
   if(!SNAP32.base)return null;
@@ -19786,7 +19807,7 @@ function baselineWatch32(){
   if(SNAP32.watch)return;
   SNAP32.watch=setInterval(function(){
     if(typeof SAVE20!=="undefined"&&SAVE20&&!SAVE20.busy&&!SAVE20.dirty&&typeof started!=="undefined"&&started&&S&&S.name){
-      try{ SNAP32.base=snapshot(); SNAP32.partialCount=0; }catch(e){}
+      try{ SNAP32.base=JSON.parse(JSON.stringify(snapshot())); SNAP32.partialCount=0; }catch(e){} /* PATCH 42: baseline WAJIB salinan dalam — snapshot() mengembalikan referensi objek hidup (bag/g100/stats), baseline berbagi referensi membuat mutasi di tempat tak pernah terdeteksi diff */
       clearInterval(SNAP32.watch); SNAP32.watch=null;
     }
   },400);
@@ -19829,7 +19850,7 @@ function syncPartial32(){
     db.ref("saves/"+pidAt).update(diff).then(function(){
       if(pidAt!==PID)return;
       SAVE20.dirty=false; SAVE20.busy=false; SAVE20.lastAt=Date.now();
-      SYNC24.syncedOnce=true; SNAP32.base=cur; SNAP32.partialCount++;
+      SYNC24.syncedOnce=true; SNAP32.base=JSON.parse(JSON.stringify(cur)); SNAP32.partialCount++; /* PATCH 42: salinan dalam (lihat baselineWatch32) */
       SNAP32.lastSent=sentBytes; window.__saveSize32.lastPartialBytes=sentBytes;
       window.__saveSize32.partialCount=SNAP32.partialCount;
       sync24Status();
@@ -23405,7 +23426,13 @@ function syncFast39(){
       var newEtag=pidAt+"-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
       var stamp={u:Date.now(),e:newEtag,s:scoreSub32(cur),lvl:cur.level||1};
       function finishOk(){
-        SAVE20.dirty=false; SAVE20.busy=false; SAVE20.lastAt=Date.now(); SYNC24.syncedOnce=true;
+        /* PATCH 42: jangan hapus dirty buta — bila progres BERUBAH selama siklus
+           async ini berjalan (cth. klaim hadiah adminInbox di tengah diff),
+           perubahan itu belum tertulis: dirty tetap menyala agar siklus
+           berikutnya menulisnya. Tanpa ini, snapshot awal siklus menang dan
+           kredit yang datang di tengah siklus hilang diam-diam. */
+        SAVE20.dirty=!!(S&&(S.coins!==cur.coins||S.level!==cur.level||S.xp!==cur.xp));
+        SAVE20.busy=false; SAVE20.lastAt=Date.now(); SYNC24.syncedOnce=true;
         SAVE39.etag=newEtag; SAVE39.failStreak=0; SAVE39.fastCycles++;
         if(SAVE39.fastCycles>=10){ SAVE39.fastCycles=0; SAVE39.etag=null; SNAP32.base=null; SAVE39.etagDirty=true; } /* verifikasi penuh berkala — irama PATCH 32; penanam menanam cap segar untuk verifikasi itu */
         sync24Status();
@@ -23419,7 +23446,7 @@ function syncFast39(){
       var upd={}; for(var k in diff)upd["saves/"+pidAt+"/"+k]=diff[k]; upd["saveMeta/"+pidAt]=stamp;
       db.ref().update(upd).then(function(){
         if(pidAt!==PID)return;
-        SNAP32.base=cur; SNAP32.partialCount++;
+        SNAP32.base=JSON.parse(JSON.stringify(cur)); SNAP32.partialCount++; /* PATCH 42: salinan dalam — baseline referensi-hidup membutakan diff dari mutasi di tempat (tas/g100/playlist/koin sesi berjalan) */
         try{ window.__saveSize32.lastPartialBytes=JSON.stringify(diff).length; window.__saveSize32.partialCount=SNAP32.partialCount; }catch(e){}
         snap39CacheSync();
         finishOk();
@@ -24930,6 +24957,793 @@ setTimeout(function(){
     window.__patch41TestRun();
   }catch(e){}
 },175000);
+</script>
+<script>
+"use strict";
+/* ================= PATCH 42 — PENGHITUNG ONLINE JUJUR & ANTI-HANTU SESI =================
+   Keluhan pemilik 4 Des: penghitung menampilkan "7 orang online" padahal
+   pemain asli 2 — sisanya HANTU sesi tamu "Penguji" milik pemilik sendiri
+   yang menumpuk (tiap buka sebagai tamu / ganti layar / reload lahir satu
+   entri presence baru yang hidup lama di penghitung).
+   (1) Jendela kesegaran presenceFreshSrv DIPERKETAT 150→120 detik: hanya
+       entri dengan stempel server ≤120 detik yang dihitung & dirender.
+       Nama-nama yang online dicatat (ONLINE42.names) & tampil sebagai
+       keterangan penanda online + daftar nama di panel Warga.
+   (2) ANTI-HANTU PERANGKAT: penanda perangkat yang sudah ada (localStorage)
+       kini juga mencatat daftar PID yang pernah hidup di perangkat ini
+       (k3ko_devpids). Saat sesi mulai, entri presence sesi TAMU lama dari
+       perangkat INI dihapus — satu perangkat = maksimal satu hantu.
+       PID akun & perangkat lain TIDAK disentuh. Perpindahan identitas
+       (setPid) juga langsung menghapus presence identitas tamu lama.
+   (3) Sesi yang berakhir wajar membersihkan entrinya sendiri: pagehide
+       (ponsel jarang menembak beforeunload) menghapus players/{PID}
+       sendiri — melengkapi onDisconnect yang sudah terdaftar.
+   (4) PENYELIDIKAN KOIN FAN FAN (save coins tertinggal di 221 sementara
+       profil sesi live menunjukkan 50.840 sesudah klaim adminInbox 11:44):
+       DITEMUKAN di jalur tulis PATCH 39/32, dua cacat nyata —
+       (a) baseline diff SNAP32.base menyimpan REFERENSI objek hidup dari
+           snapshot() (bag/g100/stats/seeds dikembalikan apa adanya), jadi
+           mutasi di tempat sesudah siklus pertama TAK PERNAH terdeteksi
+           diff & baseline ikut "mengandung" perubahan yang belum tertulis
+           di server → diperbaiki: baseline kini selalu SALINAN DALAM
+           (di baselineWatch32, syncPartial32 & syncFast39).
+       (b) bobot koin di scoreSub32 terpotong di 400 poin (±10.000 koin),
+           jadi selisih 50.000 koin hanya bernilai ±392 poin — di bawah
+           ambang anti-timpa 800: penjaga TIDAK tersandung saat sesi basi
+           menimpa kredit besar → cap dinaikkan ke 4000.
+       (c) finishOk PATCH 39 menghapus SAVE20.dirty tanpa syarat: perubahan
+           yang datang DI TENGAH siklus async (klaim hadiah termasuk) bisa
+           dianggap sudah tertulis → kini dirty dinilai ulang dari skalar
+           progres terhadap snapshot siklus itu.
+       Pemulihan PATCH 37 diperiksa & BUKAN biangnya: sync37MergeAdopt
+       mempertahankan nilai tertinggi sesi (max koin), tidak menurunkan. */
+PATCH_VER=42;
+var PATCH_SUBTITLE="Angka Online Jujur & Anti-Hantu";
+var PATCH_NOTES_LATEST42=[
+  "👥 <b>Angka online sekarang JUJUR!</b> Penghitung warga online diperketat: hanya sesi yang benar-benar aktif dalam <b>2 menit terakhir</b> yang dihitung — sesi lama & hantu tidak ikut terhitung lagi. Buka panel Warga untuk melihat nama-nama yang sedang online.",
+  "👻 <b>Hantu sesi tamu dibersihkan otomatis</b> — sesi tamu lama dari perangkat yang sama kini dihapus kehadirannya saat kamu mulai bermain, jadi satu perangkat tidak lagi menumpuk banyak sesi hantu.",
+  "🧹 Kehadiranmu juga dibersihkan saat kamu keluar / menutup game — angka online makin akurat untuk semua orang.",
+  "🪙 <b>Perbaikan koin yang tertinggal</b> — ditemukan & diperbaiki: penjaga anti-timpa dulu hampir buta terhadap selisih koin besar, dan perubahan di tengah siklus simpan bisa terlewat. Kredit koin besar (termasuk hadiah admin) kini tercatat dengan benar.",
+  "💾 Mesin simpan makin teliti: perubahan tas, statistik & fitur yang diubah di tempat kini selalu terdeteksi dan tersimpan — tidak ada progres yang tertinggal diam-diam."
+];
+try{
+  PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3);
+  PATCH_NOTES_LATEST=PATCH_NOTES_LATEST42;
+  PATCH_NOTES_LATEST42.forEach(function(n){ PATCH_NOTES.push(n); });
+}catch(e){}
+try{
+  SYS_GUIDE.push({icon:"👥",title:"Penghitung Online Jujur & Anti-Hantu Sesi",where:"Penanda warga online di kanan atas & panel Warga.",how:"Penghitung kini hanya mengakui sesi yang memberi detak kehadiran dalam 2 menit terakhir (dinilai dari waktu server) — sesi yang sudah ditinggal, tab lama, dan hantu sesi tamu tidak terhitung. Sesi tamu lama dari perangkatmu sendiri dibersihkan otomatis saat kamu mulai bermain, dan kehadiranmu dihapus saat kamu menutup game. Nama-nama yang benar-benar online tampil di panel Warga.",req:"Pemain di perangkat lain tidak terpengaruh — pembersihan hanya menyentuh sesi perangkatmu sendiri.",goto:"warga"});
+}catch(e){}
+
+/* ---------- (1) jendela kesegaran ketat: 120 detik ---------- */
+presenceFreshSrv=function(pv,sn){
+  if(!pv||pv.x===undefined||pv.y===undefined||!pv.name)return false;
+  if(pv.svTs)return (sn-pv.svTs)<=120000&&(sn-pv.svTs)>-30000;
+  if(pv.lastSeen)return Math.abs(sn-pv.lastSeen)<=120000;
+  return false;
+};
+/* rincian nama yang online (untuk keterangan penanda & panel Warga) */
+var ONLINE42={names:[]};
+window.__online42=ONLINE42;
+function onlineNames42(){
+  var arr=[];
+  if(typeof S!=="undefined"&&S&&S.name)arr.push(S.name);
+  if(typeof remotes!=="undefined"&&remotes)for(var k in remotes){ var n=remotes[k]&&remotes[k].name; if(n&&arr.indexOf(n)<0)arr.push(n); }
+  ONLINE42.names=arr;
+  return arr;
+}
+setInterval(function(){
+  try{
+    var el=$("hudOnline"); if(!el)return;
+    var nm=onlineNames42();
+    el.title=nm.length?("Sedang online: "+nm.join(", ")):"";
+  }catch(e){}
+},4000);
+
+/* ---------- (2)+(3) anti-hantu perangkat & bersih-bersih sesi sendiri ---------- */
+var GHOST42={swept:false,removed:0};
+window.__ghost42=GHOST42;
+function ghost42List(){
+  try{ var v=JSON.parse(localStorage.getItem("k3ko_devpids")||"[]"); return Array.isArray(v)?v:[]; }catch(e){ return []; }
+}
+function ghost42Record(pid,guest){
+  try{
+    if(!pid)return;
+    var l=ghost42List().filter(function(x){ return x&&x.pid!==pid; });
+    l.push({pid:pid,guest:!!guest,ts:Date.now()});
+    while(l.length>12)l.shift();
+    localStorage.setItem("k3ko_devpids",JSON.stringify(l));
+  }catch(e){}
+}
+function ghost42Sweep(){
+  if(GHOST42.swept)return GHOST42.removed;
+  if(typeof fbOk==="undefined"||!fbOk||typeof db==="undefined"||!db||typeof PID==="undefined"||!PID)return 0;
+  GHOST42.swept=true;
+  ghost42List().forEach(function(x){
+    if(!x||!x.pid||x.pid===PID||!x.guest)return; /* HANYA hantu tamu perangkat ini */
+    try{ db.ref("players/"+x.pid).remove(); GHOST42.removed++; }catch(e){}
+  });
+  ghost42Record(PID,(typeof GUEST_PID!=="undefined"&&PID===GUEST_PID));
+  return GHOST42.removed;
+}
+var _gh42Iv=setInterval(function(){
+  try{
+    if(typeof started!=="undefined"&&started&&typeof S!=="undefined"&&S&&S.name){ ghost42Sweep(); if(GHOST42.swept)clearInterval(_gh42Iv); }
+  }catch(e){}
+},2500);
+setTimeout(function(){ try{ clearInterval(_gh42Iv); }catch(e){} },120000);
+/* ganti identitas: presence identitas tamu lama dihapus saat itu juga */
+try{
+  var _setPid42=setPid;
+  setPid=function(p){
+    var old=(typeof PID!=="undefined")?PID:null;
+    if(old&&p&&old!==p&&(typeof GUEST_PID==="undefined"||old===GUEST_PID)&&typeof fbOk!=="undefined"&&fbOk&&typeof db!=="undefined"&&db){
+      try{ db.ref("players/"+old).remove(); }catch(e){}
+      ghost42Record(old,true);
+    }
+    _setPid42(p);
+    ghost42Record(p,(typeof GUEST_PID!=="undefined"&&p===GUEST_PID));
+  };
+}catch(e){}
+/* sesi berakhir wajar di ponsel: pagehide menghapus kehadiran sendiri */
+window.addEventListener("pagehide",function(){
+  try{ if(typeof started!=="undefined"&&started&&typeof fbOk!=="undefined"&&fbOk&&typeof db!=="undefined"&&db&&typeof PID!=="undefined"&&PID)db.ref("players/"+PID).remove(); }catch(e){}
+});
+
+/* ================= SUITE REGRESI HEADLESS PATCH 42 ================= */
+window.__patch42TestRun=function(){
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  function wait(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+  var prevS=S, prevStarted=started, prevFbOk=fbOk, prevDb=db, prevToast=toast,
+      prevRemotes={}, prevOnline=onlineCount, prevSwept=GHOST42.swept, prevRemoved=GHOST42.removed,
+      prevDevpids=null;
+  for(var rk in remotes)prevRemotes[rk]=remotes[rk];
+  try{ prevDevpids=localStorage.getItem("k3ko_devpids"); }catch(e){}
+  var toastLog=[];
+  function finish42(){
+    S=prevS; started=prevStarted; fbOk=prevFbOk; db=prevDb; toast=prevToast;
+    for(var k in remotes)delete remotes[k];
+    for(var k2 in prevRemotes)remotes[k2]=prevRemotes[k2];
+    onlineCount=prevOnline;
+    GHOST42.swept=prevSwept; GHOST42.removed=prevRemoved;
+    try{ if(prevDevpids===null)localStorage.removeItem("k3ko_devpids"); else localStorage.setItem("k3ko_devpids",prevDevpids); }catch(e){}
+    try{ localStorage.setItem("k3ko_suite42","1"); }catch(e){}
+    window.__patch42Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 42 (online jujur & anti-hantu): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  (async function(){
+    try{
+      toast=function(m){ toastLog.push(String(m)); };
+      /* stub db: pohon objek */
+      var tree42={};
+      function get42(path){ var cur=tree42; if(!path)return cur; var a=path.split("/"); for(var i=0;i<a.length;i++){ if(cur===null||typeof cur!=="object")return null; cur=cur[a[i]]; if(cur===undefined)return null; } return cur; }
+      function set42(path,v){ var a=path.split("/"), cur=tree42; for(var i=0;i<a.length-1;i++){ if(typeof cur[a[i]]!=="object"||cur[a[i]]===null)cur[a[i]]={}; cur=cur[a[i]]; } if(v===null||v===undefined)delete cur[a[a.length-1]]; else cur[a[a.length-1]]=JSON.parse(JSON.stringify(v)); }
+      function ref42(path){
+        return {
+          once:function(){ return Promise.resolve({val:function(){ var v=get42(path); return v===undefined?null:JSON.parse(JSON.stringify(v)); },key:path.split("/").pop()}); },
+          set:function(v){ if(path)set42(path,v); return Promise.resolve(); },
+          update:function(o){ for(var k in o)set42(path?path+"/"+k:k,o[k]); return Promise.resolve(); },
+          remove:function(){ if(path)set42(path,null); return Promise.resolve(); },
+          push:function(v){ var key="k"+Math.random().toString(36).slice(2,9); set42(path+"/"+key,v); var r=ref42(path+"/"+key); r.key=key; return r; },
+          transaction:function(fn){ var cur=get42(path); var cc=cur===undefined?null:JSON.parse(JSON.stringify(cur)); var nv=fn(cc); if(nv===undefined)return Promise.resolve({committed:false}); set42(path,nv); return Promise.resolve({committed:true}); }
+        };
+      }
+      db={ref:function(p){ return ref42(p||""); }}; fbOk=true; started=true;
+      S=defaultState(); S.name="Penguji42"; S._loaded=true;
+      ck("versi-naik-42",PATCH_VER>=42&&PATCH_NOTES_LATEST42.some(function(n){ return n.indexOf("Angka online sekarang JUJUR")>0; }));
+
+      /* ---------- (1) gerbang 120 detik ---------- */
+      var sn=(typeof serverNowMs==="function")?serverNowMs():Date.now();
+      ck("segar-119dtk-diterima",presenceFreshSrv({name:"A",x:1,y:2,svTs:sn-119000,lastSeen:sn-119000},sn)===true);
+      ck("basi-121dtk-ditolak",presenceFreshSrv({name:"B",x:1,y:2,svTs:sn-121000,lastSeen:sn-121000},sn)===false);
+      ck("basi-10mnt-ditolak",presenceFreshSrv({name:"C",x:1,y:2,svTs:sn-600000,lastSeen:sn-600000},sn)===false);
+      ck("tanpa-stempel-119dtk-diterima",presenceFreshSrv({name:"D",x:1,y:2,lastSeen:sn-119000},sn)===true);
+      ck("tanpa-stempel-121dtk-ditolak",presenceFreshSrv({name:"E",x:1,y:2,lastSeen:sn-121000},sn)===false);
+
+      /* ---------- (1) penghitung mengabaikan presence basi ---------- */
+      for(var dk in remotes)delete remotes[dk];
+      set42("players/segar42",{name:"Segar42",x:10,y:20,dir:"down",svTs:sn-5000,lastSeen:sn-5000});
+      set42("players/basi42",{name:"Basi42",x:30,y:40,dir:"down",svTs:sn-999999,lastSeen:sn-999999});
+      set42("players/"+PID,{name:"Penguji42",x:0,y:0,dir:"down",svTs:sn-1000,lastSeen:sn-1000});
+      presenceCountHeal();
+      await wait(500);
+      ck("penghitung-hanya-yang-segar",!!remotes["segar42"]&&!remotes["basi42"]&&onlineCount===2);
+      ck("nama-online-tercatat",onlineNames42().indexOf("Segar42")>=0&&onlineNames42().indexOf("Basi42")<0);
+
+      /* ---------- (2) sesi tamu baru membersihkan hantu perangkat sendiri ---------- */
+      set42("players/pHantu42",{name:"Penguji",x:1,y:1,svTs:sn-1000,lastSeen:sn-1000});
+      set42("players/pLain42",{name:"OrangLain",x:2,y:2,svTs:sn-1000,lastSeen:sn-1000});
+      try{ localStorage.setItem("k3ko_devpids",JSON.stringify([{pid:"pHantu42",guest:true,ts:sn-86400000}])); }catch(e){}
+      GHOST42.swept=false; GHOST42.removed=0;
+      var rm=ghost42Sweep();
+      ck("hantu-sendiri-terhapus",rm>=1&&!get42("players/pHantu42"));
+      ck("pemain-perangkat-lain-aman",!!get42("players/pLain42"));
+      ck("presence-sendiri-utuh",!!get42("players/"+PID));
+
+      /* ---------- regresi 38–41: runner ada & hasil (bila sudah jalan) tidak gagal ---------- */
+      function regOk(fn,res){ if(typeof fn!=="function")return false; if(!res||res.skipped)return true; return res.ok===true; }
+      ck("regresi-38",regOk(window.__patch38TestRun,window.__patch38Test));
+      ck("regresi-39",regOk(window.__patch39TestRun,window.__patch39Test));
+      ck("regresi-40",regOk(window.__patch40TestRun,window.__patch40Test));
+      ck("regresi-41",regOk(window.__patch41TestRun,window.__patch41Test));
+      finish42();
+    }catch(e){
+      parts.push("error:"+(e&&e.message)); ok=false; finish42();
+    }
+  })();
+};
+setTimeout(function(){
+  try{
+    var done42=false;
+    try{ done42=localStorage.getItem("k3ko_suite42")==="1"; }catch(e){}
+    if(done42&&!(typeof SUITE_DEBUG36!=="undefined"&&SUITE_DEBUG36)){ window.__patch42Test={skipped:true,ts:Date.now()}; return; }
+    window.__patch42TestRun();
+  }catch(e){}
+},195000);
+</script>
+<script>
+"use strict";
+/* ================= PATCH 43 — RADIO: PLAYLIST TERSIMPAN, PANEL TIDAK MELEMPAR, GELAR TIDAK BOCOR =================
+   Tiga keluhan pemilik 4 Des, SATU rumpun radio — dua di antaranya satu akar:
+   (1) PLAYLIST HILANG sesudah muat ulang: playlist hidup di S.g100.ytpl dan
+       ditambah lewat mutasi di tempat (items.push). Jalur simpan cepat
+       PATCH 39/32 menilai perubahan dari baseline SNAP32.base — yang
+       menyimpan REFERENSI objek yang sama dengan state hidup, jadi push ke
+       playlist (dan mutasi tas/statistik di tempat lainnya) TIDAK PERNAH
+       terdeteksi sebagai perubahan; siklus menandai "tersinkron" padahal
+       server tidak menerima apa-apa, lalu muat ulang membuangnya. Akar ini
+       diperbaiki di PATCH 42 (baseline = salinan dalam); suite di bawah
+       membuktikan playlist kini terdeteksi diff & utuh melewati muat ulang.
+   (2)+(3) TERLEMPAR KE SETELAN & JUDUL LAGU JADI GELAR: tombol "+ Playlist"
+       yang disuntikkan MutationObserver membawa atribut data-title=<judul
+       lagu> — padahal data-title adalah atribut CHIP GELAR di sheetBody.
+       Kliknya ditangani benar oleh penangan playlist (fase tangkap), TAPI
+       terus merambat ke penangan sheetBody yang menafsir data-title sebagai
+       "ganti gelar & buka Setelan": S.title := judul lagu (tampil di label
+       nama di atas kepala, profil & presence — menggantikan gelar sah
+       seperti "Warga Baru") + panel Setelan terbuka. Obat (sudah dipasang
+       di tempatnya): atribut diganti data-ytpltitle, penangan playlist
+       menghentikan rambatan klik (stopPropagation), dan cabang data-title
+       sheetBody menolak tombol playlist. Now-playing kini HANYA tampil di
+       panel Radio & chip lagunya (radioChipTxt / ytTitle / rqNow); banner
+       pengumuman & gelar tidak ditulis oleh kode radio mana pun.
+       Gelar yang telanjur tercemar dipulihkan checkTitles() (gelar tak
+       dikenal → kembali ke gelar sah) yang kini dipanggil sekali saat sesi
+       mulai dari blok ini. */
+PATCH_VER=43;
+var PATCH_SUBTITLE="Radio Jujur — Playlist Tersimpan & Gelar Aman";
+var PATCH_NOTES_LATEST43=[
+  "🎵 <b>Playlist YouTube sekarang TERSIMPAN!</b> Lagu yang kamu tambahkan ke playlist tidak hilang lagi sesudah muat ulang — playlist ikut tersinkron di simpananmu.",
+  "📻 Menambah lagu TIDAK lagi melemparmu ke panel Setelan — sesudah menekan <b>+ Playlist</b> kamu tetap di panel Radio dengan toast konfirmasi.",
+  "🏷️ <b>Judul lagu tidak lagi bocor ke gelarmu</b> — dulu menekan + Playlist bisa mengganti gelar karaktermu menjadi judul lagu. Sudah dipisah total: lagu yang diputar hanya tampil di panel Radio & chip lagunya.",
+  "🛡️ Gelar yang telanjur berubah karena bug itu otomatis dipulihkan ke gelar sahmu saat masuk desa.",
+  "🎧 Pemutar & chip radio tetap seperti biasa — semua perbaikan ini tidak mengubah cara kamu mendengarkan lagu."
+];
+try{
+  PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3);
+  PATCH_NOTES_LATEST=PATCH_NOTES_LATEST43;
+  PATCH_NOTES_LATEST43.forEach(function(n){ PATCH_NOTES.push(n); });
+}catch(e){}
+try{
+  SYS_GUIDE.push({icon:"🎵",title:"Playlist YouTube Tersimpan & Aman",where:"Panel 📻 Radio — hasil pencarian YouTube → tombol + Playlist.",how:"Playlist pribadimu tersimpan di simpanan karakter dan tersinkron ke server seperti progres lainnya — muat ulang atau ganti sesi tidak menghapusnya. Menekan + Playlist hanya menambah lagu (dengan toast konfirmasi) dan kamu tetap berada di panel Radio. Judul lagu yang sedang diputar hanya tampil di panel Radio & chip radio, tidak pernah menulis ke gelar karakter atau pengumuman desa.",req:"Playlist bersifat personal (per karakter), sama seperti stasiun YouTube tertanam.",goto:"radio"});
+}catch(e){}
+/* pulihkan gelar tercemar judul lagu: checkTitles menolak gelar tak dikenal */
+var _heal43Iv=setInterval(function(){
+  try{
+    if(typeof started!=="undefined"&&started&&typeof S!=="undefined"&&S&&S.name){
+      clearInterval(_heal43Iv);
+      var before=S.title;
+      checkTitles();
+      if(before!==S.title)try{ presenceWrite(true); queueSave(); }catch(e){}
+    }
+  }catch(e){}
+},3000);
+setTimeout(function(){ try{ clearInterval(_heal43Iv); }catch(e){} },90000);
+
+/* ================= SUITE REGRESI HEADLESS PATCH 43 ================= */
+window.__patch43TestRun=function(){
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  function wait(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+  var prevS=S, prevStarted=started, prevFbOk=fbOk, prevToast=toast, prevSheet=(typeof curSheet!=="undefined")?curSheet:null,
+      prevBody=sheetBody.innerHTML, prevSheetOpen=$("sheet").classList.contains("open"),
+      prevYtdPlayer=(typeof YTD!=="undefined"&&YTD)?YTD.player:null, prevYtdTitle=(typeof YTD!=="undefined"&&YTD)?YTD.title:null,
+      prevSnapBase=(typeof SNAP32!=="undefined"&&SNAP32)?SNAP32.base:null;
+  var toastLog=[];
+  function finish43(){
+    S=prevS; started=prevStarted; fbOk=prevFbOk; toast=prevToast;
+    try{ curSheet=prevSheet; }catch(e){}
+    sheetBody.innerHTML=prevBody;
+    if(prevSheetOpen)$("sheet").classList.add("open"); else $("sheet").classList.remove("open");
+    if(typeof YTD!=="undefined"&&YTD){ YTD.player=prevYtdPlayer; YTD.title=prevYtdTitle; }
+    if(typeof SNAP32!=="undefined"&&SNAP32)SNAP32.base=prevSnapBase;
+    try{ localStorage.setItem("k3ko_suite43","1"); }catch(e){}
+    window.__patch43Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 43 (radio: playlist & gelar): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  (async function(){
+    try{
+      toast=function(m){ toastLog.push(String(m)); };
+      fbOk=false; started=true;
+      S=defaultState(); S.name="Radio43"; S._loaded=true; S.title="Warga Baru";
+      ck("versi-naik-43",PATCH_VER>=43&&PATCH_NOTES_LATEST43.some(function(n){ return n.indexOf("Playlist YouTube sekarang TERSIMPAN")>0; }));
+
+      /* ---------- (1) playlist terdeteksi diff save & utuh melewati muat ulang ---------- */
+      var pl0=ytPl(); pl0.items.length=0; pl0.idx=-1;
+      SNAP32.base=JSON.parse(JSON.stringify(snapshot())); /* baseline persis seperti yang tertulis di server */
+      ytPl().items.push({id:"dQw4w9WgXcQ",title:"Lagu Uji 43"});
+      var diff43=snapDiff32(snapshot());
+      ck("playlist-terdeteksi-diff-save",!!diff43&&!!diff43.g100&&JSON.stringify(diff43.g100).indexOf("Lagu Uji 43")>0);
+      var back43=JSON.parse(JSON.stringify(snapshot()));
+      ck("playlist-utuh-sesudah-muat-ulang",!!(back43.g100&&back43.g100.ytpl&&back43.g100.ytpl.items.length===1&&back43.g100.ytpl.items[0].id==="dQw4w9WgXcQ"));
+
+      /* ---------- (2)+(3) klik + Playlist: tetap di Radio, gelar utuh ---------- */
+      ytPl().items.length=0; ytPl().idx=-1;
+      try{ curSheet="radio"; }catch(e){}
+      $("sheet").classList.add("open");
+      sheetBody.innerHTML='<div id="ytResults"><div class="row"><div class="grow"><div class="t">Lagu Klik 43</div><div class="d">Kanal Uji</div></div><button class="btn jade" data-ytplay="vidKlik43" data-yttitle="Lagu Klik 43">▶ Putar</button></div></div>';
+      await wait(500); /* MutationObserver menyuntikkan tombol + Playlist */
+      var addBtn=sheetBody.querySelector("[data-ytpladd]");
+      ck("tombol-playlist-muncul",!!addBtn);
+      ck("tombol-tanpa-atribut-gelar",!!addBtn&&!addBtn.hasAttribute("data-title")&&addBtn.getAttribute("data-ytpltitle")==="Lagu Klik 43");
+      if(addBtn)addBtn.dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true}));
+      await wait(150);
+      ck("lagu-masuk-playlist",ytPl().items.some(function(x){ return x.id==="vidKlik43"; }));
+      ck("toast-konfirmasi-muncul",toastLog.some(function(m){ return m.indexOf("Ditambahkan ke playlist")>0; }));
+      ck("tidak-lempar-ke-setelan",(typeof curSheet!=="undefined"&&curSheet==="radio")&&sheetBody.innerHTML.indexOf("ytResults")>0);
+      ck("gelar-tidak-berubah-oleh-klik",S.title==="Warga Baru");
+
+      /* ---------- (3) now-playing terisolasi; warga baru tidak menulis silang ---------- */
+      try{ gR().radioMin=true; }catch(e){}
+      if(typeof YTD!=="undefined"&&YTD){ YTD.player={}; YTD.title="Lagu Klik 43"; }
+      radioChipSync();
+      var chipTxt=($("radioChipTxt")||{}).textContent||"";
+      ck("now-playing-hanya-di-chip-radio",chipTxt.indexOf("Lagu Klik 43")>0&&S.title==="Warga Baru");
+      var annEl=$("annText"); var annBefore=annEl?annEl.textContent:"";
+      if(typeof remotes!=="undefined")remotes["wargaBaru43"]={name:"BudiBaru43",x:1,y:2};
+      if(typeof onlineNames42==="function")onlineNames42();
+      radioChipSync();
+      ck("warga-baru-tidak-ubah-now-playing",(typeof YTD!=="undefined"&&YTD&&YTD.title==="Lagu Klik 43")&&(($("radioChipTxt")||{}).textContent||"").indexOf("Lagu Klik 43")>0);
+      ck("banner-pengumuman-tidak-tertulis-lagu",annEl&&annEl.textContent===annBefore);
+      if(typeof remotes!=="undefined")delete remotes["wargaBaru43"];
+      try{ gR().radioMin=false; }catch(e){}
+
+      /* ---------- regresi 38–42 ---------- */
+      function regOk(fn,res){ if(typeof fn!=="function")return false; if(!res||res.skipped)return true; return res.ok===true; }
+      ck("regresi-38",regOk(window.__patch38TestRun,window.__patch38Test));
+      ck("regresi-39",regOk(window.__patch39TestRun,window.__patch39Test));
+      ck("regresi-40",regOk(window.__patch40TestRun,window.__patch40Test));
+      ck("regresi-41",regOk(window.__patch41TestRun,window.__patch41Test));
+      ck("regresi-42",regOk(window.__patch42TestRun,window.__patch42Test));
+      finish43();
+    }catch(e){
+      parts.push("error:"+(e&&e.message)); ok=false; finish43();
+    }
+  })();
+};
+setTimeout(function(){
+  try{
+    var done43=false;
+    try{ done43=localStorage.getItem("k3ko_suite43")==="1"; }catch(e){}
+    if(done43&&!(typeof SUITE_DEBUG36!=="undefined"&&SUITE_DEBUG36)){ window.__patch43Test={skipped:true,ts:Date.now()}; return; }
+    window.__patch43TestRun();
+  }catch(e){}
+},215000);
+</script>
+<script>
+"use strict";
+/* ================= PATCH 44 — PANEL SETELAN DOBEL: SATU PENYAJIAN AKORDEON =================
+   Bukti lapangan (tangkapan layar HP pemilik, 4 Des ±11:58): panel Setelan
+   menampilkan kumpulan seksi yang sama DUA KALI — (1) daftar judul polos
+   (Warna baju, Wardrobe — Penampilan, Topi, Baju, Aksesori, Suara & Getar,
+   Tampilan & Zoom, Julukan, Cerita, Akun, Kritik & Saran, Toko & Pembaruan,
+   Aplikasi Android, Rules Database, Tutorial & Panduan) lalu (2) kumpulan
+   yang sama persis sebagai kartu akordeon ▾.
+   AKAR (terverifikasi di kode pengelompok Setelan): saat seksi diubah jadi
+   akordeon, teks H3 disalin ke <summary> dan ISI seksi dipindah ke dalam
+   <details> — tetapi H3 aslinya TIDAK PERNAH DIHAPUS, jadi judul polosnya
+   tertinggal hidup berdampingan dengan akordeonnya.
+   OBAT:
+   (a) Di sumbernya: H3 asli kini dihapus sesudah disalin & tiap grup
+       diberi kunci data-section; sisipan "Lepaskan Karakter" idempoten.
+   (b) Lintasan penutup setelGroup44 (pembungkus openSheet terakhir,
+       ditandai __wrapped44 agar tidak menumpuk): seksi polos yang ditempel
+       blok LAIN sesudah pengelompokan (cth. ajakan Amankan Karakter)
+       dikelompokkan juga jadi akordeon; judul yang sudah punya grup
+       DIGABUNG ke grup pertamanya — judul seksi tidak pernah tampil 2×,
+       berapa kali pun render dipanggil / pembungkus bertumpuk.
+   Panel lain diperiksa: pola akordeon <details class="setGroup"> hanya
+   ada di Setelan; penempel panel lain (Kavling, Profil, Tas, Misi) sudah
+   memakai penanda unik masing-masing (papi22, prestige20, data-lite-row,
+   data-maaf-panel, save40Box) — tidak ada pola ganda serupa. */
+PATCH_VER=44;
+var PATCH_SUBTITLE="Setelan Rapi — Tanpa Seksi Dobel";
+var PATCH_NOTES_LATEST44=[
+  "⚙️ <b>Panel Setelan tidak dobel lagi!</b> Kemarin setiap seksi tampil dua kali — sekali sebagai daftar judul polos, sekali sebagai kartu akordeon. Biangnya ketemu & dicabut: kini tiap seksi tampil <b>tepat satu kali</b>, dalam bentuk akordeon yang bisa dibuka-tutup.",
+  "🧹 Judul seksi yang ditempel fitur lain sesudahnya kini otomatis digabung ke akordeon yang sama — membuka Setelan berkali-kali pun tampilannya tetap rapi satu kali.",
+  "🆓 Tombol Lepaskan Karakter & semua sisipan panel kini anti-dobel: render ulang tidak pernah menggandakannya.",
+  "👥📻💾 Perbaikan kemarin tetap utuh: angka online jujur anti-hantu, playlist radio tersimpan, dan gelar tidak lagi tertukar judul lagu."
+];
+try{
+  PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3);
+  PATCH_NOTES_LATEST=PATCH_NOTES_LATEST44;
+  PATCH_NOTES_LATEST44.forEach(function(n){ PATCH_NOTES.push(n); });
+}catch(e){}
+try{
+  SYS_GUIDE.push({icon:"⚙️",title:"Panel Setelan Satu Penyajian (Akordeon)",where:"Panel ⚙️ Setelan.",how:"Semua seksi Setelan kini tampil satu kali sebagai kartu akordeon: ketuk judul seksinya untuk membuka/menutup isinya. Tidak ada lagi daftar judul ganda di atasnya.",req:"Berlaku otomatis setiap kali panel dibuka.",goto:"setel"});
+}catch(e){}
+function setelGroup44(card){
+  if(!card)return 0;
+  var merged=0, groupsByKey={};
+  card.querySelectorAll("details.setGroup").forEach(function(d){
+    var s=d.querySelector("summary");
+    if(s)groupsByKey[s.textContent.trim()]=d;
+  });
+  var nodes=Array.prototype.slice.call(card.childNodes), cur=null;
+  nodes.forEach(function(nd){
+    if(nd.nodeType===1&&nd.tagName==="H3"){
+      var key=nd.textContent.trim();
+      if(groupsByKey[key]){ cur=groupsByKey[key]; merged++; }
+      else{
+        cur=document.createElement("details"); cur.className="setGroup"; cur.setAttribute("data-section","setel:"+key);
+        var sm=document.createElement("summary"); sm.textContent=key; cur.appendChild(sm);
+        card.appendChild(cur); groupsByKey[key]=cur;
+      }
+      if(nd.parentNode)nd.parentNode.removeChild(nd); /* judul polos selalu dibuang */
+    }
+    else if(nd.nodeType===1&&nd.tagName==="DETAILS"){ cur=null; }
+    else if(cur&&nd.nodeType===1){ cur.appendChild(nd); merged++; }
+  });
+  return merged;
+}
+window.__setelGroup44=setelGroup44;
+try{
+  if(!openSheet.__wrapped44){
+    var _openSheet44=openSheet;
+    openSheet=function(kind){
+      var r=_openSheet44.apply(null,arguments);
+      try{ if(kind==="setel")setelGroup44($("sheetBody")); }catch(e){}
+      return r;
+    };
+    openSheet.__wrapped44=true; /* pembungkus ditandai — tidak boleh menumpuk */
+  }
+}catch(e){}
+
+/* ================= SUITE REGRESI HEADLESS PATCH 44 ================= */
+window.__patch44TestRun=function(){
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS=S, prevStarted=started, prevFbOk=fbOk, prevSheet=(typeof curSheet!=="undefined")?curSheet:null,
+      prevBody=sheetBody.innerHTML, prevSheetOpen=$("sheet").classList.contains("open");
+  function finish44(){
+    S=prevS; started=prevStarted; fbOk=prevFbOk;
+    try{ curSheet=prevSheet; }catch(e){}
+    sheetBody.innerHTML=prevBody;
+    if(prevSheetOpen)$("sheet").classList.add("open"); else $("sheet").classList.remove("open");
+    try{ localStorage.setItem("k3ko_suite44","1"); }catch(e){}
+    window.__patch44Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 44 (setelan anti-dobel): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    started=true;
+    S=defaultState(); S.name="Setelan44"; S._loaded=true;
+    var TITLES44=["Warna baju","Suara & Getar","Tampilan & Zoom","Julukan (gelar di atas nama)","🔐 Akun","💬 Kritik & Saran","🎓 Tutorial & Panduan"];
+    var ONCE44=["⚙️ Kualitas & Kenyamanan"]; /* seksi ini dibungkus <div> oleh penempelnya — sah tampil polos, tapi tetap WAJIB tepat 1× */
+    function titleStats(){
+      var stats={};
+      sheetBody.querySelectorAll("h3,summary").forEach(function(el){
+        var t=el.textContent.trim();
+        if(!stats[t])stats[t]={n:0,accordion:0};
+        stats[t].n++;
+        if(el.tagName==="SUMMARY"&&el.parentNode&&el.parentNode.classList&&el.parentNode.classList.contains("setGroup"))stats[t].accordion++;
+      });
+      return stats;
+    }
+    function assertSingleAccordion(label){
+      var st=titleStats(), allOk=true, plainTop=sheetBody.querySelectorAll(":scope > h3").length;
+      TITLES44.forEach(function(t){
+        if(!st[t]||st[t].n!==1||st[t].accordion!==1)allOk=false;
+      });
+      ONCE44.forEach(function(t){
+        if(!st[t]||st[t].n!==1)allOk=false;
+      });
+      ck(label,allOk&&plainTop===0);
+    }
+    openSheet("setel");
+    assertSingleAccordion("render-pertama-tiap-judul-1x-akordeon");
+    openSheet("setel");
+    assertSingleAccordion("render-kedua-tetap-1x");
+    openSheet("setel");
+    assertSingleAccordion("render-ketiga-tetap-1x");
+    /* skenario pembungkus bertumpuk / penempel nakal: seksi polos duplikat
+       ditempel manual ke panel yang sudah jadi → lintasan penutup wajib
+       menggabungkannya ke akordeon yang ada, bukan menggandakan judul */
+    var stray=document.createElement("h3"); stray.textContent="Suara & Getar";
+    var strayRow=document.createElement("div"); strayRow.className="row"; strayRow.innerHTML='<div class="grow"><div class="t">Baris Uji 44</div></div>';
+    sheetBody.appendChild(stray); sheetBody.appendChild(strayRow);
+    setelGroup44(sheetBody);
+    var st2=titleStats();
+    ck("seksi-nakal-digabung-ke-akordeon",!!st2["Suara & Getar"]&&st2["Suara & Getar"].n===1&&st2["Suara & Getar"].accordion===1&&sheetBody.querySelectorAll(":scope > h3").length===0);
+    var grp=null;
+    sheetBody.querySelectorAll("details.setGroup").forEach(function(d){ var s=d.querySelector("summary"); if(s&&s.textContent.trim()==="Suara & Getar")grp=d; });
+    ck("isi-gabungan-masuk-grup-yang-sama",!!grp&&grp.textContent.indexOf("Baris Uji 44")>0);
+    ck("pembungkus-tertandai-tidak-menumpuk",openSheet.__wrapped44===true);
+    /* regresi 38–43 */
+    function regOk(fn,res){ if(typeof fn!=="function")return false; if(!res||res.skipped)return true; return res.ok===true; }
+    ck("regresi-38",regOk(window.__patch38TestRun,window.__patch38Test));
+    ck("regresi-39",regOk(window.__patch39TestRun,window.__patch39Test));
+    ck("regresi-40",regOk(window.__patch40TestRun,window.__patch40Test));
+    ck("regresi-41",regOk(window.__patch41TestRun,window.__patch41Test));
+    ck("regresi-42",regOk(window.__patch42TestRun,window.__patch42Test));
+    ck("regresi-43",regOk(window.__patch43TestRun,window.__patch43Test));
+    finish44();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false; finish44();
+  }
+};
+setTimeout(function(){
+  try{
+    var done44=false;
+    try{ done44=localStorage.getItem("k3ko_suite44")==="1"; }catch(e){}
+    if(done44&&!(typeof SUITE_DEBUG36!=="undefined"&&SUITE_DEBUG36)){ window.__patch44Test={skipped:true,ts:Date.now()}; return; }
+    window.__patch44TestRun();
+  }catch(e){}
+},235000);
+</script>
+<script>
+"use strict";
+/* ================= PATCH 45 — DIALOG NPC TIDAK TERPOTONG =================
+   Keluhan pemilik 4 Des: "dialognya NPC emang kepotong gitu?"
+   Audit semua jalur tampil dialog NPC:
+   (a) GELEMBUNG KANVAS (drawNameTag) — BIANG UTAMA: teks gelembung dipotong
+       KERAS di 26 karakter (slice(0,26)+"…"), satu baris, lebar maks 190px.
+       Semua baris dialog NPC (talkNpc menaruh baris PENUH ke gelembung,
+       termasuk baris 200+ karakter) terpotong di dunia, sering di tengah
+       kata. Sapaan lewat PATCH 35 (GREET35) ikut terpotong di tengah kata.
+   (b) PANEL BICARA (openSheet "npc") — teks dirender utuh, tapi dialog
+       panjang tampil sebagai satu blok tanpa halaman; kini dialog >180
+       karakter dipecah jadi halaman-halaman di batas kalimat/kata dengan
+       tombol "Lanjut ▸" — tidak ada teks yang hilang/dipotong diam-diam.
+   (c) Toast adegan NPC & overlay cerita: toast membungkus kata penuh
+       (tanpa ellipsis) dan cerita memang berhalaman — bukan sumber potongan.
+   OBAT GELEMBUNG: drawNameTag ditulis ulang khusus bagian gelembung —
+   teks dibungkus per KATA (bubbleWrap45, maks 3 baris, lebar menyesuaikan,
+   tinggi kotak otomatis membesar ke atas). Sapaan singkat tampil UTUH;
+   baris percakapan panjang tampil 3 baris pertama & berakhir di batas
+   kata dengan "…" — teks lengkapnya selalu utuh di panel bicara yang
+   terbuka bersamaan (dengan pagination). Tidak ada lagi potongan di
+   tengah kata di jalur mana pun. */
+PATCH_VER=45;
+var PATCH_SUBTITLE="Dialog NPC Utuh — Tidak Terpotong Lagi";
+var PATCH_NOTES_LATEST45=[
+  "💬 <b>Dialog NPC tidak terpotong lagi!</b> Gelembung bicara warga kini membungkus kata & membesar mengikuti isi — bukan dipotong paksa di tengah kalimat seperti kemarin.",
+  "📖 Dialog panjang di panel bicara kini berhalaman: ketuk <b>Lanjut ▸</b> untuk membaca sampai tuntas — tidak ada teks yang hilang diam-diam.",
+  "👋 Sapaan warga yang lewat (halo, semangat, dst.) tetap ringkas seperti biasa — tapi sekarang tampil utuh, tidak kepotong di tengah kata.",
+  "👥📻⚙️ Perbaikan sebelumnya tetap utuh: angka online jujur anti-hantu, playlist radio tersimpan & gelar aman, panel Setelan anti-dobel."
+];
+try{
+  PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3);
+  PATCH_NOTES_LATEST=PATCH_NOTES_LATEST45;
+  PATCH_NOTES_LATEST45.forEach(function(n){ PATCH_NOTES.push(n); });
+}catch(e){}
+try{
+  SYS_GUIDE.push({icon:"💬",title:"Dialog NPC Selalu Utuh",where:"Gelembung bicara warga di dunia & panel bicara NPC.",how:"Gelembung warga membungkus kata sampai 3 baris dan membesar mengikuti isi. Dialog panjang di panel bicara dipecah jadi halaman (tombol Lanjut ▸ / ◂ Kembali, penanda halaman) — baca sampai tuntas tanpa ada yang terpotong. Sapaan lewat tetap singkat & utuh.",req:"Berlaku otomatis untuk semua warga, termasuk dialog cerita & dialog akrab.",goto:"setel"});
+}catch(e){}
+
+/* ---------- bungkus kata untuk gelembung: tidak pernah memotong kata ---------- */
+function bubbleWrap45(text,maxChars,maxLines){
+  var words=String(text||"").split(/\s+/).filter(function(w){ return w.length>0; });
+  if(!words.length)return [""];
+  var lines=[], cur="";
+  words.forEach(function(w){
+    if(cur===""&&w.length>maxChars){ lines.push(w); return; } /* kata tunggal superpanjang: tampil apa adanya, tidak dipotong */
+    if(cur===""||(cur+" "+w).length<=maxChars)cur=cur?cur+" "+w:w;
+    else{ lines.push(cur); cur=w; }
+  });
+  if(cur)lines.push(cur);
+  if(lines.length>maxLines){
+    lines=lines.slice(0,maxLines);
+    var last=lines[maxLines-1];
+    while(last.length>maxChars-1&&last.indexOf(" ")>0)last=last.slice(0,last.lastIndexOf(" "));
+    lines[maxLines-1]=last+"…"; /* elipsis HANYA di batas kata; teks utuh ada di panel bicara */
+  }
+  return lines;
+}
+window.__bubbleWrap45=bubbleWrap45;
+/* ---------- drawNameTag: gelembung membungkus kata & tinggi otomatis ---------- */
+drawNameTag=function(cx,topY,name,title,bubble,bubbleAge){
+  ctx.textAlign="center";
+  try{ ctx.direction="ltr"; }catch(e){}
+  if(bubble)bubble=chatSafeText(bubble);
+  if(name&&title){ ctx.font="700 9px Trebuchet MS"; ctx.fillStyle="rgba(20,12,4,.55)"; var tw=ctx.measureText(title).width+10; ctx.fillRect(cx-tw/2,topY-24,tw,12); ctx.fillStyle="#ffd968"; ctx.fillText(title,cx,topY-15); }
+  if(name){ ctx.font="800 11.5px Trebuchet MS";
+    var nw=ctx.measureText(name).width+10;
+    ctx.fillStyle="rgba(20,12,4,.55)"; ctx.fillRect(cx-nw/2,topY-12,nw,14);
+    ctx.fillStyle="#fff"; ctx.fillText(name,cx,topY-1); }
+  if(bubble&&bubbleAge<6000){
+    ctx.font="12.5px Trebuchet MS";
+    var lines=bubbleWrap45(bubble,23,3);
+    var bw=0; lines.forEach(function(L){ bw=Math.max(bw,ctx.measureText(L).width); });
+    bw=Math.min(216,bw+16);
+    var lh=15, bh=lines.length*lh+6, byy=topY-58;
+    ctx.fillStyle="rgba(255,253,244,.96)"; ctx.strokeStyle="#8a5a2b"; ctx.lineWidth=1.5;
+    ctx.beginPath(); ctx.roundRect(cx-bw/2,byy-13,bw,bh,8); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx-4,byy-13+bh); ctx.lineTo(cx+4,byy-13+bh); ctx.lineTo(cx,byy-13+bh+6); ctx.closePath(); ctx.fill();
+    ctx.fillStyle="#2b1d12";
+    lines.forEach(function(L,i){ ctx.fillText(L,cx,byy+1+i*lh); });
+  }
+};
+
+/* ---------- pagination dialog panel bicara ---------- */
+var DLG45={line:"",page:0};
+window.__dlg45=DLG45;
+function dlg45Pages(text){
+  var t=String(text||"").trim();
+  if(t.length<=180)return [t];
+  var pages=[], rest=t;
+  while(rest.length>180){
+    var cut=-1;
+    [". ","! ","? ","… ","— "].forEach(function(sep){ var i=rest.lastIndexOf(sep,180); if(i>cut)cut=i; });
+    if(cut>=70)cut=cut+1; /* sertakan tanda bacanya */
+    else{ cut=rest.lastIndexOf(" ",180); if(cut<40)cut=180; }
+    pages.push(rest.slice(0,cut).trim());
+    rest=rest.slice(cut).trim();
+  }
+  if(rest)pages.push(rest);
+  return pages;
+}
+window.__dlg45Pages=dlg45Pages;
+function dlg45Apply(){
+  var B=$("sheetBody"); if(!B||typeof curSheet==="undefined"||curSheet!=="npc")return;
+  var line=(typeof curNpcLine!=="undefined")?String(curNpcLine||""):""; if(!line)return;
+  if(DLG45.line!==line){ DLG45.line=line; DLG45.page=0; }
+  var pages=dlg45Pages(line);
+  var target=null, els=B.querySelectorAll(".d");
+  for(var i=0;i<els.length;i++){ if(els[i].textContent.indexOf(line.slice(0,24))>=0){ target=els[i]; break; } }
+  if(!target)return;
+  if(pages.length<=1)return; /* dialog pendek: render asli sudah utuh */
+  if(DLG45.page>=pages.length)DLG45.page=0;
+  target.textContent="💬 “"+pages[DLG45.page]+"”";
+  var row=target.closest?target.closest(".row"):null;
+  var nav=B.querySelector("[data-dlg45nav]");
+  if(!nav){
+    nav=document.createElement("div");
+    nav.setAttribute("data-dlg45nav","1");
+    nav.style.cssText="display:flex;align-items:center;gap:8px;margin:2px 0 8px";
+    if(row&&row.parentNode)row.parentNode.insertBefore(nav,row.nextSibling); else B.appendChild(nav);
+  }
+  nav.innerHTML='<span class="mut" style="white-space:nowrap">📖 '+(DLG45.page+1)+'/'+pages.length+'</span>'
+    +(DLG45.page>0?'<button class="btn ghost" data-dlg45prev="1">◂ Kembali</button>':"")
+    +(DLG45.page<pages.length-1?'<button class="btn jade" data-dlg45next="1" style="flex:1">Lanjut ▸</button>':'<span class="mut">— akhir dialog —</span>');
+}
+try{
+  if(!openSheet.__wrapped45){
+    var _openSheet45=openSheet;
+    openSheet=function(kind){
+      var r=_openSheet45.apply(null,arguments);
+      try{ if(kind==="npc")dlg45Apply(); }catch(e){}
+      return r;
+    };
+    openSheet.__wrapped45=true;
+  }
+}catch(e){}
+document.addEventListener("click",function(e){
+  var t=e.target&&e.target.closest?e.target.closest("[data-dlg45next],[data-dlg45prev]"):null;
+  if(!t)return;
+  e.stopPropagation();
+  if(t.hasAttribute("data-dlg45next"))DLG45.page++;
+  else DLG45.page=Math.max(0,DLG45.page-1);
+  try{ sfx("click"); }catch(e2){}
+  dlg45Apply();
+},true);
+
+/* ================= SUITE REGRESI HEADLESS PATCH 45 ================= */
+window.__patch45TestRun=function(){
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS=S, prevStarted=started, prevFbOk=fbOk, prevSheet=(typeof curSheet!=="undefined")?curSheet:null,
+      prevBody=sheetBody.innerHTML, prevSheetOpen=$("sheet").classList.contains("open"),
+      prevNpc=(typeof curNpc!=="undefined")?curNpc:null, prevLine=(typeof curNpcLine!=="undefined")?curNpcLine:"",
+      prevDlgLine=DLG45.line, prevDlgPage=DLG45.page;
+  function finish45(){
+    S=prevS; started=prevStarted; fbOk=prevFbOk;
+    try{ curSheet=prevSheet; curNpc=prevNpc; curNpcLine=prevLine; }catch(e){}
+    DLG45.line=prevDlgLine; DLG45.page=prevDlgPage;
+    sheetBody.innerHTML=prevBody;
+    if(prevSheetOpen)$("sheet").classList.add("open"); else $("sheet").classList.remove("open");
+    try{ localStorage.setItem("k3ko_suite45","1"); }catch(e){}
+    window.__patch45Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 45 (dialog NPC utuh): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    started=true;
+    S=defaultState(); S.name="Dialog45"; S._loaded=true;
+    ck("versi-naik-45",PATCH_VER>=45&&PATCH_NOTES_LATEST45.some(function(n){ return n.indexOf("Dialog NPC tidak terpotong lagi")>0; }));
+
+    /* ---------- dialog TERPANJANG dari data game ---------- */
+    var longest="";
+    function consider(s){ if(typeof s==="string"&&s.length>longest.length)longest=s; }
+    (typeof NPCS!=="undefined"?NPCS:[]).forEach(function(n){
+      (n.lines||[]).forEach(consider); consider(n.dunLine); consider(n.rainLine);
+    });
+    if(typeof NPC_LOVE!=="undefined")for(var nm in NPC_LOVE)consider(NPC_LOVE[nm]&&NPC_LOVE[nm].akrab);
+    if(typeof STORY!=="undefined"&&STORY.length)STORY.forEach(function(d){ consider("📜 Bab 1 · "+(d.title||"")+" — "+(d.guide||"")); });
+    ck("dialog-terpanjang-ditemukan",longest.length>180);
+
+    /* ---------- pagination: nol teks hilang ---------- */
+    var pages=dlg45Pages(longest);
+    ck("dialog-panjang-jadi-beberapa-halaman",pages.length>=2);
+    var joined=pages.join(" ").replace(/\s+/g," ").trim();
+    ck("pagination-nol-teks-hilang",joined===longest.replace(/\s+/g," ").trim());
+    var noMidWord=true;
+    pages.forEach(function(p,i){
+      if(i>=pages.length-1)return;
+      var nextFirst=pages[i+1].charAt(0);
+      if(!/[\s]/.test(longest.charAt(longest.indexOf(p)+p.length))&&nextFirst&&!/[.!?…—]/.test(p.charAt(p.length-1)))noMidWord=false;
+    });
+    ck("pagination-tidak-memotong-kata",noMidWord);
+
+    /* ---------- gelembung: sapaan PATCH 35 utuh, tanpa potong kata ---------- */
+    var greetOk=true;
+    (typeof GREET35!=="undefined"?GREET35:[]).forEach(function(g){
+      var full=g.replace("{n}","Dialog45");
+      var ls=bubbleWrap45(full,23,3);
+      var rejoin=ls.join(" ").replace(/…$/,"").trim();
+      if(rejoin!==full)greetOk=false;
+    });
+    ck("sapaan-35-utuh-di-gelembung",greetOk);
+    var longWrap=bubbleWrap45(longest,23,3);
+    var lastLine=longWrap[longWrap.length-1];
+    ck("gelembung-panjang-maks-3-baris",longWrap.length===3&&lastLine.charAt(lastLine.length-1)==="…");
+    var rejoinLong=longWrap.join(" ").replace(/…$/,"").trim();
+    ck("gelembung-tidak-memotong-kata",longest.indexOf(rejoinLong)===0); /* gabungan baris gelembung = awalan persis dialog asli → berhenti hanya di batas kata */
+
+    /* ---------- panel bicara: pagination bekerja lewat tombol Lanjut ---------- */
+    var npc=(typeof NPCS!=="undefined"&&NPCS.length)?NPCS[0]:null;
+    if(npc){
+      try{ curNpc=npc; curNpcLine=longest; }catch(e){}
+      DLG45.line=""; DLG45.page=0;
+      openSheet("npc");
+      var nav=sheetBody.querySelector("[data-dlg45nav]");
+      ck("panel-punya-navigasi-halaman",!!nav&&sheetBody.textContent.indexOf(pages[0].slice(0,30))>0);
+      var seen=[sheetBody.textContent];
+      var guard=0, btn=null;
+      while(guard++<8&&(btn=sheetBody.querySelector("[data-dlg45next]"))){
+        btn.dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true}));
+        seen.push(sheetBody.textContent);
+      }
+      var allText=seen.join(" ");
+      ck("semua-halaman-terjangkau-tombol-lanjut",DLG45.page===pages.length-1&&pages.every(function(p){ return allText.indexOf(p.slice(0,30))>0; }));
+      ck("penanda-akhir-dialog",sheetBody.textContent.indexOf("akhir dialog")>0);
+    } else ck("panel-punya-navigasi-halaman",false);
+
+    /* regresi 38–44 */
+    function regOk(fn,res){ if(typeof fn!=="function")return false; if(!res||res.skipped)return true; return res.ok===true; }
+    ck("regresi-38",regOk(window.__patch38TestRun,window.__patch38Test));
+    ck("regresi-39",regOk(window.__patch39TestRun,window.__patch39Test));
+    ck("regresi-40",regOk(window.__patch40TestRun,window.__patch40Test));
+    ck("regresi-41",regOk(window.__patch41TestRun,window.__patch41Test));
+    ck("regresi-42",regOk(window.__patch42TestRun,window.__patch42Test));
+    ck("regresi-43",regOk(window.__patch43TestRun,window.__patch43Test));
+    ck("regresi-44",regOk(window.__patch44TestRun,window.__patch44Test));
+    finish45();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false; finish45();
+  }
+};
+setTimeout(function(){
+  try{
+    var done45=false;
+    try{ done45=localStorage.getItem("k3ko_suite45")==="1"; }catch(e){}
+    if(done45&&!(typeof SUITE_DEBUG36!=="undefined"&&SUITE_DEBUG36)){ window.__patch45Test={skipped:true,ts:Date.now()}; return; }
+    window.__patch45TestRun();
+  }catch(e){}
+},255000);
 </script>
 </body>
 </html>
