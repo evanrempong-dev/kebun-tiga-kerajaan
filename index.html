@@ -3329,7 +3329,8 @@ function drawWaterfall(camX,camY,t){
 function drawMon(m,camX,camY,t){
   var sx=m.x-camX, sy=m.y-camY; if(sx<-70||sx>VWv+70||sy<-70||sy>VHv+70)return;
   var sc=m.scale||1;
-  ctx.save(); ctx.translate(sx,sy); ctx.scale(sc,sc);
+  var _hk=(m._hitT&&t-m._hitT<220)?Math.sin(t*0.12)*1.9*(1-(t-m._hitT)/220):0; /* PATCH 31: tubuh mob bergetar sesaat sesudah kena pukul */
+  ctx.save(); ctx.translate(sx+_hk,sy); ctx.scale(sc,sc);
   var sq=1+Math.sin(m.frame*2.2)*0.07;
   if(m.type==="slime"){
     var col=m.col||"#57a047";
@@ -3394,9 +3395,11 @@ function drawMon(m,camX,camY,t){
     ctx.beginPath(); ctx.ellipse(0,3,2.6,3.6,0,0,7); ctx.fill();
   }
   ctx.restore();
+  /* PATCH 31: KEDIP TERANG saat mob kena pukul — siluet putih memudar ±150ms di atas sprite */
+  if(m._flashT&&t-m._flashT<150){ ctx.save(); ctx.globalAlpha=0.55*(1-(t-m._flashT)/150); ctx.fillStyle="#ffffff"; ctx.beginPath(); ctx.ellipse(sx+_hk,sy,17*sc,14*sc,0,0,7); ctx.fill(); ctx.restore(); }
   if(m.hp<m.maxHp||m.boss){ var w=m.boss?64:36;
-    ctx.fillStyle="rgba(10,6,18,.7)"; ctx.fillRect(sx-w/2,sy-34*sc,w,5);
-    ctx.fillStyle=m.boss?"#ffcf3f":"#e2543e"; ctx.fillRect(sx-w/2,sy-34*sc,w*clamp(m.hp/m.maxHp,0,1),5); }
+    ctx.fillStyle="rgba(10,6,18,.7)"; ctx.fillRect(sx+_hk-w/2,sy-34*sc,w,5); /* PATCH 31: bar HP ikut bergetar bersama tubuh mob */
+    ctx.fillStyle=m.boss?"#ffcf3f":"#e2543e"; ctx.fillRect(sx+_hk-w/2,sy-34*sc,w*clamp(m.hp/m.maxHp,0,1),5); }
   if(m.boss){ ctx.font="900 11px Trebuchet MS"; ctx.textAlign="center"; ctx.fillStyle="#ffd968"; ctx.fillText("👹 "+m.name,sx,sy-40*sc); }
 }
 function drawDungeon(){
@@ -19137,6 +19140,319 @@ window.__patch30TestRun=function(){
   }catch(e){ parts.push("error:"+(e&&e.message)); ok=false; finish(); return false; }
 };
 setTimeout(function(){ try{ window.__patch30TestRun(); }catch(e){} },55000);
+</script>
+<script>
+"use strict";
+/* ================= PATCH 31 — ANIMASI SERANGAN MUSOU =================
+   Laporan pemilik: "animasi pas nyerang mob-nya nggak ada" — menekan tombol
+   serang terasa hampa: tak ada ayunan senjata di badan karakter, mob tak
+   bereaksi terlihat, kematian mob cuma lenyap. Patch ini memasang RASA
+   SERANG di SEMUA kombat (dungeon, jurus, mob liar lapangan, bos dunia,
+   Pagoda & Boss Rush panel) tanpa mengubah angka damage/keseimbangan:
+
+   1) ANIMASI SERANG PEMAIN per JENIS SENJATA Jalan Teknik (PATHS.weapon):
+      pedang = busur tebasan menyapu, tombak = tusukan memanjang, panah &
+      pisau lempar & meriam & tongkat = PROYEKTIL yang benar-benar melesat
+      ke target, kapak/tameng = ayunan berat lebar, pedang kembar = dua
+      tebasan beruntun, cincin = gelombang cincin menyapu, jurus = sapuan
+      area raksasa. Plus LUNGE: badan karakter melangkah maju kecil mengikuti
+      arah hadap (pembungkus drawChar) & busur jejak berwarna ELEMEN jalur.
+   2) REAKSI MOB: kedip terang putih ±150ms + tubuh & bar HP bergetar
+      (drawMon), knockback tambahan, angka damage yang sudah ada tetap
+      melayang, kematian = poof pudar + partikel elemen + koin loot
+      memantul keluar (daftar ATK31_DEATHS digambar lapisan atas).
+   3) HIT-STOP MUSOU: dunia dungeon membeku ±55ms tiap pukulan kena
+      (pembungkus updateDungeon) — dimatikan di mode ringan.
+   4) MODE HP RINGAN (VISQ Hemat / Mode Hemat Baterai): animasi inti
+      (ayunan + proyektil + reaksi mob + angka damage) TETAP jalan; yang
+      dikurangi hanya jumlah partikel & hit-stop.
+   Suara pukul tetap pola WebAudio lama (sfx "hit") & tunduk tombol bisu. */
+PATCH_VER=31;
+var PATCH_SUBTITLE="Animasi Serangan Musou";
+var PATCH_NOTES_LATEST31=[
+  "⚔️ <b>ANIMASI SERANGAN BARU!</b> Karaktermu kini benar-benar mengayunkan senjata sesuai Jalan Teknik — tebasan pedang, tusukan tombak, panah, pisau lempar & meriam betulan melesat — plus langkah maju tiap menyerang!",
+  "💥 <b>Mob kena pukul makin terasa:</b> terpental, berkedip terang, bar HP bergetar, hentian musou, dan mati dengan efek poof + loot memantul. Berlaku di dungeon, mob liar, bos dunia & pagoda!"
+];
+try{
+  PATCH_NOTES_HISTORY=PATCH_NOTES.slice(-3); /* 3 patch terakhir sebelum patch ini */
+  PATCH_NOTES_LATEST=PATCH_NOTES_LATEST31;
+  PATCH_NOTES_LATEST31.forEach(function(n){ PATCH_NOTES.push(n); }); /* arsip lengkap tetap utuh & berurutan */
+}catch(e){}
+
+/* ---------- inti: state & pembantu ---------- */
+var ATK31_PROJS=[], ATK31_DEATHS=[];
+function liteFx31(){ try{ if(typeof VISQ!=="undefined"&&VISQ===0)return true; var g=(typeof gNorm==="function")?gNorm():null; if(g&&g.eco)return true; }catch(e){} return false; }
+function atk31Col(){ try{ var p=S&&S.cult?S.cult.path:""; if(p&&typeof PATHS!=="undefined"&&PATHS[p])return PATHS[p].col; if(typeof cultSlashColor==="function")return cultSlashColor(); }catch(e){} return "#ffd94d"; }
+function atk31Kind(){
+  var p=S&&S.cult?S.cult.path:"";
+  var map={petir:"tombak",cahaya:"tongkat",api:"pedang",air:"cincin",bumi:"kapak",angin:"twin",bayangan:"pisau",es:"panah",iblis:"meriam"};
+  if(p&&map[p])return map[p];
+  try{ if(S&&S.dun&&S.dun.weapon){ var wn=weaponName(S.dun.weapon);
+    if(/Tombak/.test(wn))return "tombak"; if(/Palu|Kapak|Tameng/.test(wn))return "kapak"; } }catch(e){}
+  return "pedang";
+}
+function atk31Start(kind,tx,ty){
+  if(!S)return;
+  var t=nowMs(), dx=0, dy=0;
+  if(S.dir==="up")dy=-1; else if(S.dir==="down")dy=1; else if(S.dir==="left")dx=-1; else if(S.dir==="right")dx=1;
+  if(tx===undefined||tx===null){ tx=S.x+dx*58; ty=S.y+dy*58; }
+  S._atk31={t:t,kind:kind,dir:S.dir,dx:dx,dy:dy,tx:tx,ty:ty};
+  S._swing=t;
+  if(kind==="panah"||kind==="pisau"||kind==="meriam"||kind==="tongkat"){
+    ATK31_PROJS.push({x0:S.x+dx*16,y0:S.y-6+dy*16,x1:tx,y1:ty-6,t0:t,dur:kind==="meriam"?300:210,kind:kind,col:atk31Col(),done:false});
+    if(ATK31_PROJS.length>24)ATK31_PROJS.shift();
+  }
+}
+function atk31HitMob(m,opts){
+  if(!m)return; opts=opts||{};
+  var t=nowMs(); m._flashT=t; m._hitT=t;
+  var kb=opts.kb||5, ax=1, ay=0;
+  if(S){ var vx=m.x-S.x, vy=m.y-S.y, vd=Math.hypot(vx,vy); if(vd>1){ ax=vx/vd; ay=vy/vd; }
+    else if(S._atk31){ ax=S._atk31.dx; ay=S._atk31.dy; } }
+  if(opts.dun&&typeof isSolidDun==="function"){
+    var bx=m.x+ax*kb, by=m.y+ay*kb;
+    if(!isSolidDun(Math.floor(bx/TS),Math.floor((m.y+6)/TS)))m.x=bx;
+    if(!isSolidDun(Math.floor(m.x/TS),Math.floor((by+6)/TS)))m.y=by;
+  } else { m.x+=ax*kb; m.y+=ay*kb; }
+  try{ burst(m.x,m.y,liteFx31()?3:6,atk31Col(),0.05); }catch(e){}
+  if(opts.dun&&!liteFx31())S._hitStopT=t+55; /* HIT-STOP musou — hanya dungeon, mati di mode ringan */
+}
+function atk31KillFx(m){
+  if(!m||m.dead)return;
+  ATK31_DEATHS.push({x:m.x,y:m.y,t:nowMs(),boss:!!m.boss,icon:m.icon||"",col:atk31Col()});
+  if(ATK31_DEATHS.length>20)ATK31_DEATHS.shift();
+  try{ burst(m.x,m.y,liteFx31()?6:(m.boss?22:12),atk31Col(),0.05); burst(m.x,m.y,liteFx31()?3:8,"#e8e2d0",0.03); }catch(e){}
+}
+
+/* ---------- kabel ke semua jalur kombat lama (pola bungkus berantai) ---------- */
+var _da31=doAttack;
+doAttack=function(){
+  var mon=null, hpB=null;
+  try{ var f=facedDun(); if(f&&f.mon){ mon=f.mon; hpB=mon.hp; } }catch(e){}
+  _da31();
+  try{
+    atk31Start(atk31Kind(),mon?mon.x:undefined,mon?mon.y:undefined);
+    if(mon&&hpB!==null&&mon.hp<hpB&&!mon.dead)atk31HitMob(mon,{dun:true,kb:6});
+  }catch(e){}
+};
+var _wa31=wmobAttack;
+wmobAttack=function(m){
+  var hpB=m?m.hp:null;
+  _wa31(m);
+  try{ if(m){ atk31Start(atk31Kind(),m.x,m.y);
+    if(hpB!==null&&m.hp<hpB&&!m.dead)atk31HitMob(m,{kb:5});
+    if(m.dead)atk31KillFx(m); } }catch(e){}
+};
+var _km31=killMon;
+killMon=function(m){ try{ atk31KillFx(m); }catch(e){} _km31(m); };
+var _cj31=castJurus;
+castJurus=function(){
+  var snap=null;
+  try{ if(typeof DUN!=="undefined"&&DUN)snap=DUN.mons.map(function(m){ return {m:m,hp:m.hp}; }); }catch(e){}
+  _cj31();
+  try{ atk31Start("jurus",S.x,S.y);
+    if(snap){ var any=false;
+      snap.forEach(function(s2){ if(s2.m.hp<s2.hp){ any=true; if(!s2.m.dead)atk31HitMob(s2.m,{dun:true,kb:4}); } });
+      if(any&&!liteFx31())S._hitStopT=nowMs()+45; }
+  }catch(e){}
+};
+var _ba31=bossAttack;
+bossAttack=function(){
+  var dB=(S&&S.bossW)?(S.bossW.dmg||0):0;
+  _ba31();
+  try{ if(S&&S.bossW&&(S.bossW.dmg||0)>dB&&typeof bossDef==="function"){
+    var bd=bossDef(), bx=(bd.loc.x+0.5)*TS, by=(bd.loc.y+0.5)*TS;
+    var dx=bx-S.x, dy=by-S.y;
+    if(Math.abs(dx)>Math.abs(dy))S.dir=dx>0?"right":"left"; else S.dir=dy>0?"down":"up";
+    atk31Start(atk31Kind(),bx,by); S._bossFlashT=nowMs();
+  } }catch(e){}
+};
+/* HIT-STOP: selama jendela henti, update dungeon dilewati — monster, jebakan
+   & proyektil menara membeku sesaat; gerak pemain di luar fungsi ini. */
+var _ud31=updateDungeon;
+updateDungeon=function(dt,t){ if(S&&S._hitStopT&&nowMs()<S._hitStopT)return; _ud31(dt,t); };
+/* Pagoda & Boss Rush (kombat panel): guncangan panel + angka damage besar +
+   kedip merah baris musuh setiap serangan */
+try{
+  var st31=document.createElement("style");
+  st31.textContent="@keyframes shake31{0%,100%{transform:translateX(0)}20%{transform:translateX(-5px)}45%{transform:translateX(4px)}70%{transform:translateX(-2px)}}.shake31{animation:shake31 .32s ease}@keyframes fightfx31{0%{opacity:0;transform:translateY(6px) scale(.8)}18%{opacity:1;transform:translateY(0) scale(1.15)}100%{opacity:0;transform:translateY(-16px) scale(1)}}.fightfx31{text-align:center;font:900 22px 'Trebuchet MS',sans-serif;color:#c0392b;animation:fightfx31 .8s ease forwards;text-shadow:0 1px 0 #fff}@keyframes ehit31{0%{background:rgba(231,76,60,.45)}100%{background:transparent}}.ehit31{animation:ehit31 .45s ease;border-radius:8px}@media (prefers-reduced-motion: reduce){.shake31,.fightfx31,.ehit31{animation:none}}";
+  document.head.appendChild(st31);
+}catch(e){}
+var _fa31=fightAttack;
+fightAttack=function(mode){
+  _fa31(mode);
+  try{
+    var F=gNorm().fight, dmg=0, mt=F&&F.log?F.log.match(/menyerang: -(\d+)/):null;
+    if(mt)dmg=+mt[1];
+    var sh=$("sheet");
+    if(sh){ sh.classList.remove("shake31"); void sh.offsetWidth; sh.classList.add("shake31"); setTimeout(function(){ sh.classList.remove("shake31"); },340); }
+    var sb=$("sheetBody");
+    if(sb&&dmg>0){
+      var d=document.createElement("div"); d.className="fightfx31";
+      d.textContent="-"+dmg+(F.log.indexOf("KRITIKAL")>0?" 💥 KRIT!":"");
+      sb.insertBefore(d,sb.firstChild);
+      setTimeout(function(){ if(d.parentNode)d.parentNode.removeChild(d); },820);
+      var row=sb.querySelector(".row");
+      if(row){ row.classList.add("ehit31"); setTimeout(function(){ row.classList.remove("ehit31"); },470); }
+    }
+  }catch(e){}
+};
+/* LUNGE: badan karakter melangkah maju kecil mengikuti arah hadap selama
+   animasi serang — digambar lewat pembungkus drawChar (hanya untuk pemain). */
+var _dc31=drawChar;
+drawChar=function(cx,by,dir,g,o){
+  if(g===S&&S._atk31){ var age=nowMs()-S._atk31.t;
+    if(age>=0&&age<260){ var e=Math.sin(Math.PI*age/260)*5.5; cx+=(S._atk31.dx||0)*e; by+=(S._atk31.dy||0)*e; } }
+  _dc31(cx,by,dir,g,o);
+};
+
+/* ---------- gambar lapisan atas: senjata, proyektil, poof kematian ---------- */
+function drawAtk31(camX,camY,t){
+  if(!S)return;
+  var lite=liteFx31(), col=atk31Col();
+  /* PROYEKTIL: posisi murni dari waktu (t0+dur) — melesat lalu meledak kecil di target */
+  for(var i=ATK31_PROJS.length-1;i>=0;i--){ var p=ATK31_PROJS[i], pr=(t-p.t0)/p.dur;
+    if(pr>=1){ if(!p.done){ p.done=true; try{ burst(p.x1,p.y1+6,lite?3:7,p.col,0.05); if(p.kind==="meriam")burst(p.x1,p.y1+6,lite?5:12,"#ff8a3c",0.06); }catch(e){} } ATK31_PROJS.splice(i,1); continue; }
+    var qx=p.x0+(p.x1-p.x0)*pr-camX, qy=p.y0+(p.y1-p.y0)*pr-camY;
+    var va=Math.atan2(p.y1-p.y0,p.x1-p.x0);
+    if(p.kind==="panah"){ ctx.strokeStyle="#e8e2d0"; ctx.lineWidth=2.2; ctx.beginPath(); ctx.moveTo(qx-Math.cos(va)*8,qy-Math.sin(va)*8); ctx.lineTo(qx+Math.cos(va)*5,qy+Math.sin(va)*5); ctx.stroke();
+      px(qx+Math.cos(va)*5-1.4,qy+Math.sin(va)*5-1.4,2.8,2.8,"#cfd6dd"); }
+    else if(p.kind==="pisau"){ ctx.save(); ctx.translate(qx,qy); ctx.rotate(t/28); ctx.fillStyle="#dfe6ee";
+      ctx.fillRect(-6,-1.4,12,2.8); ctx.fillRect(-1.4,-6,2.8,12); ctx.restore(); px(qx-1.4,qy-1.4,2.8,2.8,p.col); }
+    else if(p.kind==="meriam"){ if(!lite&&pr>0.15){ ctx.fillStyle="rgba(200,200,205,.4)"; ctx.beginPath(); ctx.arc(p.x0+(p.x1-p.x0)*(pr-0.13)-camX,p.y0+(p.y1-p.y0)*(pr-0.13)-camY,3.4,0,7); ctx.fill(); }
+      ctx.fillStyle="#2b2430"; ctx.beginPath(); ctx.arc(qx,qy,4.4,0,7); ctx.fill(); px(qx-1.6,qy-2,2.6,2,p.col); }
+    else { ctx.fillStyle=p.col; ctx.beginPath(); ctx.arc(qx,qy,4,0,7); ctx.fill(); ctx.fillStyle="#ffffff"; ctx.beginPath(); ctx.arc(qx,qy,1.8,0,7); ctx.fill(); }
+  }
+  /* AYUNAN SENJATA di badan pemain */
+  var A=S._atk31;
+  if(A){ var age=t-A.t, DUR=A.kind==="jurus"?420:(A.kind==="kapak"?300:250);
+    if(age>=0&&age<DUR){ var pr2=age/DUR, pxp=S.x-camX, pyp=S.y-8-camY, ang=Math.atan2(A.dy,A.dx);
+      ctx.save(); ctx.translate(pxp,pyp);
+      if(A.kind==="jurus"){
+        var jr=10+pr2*125;
+        ctx.globalAlpha=0.75*(1-pr2); ctx.strokeStyle=col; ctx.lineWidth=5; ctx.beginPath(); ctx.arc(0,0,jr,0,7); ctx.stroke();
+        ctx.globalAlpha=0.9*(1-pr2); ctx.strokeStyle="#ffffff"; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(0,0,jr*0.82,ang+pr2*3,ang+pr2*3+2.4); ctx.stroke();
+        ctx.globalAlpha=0.55*(1-pr2); ctx.beginPath(); ctx.arc(0,0,jr*0.6,ang-pr2*4+2.6,ang-pr2*4+4.6); ctx.stroke();
+      } else if(A.kind==="cincin"){
+        var cr=8+pr2*44;
+        ctx.globalAlpha=0.8*(1-pr2); ctx.strokeStyle=col; ctx.lineWidth=3.4; ctx.beginPath(); ctx.arc(0,0,cr,0,7); ctx.stroke();
+        ctx.globalAlpha=0.5*(1-pr2); ctx.strokeStyle="#ffffff"; ctx.lineWidth=1.6; ctx.beginPath(); ctx.arc(0,0,cr*0.7,0,7); ctx.stroke();
+      } else if(A.kind==="tombak"){
+        ctx.rotate(ang); var tl=14+Math.sin(pr2*Math.PI)*27;
+        ctx.strokeStyle="#8a5a2b"; ctx.lineWidth=3; ctx.beginPath(); ctx.moveTo(4,0); ctx.lineTo(10+tl,0); ctx.stroke();
+        ctx.fillStyle="#e8eef4"; ctx.beginPath(); ctx.moveTo(10+tl,0); ctx.lineTo(2+tl,-3.4); ctx.lineTo(2+tl,3.4); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle=col; ctx.globalAlpha=0.75*(1-pr2); ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(6,-4); ctx.lineTo(8+tl,-4); ctx.moveTo(6,4); ctx.lineTo(8+tl,4); ctx.stroke();
+      } else if(A.kind==="tongkat"){
+        ctx.rotate(ang); ctx.strokeStyle="#6e4423"; ctx.lineWidth=2.6; ctx.beginPath(); ctx.moveTo(6,3); ctx.lineTo(17,-4); ctx.stroke();
+        var pu=1+Math.sin(pr2*Math.PI)*0.7;
+        ctx.fillStyle=col; ctx.beginPath(); ctx.arc(18,-5,4.6*pu,0,7); ctx.fill(); ctx.fillStyle="#ffffff"; ctx.beginPath(); ctx.arc(18,-5,1.9*pu,0,7); ctx.fill();
+      } else if(A.kind==="meriam"){
+        ctx.rotate(ang); var rec=Math.sin(Math.min(1,pr2*1.6)*Math.PI)*4;
+        ctx.fillStyle="#3a3342"; ctx.fillRect(4-rec,-4.4,17,8.8); ctx.fillStyle="#575064"; ctx.fillRect(17-rec,-3.2,4.4,6.4);
+        if(pr2<0.3){ ctx.fillStyle="rgba(255,190,80,"+(0.9*(1-pr2/0.3)).toFixed(2)+")"; ctx.beginPath(); ctx.arc(25-rec,0,5.4,0,7); ctx.fill(); }
+      } else { /* pedang / kapak / twin: busur tebasan menyapu searah hadap */
+        var R=A.kind==="kapak"?28:30, sw=A.kind==="twin"?2.5:2.0;
+        function blade(prL,Rl,wMul){
+          if(prL<0||prL>1)return;
+          var a0=ang-1.25+prL*sw, amid=a0+0.5;
+          ctx.strokeStyle=col; ctx.globalAlpha=0.8*(1-prL*0.6); ctx.lineWidth=4.4*wMul; ctx.beginPath(); ctx.arc(0,0,Rl,a0,a0+1.0); ctx.stroke();
+          ctx.strokeStyle="rgba(255,255,255,.95)"; ctx.globalAlpha=1-prL*0.4; ctx.lineWidth=1.8*wMul; ctx.beginPath(); ctx.arc(0,0,Rl,a0+0.15,a0+0.9); ctx.stroke();
+          ctx.save(); ctx.rotate(amid); ctx.fillStyle="#e8eef4"; ctx.fillRect(Rl-13,-1.5*wMul,15,3*wMul); ctx.fillStyle="#8a5a2b"; ctx.fillRect(Rl-19,-1.8*wMul,6,3.6*wMul); ctx.restore();
+          ctx.globalAlpha=1;
+        }
+        if(A.kind==="twin"){ blade(pr2,26,0.85); blade(pr2*1.35-0.3,20,0.7); }
+        else blade(A.kind==="kapak"?(pr2<0.35?pr2*0.6:0.21+(pr2-0.35)*1.22):pr2,R,A.kind==="kapak"?1.35:1);
+      }
+      ctx.restore(); ctx.globalAlpha=1;
+    }
+  }
+  /* KEDIP MOB LIAR & PETIR MENYAMBAR di mob dungeon yang baru kena */
+  try{
+    if(typeof WMOBS!=="undefined")WMOBS.forEach(function(m){ if(m.dead||!m._flashT||t-m._flashT>=170)return;
+      var mx=m.x-camX, my=m.y-camY, fa=1-(t-m._flashT)/170;
+      ctx.save(); ctx.globalAlpha=0.5*fa; ctx.fillStyle="#ffffff"; ctx.beginPath(); ctx.arc(mx,my,17,0,7); ctx.fill();
+      ctx.globalAlpha=0.9*fa; ctx.strokeStyle=col; ctx.lineWidth=2.2; ctx.beginPath(); ctx.arc(mx,my,21,0,7); ctx.stroke(); ctx.restore(); });
+    if(S.inDun&&typeof DUN!=="undefined"&&DUN&&S.cult&&S.cult.path==="petir")DUN.mons.forEach(function(m){ if(m.dead||!m._flashT||t-m._flashT>=170)return;
+      var mx2=m.x-camX, my2=m.y-camY, seed=Math.floor(m._flashT/50);
+      ctx.strokeStyle="rgba(217,184,255,"+(0.9*(1-(t-m._flashT)/170)).toFixed(2)+")"; ctx.lineWidth=2; ctx.beginPath();
+      ctx.moveTo(mx2-7+((seed*7)%13),my2-46);
+      ctx.lineTo(mx2+3,my2-30); ctx.lineTo(mx2-3,my2-17); ctx.lineTo(mx2+2,my2-4); ctx.stroke(); });
+    /* KEDIP BOS DUNIA saat serangan pemain mendarat */
+    if(S._bossFlashT&&t-S._bossFlashT<200&&typeof bossActive==="function"&&bossActive()){
+      var bd2=bossDef(), bx2=(bd2.loc.x+0.5)*TS-camX, by2=(bd2.loc.y+0.5)*TS-camY, bf=1-(t-S._bossFlashT)/200;
+      ctx.save(); ctx.globalAlpha=0.4*bf; ctx.fillStyle="#ffffff"; ctx.beginPath(); ctx.ellipse(bx2,by2,44,38,0,0,7); ctx.fill();
+      ctx.globalAlpha=0.95*bf; ctx.strokeStyle="#ff7a6b"; ctx.lineWidth=3; ctx.beginPath(); ctx.arc(bx2,by2,50,0,7); ctx.stroke(); ctx.restore();
+    }
+  }catch(e){}
+  /* KEMATIAN MOB: poof pudar + partikel sudah dari burst; koin loot memantul keluar */
+  for(var j=ATK31_DEATHS.length-1;j>=0;j--){ var d=ATK31_DEATHS[j], age2=t-d.t;
+    if(age2>750){ ATK31_DEATHS.splice(j,1); continue; }
+    var dxp=d.x-camX, dyp=d.y-camY, pp=age2/750, rad=(d.boss?16:9)+pp*(d.boss?34:20);
+    ctx.save(); ctx.globalAlpha=0.5*(1-pp); ctx.fillStyle="#efe9dc";
+    ctx.beginPath(); ctx.arc(dxp,dyp-4,rad*0.62,0,7); ctx.fill();
+    ctx.beginPath(); ctx.arc(dxp-rad*0.55,dyp+1,rad*0.4,0,7); ctx.fill();
+    ctx.beginPath(); ctx.arc(dxp+rad*0.55,dyp+1,rad*0.4,0,7); ctx.fill();
+    ctx.globalAlpha=0.85*(1-pp); ctx.strokeStyle=d.col; ctx.lineWidth=d.boss?3.4:2.2;
+    ctx.beginPath(); ctx.arc(dxp,dyp-2,rad,0,7); ctx.stroke(); ctx.restore();
+    if(d.icon){ ctx.save(); ctx.globalAlpha=1-pp; ctx.font=(d.boss?"34px":"22px")+" sans-serif"; ctx.textAlign="center"; ctx.fillText(d.icon,dxp,dyp-8-age2*0.03); ctx.restore(); }
+    if(age2<650){ var bp=age2/650; ctx.save(); ctx.globalAlpha=bp<0.85?1:1-(bp-0.85)/0.15; ctx.font="15px sans-serif"; ctx.textAlign="center";
+      ctx.fillText("🪙",dxp+13,dyp-2-Math.sin(Math.PI*bp)*24+bp*10); ctx.restore(); }
+  }
+}
+var _dw31=drawWorld;
+drawWorld=function(){
+  _dw31();
+  try{
+    if(!S||typeof started==="undefined"||!started)return;
+    var t=nowMs(), camX, camY;
+    if(S.inDun&&typeof DUN!=="undefined"&&DUN){ camX=clamp((CAM.x===null?S.x:CAM.x)-VWv/2,0,Math.max(0,DW*TS-VWv)); camY=clamp((CAM.y===null?S.y:CAM.y)-VHv/2,0,Math.max(0,DH*TS-VHv)); }
+    else { camX=(typeof lastCam!=="undefined"&&lastCam)?lastCam.x:0; camY=(typeof lastCam!=="undefined"&&lastCam)?lastCam.y:0; }
+    drawAtk31(camX,camY,t);
+  }catch(e){}
+};
+
+/* ---------- UJI MANDIRI PATCH 31 ---------- */
+window.__patch31TestRun=function(){
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  function finish(){
+    window.__patch31Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 31 (Animasi Serangan Musou): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+  }
+  try{
+    ck("versi-naik-31",PATCH_VER>=31);
+    ck("catatan-singkat",PATCH_NOTES_LATEST.length>=1&&PATCH_NOTES_LATEST.length<=5&&PATCH_NOTES_LATEST[0].indexOf("ANIMASI SERANGAN")>0);
+    ck("fungsi-inti-ada",typeof atk31Start==="function"&&typeof atk31HitMob==="function"&&typeof atk31KillFx==="function"&&typeof atk31Kind==="function"&&typeof drawAtk31==="function");
+    ck("jalur-kombat-lama-utuh",typeof doAttack==="function"&&typeof wmobAttack==="function"&&typeof bossAttack==="function"&&typeof fightAttack==="function"&&typeof castJurus==="function"&&typeof killMon==="function");
+    /* pemetaan senjata per Jalan Teknik */
+    if(S){ if(!S.cult)S.cult={};
+      var keepPath=S.cult.path, mapT={petir:"tombak",cahaya:"tongkat",api:"pedang",air:"cincin",bumi:"kapak",angin:"twin",bayangan:"pisau",es:"panah",iblis:"meriam"}, mapOk=true;
+      for(var k in mapT){ S.cult.path=k; if(atk31Kind()!==mapT[k])mapOk=false; }
+      S.cult.path=keepPath;
+      ck("peta-senjata-9-jalur",mapOk);
+      /* serangan memicu state animasi + proyektil untuk senjata jarak jauh */
+      var np0=ATK31_PROJS.length;
+      atk31Start("panah",S.x+90,S.y);
+      ck("state-animasi-terpicu",!!S._atk31&&S._atk31.kind==="panah"&&nowMs()-S._atk31.t<1500);
+      ck("proyektil-panah-tercipta",ATK31_PROJS.length===np0+1&&ATK31_PROJS[ATK31_PROJS.length-1].kind==="panah");
+      atk31Start("pedang",S.x+40,S.y);
+      ck("pedang-tanpa-proyektil",ATK31_PROJS.length===np0+1&&S._atk31.kind==="pedang");
+      /* reaksi mob: kedip + knockback + efek mati antre */
+      var fm={x:S.x+30,y:S.y,hp:50,maxHp:50,dead:false}, fx0=fm.x, nd0=ATK31_DEATHS.length;
+      atk31HitMob(fm,{kb:6});
+      ck("mob-kedip-knockback",!!fm._flashT&&!!fm._hitT&&(fm.x!==fx0||fm.y!==S.y));
+      atk31KillFx(fm);
+      ck("efek-mati-antre",ATK31_DEATHS.length===nd0+1);
+      ck("hitstop-aturan-mode-ringan",typeof liteFx31()==="boolean"&&(!liteFx31()||!S._hitStopT||S._hitStopT<=nowMs()+60));
+    } else {
+      ck("peta-senjata-9-jalur",typeof atk31Kind==="function");
+      ck("state-animasi-terpicu",typeof atk31Start==="function");
+    }
+    finish();
+    return true;
+  }catch(e){ parts.push("error:"+(e&&e.message)); ok=false; finish(); return false; }
+};
+setTimeout(function(){ try{ window.__patch31TestRun(); }catch(e){} },58000);
 </script>
 
 </body>
