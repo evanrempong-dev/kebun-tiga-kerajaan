@@ -1684,6 +1684,9 @@ function lerpC(c1,c2,f){
   _lerpCache[key]=out;
   return out;
 }
+/* PATCH 146 (GC): palet petak diangkat jadi konstanta — dulu array baru dialokasikan per petak rumput/bunga tiap bingkai */
+var FCOLS146=["#e86a8a","#ffd94d","#ffffff","#b48ae0","#ff9d5c"];
+var PAL146={grass:["#79b34a","#76b047","#7eb653"],wei:["#93c05e","#90bd5b","#96c362"],wu:["#6fae4e","#6cab4a","#74b352"],shu:["#74ac4b","#71a948","#78b050"],dingin:["#a9c48d","#a3bd85","#b3cc97"],gugur:["#c9a959","#c2a253","#d2b264"],panas:["#8fae4e","#8cab4a","#95b454"],semi:["#7cb84e","#79b34b","#83bd56"]};
 function drawTile(x,y,sx,sy,t){
   var k=tileKind(x,y), h=hash2(x,y);
   if(k==="water"){
@@ -1789,7 +1792,7 @@ function drawTile(x,y,sx,sy,t){
     else { px(sx+6+h*20,sy+26,10,3,"#4a5f3e"); px(sx+22,sy+10,8,3,"#4a5f3e"); }
     return; }
   if(k==="flower"){ px(sx,sy,TS,TS,lerpC("#7fb85e","#84bd63",noiseS(x,y,9))); /* padang hijau cerah penuh bunga */
-    var fcols=["#e86a8a","#ffd94d","#ffffff","#b48ae0","#ff9d5c"];
+    var fcols=FCOLS146; /* PATCH 146: konstanta pakai-ulang */
     for(var fi2=0;fi2<7;fi2++){ var fx3=sx+3+hash2(x*17+fi2,y*23)*32, fy3=sy+3+hash2(x*7,y*19+fi2)*32; px(fx3,fy3,3.4,3.4,fcols[Math.floor(hash2(x+fi2,y-fi2)*5)%5]); px(fx3+1,fy3+1,1.4,1.4,"#fff6c9"); }
     if(h>0.9){ px(sx+14,sy+14,12,8,"rgba(255,255,255,.35)"); px(sx+17,sy+11,6,5,"rgba(255,255,255,.3)"); } /* hamparan bunga putih */
     return; }
@@ -1815,14 +1818,14 @@ function drawTile(x,y,sx,sy,t){
   /* grass — pastel hangat per wilayah. GELOMBANG 3: tiga nuansa per wilayah kini
      BERDEKATAN nilainya (selisih kecil) — lahan terbaca sebagai satu hamparan
      tenang ala Stardew, bukan papan catur ramai seperti gelombang 2. */
-  var pal=["#79b34a","#76b047","#7eb653"];   /* GELOMBANG 4: hijau rumput DALAM & hangat ala Stardew — bukan lagi kapur neon pucat yang terasa "plastik" */
-  if(y<yellowY(x)-30)pal=["#93c05e","#90bd5b","#96c362"];   /* dataran Wei lebih cerah & kering */
-  if(x>18600&&y>11000)pal=["#6fae4e","#6cab4a","#74b352"];   /* Wu lembap lebih pekat */
-  if(x<10800&&y>11600)pal=["#74ac4b","#71a948","#78b050"];   /* lembah Shu berlumut */
-  if(seasonNow()==="Dingin")pal=["#a9c48d","#a3bd85","#b3cc97"];
-  else if(seasonNow()==="Gugur")pal=["#c9a959","#c2a253","#d2b264"];
-  else if(seasonNow()==="Panas")pal=["#8fae4e","#8cab4a","#95b454"]; /* PATCH 25: rumput Panas lebih kering keemasan */
-  else if(seasonNow()==="Semi")pal=["#7cb84e","#79b34b","#83bd56"]; /* PATCH 25: rumput Semi segar cerah */
+  var pal=PAL146.grass; /* PATCH 146: konstanta pakai-ulang */   /* GELOMBANG 4: hijau rumput DALAM & hangat ala Stardew — bukan lagi kapur neon pucat yang terasa "plastik" */
+  if(y<yellowY(x)-30)pal=PAL146.wei;   /* dataran Wei lebih cerah & kering */
+  if(x>18600&&y>11000)pal=PAL146.wu;   /* Wu lembap lebih pekat */
+  if(x<10800&&y>11600)pal=PAL146.shu;   /* lembah Shu berlumut */
+  if(seasonNow()==="Dingin")pal=PAL146.dingin;
+  else if(seasonNow()==="Gugur")pal=PAL146.gugur;
+  else if(seasonNow()==="Panas")pal=PAL146.panas; /* PATCH 25: rumput Panas lebih kering keemasan */
+  else if(seasonNow()==="Semi")pal=PAL146.semi; /* PATCH 25: rumput Semi segar cerah */
   var hv=hash2(x*13+5,y*17+9);
   /* TANAH MULUS: warna dasar mengalir dari noise skala besar (±9 petak) yang
      di-lerp antar nuansa palet — petak tetangga berbeda sepersekian nilai,
@@ -2682,11 +2685,14 @@ function updateFx(dt,t){
     if(seasonNow()==="Semi"&&petalP.length<16)petalP.push({x:S.x+rnd(-VWv/2,VWv/2),y:S.y-rnd(80,260),vy:rnd(0.012,0.03),vx:rnd(-0.012,-0.004),ph:rnd(0,6),life:0});
     if(Math.random()<0.24&&birdP.length<3)birdP.push({x:S.x-VWv/2-60,y:S.y-rnd(60,VHv*0.45),vx:rnd(0.05,0.09),ph:rnd(0,6)});
   }
-  smokeP=smokeP.filter(function(p){ p.life+=dt; p.x+=p.vx*dt+Math.sin((t+p.life)/700)*0.008*dt*0.06; p.y+=p.vy*dt; return p.life<p.max; });
-  petalP=petalP.filter(function(p){ p.life+=dt; p.x+=p.vx*dt+Math.sin(t/500+p.ph)*0.02*dt*0.5; p.y+=p.vy*dt; return p.y<S.y+VHv*0.7&&p.life<16000; });
-  birdP=birdP.filter(function(b){ b.x+=b.vx*dt; return b.x<S.x+VWv/2+90; });
-  parts=parts.filter(function(p){ p.life+=dt; p.x+=p.vx*dt; p.y+=p.vy*dt; p.vy+=(p.grav||0)*dt/1000; return p.life<p.max; });
-  floaters=floaters.filter(function(f){ return t-f.ts<1200; });
+  /* PATCH 146 (GC): pemadatan DI TEMPAT — hasil & urutan identik dengan
+     filter lama, tanpa mengalokasikan lima array baru tiap bingkai */
+  var _i146,_w146,_p146;
+  for(_i146=0,_w146=0;_i146<smokeP.length;_i146++){ _p146=smokeP[_i146]; _p146.life+=dt; _p146.x+=_p146.vx*dt+Math.sin((t+_p146.life)/700)*0.008*dt*0.06; _p146.y+=_p146.vy*dt; if(_p146.life<_p146.max)smokeP[_w146++]=_p146; } smokeP.length=_w146;
+  for(_i146=0,_w146=0;_i146<petalP.length;_i146++){ _p146=petalP[_i146]; _p146.life+=dt; _p146.x+=_p146.vx*dt+Math.sin(t/500+_p146.ph)*0.02*dt*0.5; _p146.y+=_p146.vy*dt; if(_p146.y<S.y+VHv*0.7&&_p146.life<16000)petalP[_w146++]=_p146; } petalP.length=_w146;
+  for(_i146=0,_w146=0;_i146<birdP.length;_i146++){ _p146=birdP[_i146]; _p146.x+=_p146.vx*dt; if(_p146.x<S.x+VWv/2+90)birdP[_w146++]=_p146; } birdP.length=_w146;
+  for(_i146=0,_w146=0;_i146<parts.length;_i146++){ _p146=parts[_i146]; _p146.life+=dt; _p146.x+=_p146.vx*dt; _p146.y+=_p146.vy*dt; _p146.vy+=(_p146.grav||0)*dt/1000; if(_p146.life<_p146.max)parts[_w146++]=_p146; } parts.length=_w146;
+  for(_i146=0,_w146=0;_i146<floaters.length;_i146++){ _p146=floaters[_i146]; if(t-_p146.ts<1200)floaters[_w146++]=_p146; } floaters.length=_w146;
   updateFxExtra(dt,t); /* perintilan: kupu-kupu, daun gugur, asap rumah pemain, langkah & jejak */
 }
 function drawFx(camX,camY,t){
@@ -2740,6 +2746,10 @@ function drawActFx(camX,camY,t){
   ctx.scale(sc,sc);
   ctx.font="17px sans-serif"; ctx.textAlign="center"; ctx.fillText(S._actIcon||"✦",0,6); ctx.restore(); ctx.globalAlpha=1;
 }
+/* PATCH 146 (GC): daftar entitas terurut memakai ulang array & objek pool */
+var _entsArr146=[], _entsPool146=[];
+function _entPush146(ents,y,k,o){ var e=_entsPool146[ents.length]; if(!e)e=_entsPool146[ents.length]={y:0,k:"",o:null}; e.y=y; e.k=k; e.o=o; ents.push(e); }
+function _entCmp146(a,b){ return a.y-b.y; }
 function drawWorld(){
   ctx.setTransform(DPR*ZOOM,0,0,DPR*ZOOM,0,0);
   if(S.inDun){ drawDungeon(); return; }
@@ -2804,14 +2814,14 @@ function drawWorld(){
   drawBanners(camX,camY,t);
   drawLanterns(camX,camY,t);
   /* entities sorted by y */
-  var ents=[];
+  var ents=_entsArr146; ents.length=0; /* PATCH 146: pool pakai-ulang */
   /* PATCH 124: saring entitas di luar layar SEBELUM masuk daftar urut —
      dulu semua NPC & pemain online dialokasikan + diurutkan tiap frame
      walau akhirnya dibuang culling di bawah. */
-  NPCS.forEach(function(n){ if(n.x>=camX-70&&n.x<=camX+VWv+70&&n.y>=camY-90&&n.y<=camY+VHv+70)ents.push({y:n.y,k:"npc",o:n}); });
-  for(var pid in remotes){ var r=remotes[pid]; if(r._rx!==undefined&&r._rx>=camX-70&&r._rx<=camX+VWv+70&&r._ry>=camY-90&&r._ry<=camY+VHv+70)ents.push({y:r._ry,k:"rem",o:r}); }
-  ents.push({y:S.y,k:"me",o:S});
-  ents.sort(function(a,b){return a.y-b.y;});
+  for(i=0;i<NPCS.length;i++){ var _n146=NPCS[i]; if(_n146.x>=camX-70&&_n146.x<=camX+VWv+70&&_n146.y>=camY-90&&_n146.y<=camY+VHv+70)_entPush146(ents,_n146.y,"npc",_n146); }
+  for(var pid in remotes){ var r=remotes[pid]; if(r._rx!==undefined&&r._rx>=camX-70&&r._rx<=camX+VWv+70&&r._ry>=camY-90&&r._ry<=camY+VHv+70)_entPush146(ents,r._ry,"rem",r); }
+  _entPush146(ents,S.y,"me",S);
+  ents.sort(_entCmp146);
   ents.forEach(function(e){
     if(e.k==="me"){
       ctx.save(); ctx.translate(S.x-camX,S.y+14-camY-(S.flying?19:(S.mountOn?6:0))); ctx.scale(1.16,1.16); drawChar(0,0,S.dir,S,myWardOpts()); ctx.restore();
@@ -75631,6 +75641,849 @@ window.__patch145TestRun=function(){
     try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
     return finish145();
   }
+};
+</script>
+
+<script>
+"use strict";
+/* ================= PATCH 146 — BEDAH PUTUS-PUTUS =================
+   Keluhan pemilik 5 Des 13:18: "putus putus gtu pas aku main" (sesi
+   pemilik sendiri berjalan Mode Lite). Bukti node bugs: watchdog58
+   masih mencatat blok benang utama ±3,7–4,2 dtk di ver 141/143/144
+   dan satu ±16,4 dtk di ver 145 — patah-patah SAAT BERMAIN, bukan
+   cuma muat awal. Bedah empat penyebabnya, tanpa mengubah tampilan
+   akhir, gameplay, tapak, maupun save:
+   (1) RENDER — bangunan sprite statis 142/145 di wilayah tampak kini
+       dipra-render ke kanvas offscreen PER WILAYAH (petak 16×16 +
+       margin) dan digambar ulang hanya saat wilayah/musim/cahaya/
+       skala berubah; lapak, gerbang, mulut goa, pohon pasar, air
+       mancur & papan nama memakai cache bitmap per sprite. Jarak
+       gambar sprite dibatasi viewport + margin kecil. Pemanggangan
+       wilayah diiris: maks satu wilayah per bingkai dan hanya saat
+       bingkai sedang longgar; sebelum terpanggang, gambar langsung
+       cara lama (tampilan identik, tidak ada hentakan baru).
+   (2) TULIS JARINGAN — sinkron presence/profil/kavling dijadwalkan
+       menyebar dengan jitter dan tidak pernah dua tulis berat dalam
+       bingkai yang sama (jeda minimum antar-tulis + antrean satu
+       per bingkai); queueSave diberi jitter terkoalesi. Tulis paksa
+       (chat, masuk, keluar, simpan darurat) tetap seketika dan
+       hanya dicatat waktunya agar antrean menjauh darinya. Tulis
+       besar save tetap diiris per bingkai pola 38/49 yang lama.
+   (3) ANGGARAN BINGKAI — penjaga anggaran: bila kerja bingkai
+       melewati ±24ms beruntun, efek non-esensial (partikel, debu
+       langkah, riak/jejak animasi, cahaya dinamis) dikurangi
+       bertahap otomatis dan dipulihkan saat longgar. Tampilan inti
+       (sprite, karakter, tanah, UI) tidak pernah disentuh.
+   (4) GC — buffer dipakai ulang di loop gambar panas: daftar
+       entitas terurut, pemadatan partikel asap/kelopak/burung/
+       angka melayang di tempat (tanpa array filter baru), palet
+       rumput & bunga diangkat jadi konstanta, kotak hasil sprite
+       dan pose animasi memakai cincin objek pakai-ulang.
+   Mode Lite tetap paling ringan: sprite mati seperti sebelumnya
+   (cache wilayah tidak pernah dibangun), penjadwal tulis dan
+   penjaga anggaran tetap membantu di atas pemangkasan Lite lama. */
+PATCH_VER=146;
+PATCH_SUBTITLE="Bedah Putus-Putus — render wilayah, tulis terjadwal & anggaran bingkai";
+var PATCH_NOTES_LATEST146=[
+ "⚡ <b>Main makin lancar, tidak putus-putus lagi!</b> Bangunan dan lapak bergambar lukis kini digambar sekali lalu dipakai ulang, dan sinkron ke server dijadwalkan menyebar supaya tidak menumpuk di momen yang sama — jalan, bertarung, dan keliling desa terasa mulus.",
+ "📱 <b>HP ringan ikut terbantu:</b> saat perangkat mulai berat, efek kecil seperti partikel dan cahaya lampion dikurangi sesaat secara otomatis lalu kembali penuh saat longgar. Tampilan desa, karakter, dan semua sistem bermain tidak berubah."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST146; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST146); }catch(e){}
+try{ SYS_GUIDE.push({icon:"⚡",title:"Bedah Putus-Putus (PATCH 146)",where:"Seluruh dunia — otomatis, tanpa tombol baru.",how:"Sprite bangunan statis dipra-render per wilayah, tulis presence/profil/save dijadwalkan menyebar, dan efek non-esensial dikurangi sesaat hanya saat bingkai melewati anggaran. Mode HP Ringan tetap paling ringan; tampilan dan gameplay tidak berubah.",req:"Tidak ada."}); }catch(e){}
+try{ var bv146=document.getElementById("bootVer122"); if(bv146&&typeof labelVersi122==="function")bv146.textContent=labelVersi122(); }catch(e){}
+
+/* ---------- (3) PENJAGA ANGGARAN BINGKAI ---------- */
+var GOV146={level:0,emaDraw:8,over:0,under:0,lastChange:0,frames:0,forced:-1,stepsUp:0,stepsDown:0};
+var FX146_PART=[1,0.6,0.35,0.15], FX146_GLOW=[1,0.85,0.6,0.4], FX146_STRIDE=[1,1,2,3];
+function gov146Step(st,dtMs,drawMs,now){
+  st.frames++;
+  if(!(drawMs>=0)||drawMs>4000)drawMs=st.emaDraw;
+  st.emaDraw=st.emaDraw*0.88+drawMs*0.12;
+  var over=drawMs>24||(dtMs>40&&drawMs>16);
+  if(over){ st.over++; st.under=0; }
+  else if(st.emaDraw<12&&drawMs<16){ st.under++; st.over=0; }
+  else { st.over=0; st.under=0; }
+  if(st.level<3&&st.over>=3&&st.emaDraw>17&&now-st.lastChange>1200){
+    st.level++; st.over=0; st.lastChange=now; st.stepsUp++;
+  }else if(st.level>0&&st.under>=90&&now-st.lastChange>2500){
+    st.level--; st.under=0; st.lastChange=now; st.stepsDown++;
+  }
+  return st.level;
+}
+function gov146Sim(){
+  var st={level:0,emaDraw:8,over:0,under:0,lastChange:0,frames:0,stepsUp:0,stepsDown:0};
+  var now=100000,i;
+  for(i=0;i<240;i++){ now+=50; gov146Step(st,50,32,now); }
+  var up=st.level;
+  for(i=0;i<900;i++){ now+=16; gov146Step(st,16,5,now); }
+  return {up:up,down:st.level};
+}
+function fx146Level(){
+  if(GOV146.forced>=0)return GOV146.forced;
+  try{ if(typeof suite52Allowed==="function"&&suite52Allowed())return 0; }catch(e){}
+  return GOV146.level;
+}
+
+/* ---------- (1) PRA-RENDER WILAYAH SPRITE STATIS ---------- */
+var REG146={RT:16,PAD:104,MAX:5,map:{},neg:{},pool:[],pending:[],pendingSet:{},
+  index:{},indexLen:-1,token:0,layerToken:-1,layerComplete:false,stamp:"",
+  bakes:0,draws:0,direct:0,culled:0,evicts:0,invalidations:0,lastStamp:""};
+var baking146=false;
+function bakeScale146(){
+  var s=1;
+  try{ s=Math.round((DPR||1)*(ZOOM||1)*4)/4; }catch(e){}
+  return s<1?1:(s>1.75?1.75:s);
+}
+function stamp146For(season,night,scale,userOn,designKey){
+  return season+"|"+(night?"malam":"siang")+"|"+scale+"|"+(userOn||0)+"|"+(designKey||"");
+}
+function designKey146(){
+  try{
+    var d=(typeof EXT89_CUR!=="undefined")?EXT89_CUR:null;
+    if(!d)return "";
+    return (d.rc||"")+"_"+(d.wc||"")+"_"+(d.orn?JSON.stringify(d.orn):"");
+  }catch(e){ return ""; }
+}
+function curStamp146(){
+  var season="?",night=false,userOn=false;
+  try{ season=seasonNow(); }catch(e){}
+  try{ night=!!isNight(); }catch(e){}
+  try{ userOn=(typeof ENV142!=="undefined"&&ENV142.userOn?1:0)+
+    (typeof ENV142!=="undefined"&&ENV142.ready&&ENV142.img?2:0)+
+    (typeof ENV145!=="undefined"&&ENV145.ready&&ENV145.img?4:0); }catch(e){}
+  return stamp146For(season,night,bakeScale146(),userOn,designKey146());
+}
+function region146Key(x,y){ return Math.floor(x/REG146.RT)+","+Math.floor(y/REG146.RT); }
+function index146(){
+  if(typeof BUILDINGS==="undefined")return;
+  if(REG146.indexLen===BUILDINGS.length)return;
+  REG146.index={}; REG146.indexLen=BUILDINGS.length;
+  for(var i=0;i<BUILDINGS.length;i++){
+    var b=BUILDINGS[i]; b._reg146=1;
+    var k=region146Key(b.x,b.y);
+    if(!REG146.index[k])REG146.index[k]=[];
+    REG146.index[k].push(b);
+  }
+}
+function spriteName146(b){
+  var envKey="";
+  try{ envKey=(env142On()?1:0)+""+(typeof env145On==="function"&&env145On()?1:0); }catch(e){}
+  if(b._sn146&&b._sn146.envKey===envKey)return b._sn146.name;
+  var name=null;
+  try{
+    if(typeof env145On==="function"&&env145On()&&typeof env145SpriteFor==="function")name=env145SpriteFor(b);
+    if(!name&&typeof env142On==="function"&&env142On()&&typeof env142SpriteFor==="function")name=env142SpriteFor(b);
+  }catch(e){}
+  b._sn146={name:name,envKey:envKey};
+  return name;
+}
+function houseOrn146(name){
+  if(name!=="house")return false;
+  try{
+    var d=(typeof EXT89_CUR!=="undefined")?EXT89_CUR:null;
+    return !!(d&&d.orn&&d.orn.lentera); /* lentera berayun: tetap gambar langsung */
+  }catch(e){ return false; }
+}
+function regionHasSprite146(key){
+  var arr=REG146.index[key];
+  if(!arr)return false;
+  for(var i=0;i<arr.length;i++){
+    var nm=spriteName146(arr[i]);
+    if(nm&&!houseOrn146(nm))return true;
+  }
+  return false;
+}
+function queueBake146(key){
+  if(REG146.pendingSet[key])return;
+  REG146.pendingSet[key]=1;
+  REG146.pending.push(key);
+}
+function bake146(key,stamp,prevDrawBuilding){
+  var parts=key.split(","), rx=+parts[0], ry=+parts[1];
+  var scale=bakeScale146(), W=REG146.RT*TS+REG146.PAD*2;
+  var entry=REG146.map[key];
+  if(!entry){
+    var cv=REG146.pool.pop()||document.createElement("canvas");
+    entry={cv:cv,g:cv.getContext("2d"),stamp:"",used:REG146.token};
+    REG146.map[key]=entry;
+  }
+  var pxW=Math.round(W*scale);
+  if(entry.cv.width!==pxW||entry.cv.height!==pxW){ entry.cv.width=pxW; entry.cv.height=pxW; }
+  var g=entry.g;
+  g.setTransform(scale,0,0,scale,0,0);
+  g.clearRect(0,0,W,W);
+  try{ g.imageSmoothingEnabled=true; g.imageSmoothingQuality="high"; }catch(e){}
+  g.save();
+  g.translate(REG146.PAD-rx*REG146.RT*TS,REG146.PAD-ry*REG146.RT*TS);
+  var prevCtx=ctx;
+  ctx=g; baking146=true;
+  try{
+    var arr=REG146.index[key]||[];
+    for(var i=0;i<arr.length;i++){
+      var b=arr[i], nm=spriteName146(b);
+      if(nm&&!houseOrn146(nm))prevDrawBuilding(b,b.x*TS,b.y*TS);
+    }
+  }finally{
+    ctx=prevCtx; baking146=false;
+    g.restore();
+  }
+  entry.stamp=stamp; entry.used=REG146.token;
+  REG146.bakes++;
+  /* batas memori: buang wilayah paling lama tidak dipakai */
+  var keys=Object.keys(REG146.map);
+  if(keys.length>REG146.MAX){
+    var worst=null,worstUsed=Infinity;
+    for(var j=0;j<keys.length;j++){
+      if(keys[j]===key)continue;
+      if(REG146.map[keys[j]].used<worstUsed){ worstUsed=REG146.map[keys[j]].used; worst=keys[j]; }
+    }
+    if(worst){
+      if(REG146.pool.length<1)REG146.pool.push(REG146.map[worst].cv);
+      delete REG146.map[worst];
+      REG146.evicts++;
+    }
+  }
+  return entry;
+}
+function layer146(camX,camY,prevDrawBuilding){
+  index146();
+  var stamp=REG146.stamp||curStamp146();
+  if(stamp!==REG146.lastStamp){
+    if(REG146.lastStamp)REG146.invalidations++;
+    REG146.lastStamp=stamp;
+    REG146.neg={};
+  }
+  var cell=REG146.RT*TS, W=cell+REG146.PAD*2;
+  var rx0=Math.floor((camX-REG146.PAD)/cell), rx1=Math.floor((camX+VWv+REG146.PAD)/cell);
+  var ry0=Math.floor((camY-REG146.PAD)/cell), ry1=Math.floor((camY+VHv+REG146.PAD)/cell);
+  var complete=true;
+  for(var ry=ry0;ry<=ry1;ry++)for(var rx=rx0;rx<=rx1;rx++){
+    var key=rx+","+ry, entry=REG146.map[key];
+    if(entry&&entry.stamp===stamp){
+      ctx.drawImage(entry.cv,rx*cell-REG146.PAD-camX,ry*cell-REG146.PAD-camY,W,W);
+      entry.used=REG146.token;
+      REG146.draws++;
+    }else if(REG146.neg[key]===stamp){
+      /* wilayah tanpa sprite statis: tidak ada yang dipanggang */
+    }else if(regionHasSprite146(key)){
+      complete=false;
+      queueBake146(key);
+    }else{
+      REG146.neg[key]=stamp;
+    }
+  }
+  return complete;
+}
+function processBake146(prevDrawBuilding,drawMs){
+  if(!REG146.pending.length)return false;
+  if(drawMs>14)return false; /* memanggang hanya saat bingkai longgar */
+  var key=REG146.pending.shift();
+  delete REG146.pendingSet[key];
+  bake146(key,REG146.stamp||curStamp146(),prevDrawBuilding);
+  return true;
+}
+
+/* ---------- cache bitmap sprite dinamis-posisi (lapak/gerbang/goa/dll) ---------- */
+var BMP146={map:{},order:[],max:56,hits:0,misses:0};
+var _imgId146=0;
+function imgId146(im){
+  if(!im)return 0;
+  if(!im._id146)im._id146=++_imgId146;
+  return im._id146;
+}
+function bmpPut146(key,entry){
+  BMP146.map[key]=entry;
+  BMP146.order.push(key);
+  while(BMP146.order.length>BMP146.max){
+    var old=BMP146.order.shift();
+    if(old!==key)delete BMP146.map[old];
+  }
+}
+var _boxRing146=[{x:0,y:0,w:0,h:0},{x:0,y:0,w:0,h:0},{x:0,y:0,w:0,h:0},{x:0,y:0,w:0,h:0}];
+var _boxIdx146=0;
+function box146(x,y,w,h){
+  var b=_boxRing146[_boxIdx146]; _boxIdx146=(_boxIdx146+1)&3;
+  b.x=x; b.y=y; b.w=w; b.h=h;
+  return b;
+}
+try{
+  var _env142Draw146=env142Draw;
+  env142Draw=function(name,cx,bottom,maxW,maxH,imgOverride){
+    var r=(typeof ENV142!=="undefined")?ENV142.rects[name]:null;
+    if(!r||!ENV142.img)return _env142Draw146.apply(null,arguments);
+    var sc=Math.min(maxW/r[2],maxH/r[3]);
+    var dw=r[2]*sc, dh=r[3]*sc, dx=cx-dw/2, dy=bottom-dh;
+    ctx.fillStyle="rgba(46,32,10,.24)";
+    ctx.beginPath(); ctx.ellipse(cx,bottom-2,dw*0.46,Math.max(5,dw*0.055),0,0,7); ctx.fill();
+    var scale=bakeScale146();
+    var key="142|"+name+"|"+Math.round(dw*scale)+"x"+Math.round(dh*scale)+"|"+
+      (imgOverride?imgId146(imgOverride):imgId146(ENV142.img));
+    var entry=BMP146.map[key];
+    if(entry)BMP146.hits++;
+    else{
+      BMP146.misses++;
+      var cv=document.createElement("canvas");
+      cv.width=Math.max(1,Math.round(dw*scale)); cv.height=Math.max(1,Math.round(dh*scale));
+      var g=cv.getContext("2d");
+      try{ g.imageSmoothingEnabled=true; g.imageSmoothingQuality="high"; }catch(e){}
+      if(imgOverride)g.drawImage(imgOverride,0,0,cv.width,cv.height);
+      else g.drawImage(ENV142.img,r[0],r[1],r[2],r[3],0,0,cv.width,cv.height);
+      entry={cv:cv};
+      bmpPut146(key,entry);
+    }
+    try{ ctx.imageSmoothingEnabled=true; ctx.imageSmoothingQuality="high"; }catch(e){}
+    ctx.drawImage(entry.cv,dx,dy,dw,dh);
+    ENV142.draws++;
+    return box146(dx,dy,dw,dh);
+  };
+}catch(e){}
+try{
+  var _env145Draw146=env145Draw;
+  env145Draw=function(g,name,cx,bottom,maxW,maxH,shadow){
+    var r=(typeof ENV145!=="undefined")?ENV145.rects[name]:null;
+    if(!r||!g||!ENV145.img)return _env145Draw146.apply(null,arguments);
+    var sc=Math.min(maxW/r[2],maxH/r[3]);
+    var dw=r[2]*sc, dh=r[3]*sc, dx=cx-dw/2, dy=bottom-dh;
+    if(shadow!==false){
+      g.fillStyle="rgba(46,32,10,.24)";
+      g.beginPath(); g.ellipse(cx,bottom-2,dw*0.46,Math.max(5,dw*0.055),0,0,7); g.fill();
+    }
+    var scale=bakeScale146();
+    var key="145|"+name+"|"+Math.round(dw*scale)+"x"+Math.round(dh*scale)+"|"+imgId146(ENV145.img);
+    var entry=BMP146.map[key];
+    if(entry)BMP146.hits++;
+    else{
+      BMP146.misses++;
+      var cv=document.createElement("canvas");
+      cv.width=Math.max(1,Math.round(dw*scale)); cv.height=Math.max(1,Math.round(dh*scale));
+      var gg=cv.getContext("2d");
+      try{ gg.imageSmoothingEnabled=true; gg.imageSmoothingQuality="high"; }catch(e){}
+      gg.drawImage(ENV145.img,r[0],r[1],r[2],r[3],0,0,cv.width,cv.height);
+      entry={cv:cv};
+      bmpPut146(key,entry);
+    }
+    try{ g.imageSmoothingEnabled=true; g.imageSmoothingQuality="high"; }catch(e){}
+    g.drawImage(entry.cv,dx,dy,dw,dh);
+    ENV145.draws++;
+    return box146(dx,dy,dw,dh);
+  };
+}catch(e){}
+/* papan nama: teks diukur & dilukis sekali, sesudahnya bitmap */
+function boardBmp146(kind,text,maxW,measureCtx){
+  var scale=bakeScale146();
+  var key="board"+kind+"|"+text+"|"+(maxW||0)+"|"+scale;
+  var entry=BMP146.map[key];
+  if(entry){ BMP146.hits++; return entry; }
+  BMP146.misses++;
+  measureCtx.font="900 10.5px Trebuchet MS";
+  var tw=Math.min(maxW||170,measureCtx.measureText(text).width+16);
+  var cv=document.createElement("canvas");
+  cv.width=Math.max(1,Math.round((tw+4)*scale)); cv.height=Math.round(20*scale);
+  var g=cv.getContext("2d");
+  g.setTransform(scale,0,0,scale,0,0);
+  g.font="900 10.5px Trebuchet MS"; g.textAlign="center";
+  g.fillStyle="#5d3a1e"; g.strokeStyle="#e9b949"; g.lineWidth=1.6;
+  g.beginPath();
+  if(g.roundRect)g.roundRect(2,2,tw,16,4); else g.rect(2,2,tw,16);
+  g.fill(); g.stroke();
+  g.fillStyle="#ffeec2"; g.fillText(text,2+tw/2,13.5);
+  entry={cv:cv,tw:tw};
+  bmpPut146(key,entry);
+  return entry;
+}
+try{
+  var _env142Board146=env142Board;
+  env142Board=function(text,cx,y,maxW){
+    try{
+      var entry=boardBmp146("142",text,maxW||170,ctx);
+      ctx.drawImage(entry.cv,cx-entry.tw/2-2,y-2,entry.tw+4,20);
+    }catch(e){ _env142Board146(text,cx,y,maxW); }
+  };
+}catch(e){}
+try{
+  var _env145Board146=env145Board;
+  env145Board=function(g,text,cx,y,maxW){
+    try{
+      var entry=boardBmp146("145",text,maxW||190,g);
+      g.drawImage(entry.cv,cx-entry.tw/2-2,y-2,entry.tw+4,20);
+    }catch(e){ _env145Board146(g,text,cx,y,maxW); }
+  };
+}catch(e){}
+
+/* ---------- gerbang efek non-esensial oleh anggaran bingkai ---------- */
+try{
+  var _env142Glow146=env142Glow;
+  env142Glow=function(x,y,r,alpha){
+    var lv=fx146Level();
+    if(baking146||lv===0)return _env142Glow146(x,y,r,alpha);
+    if(lv>=3&&r<34)return;
+    return _env142Glow146(x,y,r,alpha*FX146_GLOW[lv]);
+  };
+}catch(e){}
+try{
+  var _env145Glow146=env145Glow;
+  env145Glow=function(g,x,y,r,alpha){
+    var lv=fx146Level();
+    if(baking146||lv===0)return _env145Glow146(g,x,y,r,alpha);
+    if(lv>=3&&r<34)return;
+    return _env145Glow146(g,x,y,r,alpha*FX146_GLOW[lv]);
+  };
+}catch(e){}
+try{
+  var _burst146=burst;
+  burst=function(x,y,n,col,grav){
+    var lv=fx146Level();
+    if(lv>0&&n>0)n=Math.max(1,Math.round(n*FX146_PART[lv]));
+    return _burst146(x,y,n,col,grav);
+  };
+}catch(e){}
+try{
+  var _stepDust146=stepDust, _dustTick146=0;
+  stepDust=function(x,y,n){
+    var lv=fx146Level();
+    if(lv>=2){ _dustTick146++; if(_dustTick146%FX146_STRIDE[lv]!==0)return; }
+    return _stepDust146(x,y,n);
+  };
+}catch(e){}
+try{
+  var _drawParts146=drawParts;
+  drawParts=function(camX,camY){
+    var lv=fx146Level();
+    if(lv<2||typeof parts==="undefined")return _drawParts146(camX,camY);
+    var stride=FX146_STRIDE[lv];
+    for(var i=0;i<parts.length;i+=stride){
+      var p=parts[i];
+      ctx.globalAlpha=Math.max(0,1-p.life/p.max);
+      px(p.x-p.size/2-camX,p.y-p.size/2-camY,p.size,p.size,p.col);
+    }
+    ctx.globalAlpha=1;
+  };
+}catch(e){}
+try{
+  var _anim145Fx146=anim145Fx, _fxTick146=0;
+  anim145Fx=function(cx,by,dir,g,t,pose){
+    if(fx146Level()>=3){ _fxTick146++; if(_fxTick146%2!==0)return; }
+    return _anim145Fx146(cx,by,dir,g,t,pose);
+  };
+}catch(e){}
+/* pose animasi 145: cincin 4 objek pakai-ulang (rumus identik) */
+try{
+  var _poseRing146=[{sx:1,sy:1,dx:0,dy:0,rot:0,trail:0},{sx:1,sy:1,dx:0,dy:0,rot:0,trail:0},
+                    {sx:1,sy:1,dx:0,dy:0,rot:0,trail:0},{sx:1,sy:1,dx:0,dy:0,rot:0,trail:0}];
+  var _poseIdx146=0;
+  anim145Pose=function(blend,ph,actPr,turnPr,dir){
+    var p=_poseRing146[_poseIdx146]; _poseIdx146=(_poseIdx146+1)&3;
+    var dxA=dir==="left"?-1:(dir==="right"?1:0);
+    var dyA=dir==="up"?-1:(dir==="down"?1:0);
+    var walk=Math.sin(2*ph)*blend;
+    p.sx=1-0.009*walk; p.sy=1+0.013*walk; p.dx=0; p.dy=0; p.rot=0; p.trail=0;
+    if(turnPr>=0&&turnPr<=1){
+      var k=Math.sin(Math.PI*turnPr);
+      p.sx*=1-0.10*k; p.sy*=1+0.032*k; p.rot+=dxA*0.03*k;
+    }
+    if(actPr>=0&&actPr<=1){
+      var lunge=Math.sin(Math.PI*actPr);
+      p.dx+=dxA*3.4*lunge; p.dy+=dyA*1.7*lunge;
+      p.rot+=(dxA?dxA*0.045:0.016)*lunge;
+      p.sx*=1+0.02*lunge; p.sy*=1-0.018*lunge;
+      p.trail=(1-actPr)*0.5;
+    }
+    return p;
+  };
+}catch(e){}
+
+/* ---------- (2) PENJADWAL TULIS JARINGAN ---------- */
+var SCH146={lastHeavyAt:0,pumpOn:false,suiteBypass:true,rng:Math.random,
+  slots:{presence:{due:0,queued:false,run:null,lastRunAt:0},
+         profile:{due:0,queued:false,run:null,lastRunAt:0},
+         plots:{due:0,queued:false,run:null,lastRunAt:0}},
+  stats:{queued:0,ran:0,deferred:0,coalesced:0,force:0,qSave:0}};
+function sched146Plan(tasks,gap){
+  var sorted=tasks.slice().sort(function(a,b){ return a.due-b.due; });
+  var out=[],prev=-Infinity;
+  for(var i=0;i<sorted.length;i++){
+    var at=Math.max(sorted[i].due,prev+gap);
+    out.push({kind:sorted[i].kind,at:at});
+    prev=at;
+  }
+  return out;
+}
+function sched146Bypass(){
+  if(!SCH146.suiteBypass)return false;
+  try{ return typeof suite52Allowed==="function"&&suite52Allowed(); }catch(e){ return false; }
+}
+function noteHeavy146(){ SCH146.lastHeavyAt=Date.now(); }
+function ensurePump146(){
+  if(SCH146.pumpOn)return;
+  SCH146.pumpOn=true;
+  if(typeof requestAnimationFrame==="function")requestAnimationFrame(pump146);
+  else setTimeout(pump146,16);
+}
+function schedule146(kind,delay){
+  var slot=SCH146.slots[kind];
+  if(!slot)return;
+  if(slot.queued)SCH146.stats.coalesced++;
+  else { slot.queued=true; SCH146.stats.queued++; }
+  slot.due=Date.now()+delay;
+  ensurePump146();
+}
+function pump146(){
+  SCH146.pumpOn=false;
+  var now=Date.now(), pick=null, nextDue=Infinity, anyQueued=false;
+  for(var kind in SCH146.slots){
+    var slot=SCH146.slots[kind];
+    if(!slot.queued)continue;
+    anyQueued=true;
+    if(slot.due<=now){ if(!pick||slot.due<pick.due)pick=slot; }
+    else if(slot.due<nextDue)nextDue=slot.due;
+  }
+  if(!anyQueued)return;
+  if(!pick){
+    SCH146.pumpOn=true;
+    setTimeout(pump146,Math.max(5,Math.min(60,nextDue-now)));
+    return;
+  }
+  var gapWait=70-(now-SCH146.lastHeavyAt);
+  if(gapWait>0){
+    SCH146.stats.deferred++;
+    SCH146.pumpOn=true;
+    setTimeout(pump146,gapWait);
+    return;
+  }
+  if(fx146Level()>=3&&now-pick.due<450){
+    SCH146.stats.deferred++;
+    SCH146.pumpOn=true;
+    setTimeout(pump146,34);
+    return;
+  }
+  pick.queued=false;
+  pick.lastRunAt=now;
+  SCH146.lastHeavyAt=now;
+  SCH146.stats.ran++;
+  try{ if(pick.run)pick.run(); }catch(e){}
+  for(var k2 in SCH146.slots)if(SCH146.slots[k2].queued){ ensurePump146(); break; }
+}
+try{
+  var _presence146=presenceWrite;
+  SCH146.slots.presence.run=function(){ _presence146(false); };
+  presenceWrite=function(force){
+    if(force||sched146Bypass()){ SCH146.stats.force++; noteHeavy146(); return _presence146(force); }
+    schedule146("presence",SCH146.rng()*90);
+  };
+}catch(e){}
+try{
+  var _profile146=profileWrite;
+  SCH146.slots.profile.run=function(){ _profile146(false); };
+  profileWrite=function(force){
+    if(force||sched146Bypass()){ SCH146.stats.force++; noteHeavy146(); return _profile146(force); }
+    schedule146("profile",200+SCH146.rng()*450);
+  };
+}catch(e){}
+try{
+  var _attachPlots146=attachPlots;
+  SCH146.slots.plots.run=function(){ _attachPlots146(); };
+  attachPlots=function(){
+    if(sched146Bypass())return _attachPlots146();
+    schedule146("plots",120+SCH146.rng()*300);
+  };
+}catch(e){}
+try{
+  var _queueSave146=queueSave, _qSaveTimer146=null, _qSaveFirst146=0;
+  queueSave=function(){
+    if(sched146Bypass())return _queueSave146();
+    var now=Date.now();
+    if(_qSaveTimer146){
+      SCH146.stats.coalesced++;
+      if(now-_qSaveFirst146>900){
+        clearTimeout(_qSaveTimer146); _qSaveTimer146=null;
+        noteHeavy146();
+        return _queueSave146();
+      }
+      return;
+    }
+    _qSaveFirst146=now;
+    SCH146.stats.qSave++;
+    _qSaveTimer146=setTimeout(function(){
+      _qSaveTimer146=null;
+      noteHeavy146();
+      _queueSave146();
+    },SCH146.rng()*220);
+  };
+}catch(e){}
+try{
+  var _saveNow146=saveNow;
+  saveNow=function(){ noteHeavy146(); return _saveNow146.apply(null,arguments); };
+}catch(e){}
+
+/* ---------- pembungkus gambar: wilayah + anggaran + memanggang teriris ---------- */
+try{
+  var _drawBuilding146=drawBuilding;
+  drawBuilding=function(b,sx,sy){
+    try{
+      if(!b||typeof sx!=="number"||typeof sy!=="number")return _drawBuilding146(b,sx,sy);
+      /* jarak gambar sprite: viewport + margin kecil saja */
+      if(sx+b.w*TS<-72||sx>VWv+72||sy+b.h*TS<-96||sy>VHv+96){
+        if(spriteName146(b)){ REG146.culled++; return; }
+        return _drawBuilding146(b,sx,sy);
+      }
+      var name=spriteName146(b);
+      if(!name)return _drawBuilding146(b,sx,sy);
+      index146();
+      if(!b._reg146||houseOrn146(name)){ REG146.direct++; return _drawBuilding146(b,sx,sy); }
+      var camX=b.x*TS-sx, camY=b.y*TS-sy;
+      if(typeof lastCam!=="undefined"&&lastCam&&
+         (Math.abs(camX-lastCam.x)>2||Math.abs(camY-lastCam.y)>2)){
+        REG146.direct++; return _drawBuilding146(b,sx,sy); /* panggilan di luar loop dunia */
+      }
+      if(REG146.layerToken!==REG146.token){
+        REG146.layerToken=REG146.token;
+        REG146.layerComplete=layer146(camX,camY,_drawBuilding146);
+      }
+      if(REG146.layerComplete)return;
+      var entry=REG146.map[region146Key(b.x,b.y)];
+      if(entry&&entry.stamp===(REG146.stamp||curStamp146()))return;
+      REG146.direct++;
+      return _drawBuilding146(b,sx,sy);
+    }catch(e){
+      return _drawBuilding146(b,sx,sy);
+    }
+  };
+  var _drawWorld146=drawWorld, _lastFrameTs146=0;
+  drawWorld=function(){
+    REG146.token++;
+    REG146.stamp=curStamp146();
+    var t0=(typeof performance!=="undefined"&&performance.now)?performance.now():Date.now();
+    var r=_drawWorld146.apply(null,arguments);
+    var t1=(typeof performance!=="undefined"&&performance.now)?performance.now():Date.now();
+    var dt=_lastFrameTs146?t1-_lastFrameTs146:16.7;
+    _lastFrameTs146=t1;
+    try{
+      if(!(typeof suite52Allowed==="function"&&suite52Allowed()))
+        gov146Step(GOV146,dt,t1-t0,Date.now());
+    }catch(e){}
+    try{ processBake146(_drawBuilding146,t1-t0); }catch(e){}
+    return r;
+  };
+}catch(e){}
+
+window.__patch146={
+  gov:GOV146,reg:REG146,sched:SCH146,bmp:BMP146,
+  govStep:gov146Step,govSim:gov146Sim,fxLevel:fx146Level,
+  stampFor:stamp146For,curStamp:curStamp146,regionKey:region146Key,
+  layer:function(camX,camY){ REG146.stamp=curStamp146(); return layer146(camX,camY,_drawBuilding146); },
+  bakeNow:function(key){
+    index146();
+    return bake146(key,curStamp146(),_drawBuilding146);
+  },
+  processBake:function(){ return processBake146(_drawBuilding146,0); },
+  schedPlan:sched146Plan,schedule:schedule146,
+  forceLevel:function(lv){ GOV146.forced=lv; }
+};
+window.__p146Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST146.length,
+  gov:(function(){ var s=gov146Sim(); return s.up>=2&&s.down===0; })(),
+  region:typeof layer146==="function"&&typeof bake146==="function"&&
+    stamp146For("Semi",false,1.5,true,"")!==stamp146For("Dingin",false,1.5,true,"")&&
+    stamp146For("Semi",false,1.5,true,"")!==stamp146For("Semi",true,1.5,true,""),
+  sched:(function(){
+    var plan=sched146Plan([{kind:"presence",due:0},{kind:"profile",due:10},{kind:"plots",due:20}],70);
+    return plan.length===3&&plan[1].at-plan[0].at>=70&&plan[2].at-plan[1].at>=70;
+  })(),
+  gc:typeof _entsArr146!=="undefined"&&typeof FCOLS146!=="undefined"&&FCOLS146.length===5,
+  lite:typeof env142Lite==="function",
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 146 — uji offline (gerbang ganda PATCH 52): anggaran bingkai
+   disimulasikan (naik saat bingkai >24ms beruntun, pulih saat
+   longgar, efek non-esensial tergerbangi), pra-render wilayah benar
+   & cache terinvalidasi saat musim/cahaya berubah, tulis jaringan
+   terjadwal tidak menumpuk (jitter + jeda minimum + koalesi),
+   Mode Lite tetap prosedural, tapak/kolisi identik, regresi 56–145. */
+window.__patch146TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch146Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  function wait(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+  var prevS,prevFbOk,prevStarted,prevSheet,prevToast,prevVISQ,prevIsNight,prevSeason;
+  var prevImg142=ENV142.img,prevReady142=ENV142.ready,prevUser=ENV142.userOn;
+  var prevImg145=ENV145.img,prevReady145=ENV145.ready;
+  var prevForced=GOV146.forced, prevBypass=SCH146.suiteBypass;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevSheet=curSheet; prevToast=toast;
+       prevVISQ=(typeof VISQ!=="undefined")?VISQ:1; prevIsNight=isNight; prevSeason=seasonNow; }catch(e){}
+  function finish146(){
+    try{ S=prevS; fbOk=prevFbOk; started=prevStarted; curSheet=prevSheet; toast=prevToast;
+         if(typeof VISQ!=="undefined")VISQ=prevVISQ;
+         isNight=prevIsNight; seasonNow=prevSeason;
+         ENV142.img=prevImg142; ENV142.ready=prevReady142; ENV142.userOn=prevUser;
+         ENV145.img=prevImg145; ENV145.ready=prevReady145;
+         GOV146.forced=prevForced; SCH146.suiteBypass=prevBypass;
+         closeSheet(); }catch(e){}
+    window.__patch146Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 146 (Bedah Putus-Putus): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  return (async function(){
+    try{
+      toast=function(){};
+      try{ fbOk=false; }catch(e){}
+      started=true;
+      ck("versi-146",PATCH_VER===146);
+      ck("catatan-maks-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST146&&PATCH_NOTES_LATEST146.length===2);
+      ck("label-versi-2-patch-146",typeof labelVersi122==="function"&&labelVersi122()==="Versi 2 · Patch 146");
+
+      /* ---------- (3) anggaran bingkai disimulasikan ---------- */
+      var sim=gov146Sim();
+      ck("anggaran-naik-saat-berat",sim.up>=2);
+      ck("anggaran-pulih-saat-longgar",sim.down===0);
+      var st146={level:0,emaDraw:8,over:0,under:0,lastChange:0,frames:0,stepsUp:0,stepsDown:0};
+      var now146=500000,i;
+      for(i=0;i<10;i++){ now146+=16; gov146Step(st146,16,10,now146); }
+      ck("bingkai-ringan-tidak-naik-level",st146.level===0);
+      /* efek non-esensial tergerbangi di level paksa 3, penuh di level 0 */
+      var gParts146=(typeof window!=="undefined"&&window.parts)?window.parts:null;
+      var partsBefore=gParts146?gParts146.length:0;
+      GOV146.forced=0;
+      burst(0,0,20,"#ffffff",0);
+      var full146=gParts146?gParts146.length-partsBefore:0;
+      if(gParts146)gParts146.length=partsBefore;
+      GOV146.forced=3;
+      burst(0,0,20,"#ffffff",0);
+      var cut146=gParts146?gParts146.length-partsBefore:0;
+      if(gParts146)gParts146.length=partsBefore;
+      GOV146.forced=prevForced;
+      ck("partikel-dikurangi-saat-anggaran-lewat",full146>=15&&cut146>0&&cut146<full146/2);
+
+      /* ---------- (1) pra-render wilayah + invalidasi musim/cahaya ---------- */
+      var tapakSebelum=JSON.stringify(BUILDINGS.map(function(b){
+        return [b.x,b.y,b.w,b.h,b.kind,b.door?b.door.x+","+b.door.y:""]; }));
+      var fake142=document.createElement("canvas"); fake142.width=2048; fake142.height=1643;
+      var fg142=fake142.getContext("2d"); fg142.fillStyle="#8a5a2b"; fg142.fillRect(0,0,2048,1643);
+      var fake145=document.createElement("canvas"); fake145.width=2048; fake145.height=1462;
+      var fg145=fake145.getContext("2d"); fg145.fillStyle="#7a4a2b"; fg145.fillRect(0,0,2048,1462);
+      ENV142.img=fake142; ENV142.ready=true; ENV142.userOn=true;
+      ENV145.img=fake145; ENV145.ready=true;
+      if(typeof VISQ!=="undefined")VISQ=1;
+      seasonNow=function(){ return "Semi"; };
+      isNight=function(){ return false; };
+      var balai146=null;
+      for(i=0;i<BUILDINGS.length;i++){
+        if(BUILDINGS[i].kind==="balai"&&Math.abs(BUILDINGS[i].x-SX)<44&&Math.abs(BUILDINGS[i].y-SY)<34){ balai146=BUILDINGS[i]; break; }
+      }
+      ck("bangunan-sprite-desa-awal-ada",!!balai146&&spriteName146(balai146)==="balai");
+      var key146=region146Key(balai146.x,balai146.y);
+      var bakesBefore=REG146.bakes;
+      var entry146=window.__patch146.bakeNow(key146);
+      ck("wilayah-terpanggang",!!entry146&&REG146.bakes===bakesBefore+1&&entry146.cv.width>200);
+      var alpha146=0;
+      try{
+        var id146=entry146.g.getImageData(0,0,entry146.cv.width,entry146.cv.height).data;
+        for(i=3;i<id146.length;i+=997)alpha146+=id146[i];
+      }catch(e){ alpha146=-1; }
+      ck("kanvas-wilayah-berisi-sprite",alpha146>0);
+      var stampSiang=curStamp146();
+      ck("cap-wilayah-siang",entry146.stamp===stampSiang);
+      /* lapisan wilayah tergambar dari cache (bukan atlas per bingkai) */
+      REG146.token++;
+      var drawsBefore=REG146.draws;
+      var complete146=window.__patch146.layer(balai146.x*TS-100,balai146.y*TS-100);
+      ck("lapisan-wilayah-dari-cache",REG146.draws>drawsBefore);
+      /* musim berubah -> cap berubah -> entri basi, memanggang ulang */
+      seasonNow=function(){ return "Dingin"; };
+      var stampDingin=curStamp146();
+      ck("invalidasi-musim",stampDingin!==stampSiang&&entry146.stamp!==stampDingin);
+      var entryDingin=window.__patch146.bakeNow(key146);
+      ck("panggang-ulang-musim-dingin",entryDingin.stamp===stampDingin);
+      /* cahaya berubah -> cap berubah lagi */
+      isNight=function(){ return true; };
+      var stampMalam=curStamp146();
+      ck("invalidasi-cahaya-malam",stampMalam!==stampDingin);
+      window.__patch146.bakeNow(key146);
+      ck("panggang-ulang-malam",REG146.map[key146].stamp===stampMalam);
+      isNight=function(){ return false; };
+      seasonNow=function(){ return "Semi"; };
+      /* jarak gambar sprite dibatasi viewport + margin */
+      var culledBefore=REG146.culled;
+      drawBuilding(balai146,-6000,-6000);
+      ck("sprite-jauh-diculling",REG146.culled===culledBefore+1);
+      /* cache bitmap lapak/gerbang: panggilan kedua = hit */
+      var hitsBefore=BMP146.hits;
+      env142Draw("stall_makanan",200,300,142,116);
+      env142Draw("stall_makanan",200,300,142,116);
+      ck("cache-bitmap-sprite-hit",BMP146.hits>hitsBefore);
+
+      /* Mode Lite/Hemat: sprite mati, wilayah tidak dipakai */
+      if(typeof VISQ!=="undefined")VISQ=0;
+      ck("lite-sprite-mati",env142On()===false&&env145On()===false);
+      var layerDrawsLite=REG146.draws;
+      drawBuilding(balai146,140,170);
+      ck("lite-tanpa-lapisan-wilayah",REG146.draws===layerDrawsLite);
+      if(typeof VISQ!=="undefined")VISQ=1;
+
+      /* tapak/kolisi identik sesudah semua gambar */
+      var tapakSesudah=JSON.stringify(BUILDINGS.map(function(b){
+        return [b.x,b.y,b.w,b.h,b.kind,b.door?b.door.x+","+b.door.y:""]; }));
+      ck("tapak-identik",tapakSebelum===tapakSesudah);
+
+      /* ---------- (2) tulis terjadwal tidak menumpuk ---------- */
+      var plan146=sched146Plan([{kind:"presence",due:0},{kind:"profile",due:5},{kind:"plots",due:9}],70);
+      ck("rencana-tulis-berjeda",plan146[1].at-plan146[0].at>=70&&plan146[2].at-plan146[1].at>=70);
+      SCH146.suiteBypass=false;
+      SCH146.rng=function(){ return 0; };
+      var ranBefore=SCH146.stats.ran, coalBefore=SCH146.stats.coalesced;
+      presenceWrite(false);
+      presenceWrite(false);
+      presenceWrite(false);
+      profileWrite(false);
+      attachPlots();
+      ck("tulis-terkoalesi-tidak-seketika",SCH146.stats.ran===ranBefore&&SCH146.stats.coalesced>=coalBefore+2);
+      await wait(1400);
+      var tPres=SCH146.slots.presence.lastRunAt;
+      var tProf=SCH146.slots.profile.lastRunAt;
+      var tPlot=SCH146.slots.plots.lastRunAt;
+      ck("tulis-terjadwal-jalan-semua",SCH146.stats.ran>=ranBefore+3&&tPres>0&&tProf>0&&tPlot>0);
+      var gaps146=[Math.abs(tProf-tPres),Math.abs(tPlot-tPres),Math.abs(tPlot-tProf)];
+      ck("tulis-tidak-dua-sebingkai",Math.min.apply(null,gaps146)>=55);
+      SCH146.rng=Math.random;
+      SCH146.suiteBypass=prevBypass;
+
+      /* ---------- (4) buffer pakai-ulang ---------- */
+      ck("pool-entitas-ada",typeof _entsArr146!=="undefined"&&Array.isArray(_entsArr146));
+      ck("palet-konstan",typeof FCOLS146!=="undefined"&&FCOLS146.length===5&&
+        typeof PAL146!=="undefined"&&!!PAL146.grass&&!!PAL146.dingin);
+
+      /* regresi 56–145 */
+      if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+      ck("regresi-145-sprite2",!!window.__p145Proof&&window.__p145Proof.ver===145&&window.__p145Proof.sprites===18);
+      ck("regresi-144-warteg-prasmanan",!!window.__p144Proof&&window.__p144Proof.ver===144&&window.__p144Proof.comps===true);
+      ck("regresi-143-keturunan",!!window.__p143Proof&&window.__p143Proof.ver===143&&window.__p143Proof.maxKids===3);
+      ck("regresi-142-sprite",!!window.__p142Proof&&window.__p142Proof.ver===142&&window.__p142Proof.sprites===21);
+      ck("regresi-141-kontes-panen",!!window.__p141Proof&&window.__p141Proof.ver===141&&window.__p141Proof.schedule===true);
+      ck("regresi-140-kota-satelit",!!window.__p140Proof&&window.__p140Proof.ver===140&&window.__p140Proof.tiers===true);
+      ck("regresi-139-kasus-misteri",!!window.__p139Proof&&window.__p139Proof.ver===139&&window.__p139Proof.cases>=6);
+      ck("regresi-138-upeti-offline",!!window.__p138Proof&&window.__p138Proof.ver===138&&window.__p138Proof.capHours===8);
+      ck("regresi-137-empang-serius",!!window.__p137Proof&&window.__p137Proof.ver===137&&window.__p137Proof.species===4);
+      ck("regresi-136-perang-serikat",!!window.__p136Proof&&window.__p136Proof.ver===136&&window.__p136Proof.schedule===true);
+      ck("regresi-135-denah",!!window.__p135Proof&&window.__p135Proof.ver===135&&window.__p135Proof.walls===true);
+      ck("regresi-134-warung-kelontong",!!window.__p134Proof&&window.__p134Proof.ver===134&&window.__p134Proof.cats===true);
+      ck("regresi-133-pasar-malam",!!window.__p133Proof&&window.__p133Proof.ver===133&&window.__p133Proof.warung===true);
+      ck("bukti-146-rampung",!!window.__p146Proof&&window.__p146Proof.ver===146&&
+        window.__p146Proof.gov===true&&window.__p146Proof.region===true&&
+        window.__p146Proof.sched===true&&window.__p146Proof.gc===true);
+      return finish146();
+    }catch(err){
+      parts.push("error:"+(err&&err.message)); ok=false;
+      try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
+      return finish146();
+    }
+  })();
 };
 </script>
 
