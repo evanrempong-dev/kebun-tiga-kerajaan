@@ -6568,6 +6568,7 @@ var RTDB_RULES=[
 '      "$cyc": { ".write": true }',
 '    },',
 '    "announcements": { ".read": true, "latest": { ".write": true } },',
+'    "adminEvent125": { ".read": true, ".write": true },',
 '    "adminInbox": { "$pid": { ".read": true, ".write": true } },',
 '    "shopOrders": { "$kode": { ".read": true, ".write": true } },',
 '    "radioRequests": { "$id": { ".read": true, ".write": true } },',
@@ -60222,6 +60223,430 @@ window.__patch124TestRun=function(){
   try{ curNpc=npcBak; }catch(e){}
   fbOk=fbBak; started=stBak; curSheet=sheetBak;
   try{ closeSheet(); }catch(e){}
+  var pass=parts.every(function(x){ return x.pass; });
+  return {pass:pass,parts:parts};
+};
+</script>
+<script>
+/* ============================================================
+   PATCH 125 — KIT ACARA ADMIN ("admin abuse" pemilik, live)
+   Sisi GAME saja: membaca node RTDB `adminEvent125` yang
+   ditulis Panel Admin, lalu mengeksekusi di layar tiap pemain.
+   Game TIDAK PERNAH menulis node ini. Satu-satunya tulisan
+   save dari acara = hadiah hujan koin yang sah (+ catatan
+   klaimnya di S.g100.ev125claims, ikut snapshot save biasa).
+
+   SKEMA NODE (untuk Panel Admin — semua waktu epoch ms server;
+   epoch detik juga diterima & dinormalkan):
+   adminEvent125: {
+     active: true,                       // false = semua mati
+     banner: {id:"acara1", title:"🎉 ADMIN ABUSE!",
+              text:"Kumpul di plaza!", until: 1733400000000},
+     buffs: { panen2x:  {until: ...},    // hasil panen ×2
+              jualMahal:{until: ...} },  // harga jual pasar +50%
+     rain:  {id:"hujan1", amount:500, until: ...},
+     invite:{id:"kumpul1", text:"Semua ke plaza!", until: ...}
+   }
+   - banner.until boleh kosong = tampil selama node ada.
+   - buff WAJIB until di masa depan; menyalakan buff yang sama
+     lagi cukup menulis until lebih jauh (memperpanjang waktu,
+     efek TIDAK berlipat). Buff mati sendiri tepat saat until.
+   - rain: pemain yang berada di plaza Desa Awal selama hujan
+     (sebelum until) menerima `amount` koin SEKALI per rain.id;
+     klaim tercatat per pemain di save, keluar-masuk plaza /
+     relog tidak bisa memanen ulang pemicuan yang sama.
+   - invite: tawaran tombol "Ke Plaza" (teleport GRATIS lewat
+     doTeleport → penjaga tujuan PATCH 99); boleh ditolak,
+     tidak ada teleport paksa. id baru = tawaran tampil lagi.
+   - Node kosong/rusak/bentuk asing = diam saja, tanpa error.
+   Alias yang juga diterima: pengumuman, buff (tunggal/array),
+   coinRain/hujanKoin, panggil/plazaInvite/undangan.
+   ============================================================ */
+PATCH_VER=125;
+PATCH_SUBTITLE="Kit Acara Admin — Banner, Buff & Hujan Koin";
+PATCH_NOTES_LATEST125=[
+ "🎉 <b>Kit Acara Admin!</b> Saat pemilik mengadakan acara, banner meriah tampil di layarmu, buff global menyala (🌾 panen ×2 · 💰 harga jual pasar +50%) lengkap dengan hitung mundur, dan hujan koin bisa turun di Plaza Desa Awal.",
+ "🪙 Berdirilah di plaza saat hujan koin turun untuk menerima hadiahnya (sekali per pemicuan). Undangan kumpul ke plaza juga bisa muncul — teleportnya gratis dan boleh kamu tolak."
+];
+PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST125; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST125);
+try{ SYS_GUIDE.push({icon:"🎉",title:"Kit Acara Admin (PATCH 125)",where:"Otomatis di layar semua pemain saat pemilik menyalakan acara dari Panel Admin.",how:"Banner acara tampil di bagian atas layar selama acara aktif. Buff global 🌾 Panen ×2 (hasil panen berlipat dua, termasuk panen massal) dan 💰 Jual Mahal (harga jual ke pasar +50%) tampil sebagai chip di kiri atas dengan sisa waktu, lalu mati sendiri saat waktunya habis. Hujan koin di Plaza Desa Awal memberi hadiah koin sekali per pemicuan kepada pemain yang berada di plaza selama hujan berlangsung. Undangan kumpul menawarkan tombol Ke Plaza (teleport gratis, tujuan dijaga penjaga teleport) — kamu bebas menolaknya.",req:"Tidak ada syarat — cukup sedang bermain saat acara berlangsung.",goto:"setel"}); }catch(e){}
+try{ var bv125=document.getElementById("bootVer122"); if(bv125&&typeof labelVersi122==="function")bv125.textContent=labelVersi122(); }catch(e){}
+
+var EV125={banner:null,buffs:{},rain:null,invite:null,offset:0,attached:false,offsetAttached:false,
+  dismissedInvite:"",renderKey:"",stats:{applies:0,claims:0,teleports:0,dismissals:0}};
+window.__ev125=EV125;
+function ev125Now(){ return Date.now()+(EV125.offset||0); }
+function ev125Until(v){
+  if(v&&typeof v==="object")v=(v.until!==undefined?v.until:(v.end!==undefined?v.end:v.sampai));
+  var n=+v;
+  if(!isFinite(n)||n<=0)return 0;
+  if(n<100000000000)n*=1000; /* epoch detik → ms */
+  return n;
+}
+function ev125Str(v,max){ return (typeof v==="string")?v.slice(0,max||160):""; }
+function ev125Id(v,fallback){ var s=(v===undefined||v===null)?"":String(v).slice(0,80); return s||fallback; }
+var EV125_BUFFS={panen2x:{icon:"🌾",label:"Panen ×2"},jualMahal:{icon:"💰",label:"Jual Mahal +50%"}};
+function ev125Norm(raw){
+  var out={banner:null,buffs:{},rain:null,invite:null};
+  if(!raw||typeof raw!=="object"||Array.isArray(raw))return out;
+  if(raw.active===false||raw.aktif===false)return out;
+  /* (1) banner */
+  var b=(raw.banner!==undefined?raw.banner:raw.pengumuman);
+  if(typeof b==="string"&&b)out.banner={id:"",title:"🎉 ACARA ADMIN",text:ev125Str(b,220),until:0};
+  else if(b&&typeof b==="object"&&b.active!==false){
+    var bt=ev125Str(b.title||b.judul,90), bx=ev125Str(b.text||b.teks||b.isi,220);
+    if(bt||bx)out.banner={id:ev125Id(b.id,""),title:bt||"🎉 ACARA ADMIN",text:bx,until:ev125Until(b)};
+  }
+  /* (2) buff global: map / array / tunggal / field langsung */
+  function addBuff(type,val){
+    if(!EV125_BUFFS[type])return;
+    var u=ev125Until(val);
+    if(u>0&&(!out.buffs[type]||u>out.buffs[type]))out.buffs[type]=u; /* tumpukan = until terjauh, efek tetap satu */
+  }
+  var bs=(raw.buffs!==undefined?raw.buffs:raw.buff);
+  if(Array.isArray(bs))bs.forEach(function(e){ if(e&&typeof e==="object")addBuff(e.type||e.jenis,e); });
+  else if(bs&&typeof bs==="object"){
+    if(bs.type||bs.jenis)addBuff(bs.type||bs.jenis,bs);
+    else for(var k in bs)addBuff(k,bs[k]);
+  }
+  addBuff("panen2x",raw.panen2x); addBuff("jualMahal",raw.jualMahal);
+  /* (3) hujan koin plaza */
+  var r=(raw.rain!==undefined?raw.rain:(raw.coinRain!==undefined?raw.coinRain:(raw.hujanKoin!==undefined?raw.hujanKoin:raw.hujan)));
+  if(r&&typeof r==="object"&&r.active!==false){
+    var amt=Math.floor(+r.amount||+r.jumlah||0), ru=ev125Until(r);
+    if(!ru&&r.startedAt&&(r.duration||r.durasi))ru=ev125Until(r.startedAt)+Math.max(0,+(r.duration||r.durasi))*1000;
+    if(amt>0&&ru>0)out.rain={id:ev125Id(r.id,"hujan-"+ru+"-"+amt),amount:Math.min(amt,1000000),until:ru};
+  }
+  /* (4) undangan kumpul ke plaza */
+  var iv=(raw.invite!==undefined?raw.invite:(raw.panggil!==undefined?raw.panggil:(raw.plazaInvite!==undefined?raw.plazaInvite:raw.undangan)));
+  if(iv===true)out.invite={id:"kumpul",text:"",until:0};
+  else if(iv&&typeof iv==="object"&&iv.active!==false)
+    out.invite={id:ev125Id(iv.id,"kumpul-"+ev125Until(iv)),text:ev125Str(iv.text||iv.teks,160),until:ev125Until(iv)};
+  return out;
+}
+function ev125BuffActive(type){ return (EV125.buffs[type]||0)>ev125Now(); }
+function ev125InPlaza(){
+  if(typeof S==="undefined"||!S||S.inDun||S.inHome||S.inScene||S.inAula)return false;
+  var p=(typeof PLAZAS!=="undefined"&&PLAZAS[0])?PLAZAS[0]:{x0:SX-7,y0:SY-5,x1:SX+8,y1:SY+5};
+  var tx=Math.floor(S.x/TS), ty=Math.floor((S.y+6)/TS);
+  return tx>=p.x0&&tx<=p.x1&&ty>=p.y0&&ty<=p.y1;
+}
+/* ---------- elemen layar (dibuat sekali, dipakai ulang) ---------- */
+var EV125_EL=null;
+function ev125Els(){
+  if(EV125_EL)return EV125_EL;
+  try{
+    var st=document.getElementById("style125");
+    if(!st){ st=document.createElement("style"); st.id="style125";
+      st.textContent="@keyframes ev125shine{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}"
+        +"@media (prefers-reduced-motion:reduce){#ev125Banner{animation:none!important}}";
+      document.head.appendChild(st); }
+    var host=document.getElementById("stage")||document.body;
+    var banner=document.createElement("div"); banner.id="ev125Banner";
+    banner.style.cssText="display:none;position:absolute;top:calc(8px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:11;width:min(94vw,600px);box-sizing:border-box;text-align:center;pointer-events:none;"
+      +"background:linear-gradient(110deg,#8f1d1d,#c0392b 30%,#b8860b 55%,#c0392b 80%,#8f1d1d);background-size:220% 100%;animation:ev125shine 5s ease infinite;"
+      +"border:3px solid #ffd94d;border-radius:16px;box-shadow:0 8px 26px rgba(0,0,0,.45);padding:10px 16px;color:#fff8e1";
+    var bt=document.createElement("div"); bt.id="ev125BannerTitle";
+    bt.style.cssText="font-size:clamp(17px,4.6vw,24px);font-weight:900;letter-spacing:.4px;line-height:1.2;text-shadow:0 2px 4px rgba(0,0,0,.5)";
+    var bx=document.createElement("div"); bx.id="ev125BannerText";
+    bx.style.cssText="font-size:clamp(12.5px,3.4vw,15px);font-weight:700;line-height:1.4;margin-top:2px;text-shadow:0 1px 3px rgba(0,0,0,.5)";
+    banner.appendChild(bt); banner.appendChild(bx); host.appendChild(banner);
+    var buffs=document.createElement("div"); buffs.id="ev125Buffs";
+    buffs.style.cssText="display:none;position:absolute;top:calc(8px + env(safe-area-inset-top));left:8px;z-index:11;pointer-events:none;flex-direction:column;gap:5px;align-items:flex-start";
+    host.appendChild(buffs);
+    var invite=document.createElement("div"); invite.id="ev125Invite";
+    invite.style.cssText="display:none;position:absolute;left:50%;transform:translateX(-50%);bottom:calc(118px + env(safe-area-inset-bottom));z-index:11;width:min(92vw,440px);box-sizing:border-box;"
+      +"background:#fff8e1;border:3px solid #b8860b;border-radius:16px;box-shadow:0 8px 26px rgba(0,0,0,.45);padding:12px 14px;text-align:center;color:#4a3205";
+    var it=document.createElement("div"); it.id="ev125InviteText";
+    it.style.cssText="font-size:14.5px;font-weight:800;line-height:1.4";
+    var row=document.createElement("div");
+    row.style.cssText="display:flex;gap:8px;justify-content:center;margin-top:10px;flex-wrap:wrap";
+    var go=document.createElement("button"); go.id="ev125Go"; go.type="button"; go.textContent="🏛️ Ke Plaza (gratis)";
+    go.style.cssText="font:inherit;font-weight:900;font-size:14.5px;padding:10px 18px;border-radius:12px;border:2px solid #7a5a10;background:#2e7d6b;color:#fff;cursor:pointer";
+    var no=document.createElement("button"); no.id="ev125No"; no.type="button"; no.textContent="Nanti saja";
+    no.style.cssText="font:inherit;font-weight:800;font-size:14.5px;padding:10px 16px;border-radius:12px;border:2px solid #b8a888;background:#fffdf4;color:#6b543a;cursor:pointer";
+    go.addEventListener("click",function(){ ev125GoPlaza(); });
+    no.addEventListener("click",function(){
+      if(EV125.invite)EV125.dismissedInvite=EV125.invite.id;
+      EV125.stats.dismissals++; EV125.renderKey=""; ev125Render();
+    });
+    row.appendChild(go); row.appendChild(no);
+    invite.appendChild(it); invite.appendChild(row); host.appendChild(invite);
+    EV125_EL={banner:banner,bt:bt,bx:bx,buffs:buffs,invite:invite,it:it,go:go,no:no};
+  }catch(e){ EV125_EL=null; }
+  return EV125_EL;
+}
+function ev125FmtLeft(ms){
+  var s=Math.max(0,Math.ceil(ms/1000)), h=Math.floor(s/3600), m=Math.floor((s%3600)/60), d=s%60;
+  function p2(n){ return (n<10?"0":"")+n; }
+  return h>0?(h+":"+p2(m)+":"+p2(d)):(m+":"+p2(d));
+}
+function ev125Render(){
+  var el=ev125Els(); if(!el)return;
+  var now=ev125Now(), inGame=(typeof started!=="undefined"&&started&&typeof S!=="undefined"&&S&&S.name);
+  /* banner */
+  var b=EV125.banner, bOn=!!(inGame&&b&&(!b.until||b.until>now));
+  var key=(bOn?("B"+b.title+"|"+b.text):"");
+  var chips=[];
+  for(var t in EV125_BUFFS)if(ev125BuffActive(t))chips.push(t);
+  key+="|"+chips.map(function(t){ return t+":"+Math.ceil((EV125.buffs[t]-now)/1000); }).join(",");
+  var iv=EV125.invite;
+  var ivOn=!!(inGame&&iv&&(!iv.until||iv.until>now)&&EV125.dismissedInvite!==iv.id
+    &&!(typeof S!=="undefined"&&S&&S.inDun)&&!ev125InPlaza());
+  key+="|"+(ivOn?("I"+iv.id+"|"+iv.text):"");
+  if(key===EV125.renderKey)return; /* tak berubah: jangan sentuh DOM (anti-lag) */
+  EV125.renderKey=key;
+  el.banner.style.display=bOn?"block":"none";
+  if(bOn){ el.bt.textContent=b.title; el.bx.textContent=b.text; el.bx.style.display=b.text?"block":"none"; }
+  try{ var ann=document.getElementById("annBanner");
+    if(ann)ann.style.marginTop=bOn?((el.banner.offsetHeight||70)+10)+"px":""; }catch(e){}
+  el.buffs.style.display=(inGame&&chips.length)?"flex":"none";
+  el.buffs.innerHTML="";
+  chips.forEach(function(t){
+    var c=document.createElement("div");
+    c.style.cssText="background:rgba(58,42,18,.88);border:2px solid #ffd94d;border-radius:999px;color:#ffeec2;"
+      +"font-size:12.5px;font-weight:900;padding:4px 11px;box-shadow:0 3px 10px rgba(0,0,0,.35);white-space:nowrap";
+    c.textContent=EV125_BUFFS[t].icon+" "+EV125_BUFFS[t].label+" · "+ev125FmtLeft(EV125.buffs[t]-now);
+    el.buffs.appendChild(c);
+  });
+  el.invite.style.display=ivOn?"block":"none";
+  if(ivOn)el.it.textContent="📣 "+(iv.text||"Admin mengundang semua pemain kumpul di Plaza Desa Awal!");
+}
+function ev125GoPlaza(){
+  EV125.stats.teleports++;
+  if(EV125.invite)EV125.dismissedInvite=EV125.invite.id;
+  EV125.renderKey=""; ev125Render();
+  /* gratis + always: tanpa biaya & tanpa syarat kabut; tujuan tetap
+     melewati penjaga PATCH 99 di dalam doTeleport. home:true =
+     Desa Awal kampung halaman semua pemain, jadi undangan admin
+     mendarat DI plaza (bukan dialihkan ke luar gerbang PATCH 85
+     seperti teleport antar-kota biasa). */
+  doTeleport({id:"plaza125",icon:"🏛️",name:"Plaza Desa Awal",x:SX+2,y:SY+1,free:true,always:true,home:true});
+}
+/* ---------- hujan koin: klaim sekali per pemicuan ---------- */
+function ev125RainCheck(){
+  var r=EV125.rain;
+  if(!r||r.until<=ev125Now())return false;
+  if(typeof started==="undefined"||!started||typeof S==="undefined"||!S||!S.name)return false;
+  if(!ev125InPlaza())return false;
+  if(!S.g100||typeof S.g100!=="object")S.g100={};
+  if(!S.g100.ev125claims||typeof S.g100.ev125claims!=="object"||Array.isArray(S.g100.ev125claims))S.g100.ev125claims={};
+  var claims=S.g100.ev125claims;
+  if(claims[r.id])return false; /* sudah klaim pemicuan ini: idempoten */
+  claims[r.id]=ev125Now();
+  var keys=Object.keys(claims);
+  if(keys.length>40){ keys.sort(function(a,b2){ return (claims[a]||0)-(claims[b2]||0); });
+    for(var i=0;i<keys.length-40;i++)delete claims[keys[i]]; }
+  S.coins=(S.coins||0)+r.amount;
+  if(S.stats)S.stats.earned=(S.stats.earned||0)+r.amount;
+  EV125.stats.claims++;
+  try{ sfx("coin"); }catch(e){}
+  try{ burst(S.x,S.y-24,18,"#ffd94d",0.05); addFloat(S.x,S.y-58,"🌧️🪙 +"+r.amount,"#ffd94d"); }catch(e){}
+  toast("🌧️🪙 HUJAN KOIN DI PLAZA! Kamu menerima +"+r.amount+" 🪙 dari acara admin!",4600);
+  try{ refreshHud(); }catch(e){}
+  queueSave();
+  try{ saveNow(); }catch(e){} /* catatan klaim segera menempel di server */
+  return true;
+}
+function ev125RainFx(){
+  var r=EV125.rain;
+  if(!r||r.until<=ev125Now()||typeof started==="undefined"||!started||typeof S==="undefined"||!S)return;
+  var tx=Math.floor(S.x/TS), ty=Math.floor((S.y+6)/TS);
+  if(Math.abs(tx-SX)>17||Math.abs(ty-SY)>14)return; /* hanya yang dekat plaza yang melihatnya */
+  try{
+    var px=(SX-6+Math.random()*14)*TS, py=(SY-4+Math.random()*9)*TS;
+    burst(px,py,5,"#ffd94d",0.09);
+    if(Math.random()<0.4)addFloat(px,py-16,"🪙","#ffd94d");
+  }catch(e){}
+}
+/* ---------- terapkan node + dengarkan RTDB (baca saja) ---------- */
+function ev125Apply(raw){
+  var n=ev125Norm(raw);
+  EV125.banner=n.banner; EV125.buffs=n.buffs; EV125.rain=n.rain; EV125.invite=n.invite;
+  EV125.stats.applies++; EV125.renderKey="";
+  ev125Render(); ev125RainCheck();
+  return n;
+}
+function ev125Attach(){
+  if(typeof fbOk==="undefined"||!fbOk||typeof db==="undefined"||!db)return;
+  if(!EV125.attached){
+    try{
+      db.ref("adminEvent125").on("value",function(snap){ ev125Apply(snap?snap.val():null); },function(){});
+      EV125.attached=true;
+    }catch(e){}
+  }
+  if(!EV125.offsetAttached){
+    try{
+      db.ref(".info/serverTimeOffset").on("value",function(snap){
+        var v=snap?snap.val():0; EV125.offset=(typeof v==="number"&&isFinite(v))?v:0; EV125.renderKey="";
+      },function(){});
+      EV125.offsetAttached=true;
+    }catch(e){}
+  }
+}
+function ev125Tick(){ ev125Attach(); ev125Render(); ev125RainCheck(); ev125RainFx(); }
+try{ setInterval(ev125Tick,500); }catch(e){}
+window.__ev125Apply=ev125Apply; window.__ev125Norm=ev125Norm;
+window.__ev125BuffActive=ev125BuffActive; window.__ev125Tick=ev125Tick;
+/* ---------- efek buff: jual mahal & panen ×2 ---------- */
+try{
+  var _sellMult125=sellMult;
+  sellMult=function(){ var m=_sellMult125(); if(ev125BuffActive("jualMahal"))m*=1.5; return m; };
+}catch(e){}
+try{
+  var _doHarvest125=doHarvest;
+  doHarvest=function(p){
+    var id=p?p.crop:null, h0=(typeof S!=="undefined"&&S&&S.stats)?(S.stats.harvest||0):0;
+    var on=ev125BuffActive("panen2x"), before={};
+    if(on&&typeof S!=="undefined"&&S&&S.bag)for(var k0 in S.bag)before[k0]=S.bag[k0];
+    var r=_doHarvest125.apply(null,arguments);
+    try{
+      if(on&&id&&S&&S.stats&&(S.stats.harvest||0)>h0){
+        /* hasil dasar berlipat dua: +1 lagi, mengikuti varian kualitas
+           yang benar-benar masuk tas (biasa/Perak/Emas) */
+        var bestId=id, bestD=0;
+        for(var k in S.bag){ var d=(S.bag[k]||0)-(before[k]||0); if(d>bestD){ bestD=d; bestId=k; } }
+        addBag(bestId,1);
+        addFloat(S.x,S.y-44,"🎉🌾 Panen ×2 +1","#ffeec2");
+        queueSave();
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+try{
+  if(typeof p36MassHarvest==="function"){
+    var _massHarvest125=p36MassHarvest;
+    p36MassHarvest=function(){
+      var before={}, on=ev125BuffActive("panen2x");
+      if(on&&typeof S!=="undefined"&&S&&S.bag)for(var k in S.bag)before[k]=S.bag[k];
+      var done=_massHarvest125.apply(null,arguments);
+      try{
+        if(on&&done>0&&S&&S.bag){
+          for(var id in S.bag){ var d=(S.bag[id]||0)-(before[id]||0); if(d>0)addBag(id,d); }
+          addFloat(S.x,S.y-44,"🎉🌾 Panen ×2!","#ffeec2");
+          queueSave();
+        }
+      }catch(e){}
+      return done;
+    };
+  }
+}catch(e){}
+window.__p125Proof={
+  ver:PATCH_VER,
+  banner:typeof ev125Norm==="function"&&typeof ev125Render==="function",
+  buffs:typeof ev125BuffActive==="function"&&String(sellMult).indexOf("jualMahal")>=0&&String(doHarvest).indexOf("panen2x")>=0,
+  rain:typeof ev125RainCheck==="function"&&typeof ev125InPlaza==="function",
+  invite:typeof ev125GoPlaza==="function",
+  notes:PATCH_NOTES_LATEST125.length<=2
+};
+</script>
+<script>
+"use strict";
+/* PATCH 125 — uji offline (gerbang ganda PATCH 52, fbOk dipaksa
+   mati: node fixture diterapkan langsung, TIDAK menyentuh
+   Firebase produksi): banner tampil/hilang, buff menyala,
+   memanjang tanpa berlipat & mati pada waktunya, hujan koin
+   klaim tepat sekali per pemicuan, undangan plaza muncul,
+   ditolak & teleport gratis sah; node rusak aman; regresi. */
+window.__patch125TestRun=async function(){
+  if(!suite52Allowed())return {pass:false,reason:"dev gate"};
+  var parts=[]; function ck(n,c){ parts.push({name:n,pass:!!c}); }
+  function wait(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+  var fbBak=fbOk, stBak=started, sBak=null, offBak=EV125.offset, disBak=EV125.dismissedInvite;
+  try{ sBak=S?JSON.stringify(S):null; }catch(e){}
+  fbOk=false;
+  try{
+    ck("versi-125",PATCH_VER===125);
+    ck("catatan-maks-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST125&&PATCH_NOTES_LATEST125.length>=1&&PATCH_NOTES_LATEST125.length<=2);
+    ck("label-versi-2-patch-125",typeof labelVersi122==="function"&&labelVersi122()==="Versi 2 · Patch 125");
+    S=defaultState(); S.name="Petani Uji125"; S.faction="Wei"; S._loaded=true;
+    S.coins=1000; S.energy=100; S.bag={}; started=true;
+    var now=Date.now();
+    /* node kosong/rusak: aman, semua mati */
+    var threw=false;
+    try{ ev125Apply(null); ev125Apply("rusak"); ev125Apply([1,2]);
+      ev125Apply({banner:123,buffs:{panen2x:"abc",asing:{until:now+60000}},rain:{amount:-5,until:now+60000},invite:42});
+      ev125Apply({active:false,banner:{title:"X",text:"Y"}});
+    }catch(e){ threw=true; }
+    ck("node-rusak-aman",!threw&&!EV125.banner&&!EV125.rain&&!EV125.invite&&!ev125BuffActive("panen2x"));
+    var el=ev125Els();
+    ck("elemen-ada",!!el&&!!el.banner&&!!el.buffs&&!!el.invite);
+    /* (1) banner tampil lalu hilang saat berakhir/dimatikan */
+    ev125Apply({banner:{id:"uji1",title:"🎉 ADMIN ABUSE!",text:"Kumpul di plaza!",until:now+60000}});
+    ck("banner-tampil",el.banner.style.display==="block"&&el.bt.textContent.indexOf("ADMIN ABUSE")>=0&&el.bx.textContent.indexOf("plaza")>=0);
+    ev125Apply({banner:{id:"uji1",title:"🎉 ADMIN ABUSE!",text:"Kumpul di plaza!",until:now-1000}});
+    ck("banner-hilang-saat-berakhir",el.banner.style.display==="none");
+    ev125Apply({banner:{title:"Tanpa Batas",text:"tetap tampil"}});
+    ck("banner-tanpa-until-tampil",el.banner.style.display==="block");
+    ev125Apply(null);
+    ck("banner-hilang-saat-node-kosong",el.banner.style.display==="none");
+    /* (2) buff jualMahal: ×1,5, memanjang tanpa berlipat, mati tepat waktu */
+    var base=sellMult();
+    ev125Apply({buffs:{jualMahal:{until:now+60000}}});
+    ck("buff-jual-menyala",ev125BuffActive("jualMahal")&&Math.abs(sellMult()-base*1.5)<0.0001);
+    ck("chip-buff-tampil",el.buffs.style.display==="flex"&&el.buffs.textContent.indexOf("Jual Mahal")>=0);
+    ev125Apply({buffs:{jualMahal:{until:now+600000}}}); /* tumpukan: perpanjang */
+    ck("buff-memanjang-tanpa-berlipat",Math.abs(sellMult()-base*1.5)<0.0001&&(EV125.buffs.jualMahal-now)>300000);
+    EV125.offset+=700000; ev125Tick(); /* waktu server melewati until */
+    ck("buff-mati-pada-waktunya",!ev125BuffActive("jualMahal")&&Math.abs(sellMult()-base)<0.0001&&el.buffs.style.display==="none");
+    EV125.offset=offBak;
+    /* buff panen2x: hasil panen berlipat */
+    ev125Apply({buffs:{panen2x:{until:Date.now()+60000}}});
+    ck("buff-panen-menyala",ev125BuffActive("panen2x"));
+    var evExtra=(typeof evActive==="function"&&evActive("panen"))?1:0;
+    function bagSum125(){ var n=0; for(var k in S.bag)n+=S.bag[k]; return n; }
+    S.bag={}; S.energy=100;
+    doHarvest({crop:"lobak",growAccum:0,wetUntil:0});
+    ck("panen-berlipat-dua",bagSum125()===2+evExtra);
+    ev125Apply(null); S.bag={}; S.energy=100;
+    doHarvest({crop:"lobak",growAccum:0,wetUntil:0});
+    ck("panen-normal-tanpa-buff",bagSum125()===1+evExtra);
+    /* (3) hujan koin: tepat sekali per pemicuan */
+    S.x=SX*TS+20; S.y=SY*TS+10; S.inDun=false; S.inHome=false; S.inScene=false; S.inAula=false;
+    ck("fixture-di-plaza",ev125InPlaza()===true);
+    var c0=S.coins;
+    ev125Apply({rain:{id:"hujan-uji-1",amount:250,until:Date.now()+60000}});
+    ck("hujan-klaim-pertama",S.coins===c0+250&&!!(S.g100.ev125claims||{})["hujan-uji-1"]);
+    ev125Apply({rain:{id:"hujan-uji-1",amount:250,until:Date.now()+60000}}); ev125Tick();
+    ck("hujan-tidak-dobel-node-sama",S.coins===c0+250);
+    S.x=(SX+40)*TS; ev125Tick(); S.x=SX*TS+20; ev125Tick(); /* keluar-masuk plaza */
+    ck("hujan-tidak-dobel-keluar-masuk",S.coins===c0+250);
+    ev125Apply({rain:{id:"hujan-uji-2",amount:100,until:Date.now()+60000}});
+    ck("hujan-pemicuan-baru-klaim-lagi",S.coins===c0+350);
+    ev125Apply({rain:{id:"hujan-uji-3",amount:999,until:Date.now()-1000}});
+    ck("hujan-kedaluwarsa-tidak-klaim",S.coins===c0+350);
+    S.x=(SX+40)*TS; S.y=SY*TS+10;
+    ev125Apply({rain:{id:"hujan-uji-4",amount:70,until:Date.now()+60000}});
+    ck("hujan-di-luar-plaza-tidak-klaim",S.coins===c0+350);
+    S.x=SX*TS+20; ev125Tick(); /* masuk plaza selama hujan berlangsung */
+    ck("hujan-klaim-saat-masuk-plaza",S.coins===c0+420);
+    /* (4) undangan plaza: muncul, ditolak, id baru muncul lagi, teleport gratis sah */
+    S.x=(SX+60)*TS; S.y=(SY+30)*TS; ev125Apply(null);
+    ev125Apply({invite:{id:"kumpul-uji-1",text:"Semua kumpul di plaza!",until:Date.now()+60000}});
+    ck("undangan-muncul",el.invite.style.display==="block"&&el.it.textContent.indexOf("kumpul")>=0);
+    el.no.click();
+    ck("undangan-boleh-ditolak",el.invite.style.display==="none"&&Math.floor(S.x/TS)===SX+60);
+    ev125Apply({invite:{id:"kumpul-uji-2",text:"Ayo ke plaza!",until:Date.now()+60000}});
+    ck("undangan-id-baru-muncul-lagi",el.invite.style.display==="block");
+    var c1=S.coins, tp0=EV125.stats.teleports;
+    el.go.click();
+    ck("tombol-ke-plaza-ditekan",EV125.stats.teleports===tp0+1&&el.invite.style.display==="none");
+    await wait(700);
+    var r125=(typeof tpResolve99==="function")?tpResolve99(SX+2,SY+1):null;
+    ck("teleport-plaza-gratis-mendarat-sah",!!r125&&Math.floor(S.x/TS)===r125.x&&Math.floor(S.y/TS)===r125.y&&S.coins>=c1&&ev125InPlaza());
+    ev125Apply(null);
+    ck("bukti-125-rampung",!!window.__p125Proof&&window.__p125Proof.ver===125&&window.__p125Proof.banner===true&&window.__p125Proof.buffs===true&&window.__p125Proof.rain===true&&window.__p125Proof.invite===true);
+    try{ window.__regresiChain(ck); }catch(e){ ck("rantai-regresi-error",false); }
+    try{ var P=window.__p124Proof||{}; ck("bukti-124-utuh",P.ver===124&&P.love===true&&P.sheet===true&&P.disp===true&&P.frame===true); }catch(e){ ck("bukti-124-utuh",false); }
+    try{ var P2=window.__p123Proof||{}; ck("bukti-123-utuh",P2.ver===123&&P2.curve===true); }catch(e){ ck("bukti-123-utuh",false); }
+    try{ var P3=window.__p122Proof||{}; ck("bukti-122-utuh",P3.ver===122&&P3.formula===true); }catch(e){ ck("bukti-122-utuh",false); }
+  }catch(e){ parts.push({name:"exception: "+((e&&e.message)||e),pass:false}); }
+  try{ ev125Apply(null); }catch(e){}
+  EV125.offset=offBak; EV125.dismissedInvite=disBak; EV125.renderKey="";
+  try{ if(sBak){ var v=JSON.parse(sBak); S=Object.assign(defaultState(),v); } }catch(e){}
+  fbOk=fbBak; started=stBak;
+  try{ ev125Render(); }catch(e){}
   var pass=parts.every(function(x){ return x.pass; });
   return {pass:pass,parts:parts};
 };
