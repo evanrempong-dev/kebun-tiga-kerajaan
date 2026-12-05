@@ -62,8 +62,11 @@ export async function handleAdventureMessage(sock, msg) {
     const raw = (m?.conversation || m?.extendedTextMessage?.text || '').trim();
     if (!raw) return false;
     const rendah = raw.toLowerCase();
-    const pengirimJid = msg.key.participant || msg.key.participantAlt || '';
+    // Pengirim grup bisa tampil sebagai JID privasi @lid — nomor asli ada di participantAlt.
+    const partJid = msg.key.participant || '';
+    const pengirimJid = (partJid.endsWith('@lid') && msg.key.participantAlt) ? msg.key.participantAlt : (partJid || msg.key.participantAlt || '');
     const pengirim = String(pengirimJid).replace(/\D/g, '');
+    console.log('[grup-kebun] pesan grup dari:', pengirim, '| isi:', rendah.slice(0, 40));
     const kirim = async (teks) => { try { await sock.sendMessage(jid, { text: teks }); } catch (_) {} };
 
     // Penetapan grup oleh pemilik
