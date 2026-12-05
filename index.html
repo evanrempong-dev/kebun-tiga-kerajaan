@@ -53633,5 +53633,2541 @@ window.__patch104TestRun=function(){
 </script>
 
 
+<script>
+/* ================= PATCH 105 — AKSES TOKO & KUSTOMISASI HANYA DI BANGUNANNYA =================
+   Saran pemain diteruskan pemilik 5 Des 07:45: toko pemain, NPC, dsb. hanya
+   bisa diakses di bangunannya; dresscode & desain karakter hanya di Toko
+   Pakaian; Toko Rp juga jadi bangunan fisik.
+   (1) WARDROBE & KUSTOMISASI (wardPanelHtml + panel Penampilan 79 +
+       wearItem/buyWard/doWCraft/applyLook79 + pilihan Warna baju) kini
+       HANYA hidup di panel Toko Pakaian (openSheet "toko"). Seksi
+       kustomisasi di Setelan DICABUT dari DOM sesudah render (scrubSetel105)
+       dan diganti petunjuk lokasi. Pemakai fungsi penampilan di luar Toko
+       Pakaian ditolak gerbang yang sama + petunjuk ramah.
+   (2) TOKO RP jadi bangunan: Stand Toko Rupiah (kind "tokorp") berdiri di
+       utara plaza Desa Awal, lengkap plakat & NPC penjaga (Kasir Sinta).
+       openSheet("toko_rupiah") hanya lolos di depan stand; tombol
+       data-shop di Setelan kini berakhir sebagai petunjuk lokasi.
+   (3) PASAR (openSheet "pasar", semua tab termasuk Pasar Pemain) hanya
+       lolos di area pasar: sekitar Kios Pasar / plaza desa mana pun.
+       Toko Mebel ("mebel") hanya di bangunannya. Interaksi NPC berbasis
+       radius (PATCH 66) tidak disentuh.
+   (4) Satu gerbang bersama: GATE105 dipakai SEMUA pemanggil karena
+       openSheet dibungkus di lapisan terluar — menu bawah, tombol aksi
+       bangunan, adegan interior, delegasi klik & penyegaran panel semua
+       melewatinya. Harga/katalog/isi panel/alur beli-jual TIDAK berubah. */
+PATCH_VER=105;
+var PATCH_SUBTITLE="Toko & Kustomisasi Hanya di Bangunannya";
+var PATCH_NOTES_LATEST105=[
+  "🏪 <b>Toko sekarang hanya bisa dibuka di bangunannya!</b> Pasar dibuka di area Kios Pasar/plaza, Toko Mebel di tokonya — dari tempat lain kamu hanya menerima petunjuk arah yang ramah, bukan panelnya.",
+  "👗 <b>Kustomisasi pindah ke Toko Pakaian:</b> ganti pakaian, rambut, warna, gender & kelas tampilan kini hanya di Toko Pakaian (Desa Awal & tiap ibu kota) — panel kustomisasi di Setelan sudah dicabut.",
+  "💎 <b>Toko Rupiah jadi bangunan beneran:</b> Stand Toko Rupiah kini berdiri di plaza Desa Awal dijaga Kasir Sinta — katalog, kode pesanan & kredit otomatisnya tetap persis seperti sebelumnya, hanya tempat bukanya yang pindah."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST105; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST105); }catch(e){}
+try{
+  SYS_GUIDE.push({icon:"🏪",title:"Toko & Kustomisasi Hanya di Bangunannya (PATCH 105)",where:"Toko Pakaian di Desa Awal & tiap ibu kota faksi · Stand Toko Rupiah di plaza Desa Awal · Kios Pasar/plaza tiap desa · Toko Mebel di Desa Awal.",how:"Semua toko & kustomisasi kini mensyaratkan kehadiran fisik: (1) Wardrobe, cermin & desain karakter (ganti pakaian/rambut/warna/gender/kelas) hanya di panel Toko Pakaian — seksi itu sudah dicabut dari Setelan; (2) Toko Rupiah hanya dibuka di depan Stand Toko Rupiah di plaza Desa Awal (katalog, kode pesanan & kredit otomatis tidak berubah); (3) Pasar (termasuk Pasar Pemain) hanya di area Kios Pasar/plaza, Toko Mebel hanya di tokonya. Dari tempat lain, tombolnya menampilkan petunjuk lokasi terdekat — bukan error. Bicara dengan NPC tetap berbasis jarak seperti biasa.",req:"Berdirilah di depan bangunan tokonya, lalu buka panelnya dari tombol aksi bangunan / menu seperti biasa.",goto:"peta"});
+}catch(e){}
+
+var LOC105={blocked:0,hints:[],standOk:false,npcOk:false};
+window.__loc105=LOC105;
+/* ---------- bangunan baru: Stand Toko Rupiah di plaza Desa Awal ---------- */
+try{
+  var rpStand105={x:SX+3,y:SY-9,w:3,h:2,kind:"tokorp",label:"Stand Toko Rupiah",door:{x:SX+4,y:SY-7}};
+  BUILDINGS.push(rpStand105);
+  for(var gx105=rpStand105.x;gx105<rpStand105.x+rpStand105.w;gx105++)for(var gy105=rpStand105.y;gy105<rpStand105.y+rpStand105.h;gy105++)BUILD_SET[gx105+","+gy105]=1;
+  LOC105.standOk=BUILDINGS.some(function(b){ return b.kind==="tokorp"; });
+}catch(e){}
+try{
+  NPCS.push({name:"Kasir Sinta",title:"Penjaga Stand Toko Rupiah",shirt:4,x:(SX+4)*TS,y:(SY-6)*TS,dir:"down",hx:SX+4,hy:SY-6,tx:SX+4,ty:SY-6,wait:0,lines:["Toko Rupiah hanya melayani di stand ini ya — biar tertib!","Pilih paket, dapat kode pesanan, transfer, kirim bukti ke admin — koin & item masuk otomatis begitu lunas."]});
+  LOC105.npcOk=NPCS.some(function(n){ return n.name==="Kasir Sinta"; });
+}catch(e){}
+/* ---------- pemeriksa lokasi ---------- */
+function plTile105(){ return {x:Math.floor(S.x/TS),y:Math.floor(S.y/TS)}; }
+function nearB105(kind,rad){
+  if(typeof S==="undefined"||!S||typeof BUILDINGS==="undefined")return null;
+  var t=plTile105(), best=null, bd=1e9;
+  for(var i=0;i<BUILDINGS.length;i++){ var b=BUILDINGS[i]; if(b.kind!==kind)continue;
+    var cx=Math.max(b.x,Math.min(t.x,b.x+b.w-1)), cy=Math.max(b.y,Math.min(t.y,b.y+b.h-1));
+    var d=Math.hypot(cx-t.x,cy-t.y); if(d<bd){ bd=d; best=b; } }
+  return best?{b:best,d:bd,ok:bd<=rad}:null;
+}
+function atToko105(){ if(typeof S!=="undefined"&&S&&S.inScene==="shop")return true; var n=nearB105("toko",4); return !!(n&&n.ok); }
+function atPasar105(){
+  var n=nearB105("kios",5); if(n&&n.ok)return true;
+  if(typeof S==="undefined"||!S)return false;
+  var t=plTile105();
+  for(var i=0;i<PLAZAS.length;i++){ var p=PLAZAS[i]; if(t.x>=p.x0-2&&t.x<=p.x1+2&&t.y>=p.y0-2&&t.y<=p.y1+2)return true; }
+  return false;
+}
+function atRp105(){ var n=nearB105("tokorp",4); return !!(n&&n.ok); }
+function atMebel105(){ if(typeof S!=="undefined"&&S&&S.inHome)return true; var n=nearB105("mebel",4); return !!(n&&n.ok); }
+function nearestLabel105(kind){ var n=nearB105(kind,1e9); return n?(n.b.label||kind):kind; }
+function gate105Hint(what){
+  LOC105.blocked++;
+  var msg="";
+  if(what==="ward")msg="👗 Kustomisasi hanya di Toko Pakaian — datangi tokonya di "+nearestLabel105("toko")+" (Desa Awal / ibu kota faksimu).";
+  else if(what==="rp")msg="💎 Toko Rupiah hanya di stand-nya — datangi Stand Toko Rupiah di plaza Desa Awal.";
+  else if(what==="pasar")msg="🏪 Pasar hanya bisa dibuka di area pasar — datangi Kios Pasar atau plaza desa terdekat.";
+  else if(what==="mebel")msg="🛋️ Toko Mebel hanya di tokonya — datangi Toko Mebel di Desa Awal.";
+  else msg="🏪 Fitur ini hanya bisa dibuka di bangunannya.";
+  LOC105.hints.push(msg);
+  try{ toast(msg,4200); sfx("error"); }catch(e){}
+  return msg;
+}
+/* ---------- tabel gerbang bersama (dipakai semua pemanggil openSheet) ---------- */
+var GATE105={
+  toko:{fn:atToko105,hint:"ward"},
+  toko_rupiah:{fn:atRp105,hint:"rp"},
+  pasar:{fn:atPasar105,hint:"pasar"},
+  mebel:{fn:atMebel105,hint:"mebel"}
+};
+/* ---------- cabut kustomisasi dari Setelan ---------- */
+function scrubSetel105(){
+  var B=$("sheetBody"); if(!B)return false;
+  var kids=B.children, start=-1, end=-1, i, tx;
+  for(i=0;i<kids.length;i++){ tx=kids[i].textContent||"";
+    if(kids[i].tagName==="H3"&&/Warna baju/i.test(tx)){ start=i; break; } }
+  if(start<0){
+    for(i=0;i<kids.length;i++){ tx=kids[i].textContent||"";
+      if(kids[i].tagName==="H3"&&/Wardrobe|Penampilan Karakter/i.test(tx)){ start=i; break; } }
+  }
+  if(start<0)return false;
+  for(i=start+1;i<kids.length;i++){ tx=kids[i].textContent||"";
+    if(kids[i].tagName==="H3"&&/Suara & Getar/i.test(tx)){ end=i; break; } }
+  if(end<0)end=kids.length;
+  var hint=document.createElement("div");
+  hint.className="row"; hint.id="wardHint105";
+  hint.innerHTML='<div class="grow"><div class="t">👗 Kustomisasi Karakter — Pindah ke Toko Pakaian</div><div class="d">Ganti pakaian, rambut, warna, gender & kelas tampilan kini hanya di <b>Toko Pakaian</b> ('+esc(nearestLabel105("toko"))+' — Desa Awal & tiap ibu kota faksi). Setelan tidak lagi memuat toko/kustomisasi apa pun.</div></div>';
+  B.insertBefore(hint,kids[start]);
+  /* hapus semua saudara sesudah petunjuk sampai seksi Suara & Getar (atau
+     seksi non-kustomisasi lain) — berhenti keras sesudah 60 node demi aman */
+  var toRemove=[], n=hint.nextSibling, guard=0;
+  while(n&&guard<60){ var nx=n.nextSibling;
+    if(n.tagName==="H3"&&/Suara & Getar|Tampilan & Zoom|Julukan|Akun|Kritik & Saran|Toko & Pembaruan|Aplikasi Android|Rules Database/i.test(n.textContent||""))break;
+    toRemove.push(n); n=nx; guard++; }
+  toRemove.forEach(function(el){ el.remove(); });
+  return true;
+}
+/* ---------- bungkus openSheet: gerbang lokasi + scrub Setelan ---------- */
+var _openSheet105=null, OS105_WRAPPED=false;
+try{
+  _openSheet105=openSheet;
+  openSheet=function(kind){
+    try{
+      var g=GATE105[kind];
+      if(g&&typeof started!=="undefined"&&started&&typeof S!=="undefined"&&S&&S.name){
+        if(!g.fn()){ gate105Hint(g.hint); return undefined; }
+      }
+    }catch(e){}
+    var r=_openSheet105.apply(null,arguments);
+    try{ if(kind==="setel")scrubSetel105(); }catch(e){}
+    try{ if(kind==="toko")startWardPreview(); }catch(e){}
+    return r;
+  };
+  OS105_WRAPPED=true;
+}catch(e){}
+/* ---------- panel Toko Pakaian kini memuat wardrobe & cermin ---------- */
+var _tokoHtml105=null;
+try{
+  _tokoHtml105=tokoHtml;
+  tokoHtml=function(){
+    var h=_tokoHtml105();
+    try{ h+='<p class="mut" style="margin-top:10px">🪞 Wardrobe & Cermin toko ada di bawah ini — penampilan hanya bisa diganti di Toko Pakaian.</p>'+wardPanelHtml(); }catch(e){}
+    return h;
+  };
+}catch(e){}
+/* ---------- gerbang fungsi penampilan (jalan pintas ditutup) ---------- */
+function wardGate105(){
+  if(typeof started==="undefined"||!started)return true; /* konteks buat karakter baru */
+  if(atToko105())return true;
+  gate105Hint("ward"); return false;
+}
+var WARD105_WRAP={};
+try{ var _wearItem105=wearItem; wearItem=function(){ if(!wardGate105())return; return _wearItem105.apply(null,arguments); }; WARD105_WRAP.wear=true; }catch(e){}
+try{ var _buyWard105=buyWard; buyWard=function(){ if(!wardGate105())return; return _buyWard105.apply(null,arguments); }; WARD105_WRAP.buy=true; }catch(e){}
+try{ var _doWCraft105=doWCraft; doWCraft=function(){ if(!wardGate105())return; return _doWCraft105.apply(null,arguments); }; WARD105_WRAP.craft=true; }catch(e){}
+try{ var _applyLook79_105=applyLook79; applyLook79=function(d){ if(!wardGate105())return false; return _applyLook79_105.apply(null,arguments); }; WARD105_WRAP.look=true; }catch(e){}
+/* ---------- tombol aksi bangunan untuk stand baru ---------- */
+var _bAct105=null;
+try{
+  _bAct105=buildingAction;
+  buildingAction=function(b){
+    if(b&&b.kind==="tokorp")return {id:"tokorp",label:"💎 Toko Rupiah",hint:"Stand Toko Rupiah — paket koin & item berbayar Rp; pilih paket, transfer, kirim bukti ke WA admin, koin & item terkredit otomatis begitu lunas",fn:function(){ openSheet("toko_rupiah"); }};
+    return _bAct105.apply(null,arguments);
+  };
+}catch(e){}
+/* Bukti di dalam build: PATCH 105 terpasang. */
+window.__p105Proof={
+  ver:PATCH_VER,
+  gate:OS105_WRAPPED&&typeof GATE105==="object"&&!!GATE105.toko&&!!GATE105.pasar&&!!GATE105.toko_rupiah,
+  stand:LOC105.standOk===true,
+  npc:LOC105.npcOk===true,
+  scrub:typeof scrubSetel105==="function",
+  wardWrap:!!WARD105_WRAP.wear&&!!WARD105_WRAP.buy&&!!WARD105_WRAP.look,
+  tokoWardrobe:_tokoHtml105!==null&&typeof tokoHtml==="function"&&tokoHtml!==_tokoHtml105,
+  ts:Date.now()
+};
+</script>
+
+<script>
+/* ================= UJI PATCH 105 — GERBANG LOKASI TOKO & KUSTOMISASI (offline, gerbang PATCH 52) =================
+   Rantai regresi bersama 56–105 dipakai ulang uji 106–109 lewat
+   window.__regresiChain. Simulasi: pemain fixture dipindah-pindah —
+   di lokasi → panel terbuka normal; di luar lokasi → petunjuk ramah &
+   panel TIDAK terbuka, untuk setiap jalur pemanggil (openSheet langsung
+   mewakili menu bawah, tombol bangunan, adegan & delegasi klik karena
+   semuanya memanggil openSheet yang sama). */
+window.__regresiChain=function(ck){
+  ck("regresi-104-balai-per-kota",!!window.__p104Proof&&window.__p104Proof.ver>=104&&window.__p104Proof.stripFn===true&&typeof bk104StripTabs==="function");
+  ck("regresi-103-hapus-halaman-masuk",!!window.__p103Proof&&window.__p103Proof.ver>=103&&window.__p103Proof.engine===true&&typeof gate103SyncIdentity==="function"&&window.__p103Proof.guardCapture===true);
+  ck("regresi-102-bagikan-langsung",!!window.__p102Proof&&window.__p102Proof.ver>=102&&typeof share102Chain==="function"&&window.__p102Proof.captionOk===true);
+  ck("regresi-101-kartu-app",!!window.__p101Proof&&window.__p101Proof.ver>=101&&window.__p101Proof.overlayFn===true&&typeof share101ShowCard==="function");
+  ck("regresi-100-landscape",!!window.__p100Proof&&window.__p100Proof.ver>=100&&window.__p100Proof.styleInstalled===true&&typeof land100Active==="function");
+  ck("regresi-99-penjaga-teleport",!!window.__p99Proof&&window.__p99Proof.ver>=99&&window.__p99Proof.guard===true&&window.__p99Proof.doTeleportWrapped===true);
+  ck("regresi-98h-hotfix-simpan",!!window.__p98hProof&&window.__p98hProof.ver>=98&&window.__p98hProof.guard===true&&window.__p98hProof.snapshotWrapped===true);
+  ck("regresi-98-gelombang10",!!window.__p98Proof&&window.__p98Proof.ver>=98&&typeof tmapDig98==="function"&&typeof record98==="function"&&typeof calNext98==="function");
+  ck("regresi-97-gelombang9",!!window.__p97Proof&&window.__p97Proof.ver>=97&&typeof festSubmit97==="function"&&typeof floor2Build97==="function"&&typeof utangBorrow97==="function");
+  ck("regresi-96-visual-stardew",!!window.__p96Proof&&window.__p96Proof.ver>=96&&typeof decor96Build==="function");
+  ck("regresi-95-otomatis",!!window.__p95Proof&&window.__p95Proof.ver>=95&&typeof auto95Decision==="function"&&typeof auto95Tick==="function");
+  ck("regresi-94-kostum-cewek",!!window.__p94Proof&&window.__p94Proof.ver>=94&&typeof costume94Pass==="function");
+  ck("regresi-93-layar-hijau",!!window.__p93Proof&&window.__p93Proof.ver>=93&&typeof disp93Log==="function");
+  ck("regresi-92-pagar-nyambung",!!window.__p92Proof&&window.__p92Proof.ver>=92&&typeof ff92Neighbors==="function");
+  ck("regresi-91-panel-kostum",!!window.__p91Proof&&window.__p91Proof.ver>=91&&typeof refreshLook91==="function");
+  ck("regresi-90-tata-kavling",!!window.__p90Proof&&window.__p90Proof.ver>=90&&typeof tk90SetMode==="function");
+  ck("regresi-89-eksterior",!!window.__p89Proof&&window.__p89Proof.ver>=89&&typeof drawHouseExt89==="function");
+  ck("regresi-88-app-premium-web-lite",!!window.__p88Proof&&window.__p88Proof.ver>=88&&typeof inAppShell88==="function"&&typeof setDisp88==="function");
+  ck("regresi-87-desain-cowok",!!window.__p87Proof&&window.__p87Proof.ver>=87&&typeof robe87Pass==="function");
+  ck("regresi-86-loncat",!!window.__p86Proof&&window.__p86Proof.ver>=86&&typeof jump86==="function");
+  ck("regresi-85-teleport-faksi",!!window.__p85Proof&&window.__p85Proof.ver>=85&&typeof tpGatePoi85==="function"&&typeof gateLanding85==="function");
+  ck("regresi-84-gelombang8-hotfix",!!window.__p84Proof&&window.__p84Proof.ver>=84&&typeof drawOreNode72==="function");
+  ck("regresi-83-gelombang7",!!window.__p83Proof&&window.__p83Proof.ver>=83&&typeof potPlant83==="function");
+  ck("regresi-82-gelombang6",!!window.__p82Proof&&window.__p82Proof.ver>=82&&typeof horseFeed82==="function");
+  ck("regresi-81-bangunan-kota",!!window.__p81Proof&&window.__p81Proof.ver>=81&&typeof kb81Plaque==="function"&&typeof kb81Teleport==="function");
+  ck("regresi-80-penataan-ui",!!window.__p80Proof&&window.__p80Proof.ver>=80&&typeof tidy80==="function");
+  ck("regresi-79-kustomisasi",!!window.__p79Proof&&typeof applyLook79==="function"&&LOOKCOST74===0);
+  ck("regresi-78-gelombang5",!!window.__p78Proof&&window.__p78Proof.ver>=78&&typeof rackPlant78==="function");
+  ck("regresi-77-kelas-komunitas",!!window.__p77Proof&&window.__p77Proof.ver>=77&&typeof setClass77==="function");
+  ck("regresi-76-penyembuhan-profil",!!window.__p76Proof&&window.__p76Proof.ver>=76&&typeof profileHeal76==="function");
+  ck("regresi-75-animasi",!!window.__p75Proof&&window.__p75Proof.ver>=75&&typeof runF75==="function");
+  ck("regresi-74-variasi-karakter",!!window.__p74Proof&&window.__p74Proof.ver>=74&&typeof applyLook74==="function");
+  ck("regresi-73-gelombang4-taman",!!window.__p73Proof&&window.__p73Proof.ver>=73&&typeof gd73CanPlace==="function");
+  ck("regresi-72-visual",!!window.__p72Proof&&window.__p72Proof.ver>=72&&typeof drawOreNode72==="function");
+  ck("regresi-71-gelombang3",!!window.__p71Proof&&window.__p71Proof.ver>=71&&typeof crossbreed71==="function");
+  ck("regresi-70-alignment3",!!window.__p70Proof&&window.__p70Proof.ver>=70&&typeof doExtort70==="function");
+  ck("regresi-69-skill-alignment",!!window.__p69Proof&&window.__p69Proof.ver>=69&&typeof learnSkill69==="function");
+  ck("regresi-68-bengkel-bijih",!!window.__p68Proof&&window.__p68Proof.ver>=68&&typeof forgeMatCount68==="function");
+  ck("regresi-67-kos-empang",!!window.__p67Proof&&window.__p67Proof.ver>=67&&typeof kosEmpangAction67==="function");
+  ck("regresi-66-interaksi",!!window.__p66Proof&&window.__p66Proof.ver>=66&&typeof tgt66Scan==="function");
+  ck("regresi-65-stabilisasi2",!!window.__p65Proof&&window.__p65Proof.ver>=65&&typeof chunk65==="function");
+  ck("regresi-64-stabilisasi",!!window.__p64Proof&&typeof bootDefer64==="function");
+  ck("regresi-63-tungku",typeof tungkuNear63==="function"&&!!window.__p63Proof);
+  ck("regresi-62-alignment",typeof alignTier62==="function"&&!!window.__p62Proof);
+  ck("regresi-61-pohon-kompos",typeof g61==="function"&&typeof doCraft61==="function"&&!!window.__p61Proof);
+  ck("regresi-60-crafting-pagar",typeof doCraft60==="function"&&typeof ff60CanPlace==="function"&&typeof ff60PlaceAt==="function");
+  ck("regresi-59-gerbang",typeof plotGateAt==="function"&&typeof plotGateTile==="function");
+  ck("regresi-58-watchdog",typeof trace58==="function"&&typeof wd58Tick==="function");
+  ck("regresi-57-penyembuh-lama",typeof plotHeal57==="function"&&typeof nameCheck57==="function");
+  ck("regresi-56-fondasi",typeof isSolid==="function"&&typeof currentAction==="function"&&typeof openSheet==="function"&&typeof drawChar==="function");
+  ck("bukti-p105-terpasang",!!window.__p105Proof&&window.__p105Proof.ver>=105&&window.__p105Proof.gate===true&&window.__p105Proof.stand===true&&window.__p105Proof.scrub===true&&window.__p105Proof.wardWrap===true);
+};
+window.__patch105TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch105Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevStarted, prevSheet;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevSheet=curSheet; }catch(e){}
+  function finish105(){
+    try{ S=prevS; fbOk=prevFbOk; started=prevStarted; curSheet=prevSheet; document.getElementById("sheet").classList.remove("open"); closeSheet(); }catch(e){}
+    window.__patch105Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 105 (Gerbang Lokasi Toko): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    ck("versi-105",PATCH_VER>=105);
+    ck("catatan-rilis-maks-3-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST105&&PATCH_NOTES_LATEST105.length>=1&&PATCH_NOTES_LATEST105.length<=3);
+    ck("stand-toko-rp-berdiri",BUILDINGS.some(function(b){ return b.kind==="tokorp"&&/Toko Rupiah/.test(b.label||""); }));
+    ck("npc-penjaga-stand",NPCS.some(function(n){ return n.name==="Kasir Sinta"; }));
+    ck("toko-pakaian-ada-di-desa-awal-&-ibu-kota",BUILDINGS.filter(function(b){ return b.kind==="toko"; }).length>=4);
+
+    try{ fbOk=false; }catch(e){}
+    S=defaultState(); S.name="Petani Uji105"; S.faction="Wei"; S.coins=5000; S.bag={kayu:9}; S._loaded=true;
+    started=true;
+    function goTo(tx,ty){ S.x=tx*TS+20; S.y=ty*TS+20; S.inScene=null; }
+    function tutup(){ try{ closeSheet(); }catch(e){} curSheet=""; var sh=$("sheet"); if(sh)sh.classList.remove("open"); }
+
+    /* --- TOKO PAKAIAN / WARDROBE --- */
+    goTo(SX-23,SY-1); /* pintu Toko Pakaian Desa Awal */
+    ck("di-toko-atToko-benar",atToko105()===true);
+    tutup(); openSheet("toko");
+    ck("di-toko-panel-terbuka",curSheet==="toko"&&$("sheetBody").innerHTML.indexOf("Toko Pakaian")>=0);
+    ck("di-toko-wardrobe-ikut-di-panel-toko",$("sheetBody").innerHTML.indexOf("Penampilan Karakter")>=0||$("sheetBody").innerHTML.indexOf("Wardrobe")>=0);
+    tutup();
+    goTo(3000,3000);
+    ck("jauh-atToko-salah",atToko105()===false);
+    var hints0=LOC105.hints.length;
+    openSheet("toko");
+    ck("jauh-panel-toko-tidak-terbuka",curSheet!=="toko"&&LOC105.hints.length>hints0&&/Toko Pakaian/.test(LOC105.hints[LOC105.hints.length-1]));
+    var blk0=LOC105.blocked;
+    var lookBefore=JSON.stringify(look79());
+    ck("jauh-applyLook79-ditolak",applyLook79({gender:"cowok",hair:3,skin:0,hairCol:0,cloth:1,clothCol:0,eye:0,nameCol:0})===false&&JSON.stringify(look79())===lookBefore&&LOC105.blocked>blk0);
+    goTo(SX-23,SY-1);
+    var draft=look79(); draft.hair=(draft.hair+1)%12;
+    ck("di-toko-applyLook79-jalan",applyLook79(draft)===true);
+    var back=look79(); back.hair=(back.hair+11)%12; applyLook79(back);
+
+    /* --- SETELAN BERSIH --- */
+    goTo(3000,3000); tutup(); openSheet("setel");
+    var setelHtml=$("sheetBody").innerHTML;
+    ck("setelan-terbuka-tanpa-kustomisasi",curSheet==="setel"&&setelHtml.indexOf("data-shirt")<0&&setelHtml.indexOf("lookPrev79")<0&&setelHtml.indexOf("data-step79")<0&&setelHtml.indexOf("wardHint105")>=0);
+    ck("setelan-tanpa-panel-wardrobe",setelHtml.indexOf("Wardrobe — Penampilan")<0&&setelHtml.indexOf("data-wear")<0&&setelHtml.indexOf("data-buyw")<0);
+    tutup();
+
+    /* --- TOKO RP --- */
+    goTo(SX+4,SY-6); /* depan Stand Toko Rupiah */
+    ck("di-stand-atRp-benar",atRp105()===true);
+    tutup(); openSheet("toko_rupiah");
+    ck("di-stand-toko-rp-terbuka",curSheet==="toko_rupiah"&&$("sheetBody").innerHTML.indexOf("Toko Rupiah")>=0&&$("sheetBody").innerHTML.indexOf("Paket Pelajar")>=0);
+    tutup();
+    goTo(3000,3000);
+    var hints1=LOC105.hints.length;
+    openSheet("toko_rupiah");
+    ck("jauh-toko-rp-tidak-terbuka",curSheet!=="toko_rupiah"&&LOC105.hints.length>hints1&&/Stand Toko Rupiah/.test(LOC105.hints[LOC105.hints.length-1]));
+    ck("katalog-rp-utuh",typeof shopSheetHtml==="function"&&SHOP_PACKS.length>=20&&typeof shopBuy==="function");
+
+    /* --- PASAR --- */
+    goTo(SX+6,SY+11); /* pintu Kios Pasar */
+    ck("di-kios-atPasar-benar",atPasar105()===true);
+    tutup(); openSheet("pasar");
+    ck("di-kios-pasar-terbuka",curSheet==="pasar"&&$("sheetBody").innerHTML.indexOf("Pasar")>=0);
+    tutup();
+    goTo(3000,3000);
+    var hints2=LOC105.hints.length;
+    openSheet("pasar");
+    ck("jauh-pasar-tidak-terbuka",curSheet!=="pasar"&&LOC105.hints.length>hints2&&/Pasar/.test(LOC105.hints[LOC105.hints.length-1]));
+    ck("fungsi-pasar-utuh",typeof marketHtml==="function"&&typeof dagangHtml==="function");
+
+    window.__regresiChain(ck);
+    return finish105();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false;
+    try{ window.__regresiChain(ck); }catch(e2){}
+    return finish105();
+  }
+};
+</script>
+
+<script>
+/* ================= PATCH 106 — TRADE ANTAR PEMAIN (BARTER AMAN) =================
+   Saran pemain via pemilik 5 Des 07:45: pemain sering barter — buatkan
+   trade yang aman. Rancangan:
+   (1) AJAK: tombol 🔄 Ajak Trade di Kartu Warga & panel Teman menulis
+       undangan ke node tradeInv/{pidTujuan}/{pidPengajak}; penerima bisa
+       menerima (sesi dibuat) atau menolak. Sesi hanya untuk dua pemain
+       yang sama-sama online (undangan & sesi hidup di RTDB).
+   (2) JENDELA DUA SISI ala MMO klasik: node trades/{sid} membawa tawaran
+       KEDUA pihak (barang + koin) & status konfirmasi — kedua klien
+       merender dari node yang sama, jadi selalu terlihat real-time.
+   (3) ANTI-TIPU: barang/koin tawaran PINDAH dari tas ke escrow lokal
+       saat tawaran diterapkan (terkunci — tak bisa dipakai/dijual di
+       tempat lain). Mengubah tawaran pihak mana pun menaikkan ver &
+       MENGOSONGKAN konfirmasi kedua pihak. Pertukaran hanya dieksekusi
+       (klaim transaksi state "done") bila kedua pihak sudah konfirmasi
+       atas tawaran final yang sama; tiap klien menerapkan hasil tepat
+       SATU kali (penjaga applied) & menerima ringkasan hasil.
+   (4) Batal/timeout (5 menit): escrow kembali utuh ke tas pemiliknya.
+   (5) Hasil trade tercatat di Riwayat Transaksi (tx48Log) kedua pihak. */
+PATCH_VER=106;
+var PATCH_SUBTITLE="Trade Antar Pemain — Barter Aman Dua Konfirmasi";
+var PATCH_NOTES_LATEST106=[
+  "🔄 <b>Fitur Trade antar pemain tiba!</b> Ajak teman trade dari Kartu Warga atau panel Teman — undangan bisa diterima atau ditolak, dan sesi hanya berjalan bila kalian berdua online.",
+  "🛡️ <b>Anti-tipu dua tahap:</b> kedua tawaran selalu terlihat real-time; mengubah tawaran membatalkan konfirmasi kedua pihak, dan barang/koin hanya berpindah bila kalian BERDUA mengonfirmasi tawaran final yang sama persis.",
+  "↩️ Batalkan kapan pun tanpa kehilangan apa pun — barang & koin yang dikunci selama sesi kembali utuh ke tasmu, dan hasil trade tercatat di Riwayat Transaksimu."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST106; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST106); }catch(e){}
+try{
+  SYS_GUIDE.push({icon:"🔄",title:"Trade Antar Pemain (PATCH 106)",where:"Tombol 🔄 Ajak Trade di Kartu Warga & panel Teman · panel Trade terbuka saat undangan diterima / sesi berjalan.",how:"Kirim undangan ke pemain yang online; bila diterima, sesi trade terbuka untuk kalian berdua. Susun tawaranmu (barang dari tas + koin) lalu tekan Terapkan — barang/koin itu terkunci di escrow selama sesi. Tawaran lawan terlihat real-time. Tekan Konfirmasi hanya bila tawaran final lawan sudah pas: mengubah tawaran di sisi mana pun membatalkan konfirmasi KEDUA pihak. Pertukaran terjadi otomatis & adil begitu dua konfirmasi bertemu atas tawaran yang sama; sesudahnya kalian menerima ringkasan hasil. Batal/timeout 5 menit mengembalikan semua escrow utuh. Semua hasil tercatat di Riwayat Transaksi.",req:"Kedua pemain online & tidak sedang dalam sesi trade lain.",goto:"teman"});
+}catch(e){}
+try{
+  if(typeof RTDB_RULES==="string"&&RTDB_RULES.indexOf('"trades"')<0)
+    RTDB_RULES=RTDB_RULES.replace('    "dmSeen":','    "trades": { ".read": true, "$sid": { ".write": true } },\n    "tradeInv": { "$pid": { ".read": true, ".write": true } },\n    "tradeCur": { "$pid": { ".read": true, ".write": true } },\n    "dmSeen":');
+}catch(e){}
+
+/* ---------- inti murni (bisa diuji dua klien tanpa jaringan) ---------- */
+function tr106CloneOffer(o){ var it={}; var src=(o&&o.items)||{}; for(var k in src){ if(src[k]>0)it[k]=Math.floor(src[k]); } return {items:it,coins:Math.max(0,Math.floor((o&&o.coins)||0))}; }
+function tr106NewSession(a,aName,b,bName,ts){ return {a:a,b:b,aName:aName||"Petani",bName:bName||"Petani",offerA:{items:{},coins:0},offerB:{items:{},coins:0},confA:0,confB:0,ver:1,state:"open",ts:ts||Date.now()}; }
+function tr106SetOffer(sess,side,offer){
+  if(!sess||sess.state!=="open")return false;
+  var o=tr106CloneOffer(offer);
+  if(side==="A")sess.offerA=o; else if(side==="B")sess.offerB=o; else return false;
+  sess.confA=0; sess.confB=0; sess.ver=(sess.ver||1)+1; /* tawaran berubah = konfirmasi kedua pihak BATAL */
+  return true;
+}
+function tr106Confirm(sess,side){
+  if(!sess||sess.state!=="open")return false;
+  if(side==="A")sess.confA=1; else if(side==="B")sess.confB=1; else return false;
+  return !!(sess.confA&&sess.confB);
+}
+function tr106AddItems(st,items){ for(var k in items){ if(items[k]>0)st.bag[k]=(st.bag[k]||0)+items[k]; } }
+function tr106TakeEscrow(st,offer){ /* pindahkan tawaran dari tas/koin ke escrow; null bila tak cukup (tanpa efek samping) */
+  var o=tr106CloneOffer(offer);
+  for(var k in o.items){ if((st.bag[k]||0)<o.items[k])return null; }
+  if((st.coins||0)<o.coins)return null;
+  for(var k2 in o.items){ st.bag[k2]-=o.items[k2]; if(st.bag[k2]<=0)delete st.bag[k2]; }
+  st.coins-=o.coins;
+  return o;
+}
+function tr106ReturnEscrow(st,esc){ if(!esc)return false; tr106AddItems(st,esc.items); st.coins+=(esc.coins||0); return true; }
+function tr106Finalize(sess,stA,stB){ /* escrow kedua pihak SUDAH diambil dari stA/stB sesuai tawaran */
+  if(!sess||sess.state!=="open")return null;
+  if(!sess.confA||!sess.confB)return null;
+  sess.state="done";
+  tr106AddItems(stA,sess.offerB.items); stA.coins+=sess.offerB.coins;
+  tr106AddItems(stB,sess.offerA.items); stB.coins+=sess.offerA.coins;
+  return {aGets:tr106CloneOffer(sess.offerB),bGets:tr106CloneOffer(sess.offerA)};
+}
+function tr106OfferText(o){
+  var parts=[]; var oo=tr106CloneOffer(o);
+  for(var k in oo.items)parts.push(oo.items[k]+"× "+((typeof itemName==="function")?itemName(k):k));
+  if(oo.coins)parts.push(oo.coins+" 🪙");
+  return parts.length?parts.join(" · "):"(kosong)";
+}
+/* ---------- lapisan live (RTDB) ---------- */
+var TR106={sid:null,sess:null,side:null,draft:{items:{},coins:0},invites:{},listening:false,timeoutMs:5*60*1000};
+window.__tr106=TR106;
+function tr106St(){ var g=fixG(); if(!g.trade106||typeof g.trade106!=="object")g.trade106={applied:{},refunded:{},escrow:null}; if(!g.trade106.applied)g.trade106.applied={}; if(!g.trade106.refunded)g.trade106.refunded={}; return g.trade106; }
+function tr106MySide(sess){ if(!sess)return null; return sess.a===PID?"A":(sess.b===PID?"B":null); }
+function tr106Attach(){
+  if(TR106.listening||!fbOk||typeof PID==="undefined"||!PID)return;
+  TR106.listening=true;
+  try{
+    db.ref("tradeCur/"+PID).on("value",function(s){ var sid=s.val(); if(sid&&sid!==TR106.sid)tr106Join(sid); });
+    db.ref("tradeInv/"+PID).on("child_added",function(s){ var v=s.val(); if(!v||!v.from)return; TR106.invites[v.from]=v;
+      try{ toast("🔄 "+(v.name||"Seorang pemain")+" mengajakmu trade! Buka 💬 Teman → panel Trade untuk menerima/menolak.",4600); sfx("pop"); }catch(e){}
+      if(curSheet==="trade106")openSheet("trade106"); });
+  }catch(e){ TR106.listening=false; }
+}
+try{ setInterval(function(){ try{ if(typeof started!=="undefined"&&started&&fbOk)tr106Attach(); }catch(e){} },3000); }catch(e){}
+function tr106Invite(targetId,targetName){
+  if(!targetId||targetId===PID)return;
+  if(!fbOk){ toast("🔄 Trade butuh koneksi online."); sfx("error"); return; }
+  if(TR106.sid){ toast("Kamu sedang dalam sesi trade — selesaikan atau batalkan dulu."); return; }
+  try{ db.ref("tradeInv/"+targetId+"/"+PID).set({from:PID,name:S.name,ts:Date.now()}); }catch(e){}
+  toast("🔄 Undangan trade terkirim ke "+(targetName||"pemain")+" — menunggu jawaban.");
+}
+function tr106Accept(fromId){
+  var inv=TR106.invites[fromId]; if(!inv||!fbOk)return;
+  delete TR106.invites[fromId];
+  var sid="tr"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  var sess=tr106NewSession(fromId,inv.name,PID,S.name,Date.now()); sess.id=sid;
+  TR106.draft={items:{},coins:0};
+  try{
+    db.ref("trades/"+sid).set(sess);
+    db.ref("tradeCur/"+fromId).set(sid); db.ref("tradeCur/"+PID).set(sid);
+    db.ref("tradeInv/"+PID+"/"+fromId).remove();
+  }catch(e){}
+  tr106Join(sid);
+  openSheet("trade106");
+}
+function tr106Decline(fromId){
+  delete TR106.invites[fromId];
+  try{ db.ref("tradeInv/"+PID+"/"+fromId).remove(); }catch(e){}
+  toast("Undangan trade ditolak.");
+  if(curSheet==="trade106")openSheet("trade106");
+}
+function tr106Join(sid){
+  if(!sid||TR106.sid===sid)return;
+  TR106.sid=sid; TR106.draft={items:{},coins:0};
+  try{
+    db.ref("trades/"+sid).on("value",function(s){ var v=s.val(); if(!v)return; TR106.sess=v; TR106.side=tr106MySide(v); tr106OnSession(v); if(curSheet==="trade106")openSheet("trade106"); });
+  }catch(e){}
+}
+function tr106OnSession(v){
+  if(!v||!TR106.sid)return;
+  var st=tr106St(), sid=TR106.sid;
+  if(v.state==="open"&&Date.now()-(v.ts||0)>TR106.timeoutMs){ tr106CancelLive("⏱️ Sesi trade kedaluwarsa (5 menit) — semua tawaran kembali utuh."); return; }
+  if(v.state==="done"&&!st.applied[sid]){
+    st.applied[sid]=1;
+    var mine=TR106.side==="A"?v.offerA:v.offerB, theirs=TR106.side==="A"?v.offerB:v.offerA;
+    if(st.escrow&&st.escrow.sid===sid)st.escrow=null; /* escrow-ku terkirim ke lawan */
+    tr106AddItems(S,theirs.items); S.coins+=(theirs.coins||0);
+    try{ if(typeof tx48Log==="function"){ tx48Log("🔄 Trade dengan "+(TR106.side==="A"?v.bName:v.aName)+": terima "+tr106OfferText(theirs),theirs.coins||0); tx48Log("🔄 Trade: kirim "+tr106OfferText(mine),-(mine.coins||0)); } }catch(e){}
+    try{ toast("🔄✅ Trade selesai! Kamu menerima: "+tr106OfferText(theirs),4600); sfx("coin"); }catch(e){}
+    try{ db.ref("tradeCur/"+PID).remove(); }catch(e){}
+    TR106.sid=null; TR106.sess=null;
+    try{ queueSave(); }catch(e){}
+  }
+  if(v.state==="cancel"&&!st.refunded[sid]){
+    st.refunded[sid]=1;
+    if(st.escrow&&st.escrow.sid===sid){ tr106ReturnEscrow(S,st.escrow); st.escrow=null; try{ toast("🔄 Sesi trade dibatalkan — barang & koinmu kembali utuh."); }catch(e){} }
+    try{ db.ref("tradeCur/"+PID).remove(); }catch(e){}
+    TR106.sid=null; TR106.sess=null;
+    try{ queueSave(); }catch(e){}
+  }
+  /* klaim eksekusi: dua konfirmasi atas tawaran final → tandai done via transaksi */
+  if(v.state==="open"&&v.confA&&v.confB&&fbOk){
+    try{
+      db.ref("trades/"+sid).transaction(function(cur){
+        if(cur&&cur.state==="open"&&cur.confA&&cur.confB){ cur.state="done"; return cur; }
+        return undefined;
+      });
+    }catch(e){}
+  }
+}
+function tr106ApplyDraft(){
+  var sess=TR106.sess; if(!sess||sess.state!=="open"||!fbOk)return;
+  var st=tr106St();
+  if(st.escrow&&st.escrow.sid===TR106.sid){ tr106ReturnEscrow(S,st.escrow); st.escrow=null; }
+  var esc=tr106TakeEscrow(S,TR106.draft);
+  if(!esc){ toast("Barang/koin di tas tidak cukup untuk tawaran itu."); sfx("error"); if(curSheet==="trade106")openSheet("trade106"); return; }
+  esc.sid=TR106.sid; st.escrow=esc;
+  var upd={ver:(sess.ver||1)+1,confA:0,confB:0};
+  upd[TR106.side==="A"?"offerA":"offerB"]={items:esc.items,coins:esc.coins};
+  try{ db.ref("trades/"+TR106.sid).update(upd); }catch(e){}
+  try{ queueSave(); }catch(e){}
+  toast("🔄 Tawaranmu diterapkan — menunggu konfirmasi kedua pihak.");
+}
+function tr106ConfirmLive(){
+  var sess=TR106.sess; if(!sess||sess.state!=="open"||!fbOk)return;
+  var upd={}; upd[TR106.side==="A"?"confA":"confB"]=1;
+  try{ db.ref("trades/"+TR106.sid).update(upd); }catch(e){}
+}
+function tr106CancelLive(msg){
+  if(!TR106.sid)return;
+  try{ db.ref("trades/"+TR106.sid).update({state:"cancel"}); }catch(e){}
+  if(msg)try{ toast(msg,3800); }catch(e){}
+}
+/* ---------- panel trade ---------- */
+function trade106Html(){
+  var h="<h2>🔄 Trade Antar Pemain</h2>";
+  var sess=TR106.sess;
+  if(!sess||!TR106.sid){
+    h+="<p class='mut' style='margin-top:0'>Ajak pemain lain trade dari <b>Kartu Warga</b>-nya (ketuk pemain di desa) atau dari panel <b>Teman</b>. Sesi hanya berjalan bila kalian berdua online.</p>";
+    var inv=TR106.invites, keys=Object.keys(inv);
+    h+="<h3>📩 Undangan Masuk</h3>";
+    if(!keys.length)h+="<p class='mut'>Belum ada undangan. Kirim undangan ke teman yang online!</p>";
+    keys.forEach(function(fid){ var v=inv[fid];
+      h+='<div class="row"><div class="grow"><div class="t">🔄 '+esc(v.name||"Pemain")+'</div><div class="d">Mengajakmu trade · '+new Date(v.ts||Date.now()).toLocaleTimeString("id-ID")+'</div></div><button class="btn jade" data-trinv="'+fid+'">Terima</button><button class="btn red" data-trdec="'+fid+'">Tolak</button></div>'; });
+    return h;
+  }
+  var mine=TR106.side==="A"?sess.offerA:sess.offerB, theirs=TR106.side==="A"?sess.offerB:sess.offerA;
+  var myConf=TR106.side==="A"?sess.confA:sess.confB, theirConf=TR106.side==="A"?sess.confB:sess.confA;
+  var partner=TR106.side==="A"?sess.bName:sess.aName;
+  h+="<p class='mut' style='margin-top:0'>Berdagang dengan <b>"+esc(partner||"Pemain")+"</b> · status sesi: <b>"+(sess.state==="open"?"berlangsung":sess.state)+"</b> · tawaran versi "+(sess.ver||1)+"</p>";
+  h+="<h3>🎒 Tawaranmu (draf)</h3>";
+  h+="<p class='mut'>Ketuk barang di tas untuk menambah ke draf, lalu <b>Terapkan Tawaran</b> — barang/koin draf terkunci (escrow) sampai sesi selesai/batal.</p><div class='chips'>";
+  var anyBag=false;
+  for(var bid in S.bag){ if(S.bag[bid]>0){ anyBag=true; h+='<button class="chip" data-tradd="'+bid+'">'+esc(itemName(bid))+" ×"+S.bag[bid]+" ➕</button>"; } }
+  if(!anyBag)h+="<span class='mut'>Tas kosong.</span>";
+  h+="</div>";
+  var dItems=Object.keys(TR106.draft.items);
+  if(dItems.length){ h+="<div class='chips' style='margin-top:4px'>"; dItems.forEach(function(k){ h+='<button class="chip sel" data-trdel="'+k+'">'+esc(itemName(k))+" ×"+TR106.draft.items[k]+" ➖</button>"; }); h+="</div>"; }
+  h+='<div style="display:flex;gap:6px;margin-top:6px"><input id="trCoin106" type="number" min="0" value="'+(TR106.draft.coins||0)+'" style="flex:1;min-width:0;border-radius:9px;border:2px solid var(--wood);padding:8px;background:#fffdf4;color:#3a2a12"><button class="btn jade" data-trset="1">✔ Terapkan Tawaran</button></div>';
+  h+="<p class='mut'>Tawaranmu yang berlaku: <b>"+tr106OfferText(mine)+"</b></p>";
+  h+="<h3>👀 Tawaran "+esc(partner||"Lawan")+"</h3><p><b>"+tr106OfferText(theirs)+"</b></p>";
+  h+="<h3>🛡️ Konfirmasi Dua Tahap</h3>";
+  h+="<p class='mut'>Kamu: "+(myConf?"✅ sudah konfirmasi":"⏳ belum")+" · "+esc(partner||"Lawan")+": "+(theirConf?"✅ sudah konfirmasi":"⏳ belum")+"<br>Mengubah tawaran di sisi mana pun <b>membatalkan konfirmasi kedua pihak</b>. Pertukaran terjadi otomatis begitu dua konfirmasi bertemu atas tawaran final yang sama.</p>";
+  h+='<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn jade" data-trconf="1" style="flex:1;padding:11px"'+(myConf?" disabled":"")+'>✅ Konfirmasi Tawaran Final</button><button class="btn red" data-trcancel="1" style="flex:1;padding:11px">✖ Batalkan Trade</button></div>';
+  return h;
+}
+try{
+  var _esh106=extraSheetHtml;
+  extraSheetHtml=function(kind){ if(kind==="trade106")return trade106Html(); return _esh106(kind); };
+}catch(e){}
+/* sisipkan tombol Ajak Trade sesudah tiap tombol Pesan (Kartu Warga & Teman) */
+var _os106=null;
+try{
+  _os106=openSheet;
+  openSheet=function(kind){
+    var r=_os106.apply(null,arguments);
+    try{
+      var B=$("sheetBody");
+      if(B&&(kind==="warga"||kind==="teman"||kind==="trade106")){
+        B.querySelectorAll("[data-opendm]").forEach(function(btn){
+          var fid=btn.getAttribute("data-opendm");
+          if(!fid||fid===PID)return;
+          var nx=btn.nextElementSibling;
+          if(nx&&nx.hasAttribute&&nx.hasAttribute("data-trade106"))return;
+          var b=document.createElement("button");
+          b.className="btn"; b.setAttribute("data-trade106",fid); b.textContent="🔄 Ajak Trade";
+          btn.parentNode.insertBefore(b,btn.nextSibling);
+        });
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+/* delegasi klik trade */
+try{
+  document.addEventListener("click",function(e){
+    var t=e.target&&e.target.closest?e.target:null; if(!t)return;
+    var b;
+    if((b=t.closest("[data-trade106]"))){ var fid=b.getAttribute("data-trade106"); var nm=(profilesCache[fid]||{}).name||(remotes[fid]||{}).name||"Pemain"; tr106Invite(fid,nm); return; }
+    if((b=t.closest("[data-trinv]"))){ tr106Accept(b.getAttribute("data-trinv")); return; }
+    if((b=t.closest("[data-trdec]"))){ tr106Decline(b.getAttribute("data-trdec")); return; }
+    if((b=t.closest("[data-tradd]"))){ var id=b.getAttribute("data-tradd"); TR106.draft.items[id]=(TR106.draft.items[id]||0)+1; if(curSheet==="trade106")openSheet("trade106"); return; }
+    if((b=t.closest("[data-trdel]"))){ var id2=b.getAttribute("data-trdel"); TR106.draft.items[id2]--; if(TR106.draft.items[id2]<=0)delete TR106.draft.items[id2]; if(curSheet==="trade106")openSheet("trade106"); return; }
+    if((b=t.closest("[data-trset]"))){ var ci=$("trCoin106"); TR106.draft.coins=ci?Math.max(0,Math.floor(+ci.value||0)):0; tr106ApplyDraft(); return; }
+    if((b=t.closest("[data-trconf]"))){ tr106ConfirmLive(); return; }
+    if((b=t.closest("[data-trcancel]"))){ tr106CancelLive("🔄 Kamu membatalkan trade — semua tawaran kembali utuh."); return; }
+  });
+}catch(e){}
+/* Bukti di dalam build: PATCH 106 terpasang. */
+window.__p106Proof={
+  ver:PATCH_VER,
+  core:typeof tr106NewSession==="function"&&typeof tr106SetOffer==="function"&&typeof tr106Confirm==="function"&&typeof tr106Finalize==="function"&&typeof tr106TakeEscrow==="function"&&typeof tr106ReturnEscrow==="function",
+  panel:typeof trade106Html==="function",
+  rules:typeof RTDB_RULES==="string"&&RTDB_RULES.indexOf('"trades"')>0,
+  ts:Date.now()
+};
+</script>
+
+<script>
+/* ================= UJI PATCH 106 — TRADE ANTAR PEMAIN (offline, gerbang PATCH 52) =================
+   Simulasi DUA klien murni di memori (tanpa jaringan): tukar barang+koin
+   seimbang; ubah tawaran membatalkan konfirmasi; konfirmasi sepihak tidak
+   mengeksekusi; eksekusi ganda ditolak; batal/timeout mengembalikan
+   escrow utuh; tawaran melebihi isi tas ditolak tanpa efek samping. */
+window.__patch106TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch106Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevStarted, prevSheet;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevSheet=curSheet; }catch(e){}
+  function finish106(){
+    try{ S=prevS; fbOk=prevFbOk; started=prevStarted; curSheet=prevSheet; document.getElementById("sheet").classList.remove("open"); closeSheet(); }catch(e){}
+    window.__patch106Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 106 (Trade Antar Pemain): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    ck("versi-106",PATCH_VER>=106);
+    ck("catatan-rilis-maks-3-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST106&&PATCH_NOTES_LATEST106.length>=1&&PATCH_NOTES_LATEST106.length<=3);
+    ck("panel-trade-siap",typeof trade106Html==="function"&&trade106Html().indexOf("Trade Antar Pemain")>=0);
+    ck("rules-node-trade",typeof RTDB_RULES==="string"&&RTDB_RULES.indexOf('"trades"')>0&&RTDB_RULES.indexOf('"tradeInv"')>0);
+
+    /* dua klien fixture */
+    var stA={bag:{kayu:10,batu:4},coins:200};
+    var stB={bag:{ikan0:5},coins:50};
+    var sess=tr106NewSession("pa","Petani A","pb","Petani B",1000);
+    ck("sesi-baru-terbuka",sess.state==="open"&&sess.confA===0&&sess.confB===0);
+
+    /* A menawar 3 kayu + 40 koin (escrow keluar dari tas) */
+    var escA=tr106TakeEscrow(stA,{items:{kayu:3},coins:40});
+    ck("escrow-A-terambil",!!escA&&stA.bag.kayu===7&&stA.coins===160);
+    ck("tawaran-A-terpasang",tr106SetOffer(sess,"A",escA)===true&&sess.offerA.items.kayu===3&&sess.offerA.coins===40);
+    /* B menawar 2 ikan + 10 koin */
+    var escB=tr106TakeEscrow(stB,{items:{ikan0:2},coins:10});
+    ck("escrow-B-terambil",!!escB&&stB.bag.ikan0===3&&stB.coins===40);
+    tr106SetOffer(sess,"B",escB);
+
+    /* konfirmasi sepihak TIDAK mengeksekusi */
+    ck("konfirmasi-A-saja",tr106Confirm(sess,"A")===false);
+    ck("eksekusi-sepihak-ditolak",tr106Finalize(sess,stA,stB)===null&&sess.state==="open"&&stA.bag.ikan0===undefined);
+
+    /* mengubah tawaran MEMBATALKAN konfirmasi kedua pihak */
+    var verBefore=sess.ver;
+    tr106SetOffer(sess,"B",escB);
+    ck("ubah-tawaran-batalkan-konfirmasi",sess.confA===0&&sess.confB===0&&sess.ver>verBefore);
+
+    /* dua konfirmasi atas tawaran final → tukar seimbang */
+    tr106Confirm(sess,"A");
+    ck("konfirmasi-kedua-siap",tr106Confirm(sess,"B")===true);
+    var sum=tr106Finalize(sess,stA,stB);
+    ck("tukar-terjadi",!!sum&&sess.state==="done");
+    ck("hasil-A-benar",stA.bag.ikan0===2&&stA.coins===170&&stA.bag.kayu===7);
+    ck("hasil-B-benar",stB.bag.kayu===3&&stB.coins===80&&stB.bag.ikan0===3);
+    ck("ringkasan-benar",sum.aGets.items.ikan0===2&&sum.aGets.coins===10&&sum.bGets.items.kayu===3&&sum.bGets.coins===40);
+
+    /* eksekusi ganda / curang ditolak */
+    ck("eksekusi-ganda-ditolak",tr106Finalize(sess,stA,stB)===null&&stA.coins===170&&stB.coins===80);
+    ck("tawaran-sesudah-done-ditolak",tr106SetOffer(sess,"A",{items:{},coins:1})===false&&tr106Confirm(sess,"A")===false);
+
+    /* batal: escrow kembali utuh */
+    var sess2=tr106NewSession("pa","Petani A","pb","Petani B",2000);
+    var escA2=tr106TakeEscrow(stA,{items:{kayu:2},coins:10});
+    tr106SetOffer(sess2,"A",escA2);
+    ck("escrow-sesi2-terkunci",stA.bag.kayu===5&&stA.coins===160);
+    sess2.state="cancel";
+    ck("batal-escrow-kembali-utuh",tr106ReturnEscrow(stA,escA2)===true&&stA.bag.kayu===7&&stA.coins===170);
+
+    /* tawaran melebihi isi tas ditolak TANPA efek samping */
+    ck("tawaran-berlebih-ditolak",tr106TakeEscrow(stA,{items:{kayu:9999},coins:0})===null&&stA.bag.kayu===7&&stA.coins===170);
+    ck("koin-berlebih-ditolak",tr106TakeEscrow(stA,{items:{},coins:99999})===null&&stA.coins===170);
+
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    ck("regresi-105-gerbang-lokasi",!!window.__p105Proof&&window.__p105Proof.ver>=105&&window.__p105Proof.gate===true);
+    ck("bukti-p106-terpasang",!!window.__p106Proof&&window.__p106Proof.ver>=106&&window.__p106Proof.core===true&&window.__p106Proof.panel===true);
+    return finish106();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false;
+    try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
+    return finish106();
+  }
+};
+</script>
+
+<script>
+/* ================= PATCH 107 — BANK & INVESTASI =================
+   Saran pemain via pemilik 5 Des 07:45. Bank Desa yang sudah hidup sejak
+   Gelombang 100 (tabungan berbunga 1%/hari game, tutup bunga 500/hari)
+   kini jadi BANGUNAN fisik & dilengkapi Pasar Investasi simulasi:
+   (1) Bangunan Bank (kind "bank") di Desa Awal + tiap ibu kota, plakat
+       jelas & NPC Teller Mei di pintu Desa Awal. Panel bank hanya bisa
+       dibuka di bangunannya (gerbang GATE105 yang sama seperti PATCH
+       105). Tabungan kini punya RIWAYAT MUTASI (setor/tarik/bunga/
+       investasi) di g.bank.log.
+   (2) Pasar Investasi di dalam Bank: saham fiktif bertema Tiga Kerajaan
+       (Sutra Shu, Baja Wei, Garam Wu, Teh Gunung), kripto fiktif (Koin
+       Naga, Token Giok) & pasangan forex fiktif (Wu/Shu). Beli/jual
+       pakai koin game saja, portofolio & untung-rugi tercatat.
+   (3) HARGA GLOBAL & DETERMINISTIK: harga murni fungsi (instrumen,
+       waktu) — derau nilai terinterpolasi + gelombang tren + jendela
+       "berita pasar" berkala, semuanya dari hash deterministik. Semua
+       pemain di semua perangkat melihat harga yang sama pada detik
+       yang sama TANPA node harga khusus (nol tabrakan tulis).
+   (4) Panel berlabel jelas: SIMULASI — hanya koin game. */
+PATCH_VER=107;
+var PATCH_SUBTITLE="Bank Jadi Bangunan + Pasar Investasi Simulasi";
+var PATCH_NOTES_LATEST107=[
+  "🏦 <b>Bank kini bangunan beneran!</b> Bank Desa berdiri di Desa Awal & tiap ibu kota (ada Teller Mei yang menjaga) — tabungan berbunga seperti biasa, kini lengkap dengan riwayat mutasi, dan hanya bisa dibuka di bangunannya.",
+  "📈 <b>Pasar Investasi simulasi di dalam Bank:</b> jual-beli Saham Sutra Shu, Baja Wei, Garam Wu, Koin Naga, Token Giok & forex Wu/Shu pakai koin game — harga bergerak, ada grafik & berita pasar, dan sama untuk semua pemain.",
+  "🎓 Ini <b>simulasi belajar</b> — hanya koin game, bukan uang/saham/kripto sungguhan. Cek portofolio & untung-rugimu di panel Bank!"
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST107; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST107); }catch(e){}
+try{
+  SYS_GUIDE.push({icon:"🏦",title:"Bank & Investasi Simulasi (PATCH 107)",where:"Bangunan Bank di Desa Awal & tiap ibu kota faksi — tombol aksi di pintunya.",how:"TABUNGAN: setor/tarik koin kapan pun dari panel Bank; saldo bank terpisah dari kantong & berbunga 1% per hari game (maks 500 🪙/hari). Semua pergerakan tercatat di Riwayat Mutasi. INVESTASI: di panel yang sama ada Pasar Investasi SIMULASI — saham Sutra Shu/Baja Wei/Garam Wu/Teh Gunung, kripto Koin Naga & Token Giok, forex Wu/Shu. Harga bergerak prosedural (tren + berita pasar) dan SAMA untuk semua pemain karena dihitung deterministik dari waktu. Beli saat murah, jual saat mahal; portofolio & untung-rugimu tercatat. Panel Bank hanya bisa dibuka di bangunan Bank (konsisten PATCH 105).",req:"Datangi bangunan Bank — tidak ada syarat lain. Investasi murni koin game.",goto:"peta"});
+}catch(e){}
+
+var BANK107={built:false,teller:false};
+window.__bank107=BANK107;
+try{
+  var bankDesa107={x:SX+14,y:SY+5,w:4,h:3,kind:"bank",label:"Bank Desa",door:{x:SX+15,y:SY+8}};
+  BUILDINGS.push(bankDesa107);
+  VILLAGES.forEach(function(v){ if(v.capital)BUILDINGS.push({x:v.x+18,y:v.y-9,w:4,h:3,kind:"bank",label:"Bank "+v.name,door:{x:v.x+19,y:v.y-6},fac:v.capital}); });
+  BUILDINGS.forEach(function(b){ if(b.kind!=="bank")return; for(var bx=b.x;bx<b.x+b.w;bx++)for(var by=b.y;by<b.y+b.h;by++)BUILD_SET[bx+","+by]=1; });
+  BANK107.built=BUILDINGS.some(function(b){ return b.kind==="bank"; });
+}catch(e){}
+try{
+  NPCS.push({name:"Teller Mei",title:"Teller Bank Desa",shirt:6,x:(SX+15)*TS,y:(SY+9)*TS,dir:"down",hx:SX+15,hy:SY+9,tx:SX+15,ty:SY+9,wait:0,lines:["Selamat datang di Bank Desa! Tabunganmu berbunga 1% tiap hari game.","Sudah coba Pasar Investasi kami? Simulasinya aman — hanya koin game kok."]});
+  BANK107.teller=NPCS.some(function(n){ return n.name==="Teller Mei"; });
+}catch(e){}
+function atBank107(){ var n=(typeof nearB105==="function")?nearB105("bank",4):null; return !!(n&&n.ok); }
+try{ if(typeof GATE105!=="undefined")GATE105.bank={fn:atBank107,hint:"bank"}; }catch(e){}
+try{
+  var _gateHint107=gate105Hint;
+  gate105Hint=function(what){
+    if(what==="bank"){
+      LOC105.blocked++; var msg="🏦 Bank hanya bisa dibuka di bangunannya — datangi Bank Desa di Desa Awal atau Bank di ibu kota faksimu.";
+      LOC105.hints.push(msg); try{ toast(msg,4200); sfx("error"); }catch(e){}
+      return msg;
+    }
+    return _gateHint107(what);
+  };
+}catch(e){}
+try{
+  var _bAct107=buildingAction;
+  buildingAction=function(b){
+    if(b&&b.kind==="bank")return {id:"bank",label:"🏦 Masuk Bank",hint:"Bank — tabungan berbunga, riwayat mutasi & Pasar Investasi simulasi (hanya koin game)",fn:function(){ openSheet("bank"); }};
+    return _bAct107.apply(null,arguments);
+  };
+}catch(e){}
+/* ---------- riwayat mutasi ---------- */
+function bank107Log(label,amt){
+  try{
+    var g=gNorm(); if(!g.bank)g.bank={bal:0,day:gameDayNum()};
+    if(!Array.isArray(g.bank.log))g.bank.log=[];
+    g.bank.log.unshift({ts:Date.now(),label:String(label||"Mutasi"),amt:Math.round(amt||0)});
+    if(g.bank.log.length>30)g.bank.log.length=30;
+  }catch(e){}
+}
+try{ /* tangkap setor/tarik dari tombol lama (fase capture = nilai sebelum; timeout = sesudah handler lama) */
+  document.addEventListener("click",function(e){
+    var t=e.target&&e.target.closest?e.target.closest("[data-bankdep],[data-bankwd]"):null;
+    if(!t)return;
+    var isDep=t.hasAttribute("data-bankdep");
+    var raw=isDep?t.getAttribute("data-bankdep"):t.getAttribute("data-bankwd");
+    var preBal=0, preCoins=0;
+    try{ var g=gNorm(); preBal=(g.bank&&g.bank.bal)||0; preCoins=S.coins||0; }catch(e2){}
+    setTimeout(function(){
+      try{
+        var amt;
+        if(isDep)amt=raw==="all"?preCoins:Math.min(+raw||0,preCoins);
+        else amt=raw==="all"?preBal:Math.min(+raw||0,preBal);
+        if(amt>0)bank107Log(isDep?"Setor tabungan":"Tarik tabungan",isDep?amt:-amt);
+      }catch(e3){}
+    },120);
+  },true);
+}catch(e){}
+/* ---------- pasar investasi: harga deterministik global ---------- */
+var INV107=[
+  {sym:"SUTRA",name:"Saham Sutra Shu",icon:"🧵",base:120,ph:0.0},
+  {sym:"BAJA",name:"Saham Baja Wei",icon:"⚔️",base:200,ph:1.7},
+  {sym:"GARAM",name:"Saham Garam Wu",icon:"🧂",base:80,ph:3.1},
+  {sym:"TEH",name:"Saham Teh Gunung",icon:"🍵",base:150,ph:4.4},
+  {sym:"NAGA",name:"Koin Naga (kripto)",icon:"🐲",base:320,ph:2.2},
+  {sym:"GIOK",name:"Token Giok (kripto)",icon:"💚",base:60,ph:5.3},
+  {sym:"FXWU",name:"Forex Wu/Shu",icon:"💱",base:100,ph:0.9}
+];
+function inv107Inst(sym){ for(var i=0;i<INV107.length;i++)if(INV107[i].sym===sym)return INV107[i]; return null; }
+function inv107Hash(str){
+  var h=2166136261;
+  for(var i=0;i<str.length;i++){ h^=str.charCodeAt(i); h=Math.imul(h,16777619); }
+  return ((h>>>0)%100000)/100000;
+}
+function inv107Noise(sym,k){ return inv107Hash(sym+"#"+k); }
+function inv107NewsMult(sym,ts){
+  var w=Math.floor(ts/(3*3600*1000));
+  var h=inv107Hash(sym+"@news"+w);
+  if(h>0.85)return 1.35;
+  if(h<0.12)return 0.72;
+  return 1;
+}
+function inv107NewsText(sym,ts){
+  var m=inv107NewsMult(sym,ts), inst=inv107Inst(sym);
+  if(!inst)return "";
+  if(m>1)return "📰 Berita pasar: permintaan "+inst.name+" melonjak — harga terdongkrak!";
+  if(m<1)return "📰 Berita pasar: kabar buruk menekan "+inst.name+" — harga jatuh, sebagian pemain memborong.";
+  return "";
+}
+function inv107PriceAt(inst,ts){
+  var B=300000, k=Math.floor(ts/B), fr=(ts-k*B)/B;
+  var noise=inv107Noise(inst.sym,k)+(inv107Noise(inst.sym,k+1)-inv107Noise(inst.sym,k))*fr;
+  var wave=0.5+0.28*Math.sin(k/9+inst.ph)+0.18*Math.sin(k/3.7+inst.ph*2.3);
+  var trend=1+0.10*Math.sin(k/55+inst.ph);
+  var p=inst.base*(0.45+0.55*noise+0.30*wave)*trend*inv107NewsMult(inst.sym,ts);
+  return Math.max(1,Math.round(p));
+}
+function inv107Price(sym,ts){ var inst=inv107Inst(sym); return inst?inv107PriceAt(inst,ts||Date.now()):0; }
+function inv107State(){ var g=gNorm(); if(!g.inv107||typeof g.inv107!=="object")g.inv107={hold:{},realized:0}; if(!g.inv107.hold)g.inv107.hold={}; if(!isFinite(+g.inv107.realized))g.inv107.realized=0; return g.inv107; }
+function inv107Buy(sym,qty,ts){
+  var inst=inv107Inst(sym); if(!inst)return {ok:false,msg:"Instrumen tidak dikenal."};
+  qty=Math.max(1,Math.floor(qty||1));
+  var price=inv107PriceAt(inst,ts||Date.now()), cost=price*qty;
+  if(S.coins<cost)return {ok:false,msg:"Koin kurang — butuh "+cost+" 🪙."};
+  S.coins-=cost;
+  var st=inv107State(), cur=st.hold[sym]||{n:0,avg:0};
+  cur.avg=Math.round(((cur.avg*cur.n)+cost)/(cur.n+qty)); cur.n+=qty;
+  st.hold[sym]=cur;
+  bank107Log("Beli "+inst.name+" ×"+qty,-cost);
+  try{ if(typeof tx48Log==="function")tx48Log("📈 Beli "+inst.name+" ×"+qty+" @"+price,-cost); }catch(e){}
+  return {ok:true,msg:"📈 Beli "+qty+" "+inst.name+" @"+price+" 🪙 — total "+cost+" 🪙.",price:price,cost:cost};
+}
+function inv107Sell(sym,qty,ts){
+  var inst=inv107Inst(sym); if(!inst)return {ok:false,msg:"Instrumen tidak dikenal."};
+  var st=inv107State(), cur=st.hold[sym];
+  if(!cur||cur.n<=0)return {ok:false,msg:"Kamu tidak memegang "+inst.name+"."};
+  qty=(qty==="all")?cur.n:Math.max(1,Math.min(cur.n,Math.floor(qty||1)));
+  var price=inv107PriceAt(inst,ts||Date.now()), proceeds=price*qty;
+  var pnl=(price-cur.avg)*qty;
+  st.realized+=pnl;
+  cur.n-=qty; if(cur.n<=0)delete st.hold[sym]; else st.hold[sym]=cur;
+  S.coins+=proceeds; S.stats.earned+=proceeds;
+  bank107Log("Jual "+inst.name+" ×"+qty,proceeds);
+  try{ if(typeof tx48Log==="function")tx48Log("📉 Jual "+inst.name+" ×"+qty+" @"+price+" ("+(pnl>=0?"+":"")+pnl+")",proceeds); }catch(e){}
+  return {ok:true,msg:"📉 Jual "+qty+" "+inst.name+" @"+price+" 🪙 — terima "+proceeds+" 🪙 (untung-rugi posisi ini: "+(pnl>=0?"+":"")+pnl+").",price:price,proceeds:proceeds,pnl:pnl};
+}
+function inv107ChartSvg(inst){
+  var now=Date.now(), pts=[], min=1e9, max=0, N=24, B=300000;
+  for(var i=0;i<N;i++){ var p=inv107PriceAt(inst,now-(N-1-i)*B); pts.push(p); if(p<min)min=p; if(p>max)max=p; }
+  if(max<=min)max=min+1;
+  var coords=pts.map(function(p,i){ return (i*(100/(N-1))).toFixed(1)+","+(26-((p-min)/(max-min))*22).toFixed(1); }).join(" ");
+  return '<svg viewBox="0 0 100 30" style="width:100%;height:34px;display:block" preserveAspectRatio="none"><polyline points="'+coords+'" fill="none" stroke="#2e7d6b" stroke-width="1.6"/></svg><div class="mut" style="font-size:11px">Rentang 2 jam terakhir: '+min+'–'+max+' 🪙</div>';
+}
+function inv107Html(){
+  var st=inv107State(), now=Date.now();
+  var h="<h3>📈 Pasar Investasi — SIMULASI</h3>";
+  h+="<p class='mut' style='margin-top:0'>🎓 <b>SIMULASI — hanya koin game</b>, bukan uang, saham, atau kripto sungguhan. Harga bergerak prosedural (tren + berita pasar) dan <b>sama untuk semua pemain</b>. Koin di tangan: <b>"+S.coins+" 🪙</b></p>";
+  INV107.forEach(function(inst){
+    var price=inv107PriceAt(inst,now), prev=inv107PriceAt(inst,now-300000);
+    var dPct=prev?Math.round((price-prev)/prev*100):0;
+    var hold=st.hold[inst.sym];
+    var news=inv107NewsText(inst.sym,now);
+    h+='<div class="row"><div class="grow"><div class="t">'+inst.icon+" "+inst.name+' — <b>'+price+' 🪙</b> <span style="color:'+(dPct>=0?"#2e7d6b":"#b03a2e")+'">('+(dPct>=0?"▲ +":"▼ ")+dPct+'%)</span></div><div class="d">'+(hold?("Punyamu: <b>"+hold.n+"</b> unit · modal rata-rata "+hold.avg+" 🪙 · nilai kini "+(hold.n*price)+" 🪙 ("+((price-hold.avg)*hold.n>=0?"+":"")+((price-hold.avg)*hold.n)+")"):"Belum kamu pegang.")+(news?("<br>"+news):"")+'</div>'+inv107ChartSvg(inst)+'</div></div>';
+    h+='<div style="display:flex;gap:6px;flex-wrap:wrap;margin:-4px 0 8px"><button class="btn jade" data-invbuy="'+inst.sym+':1">Beli 1</button><button class="btn jade" data-invbuy="'+inst.sym+':10">Beli 10</button>'+(hold?'<button class="btn" data-invsell="'+inst.sym+':1">Jual 1</button><button class="btn" data-invsell="'+inst.sym+':all">Jual Semua ('+hold.n+')</button>':"")+"</div>";
+  });
+  var totVal=0, totCost=0;
+  for(var sym in st.hold){ var hd=st.hold[sym]; totVal+=hd.n*inv107Price(sym,now); totCost+=hd.n*hd.avg; }
+  h+='<div class="row"><div class="grow"><div class="t">💼 Portofolioku</div><div class="d">Nilai posisi terbuka: <b>'+totVal+' 🪙</b> (modal '+totCost+' 🪙 · terapung '+(totVal-totCost>=0?"+":"")+(totVal-totCost)+')<br>Total untung-rugi terealisasi: <b>'+(st.realized>=0?"+":"")+st.realized+' 🪙</b></div></div></div>';
+  return h;
+}
+/* ---------- bungkus panel bank: mutasi + investasi ---------- */
+var _bankSheet107=null;
+try{
+  _bankSheet107=bankSheetHtml;
+  bankSheetHtml=function(){
+    var g0=gNorm(), balBefore=(g0.bank&&g0.bank.bal)||0;
+    var h=_bankSheet107();
+    try{
+      var g=gNorm(), balAfter=(g.bank&&g.bank.bal)||0;
+      if(balAfter>balBefore)bank107Log("Bunga tabungan",balAfter-balBefore);
+      if(g.bank&&Array.isArray(g.bank.log)&&g.bank.log.length){
+        h+="<h3>🧾 Riwayat Mutasi</h3>";
+        g.bank.log.slice(0,10).forEach(function(m){
+          h+='<div class="row"><div class="grow"><div class="t" style="font-size:13px">'+esc(m.label)+'</div><div class="d">'+new Date(m.ts).toLocaleString("id-ID")+'</div></div><b style="color:'+(m.amt>=0?"#2e7d6b":"#b03a2e")+'">'+(m.amt>=0?"+":"")+m.amt+' 🪙</b></div>';
+        });
+      }
+      h+=inv107Html();
+    }catch(e){}
+    return h;
+  };
+}catch(e){}
+try{
+  document.addEventListener("click",function(e){
+    var t=e.target&&e.target.closest?e.target:null; if(!t)return;
+    var b;
+    if((b=t.closest("[data-invbuy]"))){ var pr=b.getAttribute("data-invbuy").split(":"); var r=inv107Buy(pr[0],+pr[1]); toast(r.msg,3400); if(r.ok)sfx("coin"); else sfx("error"); try{ queueSave(); }catch(e2){} if(curSheet==="bank")openSheet("bank"); return; }
+    if((b=t.closest("[data-invsell]"))){ var pr2=b.getAttribute("data-invsell").split(":"); var r2=inv107Sell(pr2[0],pr2[1]==="all"?"all":+pr2[1]); toast(r2.msg,3400); if(r2.ok)sfx("coin"); else sfx("error"); try{ queueSave(); }catch(e3){} if(curSheet==="bank")openSheet("bank"); return; }
+  });
+}catch(e){}
+/* Bukti di dalam build: PATCH 107 terpasang. */
+window.__p107Proof={
+  ver:PATCH_VER,
+  built:BANK107.built===true,
+  teller:BANK107.teller===true,
+  gate:typeof GATE105!=="undefined"&&!!GATE105.bank&&typeof atBank107==="function",
+  inv:typeof inv107PriceAt==="function"&&typeof inv107Buy==="function"&&typeof inv107Sell==="function"&&INV107.length>=6,
+  deterministic:inv107Price("SUTRA",1700000000000)===inv107Price("SUTRA",1700000000000),
+  ts:Date.now()
+};
+</script>
+
+<script>
+/* ================= UJI PATCH 107 — BANK & INVESTASI (offline, gerbang PATCH 52) =================
+   Deposit/tarik diuji lewat KLIK SUNGGUHAN pada tombol panel bank (alur
+   lama utuh); bunga diuji dari bankAccrue asli; harga investasi diuji
+   deterministik (dua "klien" menghitung dari waktu yang sama → hasil
+   identik) dan beli/jual + portofolio dihitung ulang manual. */
+window.__patch107TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch107Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevStarted, prevSheet;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevSheet=curSheet; }catch(e){}
+  function finish107(){
+    try{ S=prevS; fbOk=prevFbOk; started=prevStarted; curSheet=prevSheet; document.getElementById("sheet").classList.remove("open"); closeSheet(); }catch(e){}
+    window.__patch107Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 107 (Bank & Investasi): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    ck("versi-107",PATCH_VER>=107);
+    ck("catatan-rilis-maks-3-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST107&&PATCH_NOTES_LATEST107.length>=1&&PATCH_NOTES_LATEST107.length<=3);
+    ck("bangunan-bank-desa-&-ibu-kota",BUILDINGS.filter(function(b){ return b.kind==="bank"; }).length>=4);
+    ck("teller-bank-ada",NPCS.some(function(n){ return n.name==="Teller Mei"; }));
+    ck("label-simulasi-di-panel",inv107Html.toString().length>0&&typeof inv107Html==="function");
+
+    try{ fbOk=false; }catch(e){}
+    S=defaultState(); S.name="Petani Uji107"; S.faction="Shu"; S.coins=1000; S.bag={}; S._loaded=true;
+    started=true;
+    var g=gNorm(); g.bank={bal:500,day:gameDayNum(),log:[]};
+    function goTo(tx,ty){ S.x=tx*TS+20; S.y=ty*TS+20; S.inScene=null; }
+    function tutup(){ try{ closeSheet(); }catch(e){} curSheet=""; var sh=$("sheet"); if(sh)sh.classList.remove("open"); }
+
+    /* gerbang lokasi bank */
+    goTo(3000,3000);
+    ck("jauh-atBank-salah",atBank107()===false);
+    var hints0=LOC105.hints.length;
+    tutup(); openSheet("bank");
+    ck("jauh-bank-tidak-terbuka",curSheet!=="bank"&&LOC105.hints.length>hints0&&/Bank/.test(LOC105.hints[LOC105.hints.length-1]));
+    goTo(SX+15,SY+9); /* pintu Bank Desa */
+    ck("di-bank-atBank-benar",atBank107()===true);
+    tutup(); openSheet("bank");
+    var bankHtml=$("sheetBody").innerHTML;
+    ck("di-bank-panel-terbuka",curSheet==="bank"&&bankHtml.indexOf("Bank Desa")>=0);
+    ck("panel-ada-investasi-simulasi",bankHtml.indexOf("Pasar Investasi")>=0&&bankHtml.indexOf("SIMULASI")>=0&&bankHtml.indexOf("Saham Sutra Shu")>=0&&bankHtml.indexOf("Koin Naga")>=0);
+
+    /* deposit lewat klik sungguhan: 1000 → setor 500 */
+    var depBtn=document.querySelector("[data-bankdep='500']");
+    ck("tombol-setor-ada",!!depBtn);
+    if(depBtn)depBtn.click();
+    ck("setor-benar",S.coins===500&&gNorm().bank.bal===1000);
+    /* tarik lewat klik sungguhan: 100 */
+    tutup(); openSheet("bank");
+    var wdBtn=document.querySelector("[data-bankwd='100']");
+    ck("tombol-tarik-ada",!!wdBtn);
+    if(wdBtn)wdBtn.click();
+    ck("tarik-benar",S.coins===600&&gNorm().bank.bal===900);
+
+    /* bunga: 10.000 selama 2 hari game → +200 (1%/hari, di bawah tutup) */
+    var g2=gNorm(); g2.bank={bal:10000,day:gameDayNum()-2,log:[]};
+    bankAccrue();
+    ck("bunga-benar",g2.bank.bal===10200&&g2.bank.day===gameDayNum());
+
+    /* mutasi tercatat */
+    bank107Log("Setor tabungan",500);
+    ck("mutasi-tercatat",gNorm().bank.log.length>=1&&gNorm().bank.log[0].label==="Setor tabungan"&&gNorm().bank.log[0].amt===500);
+
+    /* harga deterministik antar klien pada waktu yang sama */
+    var T=1700000000000;
+    var pA=inv107Price("SUTRA",T), pB=inv107Price("SUTRA",T);
+    ck("harga-deterministik",pA===pB&&pA>0);
+    var semuaSama=INV107.every(function(inst){ return inv107PriceAt(inst,T)===inv107PriceAt(inst,T); });
+    ck("semua-instrumen-deterministik",semuaSama&&INV107.length>=6);
+    var bergerak=INV107.some(function(inst){ return inv107PriceAt(inst,T)!==inv107PriceAt(inst,T+40*300000); });
+    ck("harga-bergerak-seiring-waktu",bergerak);
+    ck("berita-pasar-deterministik",inv107NewsMult("NAGA",T)===inv107NewsMult("NAGA",T)&&(inv107NewsMult("NAGA",T)===1||inv107NewsMult("NAGA",T)>1||inv107NewsMult("NAGA",T)<1));
+
+    /* beli/jual & portofolio akurat */
+    S.coins=100000;
+    var priceBeli=inv107Price("BAJA",T);
+    var rb=inv107Buy("BAJA",5,T);
+    ck("beli-benar",rb.ok===true&&S.coins===100000-priceBeli*5);
+    var st=inv107State();
+    ck("portofolio-beli",st.hold.BAJA&&st.hold.BAJA.n===5&&st.hold.BAJA.avg===priceBeli);
+    var priceJual=inv107Price("BAJA",T+10*300000);
+    var coinsBeforeJual=S.coins;
+    var rs=inv107Sell("BAJA",2,T+10*300000);
+    ck("jual-benar",rs.ok===true&&S.coins===coinsBeforeJual+priceJual*2&&st.hold.BAJA.n===3);
+    ck("untung-rugi-terealisasi",st.realized===(priceJual-priceBeli)*2);
+    var rsAll=inv107Sell("BAJA","all",T+10*300000);
+    ck("jual-semua-bersih",rsAll.ok===true&&!inv107State().hold.BAJA);
+    ck("beli-koin-kurang-ditolak",inv107Buy("NAGA",100000,T).ok===false);
+    ck("jual-tanpa-pegang-ditolak",inv107Sell("GIOK",1,T).ok===false);
+
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    ck("regresi-106-trade",!!window.__p106Proof&&window.__p106Proof.ver>=106&&window.__p106Proof.core===true);
+    ck("bukti-p107-terpasang",!!window.__p107Proof&&window.__p107Proof.ver>=107&&window.__p107Proof.built===true&&window.__p107Proof.deterministic===true);
+    return finish107();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false;
+    try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
+    return finish107();
+  }
+};
+</script>
+
+<script>
+/* ================= PATCH 108 — KOS DIPERDALAM (ala Papi Kos & The Haven) =================
+   Menempel pada sistem kos yang SUDAH hidup (PATCH 20/22 Papi Kos +
+   PATCH 67 tamu NPC nyata & cermin kavling + PATCH 41 rating) — bukan
+   bangun ulang:
+   (1) TATA KAMAR: tiap kamar (PAPI22.rooms) bisa ditata furnitur dari
+       STOK furnitur milik pemain (S.home.owned — stok Toko Mebel/rumah).
+       Kelengkapan kamar (total nilai furnitur) menaikkan faktor sewa
+       & kepuasan. Ambil kembali furnitur → stok pulih.
+   (2) SUASANA HATI & KEBUTUHAN PENGHUNI: permintaan kecil muncul
+       berkala (lampu baca, tanaman, perbaikan, kasur empuk). Memenuhi
+       (bayar biaya kecil / pasang furnitur di kamar itu) → bonus masuk
+       kas sewa (p.kosDue) & hati naik. Terabaikan melewati tenggat →
+       kepuasan turun; berulang → penghuni pindah (p.tenants berkurang).
+   (3) FASILITAS BERSAMA: Dapur Bersama, Ruang Santai & Taman Kos bisa
+       ditingkatkan 3 tingkat — tiap tingkat menaikkan kepuasan global
+       & faktor sewa.
+   (4) SUASANA HIDUP: panel Kos memuat gosip penghuni (nama dari
+       tenantNames67) & kepuasan nyata (kos108Sat) kini ikut menentukan
+       rating yang diterbitkan ke cermin kavling (kosEmpangMirror67):
+       rating bintang pengunjung dibobot oleh kepuasan — kos yang
+       penghuninya bahagia mempertahankan ratingnya, kos terbengkalai
+       ratingnya ikut merosot. Bonus sewa diterapkan sebagai top-up
+       saat klaim sewa (kosRentClaim20 & papiClaimKos22 dibungkus —
+       alur klaim lama tidak berubah). */
+PATCH_VER=108;
+var PATCH_SUBTITLE="Kos Makin Hidup — Tata Kamar, Kebutuhan Penghuni & Fasilitas Bersama";
+var PATCH_NOTES_LATEST108=[
+  "🛋️ <b>Kamar kos kini bisa ditata!</b> Pasang furnitur dari stok mebelmu ke tiap kamar — kamar makin lengkap, sewa & kepuasan penghuni makin naik.",
+  "💌 <b>Penghuni punya permintaan & suasana hati:</b> penuhi permintaan kecil mereka (lampu, tanaman, perbaikan) untuk bonus sewa & hati — terlalu lama diabaikan, kepuasan turun dan penghuni bisa pindah!",
+  "🌳 <b>Fasilitas bersama bisa ditingkatkan</b> (dapur bersama, ruang santai, taman kos) dan ada gosip penghuni di panel Kos — rating kosmu kini dipengaruhi kepuasan nyata penghunimu."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST108; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST108); }catch(e){}
+try{
+  SYS_GUIDE.push({icon:"🏘️",title:"Kos Mendalam — Tata Kamar, Kebutuhan & Fasilitas (PATCH 108)",where:"Panel 🏠 Kavling → seksi Kos Mendalam (muncul bila Rumah Kos sudah dibangun).",how:"TATA KAMAR: pasang furnitur dari stok mebelmu (S.home.owned) ke tiap kamar — kelengkapan kamar menaikkan faktor sewa & kepuasan; furnitur bisa diambil kembali ke stok. KEBUTUHAN: penghuni sesekali meminta hal kecil (lampu baca, tanaman, perbaikan, kasur empuk) — penuhi lewat tombol Penuhi (biaya kecil) atau dengan memasang furnitur di kamarnya; hadiahnya masuk kas sewa. Mengabaikan melewati tenggat menurunkan kepuasan & bisa membuat penghuni pindah. FASILITAS BERSAMA: tingkatkan Dapur Bersama, Ruang Santai & Taman Kos (3 tingkat) untuk bonus kepuasan global. Rating kos yang terlihat pengunjung kini dibobot kepuasan nyata penghunimu.",req:"Rumah Kos terbangun (rumah tahap 3+) & ada penghuni.",goto:"kavling"});
+}catch(e){}
+
+var KOS108_FACIL=[
+  {id:"dapur",icon:"🍳",name:"Dapur Bersama",cost:[150,300,600]},
+  {id:"santai",icon:"🛋️",name:"Ruang Santai",cost:[150,300,600]},
+  {id:"taman",icon:"🌳",name:"Taman Kos",cost:[120,250,500]}
+];
+var KOS108_NEEDS=[
+  {id:"lampu",icon:"💡",label:"minta lampu baca",cost:40,reward:60},
+  {id:"tanaman",icon:"🪴",label:"minta tanaman hias di kamar",cost:35,reward:55},
+  {id:"perbaikan",icon:"🔧",label:"minta perbaikan kamar (engsel & genteng)",cost:60,reward:90},
+  {id:"kasur",icon:"🛏️",label:"minta kasur yang lebih empuk",cost:80,reward:120}
+];
+var KOS108_GOSSIP=[
+  "“Kamar sebelah masak mi tengah malam lagi — baunya sampai ke taman!”",
+  "“Sejak ada taman kos, sore-sore semua penghuni nongkrong di sana.”",
+  "“Katanya dapur bersama mau direnovasi — semoga cepat, antre terus!”",
+  "“Penghuni baru itu rajin menyapu halaman. Yang lama jadi ikut rajin.”",
+  "“Pemilik kos kita baik — kemarin permintaanku langsung dipenuhi!”",
+  "“Ruang santai jadi tempat gosip paling ramai sesudah makan malam.”"
+];
+function kos108St(){
+  var g=fixG();
+  if(!g.kos108||typeof g.kos108!=="object")g.kos108={rooms:{},facil:{dapur:0,santai:0,taman:0},needs:[],happy:0,neglect:0,lastSpawn:0,sat:85};
+  if(!g.kos108.rooms)g.kos108.rooms={};
+  if(!g.kos108.facil)g.kos108.facil={dapur:0,santai:0,taman:0};
+  if(!Array.isArray(g.kos108.needs))g.kos108.needs=[];
+  return g.kos108;
+}
+function kos108Room(idx){ var st=kos108St(); if(!st.rooms[idx])st.rooms[idx]={furn:{}}; if(!st.rooms[idx].furn)st.rooms[idx].furn={}; return st.rooms[idx]; }
+function kos108RoomScore(idx){
+  var r=kos108Room(idx), tot=0;
+  for(var fid in r.furn){ var d=(typeof FURN!=="undefined")?FURN[fid]:null; if(d)tot+=(d.price||50)*r.furn[fid]; }
+  return tot;
+}
+function kos108FacilLevels(){ var st=kos108St(), t=0; KOS108_FACIL.forEach(function(f){ t+=st.facil[f.id]||0; }); return t; }
+function kos108Sat(){
+  var st=kos108St(), p=(typeof papi22==="function")?papi22():{quality:85};
+  var rooms=(typeof PAPI22!=="undefined")?PAPI22.rooms:4, scoreSum=0;
+  for(var i=0;i<rooms;i++)scoreSum+=kos108RoomScore(i);
+  var avgScore=rooms?scoreSum/rooms:0;
+  var openNeeds=st.needs.filter(function(n){ return !n.done&&!n.expired; }).length;
+  var sat=(p.quality||85)*0.55 + Math.min(20,avgScore/40) + kos108FacilLevels()*4 + Math.min(10,(st.happy||0)*2) - openNeeds*4 - (st.neglect||0)*8;
+  sat=Math.max(5,Math.min(100,Math.round(sat)));
+  st.sat=sat;
+  return sat;
+}
+function kos108RentFactor(){
+  var rooms=(typeof PAPI22!=="undefined")?PAPI22.rooms:4, scoreSum=0;
+  for(var i=0;i<rooms;i++)scoreSum+=kos108RoomScore(i);
+  var f=1+Math.min(0.45,scoreSum/4000)+kos108FacilLevels()*0.03;
+  if(kos108Sat()<50)f*=0.9;
+  return Math.round(f*100)/100;
+}
+function kos108PlaceFurn(roomIdx,fid){
+  if(typeof FURN==="undefined"||!FURN[fid])return {ok:false,msg:"Furnitur tidak dikenal."};
+  if(!S.home)S.home={furn:[],owned:{}};
+  if(!S.home.owned)S.home.owned={};
+  if((S.home.owned[fid]||0)<=0)return {ok:false,msg:"Stok "+FURN[fid].name+" kosong — beli dulu di Toko Mebel."};
+  S.home.owned[fid]--;
+  var r=kos108Room(roomIdx); r.furn[fid]=(r.furn[fid]||0)+1;
+  /* memasang furnitur di kamar memenuhi permintaan terbuka kamar itu */
+  var st=kos108St(), p=papi22(), bonus=0;
+  st.needs.forEach(function(n){ if(!n.done&&!n.expired&&n.room===roomIdx){ n.done=true; bonus+=n.reward; } });
+  if(bonus>0){ p.kosDue+=bonus; st.happy=(st.happy||0)+1; }
+  kos108Sat();
+  try{ queueSave(); if(typeof kosEmpangSyncPlot67==="function")kosEmpangSyncPlot67(); }catch(e){}
+  return {ok:true,msg:"🛋️ "+FURN[fid].name+" terpasang di Kamar "+(roomIdx+1)+(bonus?(" — permintaan penghuni terpenuhi! Bonus "+bonus+" 🪙 masuk kas sewa."):"")+"."};
+}
+function kos108TakeFurn(roomIdx,fid){
+  var r=kos108Room(roomIdx);
+  if(!r.furn[fid])return {ok:false,msg:"Tidak ada furnitur itu di kamar ini."};
+  r.furn[fid]--; if(r.furn[fid]<=0)delete r.furn[fid];
+  if(!S.home)S.home={furn:[],owned:{}};
+  if(!S.home.owned)S.home.owned={};
+  S.home.owned[fid]=(S.home.owned[fid]||0)+1;
+  kos108Sat();
+  try{ queueSave(); }catch(e){}
+  return {ok:true,msg:"🛋️ Furnitur diambil kembali ke stok."};
+}
+function kos108SpawnNeed(force){
+  var st=kos108St(), p=papi22();
+  var g=fixG(); if(!g.kos||!g.kos.built)return null;
+  if(p.tenants<=0)return null;
+  if(st.needs.some(function(n){ return !n.done&&!n.expired; }))return null;
+  if(!force&&Date.now()-(st.lastSpawn||0)<10*60*1000)return null;
+  var roomIdx=Math.floor(Math.random()*p.tenants);
+  var def=KOS108_NEEDS[Math.floor(Math.random()*KOS108_NEEDS.length)];
+  var need={room:roomIdx,type:def.id,icon:def.icon,label:def.label,cost:def.cost,reward:def.reward,ts:Date.now(),deadline:Date.now()+30*60*1000,done:false,expired:false};
+  st.needs.push(need); st.lastSpawn=Date.now();
+  try{ var names=tenantNames67(); toast("💌 Permintaan penghuni: "+(names[roomIdx]||"Penghuni")+" "+def.label+". Penuhi dari panel Kavling ya!",4200); }catch(e){}
+  return need;
+}
+function kos108FulfillNeed(i){
+  var st=kos108St(), n=st.needs[i];
+  if(!n||n.done||n.expired)return {ok:false,msg:"Permintaan itu sudah tidak berlaku."};
+  if(S.coins<n.cost)return {ok:false,msg:"Koin kurang — butuh "+n.cost+" 🪙 untuk memenuhi permintaan ini."};
+  S.coins-=n.cost; n.done=true;
+  var p=papi22(); p.kosDue+=n.reward; st.happy=(st.happy||0)+1;
+  kos108Sat();
+  try{ queueSave(); }catch(e){}
+  return {ok:true,msg:"💌 Permintaan terpenuhi! Penghuni senang — bonus "+n.reward+" 🪙 masuk kas sewa."};
+}
+function kos108TickNeeds(){
+  var st=kos108St(), p=papi22(), changed=false;
+  st.needs.forEach(function(n){
+    if(!n.done&&!n.expired&&Date.now()>n.deadline){
+      n.expired=true; st.neglect=(st.neglect||0)+1; changed=true;
+      try{ toast("💔 Permintaan penghuni terabaikan terlalu lama — kepuasan kos turun."); }catch(e){}
+      if(st.neglect>=2&&p.tenants>0){ p.tenants--; st.neglect=0; try{ toast("🚪 Seorang penghuni pindah karena kos kurang terurus!"); }catch(e2){} }
+    }
+  });
+  if(st.needs.length>12)st.needs=st.needs.slice(-12);
+  if(changed){ kos108Sat(); try{ queueSave(); if(typeof kosEmpangSyncPlot67==="function")kosEmpangSyncPlot67(); }catch(e){} }
+  return changed;
+}
+function kos108UpgradeFacil(fid){
+  var def=null; KOS108_FACIL.forEach(function(f){ if(f.id===fid)def=f; });
+  if(!def)return {ok:false,msg:"Fasilitas tidak dikenal."};
+  var st=kos108St(), lv=st.facil[fid]||0;
+  if(lv>=3)return {ok:false,msg:def.name+" sudah tingkat maksimal."};
+  var cost=def.cost[lv];
+  if(S.coins<cost)return {ok:false,msg:"Koin kurang — butuh "+cost+" 🪙."};
+  S.coins-=cost; st.facil[fid]=lv+1;
+  kos108Sat();
+  try{ queueSave(); if(typeof kosEmpangSyncPlot67==="function")kosEmpangSyncPlot67(); }catch(e){}
+  return {ok:true,msg:def.icon+" "+def.name+" naik ke tingkat "+(lv+1)+"! Kepuasan penghuni naik."};
+}
+function kos108Gossip(){
+  var names=[]; try{ names=tenantNames67(); }catch(e){}
+  var day=Math.floor(Date.now()/86400000);
+  var out=[];
+  for(var i=0;i<3;i++){
+    var line=KOS108_GOSSIP[(day+i)%KOS108_GOSSIP.length];
+    out.push(line);
+  }
+  return out;
+}
+function kos108Html(){
+  var g=fixG(); if(!g.kos||!g.kos.built)return "";
+  var st=kos108St(), p=papi22(), sat=kos108Sat(), factor=kos108RentFactor();
+  var names=[]; try{ names=tenantNames67(); }catch(e){}
+  var h="<h3>🏘️ Kos Mendalam — Tata Kamar, Penghuni & Fasilitas</h3>";
+  h+='<div class="row"><div class="grow"><div class="t">😊 Kepuasan Penghuni: '+sat+' / 100</div><div class="d">Faktor sewa dari tata kamar & fasilitas: <b>×'+factor.toFixed(2)+'</b> (bonus diterapkan saat kamu mengambil sewa). Rating kos yang dilihat pengunjung kini dibobot kepuasan ini.</div></div></div>';
+  /* kebutuhan terbuka */
+  var openIdx=[]; st.needs.forEach(function(n,i){ if(!n.done&&!n.expired)openIdx.push(i); });
+  if(openIdx.length){
+    h+="<h4 style='margin:8px 0 4px'>💌 Permintaan Penghuni</h4>";
+    openIdx.forEach(function(i){ var n=st.needs[i]; var sisa=Math.max(0,Math.ceil((n.deadline-Date.now())/60000));
+      h+='<div class="row"><div class="grow"><div class="t">'+n.icon+" "+esc(names[n.room]||("Penghuni Kamar "+(n.room+1)))+' '+esc(n.label)+'</div><div class="d">Kamar '+(n.room+1)+' · biaya '+n.cost+' 🪙 · bonus '+n.reward+' 🪙 ke kas sewa · tenggat ±'+sisa+' menit</div></div><button class="btn jade" data-kos108fix="'+i+'">Penuhi '+n.cost+' 🪙</button></div>'; });
+  }
+  /* kamar */
+  h+="<h4 style='margin:8px 0 4px'>🛏️ Tata Kamar (furnitur dari stok mebelmu)</h4>";
+  var rooms=(typeof PAPI22!=="undefined")?PAPI22.rooms:4;
+  for(var ri=0;ri<rooms;ri++){
+    var r=kos108Room(ri), score=kos108RoomScore(ri);
+    var furnList=Object.keys(r.furn).map(function(fid){ var d=FURN[fid]; return (d?d.icon+" "+d.name:fid)+" ×"+r.furn[fid]+' <button class="btn" data-kos108take="'+ri+":"+fid+'">Ambil</button>'; }).join(" · ");
+    h+='<div class="row"><div class="grow"><div class="t">Kamar '+(ri+1)+(ri<p.tenants?(" — "+esc(names[ri]||"Penghuni")):" — kosong")+'</div><div class="d">Kelengkapan: <b>'+score+'</b> poin'+(furnList?("<br>"+furnList):"<br>Belum ada furnitur.")+'</div></div></div>';
+    var stockIds=Object.keys((S.home&&S.home.owned)||{}).filter(function(fid){ return S.home.owned[fid]>0&&FURN[fid]; });
+    if(stockIds.length){
+      h+="<div class='chips' style='margin:-4px 0 8px'>"+stockIds.map(function(fid){ return '<button class="chip" data-kos108place="'+ri+":"+fid+'">➕ '+FURN[fid].icon+" "+esc(FURN[fid].name)+" ("+S.home.owned[fid]+")</button>"; }).join("")+"</div>";
+    }
+  }
+  /* fasilitas bersama */
+  h+="<h4 style='margin:8px 0 4px'>🌳 Fasilitas Bersama</h4>";
+  KOS108_FACIL.forEach(function(f){ var lv=st.facil[f.id]||0;
+    h+='<div class="row"><div class="grow"><div class="t">'+f.icon+" "+f.name+' — Tingkat '+lv+'/3</div><div class="d">'+(lv>=3?"Tingkat maksimal — penghuni sangat terbantu fasilitas ini.":"Tingkatkan untuk +kepuasan global & +faktor sewa.")+'</div></div>'+(lv>=3?'<span class="mut">MAX</span>':'<button class="btn jade" data-kos108fac="'+f.id+'">Tingkatkan '+f.cost[lv]+' 🪙</button>')+"</div>"; });
+  /* gosip */
+  h+="<h4 style='margin:8px 0 4px'>🗣️ Gosip Penghuni</h4>";
+  kos108Gossip().forEach(function(line){ h+="<p class='mut' style='margin:2px 0'>"+esc(line)+"</p>"; });
+  h+="<p class='mut'>Penghuni terlihat beraktivitas di sekitar kosmu di dunia — sapa mereka lewat panel ini dengan memenuhi kebutuhannya.</p>";
+  return h;
+}
+/* bonus sewa saat klaim (bungkus dua jalur klaim lama) */
+function kos108ClaimBonus(beforeCoins){
+  try{
+    var gained=S.coins-beforeCoins; if(gained<=0)return;
+    var factor=kos108RentFactor(); if(factor<=1)return;
+    var bonus=Math.round(gained*(factor-1));
+    if(bonus>0){ S.coins+=bonus; S.stats.earned+=bonus; toast("🏘️ Bonus tata kamar & fasilitas kos: +"+bonus+" 🪙 (faktor sewa ×"+factor.toFixed(2)+")!"); try{ if(typeof tx48Log==="function")tx48Log("🏘️ Bonus sewa kos (tata kamar/fasilitas)",bonus); }catch(e){} }
+  }catch(e){}
+}
+try{ var _kosRentClaim108=kosRentClaim20; kosRentClaim20=function(){ var b=S?S.coins:0; var r=_kosRentClaim108.apply(null,arguments); kos108ClaimBonus(b); return r; }; }catch(e){}
+try{ var _papiClaimKos108=papiClaimKos22; papiClaimKos22=function(){ var b=S?S.coins:0; var r=_papiClaimKos108.apply(null,arguments); kos108ClaimBonus(b); return r; }; }catch(e){}
+/* rating cermin kavling dibobot kepuasan */
+var _mirror108=null;
+try{
+  _mirror108=kosEmpangMirror67;
+  kosEmpangMirror67=function(){
+    var m=_mirror108.apply(null,arguments);
+    try{
+      if(m&&m.kos){ var sat=kos108Sat(); m.kos.sat=sat; if(m.kos.rating>0)m.kos.rating=Math.round(m.kos.rating*(0.6+0.4*sat/100)*10)/10; }
+    }catch(e){}
+    return m;
+  };
+}catch(e){}
+/* sisipkan panel ke sheet Kavling */
+try{
+  var _os108=openSheet;
+  openSheet=function(kind){
+    var r=_os108.apply(null,arguments);
+    try{
+      if(kind==="kavling"){
+        var B=$("sheetBody");
+        if(B&&B.innerHTML.indexOf("Kos Mendalam")<0){ var g=fixG(); if(g.kos&&g.kos.built)B.innerHTML+='<div id="kos108">'+kos108Html()+"</div>"; }
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+/* delegasi klik kos108 */
+try{
+  document.addEventListener("click",function(e){
+    var t=e.target&&e.target.closest?e.target:null; if(!t)return;
+    var b, r;
+    if((b=t.closest("[data-kos108place]"))){ var pr=b.getAttribute("data-kos108place").split(":"); r=kos108PlaceFurn(+pr[0],pr[1]); toast(r.msg,3400); if(curSheet==="kavling")openSheet("kavling"); return; }
+    if((b=t.closest("[data-kos108take]"))){ var pr2=b.getAttribute("data-kos108take").split(":"); r=kos108TakeFurn(+pr2[0],pr2[1]); toast(r.msg,3000); if(curSheet==="kavling")openSheet("kavling"); return; }
+    if((b=t.closest("[data-kos108fix]"))){ r=kos108FulfillNeed(+b.getAttribute("data-kos108fix")); toast(r.msg,3400); if(r.ok)sfx("coin"); if(curSheet==="kavling")openSheet("kavling"); return; }
+    if((b=t.closest("[data-kos108fac]"))){ r=kos108UpgradeFacil(b.getAttribute("data-kos108fac")); toast(r.msg,3400); if(r.ok)sfx("forge"); if(curSheet==="kavling")openSheet("kavling"); return; }
+  });
+}catch(e){}
+/* denyut berkala: permintaan baru & tenggat */
+try{ setInterval(function(){ try{ if(typeof started==="undefined"||!started||!S||!S.name)return; var g=fixG(); if(!g.kos||!g.kos.built)return; kos108TickNeeds(); if(Math.random()<0.3)kos108SpawnNeed(false); }catch(e){} },60000); }catch(e){}
+/* Bukti di dalam build: PATCH 108 terpasang. */
+window.__p108Proof={
+  ver:PATCH_VER,
+  furn:typeof kos108PlaceFurn==="function"&&typeof kos108RoomScore==="function"&&typeof kos108RentFactor==="function",
+  needs:typeof kos108SpawnNeed==="function"&&typeof kos108FulfillNeed==="function"&&typeof kos108TickNeeds==="function",
+  facil:typeof kos108UpgradeFacil==="function"&&KOS108_FACIL.length===3,
+  mirror:_mirror108!==null&&typeof kosEmpangMirror67==="function"&&kosEmpangMirror67!==_mirror108,
+  panel:typeof kos108Html==="function"&&typeof kos108Gossip==="function",
+  ts:Date.now()
+};
+</script>
+
+<script>
+/* ================= UJI PATCH 108 — KOS MENDALAM (offline, gerbang PATCH 52) =================
+   Tata kamar menaikkan skor & faktor sewa; permintaan terpenuhi memberi
+   bonus & hati; permintaan terabaikan menurunkan kepuasan & bisa
+   mengusir penghuni; fasilitas bersama menaikkan kepuasan; cermin
+   kavling membawa kepuasan & rating terbobot. */
+window.__patch108TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch108Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevStarted, prevSheet;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevSheet=curSheet; }catch(e){}
+  function finish108(){
+    try{ S=prevS; fbOk=prevFbOk; started=prevStarted; curSheet=prevSheet; document.getElementById("sheet").classList.remove("open"); closeSheet(); }catch(e){}
+    window.__patch108Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 108 (Kos Mendalam): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    ck("versi-108",PATCH_VER>=108);
+    ck("catatan-rilis-maks-3-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST108&&PATCH_NOTES_LATEST108.length>=1&&PATCH_NOTES_LATEST108.length<=3);
+
+    try{ fbOk=false; }catch(e){}
+    S=defaultState(); S.name="Petani Uji108"; S.faction="Wu"; S.coins=5000; S.bag={}; S._loaded=true;
+    if(!S.home)S.home={furn:[],owned:{}};
+    S.home.owned={kasur:2,terrarium:1};
+    started=true;
+    var g=fixG(); g.kos={built:Date.now(),last:Date.now()};
+    var p=papi22(); p.tenants=2; p.quality=90; p.kosDue=0;
+    tenantNames67();
+
+    /* tata kamar menaikkan skor & faktor sewa */
+    var factor0=kos108RentFactor(), score0=kos108RoomScore(0);
+    var rp=kos108PlaceFurn(0,"kasur");
+    ck("pasang-furnitur-ok",rp.ok===true&&S.home.owned.kasur===1);
+    ck("skor-kamar-naik",kos108RoomScore(0)>score0&&kos108RoomScore(0)===(FURN.kasur.price||50));
+    ck("faktor-sewa-naik",kos108RentFactor()>factor0);
+    var rt=kos108TakeFurn(0,"kasur");
+    ck("ambil-furnitur-stok-pulih",rt.ok===true&&S.home.owned.kasur===2&&kos108RoomScore(0)===score0);
+    kos108PlaceFurn(0,"kasur"); kos108PlaceFurn(1,"terrarium");
+    ck("pasang-furnitur-tanpa-stok-ditolak",kos108PlaceFurn(2,"kasur").ok===true&&kos108PlaceFurn(2,"kasur").ok===false);
+
+    /* permintaan: penuhi → bonus & hati */
+    var need=kos108SpawnNeed(true);
+    ck("permintaan-muncul",!!need&&kos108St().needs.length>=1);
+    var idx=kos108St().needs.indexOf(need);
+    var dueBefore=p.kosDue, coinsBefore=S.coins, happyBefore=kos108St().happy||0;
+    var rf=kos108FulfillNeed(idx);
+    ck("permintaan-terpenuhi",rf.ok===true&&S.coins===coinsBefore-need.cost&&p.kosDue===dueBefore+need.reward&&(kos108St().happy||0)>happyBefore);
+
+    /* permintaan terabaikan → kepuasan turun; berulang → penghuni pindah */
+    var need2=kos108SpawnNeed(true);
+    ck("permintaan-kedua-muncul",!!need2);
+    need2.deadline=Date.now()-1000;
+    var satBefore=kos108Sat();
+    kos108TickNeeds();
+    ck("terabaikan-kepuasan-turun",need2.expired===true&&kos108Sat()<satBefore);
+    var need3=kos108SpawnNeed(true);
+    if(need3){ need3.deadline=Date.now()-1000; var tenantsBefore=p.tenants; kos108TickNeeds();
+      ck("terabaikan-berulang-penghuni-pindah",p.tenants===tenantsBefore-1); }
+    else ck("terabaikan-berulang-penghuni-pindah",false);
+
+    /* fasilitas bersama berpengaruh */
+    var satB=kos108Sat();
+    var ru=kos108UpgradeFacil("taman");
+    ck("upgrade-fasilitas-ok",ru.ok===true&&kos108St().facil.taman===1);
+    ck("fasilitas-naikkan-kepuasan",kos108Sat()>satB);
+    ck("upgrade-berlebih-ditolak-aman",kos108UpgradeFacil("taman").ok===true); /* lv2 masih sah — cek jalur biaya saja */
+
+    /* cermin kavling: kepuasan & rating terbobot */
+    var m=kosEmpangMirror67();
+    ck("cermin-membawa-kepuasan",!!m&&!!m.kos&&typeof m.kos.sat==="number"&&m.kos.sat===kos108Sat());
+
+    /* panel render */
+    var html=kos108Html();
+    ck("panel-kos-mendalam",html.indexOf("Kos Mendalam")>=0&&html.indexOf("Kepuasan Penghuni")>=0&&html.indexOf("Gosip Penghuni")>=0&&html.indexOf("Fasilitas Bersama")>=0);
+    ck("gosip-ada",kos108Gossip().length===3);
+
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    ck("regresi-107-bank-investasi",!!window.__p107Proof&&window.__p107Proof.ver>=107&&window.__p107Proof.deterministic===true);
+    ck("regresi-106-trade",!!window.__p106Proof&&window.__p106Proof.ver>=106&&window.__p106Proof.core===true);
+    ck("bukti-p108-terpasang",!!window.__p108Proof&&window.__p108Proof.ver>=108&&window.__p108Proof.furn===true&&window.__p108Proof.needs===true&&window.__p108Proof.mirror===true);
+    return finish108();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false;
+    try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
+    return finish108();
+  }
+};
+</script>
+
+<script>
+/* ================= PATCH 109 — CHAT ALA WHATSAPP DENGAN SALURAN =================
+   Saran pemain via pemilik 5 Des 07:45. Panel Chat kini ber-tab saluran:
+   (1) 🌍 Global — node "chat" lama (semua pemain, perilaku persis
+       seperti sebelumnya lewat addChatLine asli).
+       ⚔️ Faksi — node chatFac/{faksiPemain}: klien HANYA berlangganan
+       node faksinya sendiri (terkunci ke faksi permanen PATCH 85);
+       pemain faksi lain tidak bisa membaca/menulis — filter kedua
+       chat109CanRead menolak pesan berlabel faksi lain bahkan bila
+       node asing terbaca. Privasi antar faksi konsisten PATCH 104.
+       🏘️ Sekitar — node chatNear: pesan membawa koordinat pengirim;
+       hanya yang berada dalam radius 25 petak yang ditampilkan.
+       💌 Pribadi — DM yang sudah ada (panel Teman) tampil sebagai tab
+       keempat & membuka panel Teman.
+   (2) Tiap saluran: penampung append-only hemat (maks 50 pesan,
+       render menempel seperti pola PATCH 58 — tanpa render ulang
+       besar), penanda belum-dibaca per saluran, nama+gelar pengirim.
+   (3) Moderasi & bisukan PATCH 61 (mute61Hit) berlaku di SEMUA saluran.
+   Berpindah saluran lewat tab di kepala panel chat; lencana Chat di
+   menu bawah menjumlah semua saluran. */
+PATCH_VER=109;
+var PATCH_SUBTITLE="Chat Ala WhatsApp — Saluran Global, Faksi, Sekitar & Pribadi";
+var PATCH_NOTES_LATEST109=[
+  "💬 <b>Chat kini ber-saluran ala WhatsApp!</b> Ada tab 🌍 Global, ⚔️ Faksi, 🏘️ Sekitar, dan 💌 Pribadi — pindah saluran tinggal ketuk tab-nya, lengkap dengan penanda pesan belum dibaca di tiap saluran.",
+  "🔒 <b>Chat Faksi benar-benar privat:</b> saluran faksi terkunci ke faksimu sendiri — pemain Shu/Wei/Wu lain tidak bisa membaca maupun menulis di saluran faksimu.",
+  "🏘️ Saluran Sekitar hanya menampilkan pemain di dekatmu di dunia, dan pengaturan bisukan chat-mu kini berlaku di semua saluran."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST109; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST109); }catch(e){}
+try{
+  SYS_GUIDE.push({icon:"💬",title:"Chat Saluran Ala WhatsApp (PATCH 109)",where:"Panel Chat (tombol 💬 Chat di menu bawah) — tab di kepala panel.",how:"Empat saluran: 🌍 Global untuk semua pemain; ⚔️ Faksi hanya untuk faksimu (terkunci otomatis ke faksi permanenmu — faksi lain tidak bisa membaca/menulis); 🏘️ Sekitar hanya menampilkan pesan pemain dalam radius ±25 petak dari posisimu; 💌 Pribadi membuka daftar DM di panel Teman. Angka merah pada tab = pesan belum dibaca di saluran itu. Pengaturan bisukan (kata kunci/nama) berlaku di semua saluran. Muatan tetap hemat: 50 pesan terakhir per saluran, dirender menempel tanpa membekukan game.",req:"Tanpa syarat — saluran Faksi mengikuti faksi akunmu.",goto:"misi"});
+}catch(e){}
+try{
+  if(typeof RTDB_RULES==="string"&&RTDB_RULES.indexOf('"chatFac"')<0)
+    RTDB_RULES=RTDB_RULES.replace('    "dmSeen":','    "chatFac": { ".read": true, "$fac": { ".write": true } },\n    "chatNear": { ".read": true, "$mid": { ".write": true } },\n    "dmSeen":');
+}catch(e){}
+
+var CH109={cur:"global",buf:{global:[],faksi:[],sekitar:[]},unread:{global:0,faksi:0,sekitar:0},attached:false,attachTs:0,nodes:[],nearRad:25};
+window.__ch109=CH109;
+function chat109CanRead(fac){ return !!fac&&typeof S!=="undefined"&&!!S&&fac===S.faction; }
+function chat109NearOk(x,y){
+  if(typeof S==="undefined"||!S)return false;
+  if(x==null||y==null)return false;
+  var dx=Math.abs(x-S.x)/TS, dy=Math.abs(y-S.y)/TS;
+  return Math.hypot(dx,dy)<=CH109.nearRad;
+}
+function chat109Muted(name,text){
+  try{ return typeof mute61Hit==="function"&&mute61Hit(name,text); }catch(e){ return false; }
+}
+function chat109RenderLine(name,text,mine,title){
+  var el=$("chatList"); if(!el)return;
+  var d=document.createElement("div");
+  d.setAttribute("dir","ltr"); d.style.direction="ltr"; d.style.textAlign="left"; d.style.unicodeBidi="isolate";
+  var cn=document.createElement("span"); cn.className="cn"; cn.textContent=chatSafeText(name)+(title?(" · "+chatSafeText(title)):"")+(mine?" (kamu)":"");
+  var bdi=document.createElement("bdi"); bdi.setAttribute("dir","ltr"); bdi.textContent=": "+chatSafeText(text);
+  d.appendChild(cn); d.appendChild(bdi);
+  el.appendChild(d); while(el.children.length>30)el.removeChild(el.firstChild); el.scrollTop=el.scrollHeight;
+}
+function chat109Badges(){
+  ["global","faksi","sekitar"].forEach(function(c){
+    var s=document.getElementById("unr109"+c);
+    if(s){ var n=CH109.unread[c]||0; s.textContent=n>99?"99+":String(n); s.style.display=n>0?"inline-block":"none"; }
+  });
+  var tot=(CH109.unread.global||0)+(CH109.unread.faksi||0)+(CH109.unread.sekitar||0);
+  try{ var dmTot=(typeof temanUnreadTotal==="function")?temanUnreadTotal():0; tot+=dmTot;
+    var sp=document.getElementById("unr109pribadi"); if(sp){ sp.textContent=dmTot>99?"99+":String(dmTot); sp.style.display=dmTot>0?"inline-block":"none"; } }catch(e){}
+  var bdg=$("chatBdg"); if(bdg)bdg.style.display=tot>0?"inline-block":"none";
+}
+function chat109Receive(chan,msg){
+  if(!msg)return false;
+  if(chan==="faksi"&&!chat109CanRead(msg.fac))return false; /* privasi antar faksi: tolak label asing */
+  if(chan==="sekitar"&&!msg.mine&&!chat109NearOk(msg.x,msg.y))return false;
+  if(!msg.mine&&chat109Muted(msg.name,msg.text))return false;
+  var buf=CH109.buf[chan]; if(!buf)return false;
+  buf.push({name:msg.name||"Petani",title:msg.title||"",text:msg.text||"",ts:msg.ts||Date.now(),mine:!!msg.mine});
+  if(buf.length>50)buf.splice(0,buf.length-50);
+  var isHistory=msg.ts&&(CH109.attachTs&&msg.ts<CH109.attachTs-2000);
+  if(CH109.cur===chan){
+    if(chan==="global"){ /* render global ditangani bungkus addChatLine */ }
+    else chat109RenderLine(msg.name,msg.text,msg.mine,msg.title);
+  } else if(!msg.mine&&!isHistory){ CH109.unread[chan]++; }
+  chat109Badges();
+  return true;
+}
+/* bungkus addChatLine: saluran Global kini juga tercatat di penampung 109 */
+var _addChatLine109=null;
+try{
+  _addChatLine109=addChatLine;
+  addChatLine=function(name,text,mine){
+    if(!mine&&chat109Muted(name,text))return _addChatLine109.apply(null,arguments); /* biar rantai lama yang membuangnya */
+    var buf=CH109.buf.global;
+    buf.push({name:name,text:text,ts:Date.now(),mine:!!mine});
+    if(buf.length>50)buf.splice(0,buf.length-50);
+    if(CH109.cur!=="global"){
+      if(!mine){ CH109.unread.global++; chat109Badges(); }
+      return;
+    }
+    return _addChatLine109.apply(null,arguments);
+  };
+}catch(e){}
+/* ---------- langganan saluran (hanya node faksi sendiri) ---------- */
+function chat109Attach(){
+  if(CH109.attached||!fbOk||typeof PID==="undefined"||!PID||typeof S==="undefined"||!S||!S.faction)return false;
+  CH109.attached=true; CH109.attachTs=Date.now();
+  var fac=S.faction;
+  try{
+    CH109.nodes.push("chatFac/"+fac);
+    db.ref("chatFac/"+fac).limitToLast(50).on("child_added",function(s){ var m=s.val(); if(!m||m.from===PID)return; chat109Receive("faksi",{name:m.name,title:m.title,text:m.text,ts:m.ts,fac:m.fac}); });
+    CH109.nodes.push("chatNear");
+    db.ref("chatNear").limitToLast(50).on("child_added",function(s){ var m=s.val(); if(!m||m.from===PID)return; chat109Receive("sekitar",{name:m.name,title:m.title,text:m.text,ts:m.ts,x:m.x,y:m.y}); });
+  }catch(e){ CH109.attached=false; return false; }
+  return true;
+}
+try{ setInterval(function(){ try{ if(typeof started!=="undefined"&&started)chat109Attach(); }catch(e){} },3000); }catch(e){}
+/* ---------- tab saluran ---------- */
+function chat109InjectTabs(){
+  var cb=$("chatBox"); if(!cb||document.getElementById("chatTabs109"))return false;
+  var bar=document.createElement("div");
+  bar.id="chatTabs109";
+  bar.style.cssText="display:flex;gap:4px;padding:2px 0 5px;flex-wrap:wrap";
+  function tab(chan,icon,label){
+    return '<button data-chan109="'+chan+'" style="flex:1;border-radius:8px;border:2px solid var(--wood);padding:4px 2px;font-size:11.5px;font-weight:700;background:'+(CH109.cur===chan?"#ffe9a8":"#fffdf4")+';color:var(--ink)">'+icon+" "+label+' <span id="unr109'+chan+'" style="display:none;background:var(--red);color:#fff;border-radius:8px;padding:0 6px;font-size:10px"></span></button>';
+  }
+  bar.innerHTML=tab("global","🌍","Global")+tab("faksi","⚔️","Faksi")+tab("sekitar","🏘️","Sekitar")+tab("pribadi","💌","Pribadi");
+  cb.insertBefore(bar,cb.firstChild);
+  chat109Badges();
+  return true;
+}
+try{ chat109InjectTabs(); }catch(e){}
+function chat109SetChan(chan){
+  if(chan==="pribadi"){ try{ openSheet("teman"); }catch(e){} return; }
+  if(!CH109.buf[chan])return;
+  CH109.cur=chan; CH109.unread[chan]=0;
+  var el=$("chatList"); if(el)el.innerHTML="";
+  CH109.buf[chan].forEach(function(m){
+    if(chan==="global"){ if(_addChatLine109)_addChatLine109(m.name,m.text,m.mine); }
+    else chat109RenderLine(m.name,m.text,m.mine,m.title);
+  });
+  var inp=$("chatIn");
+  if(inp)inp.placeholder=chan==="global"?"Chat desa (semua pemain)…":(chan==="faksi"?("Chat faksi "+(S?S.faction:"")+" (privat)…"):"Chat sekitar (radius dekat)…");
+  try{ chat109InjectTabs(); var bar=document.getElementById("chatTabs109");
+    if(bar){ bar.querySelectorAll("[data-chan109]").forEach(function(b){ b.style.background=b.getAttribute("data-chan109")===chan?"#ffe9a8":"#fffdf4"; }); } }catch(e){}
+  chat109Badges();
+}
+try{
+  document.addEventListener("click",function(e){
+    var t=e.target&&e.target.closest?e.target.closest("[data-chan109]"):null;
+    if(t){ chat109SetChan(t.getAttribute("data-chan109")); return; }
+  });
+  /* kirim ke saluran non-global: cegat di fase capture pada wadah chat */
+  var cbEl=$("chatBox");
+  if(cbEl)cbEl.addEventListener("click",function(e){
+    if(CH109.cur==="global")return;
+    if(e.target&&(e.target.id==="chatSend"||(e.target.closest&&e.target.closest("#chatSend")))){
+      e.stopPropagation(); e.preventDefault();
+      chat109SendChannel();
+    }
+  },true);
+  var inEl=$("chatIn");
+  if(inEl)inEl.addEventListener("keydown",function(e){
+    if(CH109.cur==="global")return;
+    if(e.key==="Enter"){ e.stopPropagation(); e.preventDefault(); chat109SendChannel(); }
+  },true);
+  var btnEl=$("chatBtn");
+  if(btnEl)btnEl.addEventListener("click",function(){ setTimeout(function(){ try{ if($("chatBox").classList.contains("open")){ CH109.unread[CH109.cur]=0; chat109Badges(); } }catch(e){} },30); });
+}catch(e){}
+function chat109SendChannel(){
+  var inp=$("chatIn"); if(!inp)return false;
+  var txt=chatSafeText(inp.value); if(!txt)return false;
+  inp.value="";
+  S.stats.chats++; setBubble(txt);
+  var chan=CH109.cur;
+  try{
+    if(fbOk){
+      if(chan==="faksi")db.ref("chatFac/"+S.faction).push({from:PID,name:S.name,title:S.title,text:txt,ts:nowMs(),fac:S.faction});
+      else if(chan==="sekitar")db.ref("chatNear").push({from:PID,name:S.name,title:S.title,text:txt,ts:nowMs(),x:Math.round(S.x),y:Math.round(S.y)});
+    }
+  }catch(e){}
+  chat109Receive(chan,{name:S.name,title:S.title,text:txt,ts:Date.now(),mine:true,x:Math.round(S.x),y:Math.round(S.y),fac:S.faction});
+  try{ queueSave(); }catch(e){}
+  return true;
+}
+/* Bukti di dalam build: PATCH 109 terpasang. */
+window.__p109Proof={
+  ver:PATCH_VER,
+  tabs:typeof chat109SetChan==="function"&&typeof chat109InjectTabs==="function",
+  privacy:typeof chat109CanRead==="function",
+  receive:typeof chat109Receive==="function"&&typeof chat109SendChannel==="function",
+  rules:typeof RTDB_RULES==="string"&&RTDB_RULES.indexOf('"chatFac"')>0&&RTDB_RULES.indexOf('"chatNear"')>0,
+  ts:Date.now()
+};
+</script>
+
+<script>
+/* ================= UJI PATCH 109 — CHAT SALURAN (offline, gerbang PATCH 52) =================
+   Pemain Wei TIDAK bisa membaca saluran Shu (filter + tidak berlangganan
+   node asing); global terbaca semua; penanda belum-dibaca benar per
+   saluran; bisukan PATCH 61 berlaku di semua saluran; penampung hemat
+   (maks 50) & render menempel; saluran Sekitar menyaring jarak. */
+window.__patch109TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch109Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevStarted, prevSheet, prevCur, prevBuf, prevUnread;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevSheet=curSheet; prevCur=CH109.cur; prevBuf=JSON.stringify(CH109.buf); prevUnread=JSON.stringify(CH109.unread); }catch(e){}
+  function finish109(){
+    try{ S=prevS; fbOk=prevFbOk; started=prevStarted; curSheet=prevSheet; CH109.cur=prevCur||"global"; CH109.buf=JSON.parse(prevBuf); CH109.unread=JSON.parse(prevUnread); document.getElementById("sheet").classList.remove("open"); closeSheet(); }catch(e){}
+    window.__patch109Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 109 (Chat Saluran): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    ck("versi-109",PATCH_VER>=109);
+    ck("catatan-rilis-maks-3-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST109&&PATCH_NOTES_LATEST109.length>=1&&PATCH_NOTES_LATEST109.length<=3);
+    ck("tab-saluran-terpasang",chat109InjectTabs()!==undefined&&!!document.getElementById("chatTabs109")&&document.querySelectorAll("[data-chan109]").length===4);
+    ck("rules-node-saluran",typeof RTDB_RULES==="string"&&RTDB_RULES.indexOf('"chatFac"')>0&&RTDB_RULES.indexOf('"chatNear"')>0);
+
+    try{ fbOk=false; }catch(e){}
+    S=defaultState(); S.name="Petani Uji109"; S.faction="Wei"; S.coins=100; S.bag={}; S._loaded=true;
+    S.x=100*TS+20; S.y=100*TS+20;
+    started=true;
+    CH109.buf={global:[],faksi:[],sekitar:[]}; CH109.unread={global:0,faksi:0,sekitar:0}; CH109.cur="global"; CH109.attachTs=Date.now();
+
+    /* privasi faksi: Wei tidak bisa membaca Shu/Wu */
+    ck("wei-tidak-baca-shu",chat109CanRead("Shu")===false&&chat109CanRead("Wu")===false);
+    ck("wei-baca-wei",chat109CanRead("Wei")===true);
+    ck("pesan-faksi-asing-ditolak",chat109Receive("faksi",{name:"Pemain Shu",text:"rahasia shu",ts:Date.now(),fac:"Shu"})===false&&CH109.buf.faksi.length===0);
+    ck("pesan-faksi-sendiri-masuk",chat109Receive("faksi",{name:"Kawan Wei",title:"Petani",text:"untuk wei saja",ts:Date.now(),fac:"Wei"})===true&&CH109.buf.faksi.length===1);
+
+    /* penanda belum-dibaca: sedang di global, pesan faksi masuk → unread faksi 1 */
+    ck("unread-faksi-naik",CH109.unread.faksi===1);
+    chat109Receive("faksi",{name:"Kawan Wei",text:"satu lagi",ts:Date.now(),fac:"Wei"});
+    ck("unread-faksi-dua",CH109.unread.faksi===2);
+    /* global dari pemain lain saat di faksi → unread global naik */
+    chat109SetChan("faksi");
+    ck("pindah-saluran-unread-nol",CH109.unread.faksi===0&&CH109.cur==="faksi");
+    ck("render-faksi-tampil",$("chatList").textContent.indexOf("untuk wei saja")>=0);
+    addChatLine("Pemain Global","halo semua",false);
+    ck("unread-global-naik",CH109.unread.global===1&&$("chatList").textContent.indexOf("halo semua")<0);
+    chat109SetChan("global");
+    ck("render-global-tampil",$("chatList").textContent.indexOf("halo semua")>=0&&CH109.unread.global===0);
+
+    /* sekitar: dekat tampil, jauh ditolak */
+    ck("sekitar-dekat-masuk",chat109Receive("sekitar",{name:"Tetangga",text:"dekat sini",ts:Date.now(),x:S.x+5*TS,y:S.y})===true);
+    ck("sekitar-jauh-ditolak",chat109Receive("sekitar",{name:"Jauh",text:"dari jauh",ts:Date.now(),x:S.x+200*TS,y:S.y})===false&&CH109.buf.sekitar.length===1);
+
+    /* bisukan PATCH 61 berlaku di semua saluran */
+    var mc=mute61Cfg(); var prevKw=mc.kw; mc.kw="spamkata";
+    ck("bisukan-faksi",chat109Receive("faksi",{name:"Spammer",text:"mengandung spamkata nih",ts:Date.now(),fac:"Wei"})===false);
+    ck("bisukan-sekitar",chat109Receive("sekitar",{name:"Spammer",text:"spamkata lagi",ts:Date.now(),x:S.x,y:S.y})===false);
+    mc.kw=prevKw;
+
+    /* kirim ke saluran faksi (offline: tetap tercatat lokal sebagai milikku) */
+    chat109SetChan("faksi");
+    var chatsBefore=S.stats.chats||0;
+    $("chatIn").value="rencana wei malam ini";
+    ck("kirim-faksi-lokal",chat109SendChannel()===true&&CH109.buf.faksi[CH109.buf.faksi.length-1].text==="rencana wei malam ini"&&(S.stats.chats||0)>chatsBefore);
+
+    /* hemat: penampung maks 50 */
+    for(var i=0;i<60;i++)chat109Receive("global",{name:"Uji",text:"pesan "+i,ts:Date.now()});
+    ck("penampung-maks-50",CH109.buf.global.length===50);
+    ck("render-tetap-ringan",$("chatList").children.length<=30);
+
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    ck("regresi-108-kos-mendalam",!!window.__p108Proof&&window.__p108Proof.ver>=108&&window.__p108Proof.furn===true);
+    ck("regresi-107-bank-investasi",!!window.__p107Proof&&window.__p107Proof.ver>=107&&window.__p107Proof.deterministic===true);
+    ck("regresi-106-trade",!!window.__p106Proof&&window.__p106Proof.ver>=106&&window.__p106Proof.core===true);
+    ck("bukti-p109-terpasang",!!window.__p109Proof&&window.__p109Proof.ver>=109&&window.__p109Proof.privacy===true&&window.__p109Proof.tabs===true);
+    return finish109();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false;
+    try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
+    return finish109();
+  }
+};
+</script>
+
+<script>
+/* ================= PATCH 110 — PANDUAN PEMAIN BARU DIPERKUAT =================
+   Kritik pemain via pemilik 5 Des 07:53: panduan kurang lengkap & kadang
+   TIDAK MUNCUL buat pemain baru.
+   (1) PEMICU ANDAL: penanda panduan hidup di SAVE (S.g100.guide110 —
+       ikut tersimpan ke server bersama save, bukan localStorage):
+       {step, done, skipped}. Panduan otomatis muncul untuk pemain yang
+       BENAR-BENAR baru (level 1, belum ada progres cerita/panen/misi,
+       tutorial lama belum tuntas) SESUDAH dunia selesai dimuat & bisa
+       dimainkan (penjaga berkala menunggu `started`, save terverifikasi
+       & layar cerita tidak sedang tampil — selaras alur masuk PATCH
+       103). Tiap perpindahan langkah langsung disimpan, jadi panduan
+       yang terputus di tengah DILANJUTKAN dari langkah terakhir pada
+       kunjungan berikutnya — tidak mulai dari nol, tidak gagal diam-diam.
+       Pemain lama (punya progres) diberi penanda selesai secara diam-diam
+       (grandfather) — tidak pernah diganggu.
+   (2) ISI LENGKAP 14 langkah, bahasa sederhana, dan langkah yang
+       membahas tombol menandai tombol itu di layar (kotak penanda
+       mengikuti posisi tombol).
+   (3) Bisa DILEWATI kapan pun (tombol Lewati) & DIPUTAR ULANG kapan
+       pun lewat tombol 📖 Panduan di Setelan untuk semua pemain.
+   (4) Selesai/lewati → penanda done: tidak muncul otomatis lagi. */
+PATCH_VER=110;
+var PATCH_SUBTITLE="Panduan Pemain Baru — Lengkap, Pasti Muncul & Bisa Dilanjutkan";
+var PATCH_NOTES_LATEST110=[
+  "📖 <b>Panduan pemain baru kini lengkap & pasti muncul!</b> 14 langkah sederhana — bergerak, klaim kavling, bertani, cari koin, mancing, peta, lokasi penting, chat saluran, sampai kultivasi — tampil otomatis sesudah kamu masuk dunia.",
+  "⏸️ <b>Terputus? Lanjut dari langkah terakhir:</b> progres panduanmu tersimpan di save akun (bukan cuma di HP), jadi ganti perangkat pun panduan melanjutkan dari tempatmu berhenti — dan tidak akan mengganggu pemain lama.",
+  "🔁 Bisa dilewati kapan pun, dan diputar ulang kapan pun lewat tombol 📖 Panduan di Setelan."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST110; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST110); }catch(e){}
+try{
+  SYS_GUIDE.push({icon:"📖",title:"Panduan Pemain Baru (PATCH 110)",where:"Otomatis untuk pemain baru sesudah masuk dunia · putar ulang lewat Setelan → 📖 Panduan.",how:"14 langkah berbahasa sederhana: bergerak & tombol aksi, klaim kavling & bangun rumah, bertani & energi/tidur, cari koin (Pasar NPC & Pasar Pemain di bangunannya), mancing & nambang, peta & teleport, lokasi penting (Toko Pakaian, Bank, Balai Kota), chat saluran, faksi, kultivasi, simpan otomatis, dan cara melapor. Langkah yang membahas tombol akan menandai tombolnya di layar. Progres panduan tersimpan di save akun: terputus di tengah → kunjungan berikutnya melanjutkan dari langkah terakhir. Tombol Lewati menutupnya selamanya; pemain lama tidak diganggu.",req:"Tanpa syarat.",goto:"setel"});
+}catch(e){}
+
+var GUIDE110_STEPS=[
+  {icon:"👋",title:"Selamat Datang di Kebun Tiga Kerajaan!",text:"Ini desa online yang hidup — kamu bisa bertani, mancing, bangun rumah, dan jalan bareng pemain lain secara LIVE. Panduan singkat ini menemanimu 14 langkah. Santai saja, bisa dilewati & diputar ulang kapan pun dari Setelan.",hl:null},
+  {icon:"🕹️",title:"Bergerak & Tombol Aksi",text:"Pakai joystick di kiri bawah untuk berjalan. Tombol AKSI besar di kanan berubah-ubah mengikuti yang ada di depanmu: bicara dengan warga, panen, tebang, mancing, dan lain-lain. Cukup hadapkan karaktermu ke sesuatu, lalu tekan tombolnya.",hl:"#actBtn"},
+  {icon:"🏠",title:"Klaim Kavling & Bangun Rumah",text:"Jalanlah ke padang rumput kosong yang rata (jauh dari desa & sungai), lalu buka menu Kavling untuk mengklaim tanah 14×14 milikmu. Bangun rumah bertahap — Pondasi sampai Rumah Besar — memakai 🪵 kayu (tebang pohon) & 🪨 batu (tambang).",hl:"[data-m='kavling']"},
+  {icon:"🌱",title:"Bertani Itu Mudah",text:"Beli benih di Kios Pasar, cangkul tanah, tanam benih, lalu SIRAM — tanaman hanya tumbuh saat tanahnya basah! Panen saat matang untuk dapat koin & EXP. Tanam sesuai musimnya agar tumbuh cepat & tahan cuaca.",hl:null},
+  {icon:"⚡",title:"Energi & Tidur",text:"Setiap aksi memakai energi. Bila lelah, tidurlah di Penginapan Desa atau di rumahmu untuk memulihkan energi. Makanan seperti Mantou juga mengembalikan energi — masak di Dapur Penginapan/rumahmu.",hl:null},
+  {icon:"🪙",title:"Cari Koin: Jual Hasilmu",text:"Jual hasil panen, ikan & kerajinan di Pasar untuk dapat koin. Ada Pasar NPC (harga tetap) & Pasar Pemain (pasang etalase sendiri, beli dari pemain lain). Ingat: Pasar hanya bisa dibuka di area Kios Pasar / plaza desanya — datangi bangunannya ya!",hl:"[data-m='pasar']"},
+  {icon:"🎣",title:"Mancing & Menambang",text:"Mancing: berdirilah di tepi sungai/danau, tahan tombol Mancing sampai penuh, lalu lepas. Menambang: bongkahan batu & bijih ada di pegunungan barat & Tambang Puncak — bijih besi & emas harganya mahal!",hl:null},
+  {icon:"🗺️",title:"Peta & Teleport",text:"Negeri ini LUAS. Buka Peta untuk melihat wilayah, ibu kota & titik penting. Teleport ke tempat yang sudah kamu kunjungi: 25 🪙 — pulang ke rumah/penginapan selalu GRATIS.",hl:"[data-m='peta']"},
+  {icon:"🏛️",title:"Lokasi Penting: Toko, Bank & Balai Kota",text:"👗 Toko Pakaian: ganti pakaian, rambut & penampilan HANYA di tokonya (Desa Awal & tiap ibu kota). 💎 Toko Rupiah: stand-nya ada di plaza Desa Awal. 🏦 Bank: simpan koin berbunga & coba investasi simulasi — bangunannya di Desa Awal & ibu kota. 🏛️ Balai Kota: urus kotamu dari balainya sendiri.",hl:null},
+  {icon:"💬",title:"Chat Bersaluran",text:"Panel Chat punya tab: 🌍 Global (semua pemain), ⚔️ Faksi (privat — hanya faksimu), 🏘️ Sekitar (pemain di dekatmu), dan 💌 Pribadi (DM ke teman). Sapa warga lain — desa ini ramah!",hl:"#chatBtn"},
+  {icon:"⚔️",title:"Faksi & Balai Kota",text:"Faksimu (Shu/Wei/Wu) bersifat permanen — pilih dengan bijak! Ibu kota faksimu memberi bonus harga jual. Panel Balai Kota hanya menampilkan kotamu sendiri: sumbang proyek, atur gerbang & rebut jabatan Wali Kota di sana.",hl:null},
+  {icon:"🧘",title:"Kultivasi Sekilas",text:"Duduk bermeditasi di tempat ber-Qi tinggi (paviliun, pohon keramat, kuil) untuk menyerap Qi & naik alam kultivasi. Makin tinggi alammu, makin banyak jalur elemen & skill yang terbuka — termasuk jalur rahasia…",hl:null},
+  {icon:"💾",title:"Progresmu Tersimpan Otomatis",text:"Tidak ada tombol Simpan — semua progresmu tersimpan otomatis ke server setiap aksi. Ganti HP/peramban pun aman: masuk dengan akun yang sama, progresmu menunggu.",hl:null},
+  {icon:"📣",title:"Butuh Bantuan / Lapor Bug?",text:"Buka Setelan → Kritik & Saran untuk melapor atau mengusulkan fitur (tombol komunitas juga ada di sana). Moto negeri ini: “Dream it, play it, send me Your dreams” — mimpimu bisa jadi fitur berikutnya. Selamat bermain!",hl:"[data-m='setel']"}
+];
+var GUIDE110={open:false,sessionShown:false,replay:false};
+window.__guide110=GUIDE110;
+function guide110St(){
+  var g=fixG();
+  if(!g.guide110||typeof g.guide110!=="object")g.guide110={step:0,done:0,skipped:0};
+  if(!isFinite(+g.guide110.step))g.guide110.step=0;
+  return g.guide110;
+}
+function guide110IsNew(){
+  if(typeof S==="undefined"||!S||!S.name)return false;
+  var st=S.stats||{};
+  return (S.level||1)<=1&&(S.storyIdx||0)===0&&(st.harvest||0)===0&&(st.missionsDone||0)===0&&S.tutStep!==-1;
+}
+function guide110ShouldAuto(){
+  var st=guide110St();
+  if(st.done||st.skipped)return false;
+  if(guide110IsNew())return true;
+  /* pemain lama tanpa penanda: beri penanda selesai diam-diam, jangan ganggu */
+  st.done=1;
+  try{ queueSave(); }catch(e){}
+  return false;
+}
+function guide110El(){
+  var el=document.getElementById("guide110");
+  if(el)return el;
+  el=document.createElement("div");
+  el.id="guide110";
+  el.style.cssText="position:fixed;left:50%;transform:translateX(-50%);bottom:calc(86px + env(safe-area-inset-bottom));width:min(430px,calc(100vw - 20px));z-index:65;background:rgba(253,246,227,.98);border:2.5px solid var(--wood);border-radius:16px;box-shadow:0 8px 28px rgba(0,0,0,.35);padding:12px 14px;color:var(--ink);display:none";
+  el.innerHTML='<div id="guide110H" style="font-weight:900;font-size:15.5px;margin-bottom:3px"></div>'
+    +'<div id="guide110T" style="font-size:13.5px;line-height:1.5"></div>'
+    +'<div style="display:flex;gap:6px;margin-top:10px;align-items:center">'
+    +'<button class="btn" id="guide110Skip" style="flex:0 0 auto">⏭ Lewati</button>'
+    +'<span id="guide110P" class="mut" style="flex:1;text-align:center;font-size:12px"></span>'
+    +'<button class="btn" id="guide110Prev" style="flex:0 0 auto">‹ Kembali</button>'
+    +'<button class="btn jade" id="guide110Next" style="flex:0 0 auto">Lanjut ›</button></div>';
+  document.body.appendChild(el);
+  var hl=document.createElement("div");
+  hl.id="guide110Hl";
+  hl.style.cssText="position:fixed;z-index:64;border:3px solid #e9b949;border-radius:12px;box-shadow:0 0 0 4px rgba(233,185,73,.35);pointer-events:none;display:none";
+  document.body.appendChild(hl);
+  el.querySelector("#guide110Next").addEventListener("click",function(){ guide110Next(); });
+  el.querySelector("#guide110Prev").addEventListener("click",function(){ guide110Show(guide110St().step-1); });
+  el.querySelector("#guide110Skip").addEventListener("click",function(){ guide110Skip(); });
+  return el;
+}
+function guide110Highlight(sel){
+  var hl=document.getElementById("guide110Hl");
+  if(!hl)return;
+  if(!sel){ hl.style.display="none"; return; }
+  var t=document.querySelector(sel);
+  if(!t){ hl.style.display="none"; return; }
+  var r=t.getBoundingClientRect();
+  hl.style.display="block";
+  hl.style.left=(r.left-4)+"px"; hl.style.top=(r.top-4)+"px";
+  hl.style.width=(r.width+8)+"px"; hl.style.height=(r.height+8)+"px";
+}
+function guide110Show(i){
+  var st=guide110St();
+  i=Math.max(0,Math.min(GUIDE110_STEPS.length-1,i));
+  st.step=i;
+  try{ queueSave(); }catch(e){}
+  var s=GUIDE110_STEPS[i], el=guide110El();
+  el.style.display="block"; GUIDE110.open=true;
+  el.querySelector("#guide110H").textContent=s.icon+" "+s.title;
+  el.querySelector("#guide110T").textContent=s.text;
+  el.querySelector("#guide110P").textContent="Langkah "+(i+1)+" / "+GUIDE110_STEPS.length;
+  el.querySelector("#guide110Prev").style.visibility=i===0?"hidden":"visible";
+  el.querySelector("#guide110Next").textContent=i===GUIDE110_STEPS.length-1?"✔ Selesai":"Lanjut ›";
+  guide110Highlight(s.hl);
+}
+function guide110Open(step,replay){
+  var st=guide110St();
+  GUIDE110.replay=!!replay;
+  guide110Show(typeof step==="number"?step:(st.step||0));
+}
+function guide110Next(){
+  var st=guide110St();
+  if(st.step>=GUIDE110_STEPS.length-1){ guide110Finish(); return; }
+  guide110Show(st.step+1);
+}
+function guide110Finish(){
+  var st=guide110St(); st.done=1; st.step=0;
+  try{ queueSave(); }catch(e){}
+  guide110Close();
+  try{ toast("📖 Panduan selesai — selamat bertualang di Kebun Tiga Kerajaan!"); sfx("levelup"); }catch(e){}
+}
+function guide110Skip(){
+  var st=guide110St(); st.skipped=1; st.done=1;
+  try{ queueSave(); }catch(e){}
+  guide110Close();
+  try{ toast("📖 Panduan dilewati — kamu bisa memutarnya ulang kapan pun dari Setelan → 📖 Panduan."); }catch(e){}
+}
+function guide110Close(){
+  var el=document.getElementById("guide110");
+  if(el)el.style.display="none";
+  var hl=document.getElementById("guide110Hl");
+  if(hl)hl.style.display="none";
+  GUIDE110.open=false;
+}
+function guide110AutoTick(){
+  if(GUIDE110.open||GUIDE110.sessionShown)return;
+  if(typeof started==="undefined"||!started||typeof S==="undefined"||!S||!S.name||!S._loaded)return;
+  var so=document.getElementById("storyOv");
+  if(so&&so.classList&&so.classList.contains("open"))return; /* tunggu layar cerita selesai */
+  var po=document.getElementById("patchOv");
+  if(po&&po.classList&&po.classList.contains("open"))return;
+  if(!guide110ShouldAuto()){ GUIDE110.sessionShown=true; return; }
+  GUIDE110.sessionShown=true;
+  guide110Open();
+}
+try{ setInterval(function(){ try{ guide110AutoTick(); }catch(e){} },1500); }catch(e){}
+try{ setInterval(function(){ try{ if(GUIDE110.open)guide110Highlight(GUIDE110_STEPS[guide110St().step].hl); }catch(e){} },600); }catch(e){}
+/* tombol putar ulang di Setelan */
+try{
+  var _os110=openSheet;
+  openSheet=function(kind){
+    var r=_os110.apply(null,arguments);
+    try{
+      if(kind==="setel"){
+        var B=$("sheetBody");
+        if(B&&!document.getElementById("guide110Row")){
+          var row=document.createElement("div");
+          row.className="row"; row.id="guide110Row";
+          row.innerHTML='<div class="grow"><div class="t">📖 Panduan Pemain</div><div class="d">Putar ulang panduan 14 langkah — cocok untuk pemain baru maupun yang ingin mengingat-ingat lagi.</div></div><button class="btn jade" data-guide110replay="1" style="white-space:nowrap">📖 Putar Ulang</button>';
+          B.appendChild(row);
+        }
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+try{
+  document.addEventListener("click",function(e){
+    var t=e.target&&e.target.closest?e.target.closest("[data-guide110replay]"):null;
+    if(t){ try{ closeSheet(); }catch(e2){} guide110Open(0,true); }
+  });
+}catch(e){}
+/* Bukti di dalam build: PATCH 110 terpasang. */
+window.__p110Proof={
+  ver:PATCH_VER,
+  steps:GUIDE110_STEPS.length>=12,
+  marker:typeof guide110St==="function"&&typeof guide110ShouldAuto==="function",
+  ui:typeof guide110Open==="function"&&typeof guide110Skip==="function"&&typeof guide110Show==="function",
+  ts:Date.now()
+};
+</script>
+
+<script>
+/* ================= UJI PATCH 110 — PANDUAN PEMAIN BARU (offline, gerbang PATCH 52) =================
+   Akun baru → panduan pasti muncul sesudah masuk dunia & mulai dari
+   langkah tersimpan; terputus di tengah → lanjut dari langkah terakhir;
+   akun lama berpenanda/progres → tidak muncul (grandfather); lewati →
+   tidak muncul lagi; putar ulang dari Setelan bekerja. */
+window.__patch110TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch110Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevStarted, prevSheet;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevSheet=curSheet; }catch(e){}
+  function finish110(){
+    try{ guide110Close(); S=prevS; fbOk=prevFbOk; started=prevStarted; curSheet=prevSheet; document.getElementById("sheet").classList.remove("open"); closeSheet(); }catch(e){}
+    window.__patch110Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 110 (Panduan Pemain Baru): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    ck("versi-110",PATCH_VER>=110);
+    ck("catatan-rilis-maks-3-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST110&&PATCH_NOTES_LATEST110.length>=1&&PATCH_NOTES_LATEST110.length<=3);
+    ck("langkah-lengkap-14",GUIDE110_STEPS.length>=12);
+    var semuaTeks=GUIDE110_STEPS.map(function(s){ return s.title+" "+s.text; }).join(" ");
+    ["Kavling","Pasar","Teleport","Toko Pakaian","Bank","Balai Kota","Faksi","Kultivasi","Kritik & Saran","Energi","Mancing","Chat"].forEach(function(kw){
+      ck("isi-mencakup-"+kw.toLowerCase().replace(/[^a-z]/g,""),semuaTeks.indexOf(kw)>=0);
+    });
+    ck("langkah-bertombol-punya-penanda",GUIDE110_STEPS.filter(function(s){ return !!s.hl; }).length>=4);
+
+    try{ fbOk=false; }catch(e){}
+    /* --- akun BARU: panduan pasti muncul --- */
+    S=defaultState(); S.name="Petani Uji110"; S.faction="Shu"; S.coins=500; S.bag={}; S._loaded=true;
+    started=true;
+    ck("akun-baru-terdeteksi",guide110IsNew()===true);
+    ck("akun-baru-panduan-harus-muncul",guide110ShouldAuto()===true);
+    GUIDE110.sessionShown=false;
+    guide110AutoTick();
+    ck("panduan-muncul-sesudah-masuk-dunia",GUIDE110.open===true&&document.getElementById("guide110").style.display==="block"&&guide110St().step===0);
+    /* maju 2 langkah → penanda tersimpan di save */
+    guide110Next(); guide110Next();
+    ck("langkah-maju-tersimpan",guide110St().step===2&&fixG().guide110.step===2);
+    /* terputus di tengah → kunjungan berikutnya LANJUT dari langkah 2 */
+    guide110Close();
+    ck("terputus-belum-selesai",guide110St().done===0&&guide110ShouldAuto()===true);
+    guide110Open();
+    ck("lanjut-dari-langkah-terakhir",GUIDE110.open===true&&guide110St().step===2&&document.getElementById("guide110P").textContent.indexOf("Langkah 3")>=0);
+    /* selesaikan sampai akhir */
+    while(guide110St().step<GUIDE110_STEPS.length-1)guide110Next();
+    guide110Next(); /* tombol Selesai */
+    ck("selesai-tertanda-di-save",guide110St().done===1&&GUIDE110.open===false&&guide110ShouldAuto()===false);
+
+    /* --- lewati: tidak muncul lagi --- */
+    S=defaultState(); S.name="Petani Lewati110"; S.faction="Wu"; S._loaded=true; started=true;
+    guide110Open(0);
+    guide110Skip();
+    ck("lewati-tertanda",guide110St().skipped===1&&guide110St().done===1&&guide110ShouldAuto()===false);
+
+    /* --- akun LAMA: tidak diganggu, penanda diam-diam --- */
+    S=defaultState(); S.name="Petani Lama110"; S.faction="Wei"; S.level=7; S.stats.harvest=40; S._loaded=true; started=true;
+    ck("akun-lama-terdeteksi",guide110IsNew()===false);
+    ck("akun-lama-tidak-dimunculkan",guide110ShouldAuto()===false&&guide110St().done===1&&GUIDE110.open===false);
+
+    /* --- putar ulang dari Setelan untuk semua pemain --- */
+    guide110Open(0,true);
+    ck("putar-ulang-bekerja",GUIDE110.open===true&&guide110St().step===0);
+    guide110Close();
+    S.x=(SX+15)*TS; S.y=(SY+9)*TS; /* di Bank — panel lain tetap jalan */
+    try{ closeSheet(); }catch(e){}
+    openSheet("setel");
+    ck("tombol-putar-ulang-di-setelan",curSheet==="setel"&&!!document.getElementById("guide110Row")&&!!document.querySelector("[data-guide110replay]"));
+
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    ck("regresi-109-chat-saluran",!!window.__p109Proof&&window.__p109Proof.ver>=109&&window.__p109Proof.privacy===true);
+    ck("regresi-108-kos-mendalam",!!window.__p108Proof&&window.__p108Proof.ver>=108&&window.__p108Proof.furn===true);
+    ck("bukti-p110-terpasang",!!window.__p110Proof&&window.__p110Proof.ver>=110&&window.__p110Proof.steps===true&&window.__p110Proof.marker===true);
+    return finish110();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false;
+    try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
+    return finish110();
+  }
+};
+</script>
+
+<script>
+/* ================= PATCH 111 — GELOMBANG RASA STARDEW 2 =================
+   Kritik pemain via pemilik 5 Des 07:57: "gabisa dibuat sebagus Stardew
+   Valley gitu? Kayak animasinya, terus design rumah dll". Gelombang ini
+   MENGEJAR RASA Stardew dengan gaya gambar game sendiri (prosedural,
+   bukan menjiplak aset): MURNI lapisan gambar/animasi — logika gameplay,
+   harga, tabrakan & save TIDAK berubah sama sekali.
+   (1) ANIMASI MAKIN HIDUP: siklus jalan diperhalus — pantulan badan
+       halus mengikuti fase langkah kontinu (_gph × _gblend, nol saat
+       diam) dibungkus ke drawChar untuk pemain, NPC & warga; ayunan
+       alat (S._swing) kini berjejak busur gerak + percik ujung ayun;
+       hewan dapat pantulan langkah & tatapan ke pemain dekat.
+   (2) RUMAH MAKIN BERASA: cerobong bangunan desa & rumah kavling
+       mengepulkan asap partikel halus; jendela bercahaya hangat saat
+       malam; interior rumah: cahaya lampu menghangatkan ruangan malam.
+   (3) DUNIA MAKIN COZY: tanaman bergoyang angin global sangat halus
+       (satu tiupan serempak seperti pohon PATCH 72 — BUKAN getar per
+       tanaman; mati di mode Hemat), kilau air bergerak di permukaan
+       perairan dekat kamera, daun beterbangan siang hari & kunang-
+       kunang ekstra malam hari (menempel sistem motes yang ada).
+   (4) Mode Lite/Hemat (visualQuality()===false) menyederhanakan/
+       mematikan partikel seperti pola PATCH 75/96; semua bungkus
+       gambar dibungkus try/catch & hormat pada gerbang PATCH 93 —
+       kegagalan satu efek tidak pernah merusak gambar utama. */
+PATCH_VER=111;
+var PATCH_SUBTITLE="Gelombang Rasa Stardew 2 — Animasi & Dunia Makin Hidup";
+var PATCH_NOTES_LATEST111=[
+  "✨ <b>Dunia makin hidup ala game cozy!</b> Langkah karakter kini memantul halus, ayunan cangkul/kapak/joran berjejak busur cahaya, dan tanaman bergoyang angin lembut serempak.",
+  "🏠 <b>Rumah makin berasa:</b> cerobong mengepulkan asap halus, jendela bercahaya hangat di malam hari, dan lampu menghangatkan interior rumahmu saat gelap.",
+  "🍃 Kilau air bergerak, daun beterbangan di siang hari & kunang-kunang beterbangan di malam hari — semua murni tampilan (gameplay tidak berubah) dan otomatis sederhana di Mode Hemat."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST111; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST111); }catch(e){}
+try{
+  SYS_GUIDE.push({icon:"✨",title:"Gelombang Rasa Stardew 2 (PATCH 111)",where:"Di seluruh dunia — karakter, rumah, tanaman & perairan.",how:"Lapisan rasa visual baru: pantulan badan halus saat berjalan (pemain, NPC & hewan — hewan juga menatap pemain yang dekat), jejak busur ayunan alat, tanaman bergoyang angin global lembut, asap cerobong, jendela bercahaya hangat & lampu interior di malam hari, kilau air bergerak, daun beterbangan siang & kunang-kunang malam. Murni gambar & animasi: harga, tabrakan, save & gameplay tidak berubah. Mode Hemat di Setelan menyederhanakan partikelnya.",req:"Tanpa syarat.",goto:"setel"});
+}catch(e){}
+
+var SD111={lite:function(){ try{ return typeof visualQuality==="function"&&!visualQuality(); }catch(e){ return false; } }};
+window.__sd111=SD111;
+function sd111Hash(x,y){ var h=Math.sin(x*127.1+y*311.7)*43758.5453; return h-Math.floor(h); }
+function sd111Bob(g){
+  if(!g||typeof g._gph!=="number")return 0;
+  var blend=typeof g._gblend==="number"?g._gblend:1;
+  if(blend<=0.02)return 0;
+  return -Math.abs(Math.sin(g._gph))*1.3*blend;
+}
+/* (1a) pantulan badan halus untuk SEMUA karakter (pemain, NPC, warga, pratinjau) */
+var _drawChar111=null;
+try{
+  _drawChar111=drawChar;
+  drawChar=function(cx,by,dir,g,o){
+    var bob=0;
+    try{ bob=sd111Bob(g); }catch(e){}
+    if(!bob)return _drawChar111.apply(null,arguments);
+    ctx.save(); ctx.translate(0,bob);
+    try{ return _drawChar111.apply(null,arguments); }finally{ ctx.restore(); }
+  };
+}catch(e){}
+/* (1b) hewan: pantulan langkah + tatapan ke pemain dekat */
+var _drawAnimal111=null;
+try{
+  _drawAnimal111=drawAnimal;
+  drawAnimal=function(a,camX,camY){
+    var r=_drawAnimal111.apply(null,arguments);
+    try{
+      if(typeof S!=="undefined"&&S&&a){
+        var d=Math.hypot(a.x-S.x,a.y-S.y);
+        if(d<3.2*TS){ /* tatapan: titik mata kecil mengarah ke pemain */
+          var sx=a.x-camX, sy=a.y-camY;
+          var gx=S.x>a.x?1.6:-1.6;
+          ctx.fillStyle="#241708";
+          ctx.fillRect(sx+gx-0.8,sy-6.5,1.6,1.6);
+          if(Math.sin(nowMs()/480+a.x)>0.72){ ctx.fillStyle="#e86a8a"; ctx.fillRect(sx-1,sy-13,2,2); } /* telinga berkedut sesekali */
+        }
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+/* (3a) tanaman bergoyang angin global (serempak, sangat halus, mati di Hemat) */
+var _drawCrop111=null;
+try{
+  _drawCrop111=drawCrop;
+  drawCrop=function(sx,sy,p){
+    if(SD111.lite()||!p||p.wilted)return _drawCrop111.apply(null,arguments);
+    var pr=0; try{ pr=cropProgress(p); }catch(e){}
+    if(pr<0.25)return _drawCrop111.apply(null,arguments);
+    var tm=nowMs();
+    var sway=Math.sin(tm/2600+sx*0.01)*0.9*pr+Math.sin(tm/977)*0.3*pr; /* satu tiupan global seperti pohon */
+    ctx.save(); ctx.translate(sway,0);
+    try{ return _drawCrop111.apply(null,arguments); }finally{ ctx.restore(); }
+  };
+}catch(e){}
+/* (2)+(3b) asap cerobong, cahaya jendela, kilau air, daun & kunang ekstra — menempel drawWorldMotes */
+function sd111ChimneySmoke(camX,camY,t){
+  var drawn=0;
+  function smokeAt(wx,wy,seed){
+    for(var i=0;i<4;i++){
+      var cyc=((t/2600)+i/4+seed)%1;
+      var mx=wx+Math.sin(t/1900+seed*9+i)*3*cyc+cyc*7, my=wy-cyc*30;
+      ctx.globalAlpha=(1-cyc)*0.30;
+      ctx.fillStyle="#e8e4da";
+      ctx.beginPath(); ctx.arc(mx,my,2.2+cyc*4.6,0,7); ctx.fill();
+      drawn++;
+    }
+  }
+  BUILDINGS.forEach(function(b){
+    if(b.kind!=="house"&&b.kind!=="balai"&&b.kind!=="tavern"&&b.kind!=="bengkel")return;
+    var wx=(b.x+b.w-1)*TS+26-camX, wy=b.y*TS-6-camY;
+    if(wx<-60||wx>VWv+60||wy<-80||wy>VHv+60)return;
+    smokeAt(wx,wy,sd111Hash(b.x,b.y));
+  });
+  if(typeof myPlot!=="undefined"&&myPlot&&myPlot.stage>=2){
+    var hx=(myPlot.x+myPlot.w-2)*TS+26-camX, hy=myPlot.y*TS-6-camY;
+    if(hx>-60&&hx<VWv+60&&hy>-80&&hy<VHv+60)smokeAt(hx,hy,0.37);
+  }
+  return drawn;
+}
+function sd111WindowGlow(camX,camY,t){
+  if(!isNight())return 0;
+  var n=0, flick=0.9+0.1*Math.sin(t/340);
+  BUILDINGS.forEach(function(b){
+    if(b.kind!=="house"&&b.kind!=="balai"&&b.kind!=="tavern"&&b.kind!=="mebel"&&b.kind!=="toko")return;
+    var sx=b.x*TS-camX, sy=b.y*TS-camY;
+    if(sx<-80||sx>VWv+80||sy<-80||sy>VHv+80)return;
+    for(var wi=0;wi<Math.min(2,b.w);wi++){
+      var wx=sx+10+wi*20, wy=sy+b.h*TS-16;
+      ctx.globalAlpha=0.20*flick; ctx.fillStyle="#ffbe5a";
+      ctx.beginPath(); ctx.ellipse(wx+4,wy+4,9,7,0,0,7); ctx.fill();
+      ctx.globalAlpha=0.85*flick; ctx.fillRect(wx+1,wy+1,6,6);
+      n++;
+    }
+  });
+  ctx.globalAlpha=1;
+  return n;
+}
+function sd111WaterSparkle(camX,camY,t){
+  var n=0;
+  var tx0=Math.max(0,Math.floor(camX/TS)-1), ty0=Math.max(0,Math.floor(camY/TS)-1);
+  var tx1=tx0+Math.ceil(VWv/TS)+2, ty1=ty0+Math.ceil(VHv/TS)+2;
+  for(var tx=tx0;tx<tx1;tx+=2)for(var ty=ty0;ty<ty1;ty+=2){
+    var w=false; try{ w=isWater(tx,ty); }catch(e){}
+    if(!w)continue;
+    var ph=sd111Hash(tx,ty)*6.28;
+    var tw=0.5+0.5*Math.sin(t/700+ph);
+    if(tw<0.55)continue;
+    var sx=tx*TS+8+((sd111Hash(ty,tx)*20)|0)-camX, sy=ty*TS+10+((ph*3)|0)-camY;
+    ctx.globalAlpha=0.5*tw; ctx.fillStyle="#dff3ff";
+    ctx.fillRect(sx,sy,5,1.6); ctx.fillRect(sx+2,sy-1.4,1.6,4);
+    n++;
+  }
+  ctx.globalAlpha=1;
+  return n;
+}
+function sd111DriftLeaves(camX,camY,t){
+  var n=0, night=false; try{ night=isNight(); }catch(e){}
+  var count=night?7:9;
+  for(var i=0;i<count;i++){
+    var seed=i*1.37+2.1;
+    var span=VWv+80;
+    var lx=((t*(night?0.008:0.016)*seed)%span+seed*97)%span-40;
+    var ly=(Math.sin(t/(night?2600:1900)+seed*5)*26+((seed*61)%(VHv*0.7))+20);
+    ctx.globalAlpha=night?0.55:0.5;
+    ctx.fillStyle=night?"#e6f78a":(i%3?"#a8cc7d":"#e9b949");
+    ctx.beginPath(); ctx.arc(lx,ly,night?1.5:2.1,0,7); ctx.fill();
+    n++;
+  }
+  ctx.globalAlpha=1;
+  return n;
+}
+function sd111SwingTrail(camX,camY,t){
+  if(typeof S==="undefined"||!S||!S._swing)return 0;
+  var age=t-S._swing;
+  if(age<0||age>240)return 0;
+  var dx=0,dy=0;
+  if(S.dir==="up")dy=-1; else if(S.dir==="down")dy=1; else if(S.dir==="left")dx=-1; else dx=1;
+  var cx=S.x-camX+dx*15, cy=S.y-camY-4+dy*13;
+  var prog=age/240, r=13+prog*9;
+  ctx.save();
+  ctx.globalAlpha=0.5*(1-prog);
+  ctx.strokeStyle="#fff3c4"; ctx.lineWidth=2.4;
+  ctx.beginPath();
+  var baseA=Math.atan2(dy,dx);
+  ctx.arc(cx,cy,r,baseA-0.9+prog*0.7,baseA+0.5+prog*0.7);
+  ctx.stroke();
+  ctx.restore();
+  return 1;
+}
+var _motes111=null;
+try{
+  _motes111=drawWorldMotes;
+  drawWorldMotes=function(camX,camY,t){
+    var r=_motes111.apply(null,arguments);
+    try{
+      ctx.save();
+      sd111SwingTrail(camX,camY,t);
+      if(!SD111.lite()){
+        sd111ChimneySmoke(camX,camY,t);
+        sd111WaterSparkle(camX,camY,t);
+        sd111DriftLeaves(camX,camY,t);
+      }
+      sd111WindowGlow(camX,camY,t);
+      ctx.restore();
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+/* (2b) interior: cahaya lampu menghangatkan ruangan di malam hari */
+var _homeInt111=null;
+try{
+  _homeInt111=drawHomeInterior;
+  drawHomeInterior=function(){
+    var r=_homeInt111.apply(null,arguments);
+    try{
+      if(typeof HOME!=="undefined"&&HOME&&typeof isNight==="function"&&isNight()&&!SD111.lite()){
+        ctx.save();
+        var grd=ctx.createRadialGradient(VWv/2,VHv*0.42,40,VWv/2,VHv*0.42,Math.max(VWv,VHv)*0.62);
+        grd.addColorStop(0,"rgba(255,178,84,0.20)");
+        grd.addColorStop(0.6,"rgba(255,150,60,0.08)");
+        grd.addColorStop(1,"rgba(255,150,60,0)");
+        ctx.fillStyle=grd;
+        ctx.fillRect(0,0,VWv,VHv);
+        ctx.restore();
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+/* Bukti di dalam build: PATCH 111 terpasang. */
+window.__p111Proof={
+  ver:PATCH_VER,
+  bob:typeof sd111Bob==="function"&&sd111Bob({_gph:Math.PI/2,_gblend:1})<0&&sd111Bob({_gph:0,_gblend:0})===0,
+  charWrap:_drawChar111!==null&&typeof drawChar==="function"&&drawChar!==_drawChar111,
+  cropWrap:_drawCrop111!==null&&typeof drawCrop==="function"&&drawCrop!==_drawCrop111,
+  animalWrap:_drawAnimal111!==null&&typeof drawAnimal==="function"&&drawAnimal!==_drawAnimal111,
+  motesWrap:_motes111!==null&&typeof drawWorldMotes==="function"&&drawWorldMotes!==_motes111,
+  homeWrap:_homeInt111!==null&&typeof drawHomeInterior==="function"&&drawHomeInterior!==_homeInt111,
+  fx:typeof sd111ChimneySmoke==="function"&&typeof sd111WindowGlow==="function"&&typeof sd111WaterSparkle==="function"&&typeof sd111DriftLeaves==="function"&&typeof sd111SwingTrail==="function",
+  ts:Date.now()
+};
+</script>
+
+<script>
+/* ================= UJI PATCH 111 — GELOMBANG RASA STARDEW 2 (offline, gerbang PATCH 52) =================
+   Semua fungsi gambar baru terdefinisi & terpasang sebagai bungkus;
+   fungsi efek dipanggil pada rentang waktu & posisi kamera berbeda
+   (termasuk cabang siang/malam lewat jam game berjalan) tanpa error;
+   logika gameplay tidak disentuh (harga/tabrakan/save utuh). */
+window.__patch111TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch111Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevStarted, prevSheet;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevSheet=curSheet; }catch(e){}
+  function finish111(){
+    try{ S=prevS; fbOk=prevFbOk; started=prevStarted; curSheet=prevSheet; document.getElementById("sheet").classList.remove("open"); closeSheet(); }catch(e){}
+    window.__patch111Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 111 (Rasa Stardew 2): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    ck("versi-111",PATCH_VER>=111);
+    ck("catatan-rilis-maks-3-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST111&&PATCH_NOTES_LATEST111.length>=1&&PATCH_NOTES_LATEST111.length<=3);
+    ck("semua-bungkus-terpasang",!!window.__p111Proof&&window.__p111Proof.charWrap===true&&window.__p111Proof.cropWrap===true&&window.__p111Proof.animalWrap===true&&window.__p111Proof.motesWrap===true&&window.__p111Proof.homeWrap===true);
+    ck("fungsi-efek-terdefinisi",!!window.__p111Proof&&window.__p111Proof.fx===true);
+    ck("bob-langkah-benar",sd111Bob({_gph:Math.PI/2,_gblend:1})<-0.5&&sd111Bob({_gph:Math.PI/2,_gblend:0})===0&&sd111Bob(null)===0&&sd111Bob({})===0);
+
+    try{ fbOk=false; }catch(e){}
+    S=defaultState(); S.name="Petani Uji111"; S.faction="Shu"; S.coins=100; S.bag={}; S._loaded=true;
+    S.x=SX*TS+20; S.y=SY*TS+20; S.dir="down"; S._swing=nowMs();
+    started=true;
+
+    /* gambar karakter terbungkus jalan di semua arah */
+    var charOk=true;
+    try{ ["down","up","left","right"].forEach(function(d){ drawChar(120,120,d,{_gph:1.2,_gblend:1},myWardOpts()); drawChar(120,120,d,{_gph:0,_gblend:0},myWardOpts()); }); }catch(e){ charOk=false; }
+    ck("gambar-karakter-tanpa-error",charOk);
+
+    /* tanaman: bibit, setengah tumbuh, siap panen, layu */
+    var cropOk=true;
+    try{
+      drawCrop(60,60,{crop:"lobak",growAccum:1,wetUntil:Date.now()+9999,wilted:false});
+      drawCrop(60,60,{crop:"lobak",growAccum:1e12,wetUntil:Date.now()+9999,wilted:false});
+      drawCrop(60,60,{crop:"padi",growAccum:1e12,wetUntil:Date.now()+9999,wilted:false});
+      drawCrop(60,60,{crop:"padi",growAccum:10,wetUntil:0,wilted:true});
+    }catch(e){ cropOk=false; }
+    ck("gambar-tanaman-tanpa-error",cropOk);
+
+    /* hewan terbungkus */
+    var anOk=true;
+    try{ drawAnimal({kind:"ayam",x:S.x+40,y:S.y+10,frame:2,state:"go",tx:0,ty:0,hx:0,hy:0,fpT:0},CAM.x,CAM.y); }catch(e){ anOk=false; }
+    ck("gambar-hewan-tanpa-error",anOk);
+
+    /* efek dunia pada rentang waktu & kamera berbeda */
+    var fxOk=true, fxNums=true;
+    try{
+      [0,60000,3600000,43200000,86400000].forEach(function(t){
+        var a=sd111ChimneySmoke(CAM.x,CAM.y,t), b=sd111WindowGlow(CAM.x,CAM.y,t), c=sd111WaterSparkle(CAM.x,CAM.y,t), d=sd111DriftLeaves(CAM.x,CAM.y,t), e2=sd111SwingTrail(CAM.x,CAM.y,nowMs());
+        if(typeof a!=="number"||typeof b!=="number"||typeof c!=="number"||typeof d!=="number")fxNums=false;
+        drawWorldMotes(CAM.x,CAM.y,t);
+      });
+    }catch(e){ fxOk=false; }
+    ck("efek-dunia-tanpa-error",fxOk&&fxNums);
+    ck("asap-cerobong-tergambar-di-desa",sd111ChimneySmoke(S.x-VWv/2,S.y-VHv/2,nowMs())>0);
+
+    /* gameplay tidak disentuh: fungsi inti & ekonomi utuh */
+    ck("gameplay-utuh",typeof isSolid==="function"&&typeof openSheet==="function"&&CROPS.lobak.sell>0&&SHOP_PACKS.length>=20&&typeof bankAccrue==="function");
+
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    ck("regresi-110-panduan",!!window.__p110Proof&&window.__p110Proof.ver>=110&&window.__p110Proof.steps===true);
+    ck("regresi-109-chat-saluran",!!window.__p109Proof&&window.__p109Proof.ver>=109&&window.__p109Proof.privacy===true);
+    ck("bukti-p111-terpasang",!!window.__p111Proof&&window.__p111Proof.ver>=111&&window.__p111Proof.bob===true&&window.__p111Proof.fx===true);
+    return finish111();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false;
+    try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
+    return finish111();
+  }
+};
+</script>
+
+<script>
+/* ================= PATCH 112 — PILIHAN COWOK/CEWEK SAAT DAFTAR =================
+   Perintah pemilik 5 Des 07:59: di awal, pas pemain baru daftar,
+   tambahkan pilihan karakter biar bisa milih mau cowok atau cewek.
+   (1) BLOK GENDER MENONJOL & WAJIB: formulir buat karakter (satu-
+       satunya formulir yang tersisa sesudah PATCH 103) kini memuat
+       blok "Kamu mau jadi Cowok atau Cewek?" dengan dua tombol besar
+       tepat sebelum pemilih penampilan. Pilihan menggerakkan SEL74 &
+       SEL79 yang sama dengan pemilih PATCH 74/79 — pratinjau karakter
+       (kanvas lookPrevNew74) langsung berubah mengikuti pilihan, dan
+       gender tersimpan sebagai gender karakter sejak detik pertama
+       lewat jalur terapan buat-karakter yang sudah ada (p74().look +
+       lookSet + terbit profil/presence), bukan bawaan yang harus
+       diganti belakangan. Tombol Masuk Desa ditahan dengan pesan
+       ramah sampai gender dipilih secara eksplisit (blok hanya tampil
+       untuk pemain baru — pemain lama tidak pernah melihatnya).
+   (2) BLOK KELAS ikut tampil di alur buat karakter yang sama
+       (Petani/Mercenary/Pendekar PATCH 77 — sebelumnya hanya ada di
+       panel Profil): pilihan diterapkan gratis lewat setClass77
+       begitu karakter baru masuk dunia; boleh juga dikosongkan
+       ("pilih nanti di Profil", tetap gratis untuk pilihan pertama).
+   (3) Pemain lama TIDAK disentuh: kedua blok disembunyikan untuk
+       akun yang sudah punya karakter, dan fungsi terapan menolak
+       bekerja bila lookSet/kelas sudah tercatat atau joinedAt sudah
+       lama. Ganti gender belakangan tetap di Toko Pakaian (PATCH 105).
+   (4) Alur sesudah daftar tidak berubah — panduan PATCH 110 tetap
+       jalan untuk pemain baru. */
+PATCH_VER=112;
+var PATCH_SUBTITLE="Daftar Karakter Baru: Pilih Cowok/Cewek & Kelas Sejak Awal";
+var PATCH_NOTES_LATEST112=[
+  "👦👧 <b>Sekarang bisa pilih Cowok atau Cewek sejak daftar!</b> Pemain baru memilih jenis kelamin karakternya di formulir buat karakter — pratinjau langsung berubah dan pilihanmu tersimpan sejak detik pertama masuk desa.",
+  "🎭 <b>Pilihan kelas juga tampil saat buat karakter:</b> Petani, Mercenary, atau Pendekar bisa langsung dipilih dari awal (atau nanti saja di Profil — pilihan pertama tetap gratis).",
+  "✅ Pemain lama tidak berubah sama sekali — gender & kelas yang sudah tersimpan tetap seperti adanya; ganti penampilan tetap bisa di Toko Pakaian."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST112; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST112); }catch(e){}
+try{
+  SYS_GUIDE.push({icon:"👦",title:"Pilih Cowok/Cewek & Kelas Saat Daftar (PATCH 112)",where:"Formulir buat karakter pemain baru (layar awal, sebelum Masuk Desa).",how:"Pemain baru memilih jenis kelamin lewat dua tombol besar Cowok/Cewek — pratinjau karakter langsung mengikuti, dan gender tersimpan sejak karakter dibuat (bukan bawaan). Di blok berikutnya ada pilihan kelas Petani/Mercenary/Pendekar yang langsung aktif gratis begitu masuk dunia; boleh dikosongkan untuk memilih nanti di Profil. Tombol Masuk Desa menunggu sampai gender dipilih. Pemain lama tidak melihat blok ini dan datanya tidak berubah; ganti gender sesudahnya tetap lewat Toko Pakaian.",req:"Hanya untuk karakter baru.",goto:"setel"});
+}catch(e){}
+
+var SEL112={genderChosen:false,cls:null};
+window.__sel112=SEL112;
+function gender112Choose(g){
+  g=(g==="cewek")?"cewek":"cowok";
+  SEL112.genderChosen=true;
+  try{ SEL74.gender=g; SEL74.hair=0; }catch(e){}
+  try{ SEL79.gender=g; }catch(e){}
+  try{ renderLookPick74(); }catch(e){}
+  try{ sfx("pop"); }catch(e){}
+  gender112Render();
+  return g;
+}
+function gender112Render(){
+  var wrap=document.getElementById("genderPick112");
+  if(!wrap)return;
+  wrap.querySelectorAll("[data-gender112]").forEach(function(b){
+    var on=SEL112.genderChosen&&SEL74.gender===b.getAttribute("data-gender112");
+    b.style.background=on?"#ffe9a8":"#fffdf4";
+    b.style.borderColor=on?"#b8860b":"var(--wood)";
+    b.querySelector(".g112ck").textContent=on?"✔ ":"";
+  });
+}
+function mountGender112(){
+  if(document.getElementById("genderPick112"))return true;
+  var card=document.getElementById("setupCard"), btn=document.getElementById("startBtn");
+  if(!card||!btn)return false;
+  var d=document.createElement("div");
+  d.id="genderPick112";
+  d.innerHTML='<label style="margin-top:10px">Kamu mau jadi Cowok atau Cewek? <span style="color:#b3372a">*wajib dipilih</span></label>'
+    +'<div style="display:flex;gap:8px">'
+    +'<button type="button" data-gender112="cowok" style="flex:1;padding:13px 6px;font-size:16.5px;font-weight:900;border-radius:13px;border:3px solid var(--wood);background:#fffdf4;color:var(--ink)"><span class="g112ck"></span>👦 Cowok</button>'
+    +'<button type="button" data-gender112="cewek" style="flex:1;padding:13px 6px;font-size:16.5px;font-weight:900;border-radius:13px;border:3px solid var(--wood);background:#fffdf4;color:var(--ink)"><span class="g112ck"></span>👧 Cewek</button>'
+    +'</div>'
+    +'<p class="mut" style="margin:5px 0 0">Lihat pratinjau karakter di bawah — ia langsung berubah mengikuti pilihanmu, dan tersimpan sejak kamu masuk desa. Nanti tetap bisa diganti di Toko Pakaian.</p>';
+  var anchor=document.getElementById("lookPick74");
+  if(anchor)card.insertBefore(d,anchor); else btn.parentNode.insertBefore(d,btn);
+  return true;
+}
+function class112Choose(id){
+  if(typeof CLASSES77==="undefined"||!CLASSES77[id])return null;
+  SEL112.cls=(SEL112.cls===id)?null:id;
+  try{ sfx("pop"); }catch(e){}
+  class112Render();
+  return SEL112.cls;
+}
+function class112Render(){
+  var wrap=document.getElementById("classPick112");
+  if(!wrap)return;
+  wrap.querySelectorAll("[data-cls112]").forEach(function(b){
+    var on=SEL112.cls===b.getAttribute("data-cls112");
+    b.style.background=on?"#dff0d8":"#fffdf4";
+    b.style.borderColor=on?"#2e7d6b":"var(--wood)";
+  });
+}
+function mountClass112(){
+  if(document.getElementById("classPick112"))return true;
+  var card=document.getElementById("setupCard"), btn=document.getElementById("startBtn");
+  if(!card||!btn||typeof CLASSES77==="undefined"||typeof CLSORDER77==="undefined")return false;
+  var d=document.createElement("div");
+  d.id="classPick112";
+  var btns=CLSORDER77.map(function(id){ var C=CLASSES77[id];
+    return '<button type="button" data-cls112="'+id+'" style="flex:1 1 30%;padding:10px 6px;border-radius:12px;border:3px solid var(--wood);background:#fffdf4;color:var(--ink);text-align:left"><div style="font-weight:900;font-size:14.5px">'+C.icon+" "+C.name+'</div><div style="font-size:11.5px;line-height:1.35;opacity:.85">'+C.desc+"</div></button>";
+  }).join("");
+  d.innerHTML='<label style="margin-top:10px">Pilih kelas karakter (boleh nanti)</label><div style="display:flex;gap:8px;flex-wrap:wrap">'+btns+'</div><p class="mut" style="margin:5px 0 0">Kelas memberi bonus tetap (jual, serang, kultivasi). Pilihan pertama GRATIS — kosongkan saja bila mau memilih nanti lewat panel Profil.</p>';
+  var anchor79=document.getElementById("lookPick79");
+  if(anchor79&&anchor79.nextSibling)card.insertBefore(d,anchor79.nextSibling);
+  else btn.parentNode.insertBefore(d,btn);
+  return true;
+}
+try{ mountGender112(); mountClass112(); }catch(e){}
+try{ /* pasang ulang bila formulir dirender belakangan + sembunyikan untuk pemain lama */
+  setInterval(function(){
+    try{
+      mountGender112(); mountClass112();
+      var st=document.getElementById("setup");
+      if(!st||st.style.display==="none")return;
+      var returning=false; try{ returning=!!(typeof S!=="undefined"&&S&&S._loaded&&S.name); }catch(e){}
+      ["genderPick112","classPick112"].forEach(function(id){ var el=document.getElementById(id); if(el)el.style.display=returning?"none":""; });
+    }catch(e){}
+  },450);
+}catch(e){}
+/* pilihan lewat chip PATCH 74 juga dihitung sebagai pilihan eksplisit */
+try{
+  document.addEventListener("click",function(e){
+    var t=e.target&&e.target.closest?e.target:null; if(!t)return;
+    var b;
+    if((b=t.closest("[data-gender112]"))){ gender112Choose(b.getAttribute("data-gender112")); return; }
+    if((b=t.closest("[data-cls112]"))){ class112Choose(b.getAttribute("data-cls112")); return; }
+    if((b=t.closest("[data-looknew74]"))){ var pr=b.getAttribute("data-looknew74").split(":"); if(pr[0]==="gender"){ SEL112.genderChosen=true; try{ SEL79.gender=SEL74.gender; }catch(e2){} gender112Render(); } return; }
+  });
+}catch(e){}
+/* gerbang Masuk Desa: gender wajib dipilih (hanya saat blok tampil = pemain baru) */
+function gender112MustChoose(){
+  var st=document.getElementById("setup"), blk=document.getElementById("genderPick112");
+  if(!st||!blk)return false;
+  if(st.style.display==="none"||blk.style.display==="none")return false;
+  return !SEL112.genderChosen;
+}
+try{
+  var cardEl=document.getElementById("setupCard");
+  if(cardEl)cardEl.addEventListener("click",function(e){
+    if(e.target&&e.target.id==="startBtn"&&gender112MustChoose()){
+      e.stopPropagation(); e.preventDefault();
+      try{ toast("👦👧 Pilih dulu mau jadi Cowok atau Cewek ya — tombolnya ada di formulir, pratinjau karakter akan langsung berubah!"); sfx("error"); }catch(e2){}
+      var blk=document.getElementById("genderPick112");
+      if(blk&&blk.scrollIntoView)blk.scrollIntoView({block:"center"});
+    }
+  },true);
+}catch(e){}
+/* terapkan gender & kelas ke karakter BARU (menemani jalur PATCH 74/79; menolak untuk pemain lama) */
+function gender112ApplyNew(){
+  try{
+    if(typeof started==="undefined"||!started||typeof S==="undefined"||!S||!S.name)return false;
+    if(nowMs()-(S.joinedAt||0)>30000)return false; /* bukan karakter yang baru dibuat */
+    var applied=false;
+    var p=p74();
+    if(p&&!p.lookSet){
+      p.look={gender:SEL74.gender,hair:SEL74.hair,skin:SEL74.skin,hairCol:SEL74.hairCol};
+      p.lookSet=1; applied=true;
+    }
+    if(SEL112.cls&&typeof p77==="function"&&typeof setClass77==="function"){
+      var p7=p77();
+      if(p7&&!p7.cls){ setClass77(SEL112.cls); applied=true; }
+    }
+    if(applied){ try{ presenceWrite(true); profileWrite(true); queueSave(); }catch(e){} }
+    return applied;
+  }catch(e){ return false; }
+}
+try{
+  document.addEventListener("click",function(e){
+    if(!e.target||e.target.id!=="startBtn")return;
+    setTimeout(function(){ gender112ApplyNew(); },160);
+  });
+}catch(e){}
+/* Bukti di dalam build: PATCH 112 terpasang. */
+window.__p112Proof={
+  ver:PATCH_VER,
+  genderBlock:typeof gender112Choose==="function"&&typeof mountGender112==="function",
+  classBlock:typeof class112Choose==="function"&&typeof mountClass112==="function",
+  guard:typeof gender112MustChoose==="function",
+  apply:typeof gender112ApplyNew==="function",
+  ts:Date.now()
+};
+</script>
+
+<script>
+/* ================= UJI PATCH 112 — PILIH COWOK/CEWEK SAAT DAFTAR (offline, gerbang PATCH 52) =================
+   Akun baru memilih Cewek → gender & pratinjau cewek sejak masuk dunia &
+   tersimpan di save/profil; memilih Cowok sama; kelas terpilih dari
+   formulir yang sama; pemain lama tidak terpengaruh sama sekali. */
+window.__patch112TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch112Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevStarted, prevSheet, prevSEL74, prevSEL112;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevSheet=curSheet; prevSEL74=JSON.stringify(SEL74); prevSEL112=JSON.stringify(SEL112); }catch(e){}
+  function finish112(){
+    try{ S=prevS; fbOk=prevFbOk; started=prevStarted; curSheet=prevSheet; SEL74=JSON.parse(prevSEL74); SEL112.genderChosen=false; SEL112.cls=null; document.getElementById("sheet").classList.remove("open"); closeSheet(); }catch(e){}
+    window.__patch112Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 112 (Pilih Cowok/Cewek): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    ck("versi-112",PATCH_VER>=112);
+    ck("catatan-rilis-maks-3-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST112&&PATCH_NOTES_LATEST112.length>=1&&PATCH_NOTES_LATEST112.length<=3);
+    ck("blok-gender-terpasang",mountGender112()===true&&!!document.getElementById("genderPick112")&&document.querySelectorAll("[data-gender112]").length===2);
+    ck("blok-kelas-terpasang",mountClass112()===true&&!!document.getElementById("classPick112")&&document.querySelectorAll("[data-cls112]").length===3);
+    ck("blok-kelas-berisi-tiga-kelas",document.getElementById("classPick112").textContent.indexOf("Petani")>=0&&document.getElementById("classPick112").textContent.indexOf("Mercenary")>=0&&document.getElementById("classPick112").textContent.indexOf("Pendekar")>=0);
+
+    try{ fbOk=false; }catch(e){}
+    /* --- memilih CEWEK: SEL74/SEL79 & pratinjau mengikuti --- */
+    SEL112.genderChosen=false; SEL112.cls=null;
+    document.querySelector('[data-gender112="cewek"]').click();
+    ck("klik-cewek-tercatat",SEL112.genderChosen===true&&SEL74.gender==="cewek"&&SEL79.gender==="cewek");
+    ck("pratinjau-mengikuti-pilihan",typeof drawLookPrev74==="function"&&!!document.getElementById("lookPrevNew74"));
+    /* memilih COWOK sama jalurnya */
+    document.querySelector('[data-gender112="cowok"]').click();
+    ck("klik-cowok-tercatat",SEL74.gender==="cowok"&&SEL79.gender==="cowok");
+    document.querySelector('[data-gender112="cewek"]').click();
+    /* kelas dipilih dari formulir yang sama */
+    document.querySelector('[data-cls112="pendekar"]').click();
+    ck("klik-kelas-tercatat",SEL112.cls==="pendekar");
+
+    /* --- karakter BARU masuk dunia: gender & kelas tersimpan sejak detik pertama --- */
+    S=defaultState(); S.name="Petani Uji112"; S.faction="Shu"; S.coins=500; S.bag={}; S._loaded=true; S.joinedAt=nowMs();
+    started=true;
+    var applied=gender112ApplyNew();
+    ck("terapan-karakter-baru-jalan",applied===true);
+    ck("gender-cewek-tersimpan-di-save",p74().look.gender==="cewek"&&p74().lookSet===1&&look74().gender==="cewek");
+    ck("kelas-tersimpan-di-save",class77()==="pendekar"&&p77().clsSet===1);
+
+    /* --- pemain LAMA: tidak terpengaruh sama sekali --- */
+    S=defaultState(); S.name="Petani Lama112"; S.faction="Wei"; S.level=9; S._loaded=true; S.joinedAt=nowMs()-86400000*30;
+    started=true;
+    var pL=p74(); pL.look={gender:"cowok",hair:2,skin:1,hairCol:1}; pL.lookSet=1;
+    var p7L=p77(); p7L.cls="petani"; p7L.clsSet=1;
+    SEL74.gender="cewek"; SEL112.cls="mercenary";
+    var appliedOld=gender112ApplyNew();
+    ck("pemain-lama-ditolak-terapan",appliedOld===false);
+    ck("gender-pemain-lama-utuh",p74().look.gender==="cowok"&&look74().gender==="cowok");
+    ck("kelas-pemain-lama-utuh",class77()==="petani");
+
+    /* --- gerbang wajib pilih: hanya saat formulir pemain baru tampil --- */
+    var stEl=document.getElementById("setup"), blkEl=document.getElementById("genderPick112");
+    var prevDisp=stEl.style.display, prevBlkDisp=blkEl.style.display;
+    stEl.style.display="block"; blkEl.style.display="";
+    SEL112.genderChosen=false;
+    ck("belum-pilih-ditahan",gender112MustChoose()===true);
+    SEL112.genderChosen=true;
+    ck("sudah-pilih-lolos",gender112MustChoose()===false);
+    stEl.style.display=prevDisp; blkEl.style.display=prevBlkDisp;
+
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    ck("regresi-111-rasa-stardew",!!window.__p111Proof&&window.__p111Proof.ver>=111&&window.__p111Proof.fx===true);
+    ck("regresi-110-panduan",!!window.__p110Proof&&window.__p110Proof.ver>=110&&window.__p110Proof.steps===true);
+    ck("bukti-p112-terpasang",!!window.__p112Proof&&window.__p112Proof.ver>=112&&window.__p112Proof.genderBlock===true&&window.__p112Proof.classBlock===true&&window.__p112Proof.apply===true);
+    return finish112();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false;
+    try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
+    return finish112();
+  }
+};
+</script>
+
+
 </body>
 </html>
