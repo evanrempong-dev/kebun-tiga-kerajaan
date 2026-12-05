@@ -1,75 +1,57 @@
-/**
- * adventure-hook.mjs — Modul "Grup Diskusi Adventure" untuk bot The Dynasty (bot-pc.mjs).
- *
- * Di SATU grup yang ditetapkan pemilik, pemain bisa:
- *   profil / profil @tag  — cek profil Dynasty (diri sendiri / orang yang di-tag)
- *   pamer                 — pamer pencapaian (Tower, alam, emas, job)
- *   top                   — 10 besar peringkat Tower
- *   adventure / menu adventure — daftar perintah
- * Pemilik menetapkan grupnya dengan mengirim di grup itu:  set grup adventure
- * (hanya dari nomor pemilik). Di luar grup itu modul DIAM TOTAL —
- * permainan Dynasty di grup faksi & japri tidak disentuh sama sekali.
- *
- * Data dibaca dari dynasty_shared.db (mode baca-saja) memakai node:sqlite bawaan.
- * Grup terpilih disimpan di adventure-group.json di folder bot.
- */
+// adventure-hook.mjs — Modul GRUP KEBUN untuk bot The Dynasty (yang lama).
+// (Dulu modul Adventure/Dynasty — diganti total jadi grup Kebun atas perintah
+// pemilik 5 Des 23:37 WIB: "Ganti jadi grup Kebun aja". Nama file & ekspor
+// dipertahankan supaya sisipan di bot-pc.mjs tidak perlu diubah.)
+//
+// Cara kerja: pemilik mengirim "set grup kebun" di grup target -> grup itu
+// disimpan di kebun-group.json. Di grup itu saja, anggota bisa:
+//   profil          — profil Kebun pengirim (harus sudah sambung akun)
+//   profil @tag     — profil Kebun teman yang ditag
+//   pamer           — kartu pamer pengirim
+//   top             — Top 10 pemain Kebun (dari server game)
+//   online          — jumlah pemain online
+//   kebun           — menu grup
+// Di luar grup terpilih modul ini DIAM TOTAL (return false) — grup & japri
+// lain tidak disentuh sama sekali. Semua data DIBACA dari server Kebun
+// (Firebase RTDB) — tidak menulis apa pun.
+
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const DIR = path.dirname(fileURLToPath(import.meta.url));
-const BERKAS_GRUP = path.join(DIR, 'adventure-group.json');
+const BASE = 'https://kebun-3-kerajaan-default-rtdb.asia-southeast1.firebasedatabase.app';
+const FILE_GRUP = path.join(path.dirname(fileURLToPath(import.meta.url)), 'kebun-group.json');
 const NOMOR_PEMILIK = '6281511682352';
 
-let DatabaseSync = null;
-try {
-  ({ DatabaseSync } = await import('node:sqlite'));
-} catch (_) {}
+async function get(p) {
+  const res = await fetch(`${BASE}/${p}.json`);
+  if (!res.ok) return null;
+  return res.json().catch(() => null);
+}
+function grupTersimpan() {
+  try { return JSON.parse(fs.readFileSync(FILE_GRUP, 'utf8')).jid || ''; } catch (_) { return ''; }
+}
+function fmt(n) { return String(Math.floor(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+const NAMA_ALAM = ['Fana', 'Pengumpul Qi', 'Fondasi', 'Inti Emas', 'Jiwa Baru', 'Transformasi', 'Penguasa', 'Setengah Abadi', 'Kaisar Surgawi'];
 
-function grupTerpilih() {
-  try {
-    const j = JSON.parse(fs.readFileSync(BERKAS_GRUP, 'utf8'));
-    return j && j.groupJid ? j.groupJid : null;
-  } catch (_) {
-    return null;
-  }
+async function profilKebun(nomor) {
+  const link = await get(`waLinks/${nomor}`);
+  if (!link || !link.playerId) return null;
+  const [profil, save] = await Promise.all([
+    get(`profiles/${link.playerId}`).catch(() => null),
+    get(`saves/${link.playerId}`).catch(() => null),
+  ]);
+  return { link, profil: profil || {}, save: save || {} };
 }
-function simpanGrup(groupJid, oleh) {
-  fs.writeFileSync(BERKAS_GRUP, JSON.stringify({ groupJid, oleh, ts: Date.now() }, null, 2));
+function teksProfil(d) {
+  const p = d.profil, s = d.save;
+  const cult = (s.cult && typeof s.cult === 'object') ? s.cult : {};
+  const alam = NAMA_ALAM[Math.max(0, Math.min(8, Number(cult.realm) || 0))];
+  return `🌾 *${p.name || d.link.name || 'Pemain'}* — Kebun Tiga Kerajaan\n` +
+    `⭐ Level ${p.level || s.level || 1} • 🪙 ${fmt(p.coins !== undefined ? p.coins : s.coins)} koin\n` +
+    `🏳️ Faksi ${p.faction || '-'} • 🎖️ ${p.title || 'Warga Baru'}\n` +
+    `🏠 Rumah tahap ${p.houseStage || 0} • 🌀 Alam ${alam} (Qi ${fmt(cult.qi)})`;
 }
-
-function bukaDb() {
-  if (!DatabaseSync) return null;
-  const kandidat = [
-    path.join(DIR, 'dynasty_shared.db'),
-    path.join(process.cwd(), 'dynasty_shared.db'),
-    path.join(DIR, '..', 'dynasty_shared.db'),
-  ];
-  for (const p of kandidat) {
-    try {
-      if (fs.existsSync(p)) return new DatabaseSync(p, { readOnly: true });
-    } catch (_) {}
-  }
-  return null;
-}
-function cariPemain(db, nomor) {
-  try {
-    return db.prepare('SELECT jid, name, gold, cultivation_realm, tower_floor, job_class FROM players WHERE jid = ?').get(nomor) || null;
-  } catch (_) {
-    return null;
-  }
-}
-function topTower(db, n) {
-  try {
-    return db.prepare('SELECT name, tower_floor, cultivation_realm FROM players ORDER BY tower_floor DESC LIMIT ?').all(n);
-  } catch (_) {
-    return [];
-  }
-}
-const fmt = (n) => {
-  const v = Number(n);
-  return Number.isFinite(v) ? v.toLocaleString('id-ID') : String(n ?? '-');
-};
 
 export async function handleAdventureMessage(sock, msg) {
   try {
@@ -77,79 +59,62 @@ export async function handleAdventureMessage(sock, msg) {
     if (!jid || !jid.endsWith('@g.us')) return false;
     if (msg?.key?.fromMe) return false;
     const m = msg.message;
-    const teks = (m?.conversation || m?.extendedTextMessage?.text || '').trim();
-    if (!teks) return false;
-    const bawah = teks.toLowerCase();
-    const kirim = async (t) => { try { await sock.sendMessage(jid, { text: t }); } catch (_) {} };
+    const raw = (m?.conversation || m?.extendedTextMessage?.text || '').trim();
+    if (!raw) return false;
+    const rendah = raw.toLowerCase();
+    const pengirimJid = msg.key.participant || msg.key.participantAlt || '';
+    const pengirim = String(pengirimJid).replace(/\D/g, '');
+    const kirim = async (teks) => { try { await sock.sendMessage(jid, { text: teks }); } catch (_) {} };
 
-    // Nomor pengirim di grup (participant; akun privasi bisa berbentuk @lid → pakai Alt)
-    const part = msg.key.participantAlt || msg.key.participant || '';
-    const nomorSaya = String(part).replace(/\D/g, '');
-
-    // Perintah penetapan grup — hanya pemilik, bisa di grup mana pun
-    if (bawah === 'set grup adventure') {
-      if (nomorSaya !== NOMOR_PEMILIK) {
-        await kirim('🔒 Perintah ini khusus pemilik bot ya.');
-        return true;
-      }
-      simpanGrup(jid, nomorSaya);
-      await kirim('🏯 *GRUP DISKUSI ADVENTURE AKTIF!*\nDi grup ini pemain bisa:\n• *profil* / *profil @tag* — cek profil\n• *pamer* — pamer pencapaian\n• *top* — peringkat Tower\n• *adventure* — menu ini\n\nPermainan Dynasty di grup faksi tetap seperti biasa, nggak berubah. 👍');
+    // Penetapan grup oleh pemilik
+    if (rendah === 'set grup kebun' || rendah === 'set grup adventure') {
+      if (pengirim !== NOMOR_PEMILIK) return false;
+      try { fs.writeFileSync(FILE_GRUP, JSON.stringify({ jid, sejak: Date.now() })); } catch (_) {}
+      await kirim('✅ Grup ini jadi *Grup Kebun* resmi!\nPerintah di sini: *profil*, *profil @tag*, *pamer*, *top*, *online*, *kebun*');
       return true;
     }
 
-    // Di luar grup terpilih: diam
-    if (grupTerpilih() !== jid) return false;
+    if (jid !== grupTersimpan()) return false;
 
-    const kata = bawah.split(/\s+/);
-    const cmd = kata[0].replace(/^[!/.#]/, '');
-
-    if (cmd === 'adventure' || (cmd === 'menu' && kata[1] === 'adventure')) {
-      await kirim('🏯 *GRUP DISKUSI ADVENTURE*\n• *profil* — profil Dynasty-mu\n• *profil @tag* — intip profil teman\n• *pamer* — pamer pencapaianmu\n• *top* — 10 besar peringkat Tower');
+    if (rendah === 'kebun') {
+      await kirim('🌾 *GRUP KEBUN TIGA KERAJAAN*\n• *profil* — profil Kebunmu\n• *profil @tag* — profil teman\n• *pamer* — kartu pamermu\n• *top* — Top 10 pemain\n• *online* — yang lagi online\n\nBelum sambung akun? Japri aku: *sambung <kode>* (kode dari menu 📱 di game).');
       return true;
     }
-
-    if (cmd === 'profil' || cmd === 'pamer') {
-      const db = bukaDb();
-      if (!db) { await kirim('😅 Database lagi nggak kebaca sebentar. Coba lagi nanti ya.'); return true; }
-      try {
-        // Target: yang di-tag (mentionedJid) atau diri sendiri
-        const disebut = m?.extendedTextMessage?.contextInfo?.mentionedJid || [];
-        let nomorTarget = nomorSaya;
-        if (disebut.length) nomorTarget = String(disebut[0]).replace(/\D/g, '');
-        const p = cariPemain(db, nomorTarget);
-        if (!p) {
-          await kirim(disebut.length ? '🤔 Pemain yang di-tag belum ketemu di data Dynasty.' : '🤔 Profilmu belum ketemu di data Dynasty. Kamu sudah terdaftar di game belum?');
-          return true;
-        }
-        if (cmd === 'profil') {
-          await kirim(`👤 *PROFIL DYNASTY*\nNama: *${p.name}*\n🏯 Tower: Lantai *${fmt(p.tower_floor)}*\n🧘 Alam kultivasi: *${p.cultivation_realm}*\n⚔️ Job: ${p.job_class || '-'}\n💰 Emas: ${fmt(p.gold)}`);
-        } else {
-          await kirim(`🏆 *PAMER DULU AH* 🏆\n*${p.name}* lagi pamer nih:\n🏯 Tower Lantai *${fmt(p.tower_floor)}* — bukan kaleng-kaleng!\n🧘 Alam *${p.cultivation_realm}* • ⚔️ ${p.job_class || '-'}\n💰 Emas ${fmt(p.gold)}\nAda yang bisa ngalahin? Cek *top* 👀`);
-        }
-        return true;
-      } finally {
-        try { db.close(); } catch (_) {}
-      }
+    if (rendah === 'profil' || rendah.startsWith('profil ')) {
+      const ctx = m?.extendedTextMessage?.contextInfo || {};
+      const disebut = (ctx.mentionedJid && ctx.mentionedJid[0]) || '';
+      const target = disebut ? String(disebut).replace(/\D/g, '') : pengirim;
+      const d = await profilKebun(target);
+      if (!d) { await kirim(disebut ? 'Teman itu belum menyambungkan akun Kebunnya.' : 'Kamu belum sambung akun Kebun. Japri aku: *sambung <kode>* (kode dari menu 📱 di dalam game).'); return true; }
+      await kirim(teksProfil(d));
+      return true;
     }
-
-    if (cmd === 'top' || cmd === 'peringkat') {
-      const db = bukaDb();
-      if (!db) { await kirim('😅 Database lagi nggak kebaca sebentar. Coba lagi nanti ya.'); return true; }
-      try {
-        const baris = topTower(db, 10);
-        if (!baris.length) { await kirim('🏯 Peringkat masih kosong.'); return true; }
-        const medali = ['🥇', '🥈', '🥉'];
-        const teksTop = baris.map((r, i) => `${medali[i] || (i + 1) + '.'} *${r.name}* — Tower ${fmt(r.tower_floor)} • Alam ${r.cultivation_realm}`).join('\n');
-        await kirim(`🏯 *TOP TOWER DYNASTY*\n${teksTop}`);
-        return true;
-      } finally {
-        try { db.close(); } catch (_) {}
-      }
+    if (rendah === 'pamer') {
+      const d = await profilKebun(pengirim);
+      if (!d) { await kirim('Kamu belum sambung akun Kebun. Japri aku: *sambung <kode>* dulu ya.'); return true; }
+      await kirim(`✨ *KARTU PAMER* ✨\n${teksProfil(d)}\n\nMain: thedynastyadventure.web.id`);
+      return true;
     }
-
+    if (rendah === 'top') {
+      const semua = await get('profiles');
+      if (!semua) { await kirim('Data peringkat lagi nggak bisa diambil, coba lagi nanti ya.'); return true; }
+      const daftar = Object.values(semua)
+        .filter((p) => p && p.name && !String(p.name).includes('__suite__'))
+        .sort((a, b) => (b.level || 0) - (a.level || 0) || (b.coins || 0) - (a.coins || 0))
+        .slice(0, 10);
+      const medal = ['🥇', '🥈', '🥉'];
+      await kirim('🏆 *TOP 10 KEBUN TIGA KERAJAAN*\n' + daftar.map((p, i) => `${medal[i] || `${i + 1}.`} *${p.name}* — Lv.${p.level || 1} • ${fmt(p.coins)} koin • ${p.faction || '-'}`).join('\n'));
+      return true;
+    }
+    if (rendah === 'online') {
+      const semua = await get('profiles');
+      const kini = Date.now();
+      const aktif = semua ? Object.values(semua).filter((p) => p && p.lastSeen && kini - p.lastSeen <= 120000) : [];
+      await kirim(`🟢 Lagi online di Kebun: *${aktif.length} pemain*${aktif.length ? `\n${aktif.slice(0, 10).map((p) => '• ' + (p.name || '?')).join('\n')}` : ''}`);
+      return true;
+    }
     return false;
-  } catch (err) {
-    console.error('[adventure-hook] error:', err && err.message ? err.message : err);
-    return false; // jangan ganggu handler Dynasty gara-gara modul ini
+  } catch (_) {
+    return false; // jangan pernah mengganggu handler utama
   }
 }
