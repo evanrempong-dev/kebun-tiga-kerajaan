@@ -65280,5 +65280,1105 @@ window.__patch132TestRun=function(){
   }
 };
 </script>
+<script>
+/* ============================================================
+   PATCH 133 — PASAR MALAM HIDUP
+   (permintaan pemilik 5 Des 10:25 dengan foto referensi pasar
+   malam bergaya gambar tangan yang hangat: "Buat kek gni
+   bagus" — patokan rasa & kualitas visual minimal 2/3 dari
+   referensi; yang diambil KEHANGATAN, tata lapak &
+   keramaiannya, gambar tetap gaya game sendiri, tidak
+   menjiplak aset referensi)
+   Pasar Malam Mingguan (PATCH 84, hari ke-5 siklus 7 hari)
+   dirombak menjadi TEMPAT beneran:
+   (1) LAPANGAN PASAR MALAM khusus di barat daya plaza Desa
+       Awal — di luar malam pasar ia lapangan tanah padat
+       biasa berpohon besar; pada malam pasar (19:00–04:00
+       jam game) berdiri deretan lapak kayu beratap kain
+       warna-warni dua sisi dengan jalan tengah, lampion
+       gantung berderet, pohon besar berhiaskan lampu +
+       spanduk di tengah, dan cahaya hangat menyebar dari
+       tiap lapak (lapis cahaya malam yang ada). Pemasangan
+       sore hari (16:00–19:00) terlihat kerangkanya;
+       pembongkaran tidak mengubah save tanah sama sekali —
+       seluruh keadaan pasar hidup di sesi, bukan di save.
+   (2) PENJUAL BERNAMA: 6 lapak NPC bernama berkepribadian &
+       dialog singkat, dagangan bergilir deterministik tiap
+       malam pasar (makanan warung, bibit, bahan langka,
+       barang pulau kepulauan, barang langka terbatas),
+       harga sedikit berbeda dari toko biasa (ada yang
+       lebih murah, ada yang premium), stok terbatas.
+       Penukaran Pasar Malam Mingguan 84 ikut pindah ke
+       panel lapak (tetap juga di Serba-Serbi).
+   (3) KERAMAIAN: pengunjung NPC mondar-mandir antar lapak
+       lewat petak sah dengan gelembung obrolan sesekali
+       (pola NPC hidup 120); pemain lain terlihat seperti
+       biasa; lapis suasana gamelan lembut mengikuti musik
+       prosedural/radio yang ada bila menyala.
+   (4) Jadwal mingguan 84 yang sama; sore harinya
+       pengumuman kecil di HUD + plakat di plaza; chip HUD
+       menunjukkan hitung mundur sore & sisa waktu acara.
+   (5) Warung pemain (115) boleh membuka lapak di lapangan
+       pada malam pasar — stok & harga warung yang sama,
+       pelanggan pasar membeli berkala selama pemain di
+       lapangan; warung di kavling tidak tergantikan.
+   Stan lentera malam biasa di plaza & ibu kota tetap ada.
+   ============================================================ */
+PATCH_VER=133;
+PATCH_SUBTITLE="Pasar Malam Hidup — lapangan lapak berlampion, penjual bernama & keramaian pengunjung";
+PATCH_NOTES_LATEST133=[
+ "🏮 <b>Pasar Malam Mingguan kini tempat beneran!</b> Tiap hari ke-5 siklus 7 hari, lapangan di barat daya plaza Desa Awal berubah jadi pasar malam hangat pukul <b>19:00–04:00 jam game</b>: deretan lapak kayu beratap kain warna-warni, lampion gantung, pohon besar berhiaskan lampu, dan pengunjung yang mondar-mandir. Sore harinya ada pengumuman di HUD & plakat plaza — jangan sampai kelewatan!",
+ "🧕 <b>Enam penjual bernama menunggumu</b> — Bu Sari, Pak Bimo, Bu Lastri, Mas Rian, Mbah Joyo & Dek Nia — dengan dagangan bergilir tiap malam pasar: makanan warung, bibit, bahan langka, oleh-oleh pulau, sampai barang langka terbatas. Punya warung sendiri? Kamu juga boleh <b>membuka lapak di lapangan</b> dan melayani keramaian pasar!"
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST133; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST133); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🏮",title:"Pasar Malam Hidup (PATCH 133)",where:"Lapangan Pasar Malam di barat daya plaza Desa Awal (seberang jalan kekaisaran, selatan ladang desa) · plakat pengumuman di plaza.",how:"JADWAL: tiap hari ke-5 siklus 7 hari game, pukul 19:00–04:00 jam game (sore 16:00 lapak mulai dipasang, ada pengumuman kecil di HUD & plakat plaza, chip HUD menunjukkan hitung mundur/sisa waktu). LAPAK: 6 penjual bernama (Bu Sari makanan warung, Pak Bimo bibit, Bu Lastri bahan langka, Mas Rian oleh-oleh pulau, Mbah Joyo barang langka terbatas, Dek Nia jajanan & teh) — dekati lapaknya lalu tekan tombol aksi; dagangan bergilir tiap malam pasar, stok terbatas, harga ada yang lebih murah dari toko biasa dan ada yang premium. Penukaran Pasar Malam Mingguan (3 Bunga/2 Ikan Langka/5 Kayu) juga bisa di panel lapak. WARUNG PEMAIN: bila warungmu sudah dibangun & berstok, buka lapakmu di slot timur lapangan selama malam pasar — pengunjung membeli dari stok warung yang sama selama kamu di lapangan. Di luar malam pasar lapangan kembali bersih seperti biasa.",req:"Tanpa syarat — datang saja pada malam pasar.",goto:"pasarmalam133"}); }catch(e){}
+try{ var bv133=document.getElementById("bootVer122"); if(bv133&&typeof labelVersi122==="function")bv133.textContent=labelVersi122(); }catch(e){}
+
+/* ---------- lapangan & jadwal ---------- */
+var PM133={x:SX-18,y:SY+15,w:17,h:11};
+PM133.tree={x:PM133.x+8,y:PM133.y+5};
+PM133.plakat={x:SX-2,y:SY+6};
+function pm133InField(x,y){ return x>=PM133.x&&x<PM133.x+PM133.w&&y>=PM133.y&&y<PM133.y+PM133.h; }
+function pm133MarketDay(day){ if(typeof marketDay84==="function")return marketDay84(day); return ((day%7)+7)%7===5; }
+function pm133PhaseAt(day,hour){
+  if((pm133MarketDay(day)&&hour>=19)||(pm133MarketDay(day-1)&&hour<4))return "open";
+  if(pm133MarketDay(day)&&hour>=16&&hour<19)return "setup";
+  return "closed";
+}
+function pm133Phase(){ try{ return pm133PhaseAt(gameDayNum(),gameHourFloat()); }catch(e){ return "closed"; } }
+function pm133Open(){ return pm133Phase()==="open"; }
+function pm133MarketIdAt(day,hour){ return hour<4?day-1:day; }
+function pm133MarketId(){ try{ return pm133MarketIdAt(gameDayNum(),gameHourFloat()); }catch(e){ return 0; } }
+function pm133MinsLeftAt(day,hour){
+  var ph=pm133PhaseAt(day,hour);
+  if(ph==="open")return Math.max(0,Math.round((hour>=19?(24-hour+4):(4-hour))*60));
+  if(ph==="setup")return Math.max(0,Math.round((19-hour)*60));
+  return -1;
+}
+function pm133FmtMins(m){ if(m<0)return ""; var h=Math.floor(m/60), mm=m%60; return h>0?(h+"j "+(mm<10?"0":"")+mm+"m"):(mm+"m"); }
+function pm133DaysUntil(day){ for(var i=0;i<7;i++)if(pm133MarketDay(day+i))return i; return 7; }
+function pm133NearField(rad){
+  try{
+    if(typeof S==="undefined"||!S)return false;
+    var tx=Math.floor(S.x/TS), ty=Math.floor((S.y+6)/TS);
+    return tx>=PM133.x-(rad||6)&&tx<PM133.x+PM133.w+(rad||6)&&ty>=PM133.y-(rad||6)&&ty<PM133.y+PM133.h+(rad||6);
+  }catch(e){ return false; }
+}
+function pm133Lite(){ try{ return !!(window.__liteMode&&window.__liteMode()); }catch(e){ return false; } }
+
+/* ---------- lapak & penjual ---------- */
+/* slot: baris utara (menghadap jalan di selatan) & baris selatan;
+   slot timur baris selatan = lapak warung pemain, slot timur
+   baris utara = panggung kecil tempat duduk. */
+var PM133_SLOTS=[
+  {dx:1,dy:1,row:"utara"},{dx:5,dy:1,row:"utara"},{dx:9,dy:1,row:"utara"},
+  {dx:1,dy:8,row:"selatan"},{dx:5,dy:8,row:"selatan"},{dx:9,dy:8,row:"selatan"},
+  {dx:13,dy:8,row:"selatan",player:true}
+];
+function pm133SlotRect(i){ var s=PM133_SLOTS[i]; return {x:PM133.x+s.dx,y:PM133.y+s.dy,w:3,h:2,row:s.row,player:!!s.player}; }
+function pm133StallAt(x,y){
+  for(var i=0;i<PM133_SLOTS.length;i++){ var r=pm133SlotRect(i);
+    if(x>=r.x&&x<r.x+r.w&&y>=r.y&&y<r.y+r.h)return i; }
+  return -1;
+}
+/* dagangan: bag/seed + qty + mult harga vs harga toko biasa
+   (mult<1 lebih murah, >1 premium) + stok per malam */
+var PM133_VENDORS=[
+ {name:"Bu Sari",title:"Warung Sari Rasa",cat:"makanan",kain:"#b3372a",kain2:"#f3e3c2",shirt:0,
+  look:{gender:"cewek",hair:1,skin:1,hairCol:0},hatId:"none",
+  lines:["Mampir, Nak! Sup & sateku masih mengepul — perut kenyang, hati senang.",
+         "Resep warungku dari ibu, ibuku dari neneknya. Yang berubah cuma harganya, kadang lebih murah dari pasar!",
+         "Kalau daganganku habis malam ini, jangan sedih — malam pasar berikutnya menunya berganti."],
+  pool:[
+   {bag:"m_supkrimikan",qty:1,mult:0.85,stok:4},{bag:"m_takoyaki",qty:1,mult:0.9,stok:4},
+   {bag:"m_pangsit",qty:1,mult:0.8,stok:5},{bag:"m_kariikan",qty:1,mult:1.05,stok:3},
+   {bag:"m_ikangoreng",qty:1,mult:0.85,stok:4},{bag:"m_rotigandum",qty:1,mult:0.8,stok:5},
+   {bag:"m_buburlabu",qty:1,mult:0.9,stok:4},{bag:"m_labukeju",qty:1,mult:1.1,stok:3}]},
+ {name:"Pak Bimo",title:"Bibit & Benih Bimo",cat:"bibit",kain:"#33549e",kain2:"#eef2f8",shirt:1,
+  look:{gender:"cowok",hair:0,skin:2,hairCol:1},hatId:"jerami",
+  lines:["Benih pilihan, Nak. Yang kubawa ke pasar malam biasanya yang sedang musimnya.",
+         "Tanam saat tanah basah, siram rajin-rajin — sisanya biar matahari yang kerja.",
+         "Harga pasar malam kubikin miring. Petani makmur, Bimo ikut senang."],
+  pool:[
+   {seed:"lobak",qty:3,mult:0.8,stok:4},{seed:"padi",qty:3,mult:0.85,stok:4},
+   {seed:"jahe",qty:2,mult:0.9,stok:3},{seed:"teh",qty:2,mult:0.85,stok:3},
+   {seed:"semangka",qty:1,mult:0.9,stok:3},{seed:"labu",qty:2,mult:0.85,stok:3},
+   {seed:"terong",qty:2,mult:0.8,stok:4},{seed:"teh",qty:3,mult:1.05,stok:2}]},
+ {name:"Bu Lastri",title:"Bahan Langka Lastri",cat:"bahan",kain:"#2e7d6b",kain2:"#e9f2df",shirt:5,
+  look:{gender:"cewek",hair:0,skin:2,hairCol:1},hatId:"none",
+  lines:["Bahan langka tidak datang dua kali, Nak. Lihat dulu, pikir belakangan.",
+         "Kristal ini dari goa jauh, sutra ini dari penenun ibu kota. Kualitas tidak bohong.",
+         "Aku tidak memaksa beli. Tapi yang pulang tangan kosong biasanya kembali lagi… stoknya sudah habis."],
+  pool:[
+   {bag:"kristal",qty:1,mult:0.9,stok:2},{bag:"serat",qty:3,mult:0.85,stok:4},
+   {bag:"kainsutra",qty:1,mult:1.1,stok:2},{bag:"madu",qty:2,mult:0.85,stok:4},
+   {bag:"tepung",qty:1,mult:0.9,stok:3},{bag:"arang",qty:2,mult:0.85,stok:3},
+   {bag:"fosil",qty:1,mult:1.05,stok:2},{bag:"bijih",qty:2,mult:0.9,stok:3}]},
+ {name:"Mas Rian",title:"Oleh-oleh Pulau Rian",cat:"pulau",kain:"#e08b2d",kain2:"#fdf0dc",shirt:3,
+  look:{gender:"cowok",hair:3,skin:1,hairCol:0},hatId:"ikat",
+  lines:["Baru turun dari perahu, Kak! Ikan laut & kelapa Palem masih segar bau garam.",
+         "Rempah Selatan ini wanginya sampai ke plaza kalau anginnya baik.",
+         "Belum sempat berlayar ke kepulauan? Oleh-olehnya kubawakan ke sini."],
+  pool:[
+   {bag:"ikan6",qty:1,mult:1.15,stok:3},{bag:"ikan7",qty:1,mult:1.2,stok:2},
+   {bag:"kelapa132",qty:1,mult:1.0,stok:3,base:60},{bag:"rempah132",qty:1,mult:1.0,stok:2,base:90},
+   {bag:"batukarang132",qty:1,mult:1.0,stok:2,base:70},{bag:"persik",qty:1,mult:0.95,stok:2},
+   {bag:"ikan6",qty:2,mult:1.05,stok:2},{bag:"kelapa132",qty:2,mult:0.9,stok:2,base:60}]},
+ {name:"Mbah Joyo",title:"Pusaka & Fosil Mbah Joyo",cat:"langka",kain:"#8a6d1f",kain2:"#f6ead0",shirt:6,
+  look:{gender:"cowok",hair:0,skin:3,hairCol:4},hatId:"ikat",
+  lines:["Barangku sedikit, Nak, tapi tiap satu ada ceritanya. Duduk dulu, dengarkan.",
+         "Ikan Bulan Perak hanya keluar malam purnama. Yang ini… jangan tanya dapatnya bagaimana.",
+         "Harga Mbah memang premium. Umur barangnya lebih tua dari kita berdua."],
+  pool:[
+   {bag:"ikanbulan",qty:1,mult:1.15,stok:1},{bag:"belutlentera",qty:1,mult:1.1,stok:2},
+   {bag:"permatam",qty:1,mult:1.2,stok:1},{bag:"emas",qty:1,mult:1.1,stok:2},
+   {bag:"kristal",qty:2,mult:1.05,stok:1},{bag:"fosil",qty:2,mult:1.0,stok:1},
+   {bag:"kainsutra",qty:2,mult:1.15,stok:1},{bag:"persik",qty:1,mult:1.2,stok:1}]},
+ {name:"Dek Nia",title:"Jajanan & Teh Nia",cat:"jajanan",kain:"#c95a7a",kain2:"#fdeef2",shirt:7,
+  look:{gender:"cewek",hair:2,skin:0,hairCol:3},hatId:"none",
+  lines:["Kak, cobain teh & jajanan Nia! Manisnya pas, harganya bersahabat.",
+         "Smoothie beri ini favorit pengunjung. Sekali seruput langsung melek lagi!",
+         "Nia baru buka lapak tahun ini. Doakan laris ya, Kak!"],
+  pool:[
+   {bag:"m_tehherbal",qty:1,mult:0.8,stok:5},{bag:"m_smoothie",qty:1,mult:0.85,stok:4},
+   {bag:"m_susumadu",qty:1,mult:0.85,stok:4},{bag:"m_jusbuah",qty:1,mult:0.8,stok:5},
+   {bag:"m_kuetelur",qty:1,mult:0.9,stok:4},{bag:"m_rotimadu",qty:1,mult:0.85,stok:4},
+   {bag:"m_tehmawar",qty:1,mult:0.9,stok:3},{bag:"m_saladberi",qty:1,mult:0.8,stok:4}]}
+];
+function pm133BasePrice(d){
+  if(d.base)return d.base;
+  if(d.seed)return (typeof CROPS!=="undefined"&&CROPS[d.seed])?CROPS[d.seed].buy:20;
+  var p=(typeof priceOf==="function")?priceOf(d.bag):0;
+  return p>0?p:30;
+}
+function pm133Price(d){ return Math.max(1,Math.round(pm133BasePrice(d)*d.qty*d.mult)); }
+function pm133ItemLabel(d){
+  if(d.seed)return ((typeof CROPS!=="undefined"&&CROPS[d.seed])?CROPS[d.seed].icon+" Benih "+CROPS[d.seed].name:d.seed)+(d.qty>1?" ×"+d.qty:"");
+  var nm=(typeof itemName==="function")?itemName(d.bag):d.bag;
+  return nm+(d.qty>1?" ×"+d.qty:"");
+}
+/* stok bergilir deterministik per malam pasar: 4 dari 8 isi pool,
+   sama untuk semua pemain pada malam yang sama */
+function pm133Stock(vIdx,marketId){
+  var v=PM133_VENDORS[vIdx]; if(!v)return [];
+  var mid=(marketId===undefined)?pm133MarketId():marketId;
+  var start=Math.floor(hash2(vIdx*31+7,mid*17+3)*v.pool.length);
+  var step=1+Math.floor(hash2(vIdx*13+5,mid*29+11)*3); /* 1..3, koprima dgn 8 */
+  var out=[];
+  for(var s=0;s<4;s++){ var pi=(start+s*step)%v.pool.length; out.push({slot:s,poolIdx:pi,def:v.pool[pi]}); }
+  return out;
+}
+var PM133_BOUGHT={}; /* sesi saja — tidak masuk save */
+function pm133BoughtKey(vIdx,slot,marketId){ return (marketId===undefined?pm133MarketId():marketId)+":"+vIdx+":"+slot; }
+function pm133StockLeft(vIdx,slot,marketId){
+  var st=pm133Stock(vIdx,marketId)[slot]; if(!st)return 0;
+  return Math.max(0,st.def.stok-(PM133_BOUGHT[pm133BoughtKey(vIdx,slot,marketId)]||0));
+}
+function pm133Buy(vIdx,slot,phaseOverride){
+  var ph=phaseOverride||pm133Phase();
+  if(ph!=="open"){ try{ toast("🏮 Pasar Malam belum buka — lapak berdiri pukul 19:00–04:00 jam game pada malam pasar."); sfx("error"); }catch(e){} return false; }
+  var v=PM133_VENDORS[vIdx], st=pm133Stock(vIdx)[slot];
+  if(!v||!st)return false;
+  if(pm133StockLeft(vIdx,slot)<=0){ try{ toast("🏮 Dagangan itu sudah habis malam ini di lapak "+v.name+" — stok berganti malam pasar berikutnya."); sfx("error"); }catch(e){} return false; }
+  var d=st.def, price=pm133Price(d);
+  if(S.coins<price){ try{ toast("Koin kurang! Butuh "+price+" 🪙."); sfx("error"); }catch(e){} return false; }
+  if(d.bag&&bagCount()>=12&&!S.bag[d.bag]){ try{ toast("🎒 Tas penuh (12 slot)!"); sfx("error"); }catch(e){} return false; }
+  S.coins-=price;
+  PM133_BOUGHT[pm133BoughtKey(vIdx,slot)]=(PM133_BOUGHT[pm133BoughtKey(vIdx,slot)]||0)+1;
+  if(d.seed)S.seeds[d.seed]=(S.seeds[d.seed]||0)+d.qty; else addBag(d.bag,d.qty);
+  try{ sfx("coin"); toast("🏮 Beli "+pm133ItemLabel(d)+" dari "+v.name+" (−"+price+" 🪙). Sisa stok lapak: "+pm133StockLeft(vIdx,slot)+"."); queueSave(); }catch(e){}
+  return true;
+}
+
+/* ---------- warung pemain di lapangan ---------- */
+var PM133_WARUNG={open:false,nextSale:0,sold:0};
+function pm133WarungReady(){
+  try{
+    if(typeof warung115St!=="function")return false;
+    var w=warung115St(); return !!(w&&w.built);
+  }catch(e){ return false; }
+}
+function pm133WarungToggle(phaseOverride){
+  var ph=phaseOverride||pm133Phase();
+  if(!pm133WarungReady()){ try{ toast("🍜 Lapak lapangan khusus pemilik warung — bangun warungmu dulu di kavling (panel 🏠 Kavling)."); sfx("error"); }catch(e){} return false; }
+  if(ph!=="open"&&!PM133_WARUNG.open){ try{ toast("🏮 Lapak warung di lapangan hanya dibuka pada malam pasar (19:00–04:00 jam game)."); sfx("error"); }catch(e){} return false; }
+  PM133_WARUNG.open=!PM133_WARUNG.open;
+  if(PM133_WARUNG.open){
+    PM133_WARUNG.nextSale=nowMs()+12000;
+    var avail=(typeof warung115StockedMenus==="function")?warung115StockedMenus():[];
+    try{ toast(avail.length?("🍜 Lapak warungmu BUKA di Pasar Malam! Pengunjung akan membeli dari stok warungmu selama kamu di lapangan."):("🍜 Lapak warungmu berdiri, tapi stok hidangan kosong — masak dulu dari panel Warung di kavling."),4600); sfx("pop"); }catch(e){}
+  } else {
+    try{ toast("🌙 Lapak warungmu di lapangan ditutup. Warung di kavling tetap seperti biasa."); sfx("click"); }catch(e){}
+  }
+  return true;
+}
+function pm133WarungSale(force){
+  try{
+    if(!PM133_WARUNG.open||!pm133WarungReady())return false;
+    if(!force&&pm133Phase()!=="open")return false;
+    if(!force&&!pm133NearField(4))return false;
+    var avail=(typeof warung115StockedMenus==="function")?warung115StockedMenus():[];
+    if(!avail.length)return false;
+    var w=warung115St(), m=avail[Math.floor(Math.random()*avail.length)];
+    w.stock[m.id]--; if(w.stock[m.id]<=0)delete w.stock[m.id];
+    var price=(typeof warung115Price==="function")?warung115Price(m):m.price;
+    var tip=Math.round(price*0.15)+((w.rating>=4.5)?3:0);
+    var pay=price+tip;
+    S.coins+=pay; if(S.stats)S.stats.earned=(S.stats.earned||0)+pay;
+    w.served=(w.served||0)+1; w.earned=(w.earned||0)+pay;
+    w.rating=Math.min(5,w.rating+0.03); w.xp=(w.xp||0)+12;
+    var leveled=false;
+    while(w.lv<10&&typeof warung115XpNext==="function"&&w.xp>=warung115XpNext()){ w.xp-=warung115XpNext(); w.lv++; leveled=true; }
+    PM133_WARUNG.sold++;
+    var buyer=PM133_VIS.length?PM133_VIS[Math.floor(Math.random()*PM133_VIS.length)]:null;
+    if(buyer){ buyer._bubble="Enak! "+m.icon; buyer._bubbleTs=nowMs(); }
+    try{ sfx("coin"); addFloat(S.x,S.y-54,"+"+pay+" 🪙","#ffd94d");
+      toast("🍜 Pengunjung pasar membeli "+m.icon+" "+m.name+" di lapakmu: +"+pay+" 🪙 (termasuk tip "+tip+")."+(leveled?" 🎉 WARUNG NAIK KE LEVEL "+w.lv+"!":""),4200);
+      if(typeof warung115SyncPlot==="function")warung115SyncPlot();
+      queueSave(); }catch(e){}
+    return true;
+  }catch(e){ return false; }
+}
+
+/* ---------- pengunjung (pola NPC hidup 120) ---------- */
+var PM133_VIS=[];
+var PM133_VIS_NAMES=["Rani","Dimas","Putri","Bagas","Sinta","Yoga","Ayu","Fikri","Laras","Galih","Intan","Raka"];
+var PM133_CHATTER=["Wangi satenya sampai sini!","Lampionnya cantik ya.","Bu Sari, supnya satu!","Benihnya murah malam ini.","Lihat, pohonnya menyala!","Oleh-oleh pulau, mau?","Jangan lupa mampir lapak Nia.","Mbah Joyo bawa apa malam ini?","Rame banget malam ini!","Tehnya hangat, enak.","Besok pasar lagi ya?","Kak, lapakmu laris!"];
+function pm133Walkable(x,y){
+  /* jalan tengah lapangan + mulut masuk timur ke jalan kekaisaran */
+  if(x===PM133.x+PM133.w&&y>=PM133.y+4&&y<=PM133.y+6)return true;
+  if(!pm133InField(x,y))return false;
+  if(x===PM133.tree.x&&y===PM133.tree.y)return false;
+  if(pm133StallAt(x,y)>=0)return false;
+  if(x<PM133.x+1||y<PM133.y+3||y>PM133.y+7)return false;
+  return true;
+}
+function pm133VisTarget(){
+  var r=Math.random();
+  if(r<0.72){ /* depan lapak acak */
+    var i=Math.floor(Math.random()*PM133_SLOTS.length), rect=pm133SlotRect(i);
+    var ty=rect.row==="utara"?rect.y+2:rect.y-1;
+    return {x:rect.x+Math.floor(Math.random()*3),y:ty,face:rect.row==="utara"?"up":"down",stall:i};
+  }
+  if(r<0.88)return {x:PM133.tree.x+(Math.random()<0.5?-2:2),y:PM133.tree.y+(Math.random()<0.5?-1:1),face:"up",stall:-1};
+  return {x:PM133.x+2+Math.floor(Math.random()*13),y:PM133.y+3+Math.floor(Math.random()*5),face:"down",stall:-1};
+}
+function pm133SpawnVisitors(){
+  var cap=pm133Lite()?4:8;
+  while(PM133_VIS.length<cap){
+    var i=PM133_VIS.length;
+    var a={name:PM133_VIS_NAMES[(i*3+Math.floor(Math.random()*5))%PM133_VIS_NAMES.length],
+      shirt:Math.floor(Math.random()*8),
+      look:{gender:Math.random()<0.5?"cewek":"cowok",hair:Math.floor(Math.random()*4),skin:Math.floor(Math.random()*4),hairCol:Math.floor(Math.random()*4)},
+      x:(PM133.x+PM133.w)*TS+20,y:(PM133.y+5)*TS+20,dir:"left",moving:false,
+      tx:PM133.x+13,ty:PM133.y+5,face:"left",wait:0,stall:-1,leaving:false,
+      _bubble:"",_bubbleTs:0,stuckT:0};
+    var tg=pm133VisTarget(); a.tx=tg.x; a.ty=tg.y; a.face=tg.face; a.stall=tg.stall;
+    PM133_VIS.push(a);
+  }
+}
+function pm133TickVisitors(dt,phaseOverride){
+  var ph=phaseOverride||pm133Phase();
+  if(ph==="open"&&pm133NearField(34))pm133SpawnVisitors();
+  if(ph!=="open")PM133_VIS.forEach(function(a){ if(!a.leaving){ a.leaving=true; a.tx=PM133.x+PM133.w; a.ty=PM133.y+5; a.wait=0; } });
+  for(var j=PM133_VIS.length-1;j>=0;j--){ var a=PM133_VIS[j];
+    if(a.wait>0){ a.wait-=dt; a.moving=false; a.dir=a.face||a.dir;
+      if(a.wait<=0&&!a.leaving){ var tg=pm133VisTarget(); a.tx=tg.x; a.ty=tg.y; a.face=tg.face; a.stall=tg.stall; }
+      continue; }
+    var gx=a.tx*TS+20, gy=a.ty*TS+20, wp=false;
+    var _ctx=Math.floor(a.x/TS), _cty=Math.floor(a.y/TS);
+    if(_cty===PM133.tree.y&&((_ctx<PM133.tree.x&&a.tx>PM133.tree.x)||(_ctx>PM133.tree.x&&a.tx<PM133.tree.x))){
+      gx=a.x; gy=(PM133.tree.y-1)*TS+20; wp=true; /* menyamping dulu, jangan menabrak pohon tengah */
+    }
+    var dx=gx-a.x, dy=gy-a.y, d=Math.hypot(dx,dy);
+    if(d<7&&!wp){
+      a.moving=false;
+      if(a.leaving){ PM133_VIS.splice(j,1); continue; }
+      a.wait=2600+Math.random()*4200;
+      if(Math.random()<0.4){ a._bubble=PM133_CHATTER[Math.floor(Math.random()*PM133_CHATTER.length)]; a._bubbleTs=nowMs(); }
+      continue;
+    }
+    var sp=0.052*dt, vx=dx/d*sp, vy=dy/d*sp, moved=false;
+    if(Math.abs(dx)>Math.abs(dy))a.dir=dx>0?"right":"left"; else a.dir=dy>0?"down":"up";
+    if(vx&&pm133Walkable(Math.floor((a.x+vx)/TS),Math.floor(a.y/TS))){ a.x+=vx; moved=true; }
+    if(vy&&pm133Walkable(Math.floor(a.x/TS),Math.floor((a.y+vy)/TS))){ a.y+=vy; moved=true; }
+    a.moving=moved;
+    if(!moved){ a.stuckT+=dt;
+      if(a.stuckT>1800){ a.stuckT=0; var tg2=pm133VisTarget(); a.tx=tg2.x; a.ty=tg2.y; a.face=tg2.face; a.stall=tg2.stall; }
+    } else a.stuckT=0;
+    try{ if(typeof gaitStep==="function")gaitStep(a,dt,moved?0.052:0); }catch(e){}
+  }
+}
+
+/* ---------- panel lapak ---------- */
+var PM133_CUR=0;
+function pm133SheetHtml(){
+  var ph=pm133Phase(), v=PM133_VENDORS[PM133_CUR];
+  var h="<h2>🏮 Pasar Malam — "+esc(v.title)+"</h2>";
+  var chips='<div class="chips" style="margin-bottom:6px">';
+  PM133_VENDORS.forEach(function(vv,i){ chips+='<button class="chip'+(i===PM133_CUR?" sel":"")+'" data-pm133vendor="'+i+'">'+esc(vv.name)+"</button>"; });
+  chips+='<button class="chip" data-pm133vendor="warung">🍜 Lapakku</button></div>';
+  h+=chips;
+  if(ph!=="open"){
+    var days=pm133DaysUntil(gameDayNum());
+    h+='<p class="mut">'+(ph==="setup"
+      ?"Lapak-lapak sedang dipasang di lapangan barat daya plaza — Pasar Malam dibuka pukul <b>19:00 jam game</b> malam ini (hitung mundur ±"+pm133FmtMins(pm133MinsLeftAt(gameDayNum(),gameHourFloat()))+")."
+      :"Pasar Malam Mingguan hadir tiap <b>hari ke-5 siklus 7 hari</b>, pukul <b>19:00–04:00 jam game</b> di lapangan barat daya plaza Desa Awal."+(days===0?" Malam ini pasarnya!":" Pasar berikutnya dalam <b>"+days+" hari game</b>."))
+      +" Di luar malam pasar lapangan kembali bersih seperti biasa.</p>";
+    h+=pm133WarungHtml();
+    return h;
+  }
+  var line=v.lines[Math.abs(pm133MarketId())%v.lines.length];
+  h+='<p class="mut">🧑 <b>'+esc(v.name)+'</b>: “'+esc(line)+'”<br>🏮 Pasar tutup pukul 04:00 jam game — sisa waktu <b>'+pm133FmtMins(pm133MinsLeftAt(gameDayNum(),gameHourFloat()))+'</b> · Koinmu: 🪙 <b>'+S.coins+"</b>. Dagangan bergilir tiap malam pasar, stok terbatas.</p>";
+  pm133Stock(PM133_CUR).forEach(function(st){
+    var d=st.def, price=pm133Price(d), left=pm133StockLeft(PM133_CUR,st.slot);
+    var badge=d.mult<0.98?' <span class="shopTag" style="background:#2e7d6b">lebih murah</span>':(d.mult>1.02?' <span class="shopTag">premium</span>':"");
+    h+='<div class="row"><div class="grow"><div class="t">'+esc(pm133ItemLabel(d))+badge+'</div><div class="d">Stok malam ini: <b>'+left+"</b> · "+(d.seed?"benih masuk persediaan benih":"masuk Tas")+"</div></div>"
+      +(left>0?'<button class="btn jade" data-pm133buy="'+PM133_CUR+":"+st.slot+'">Beli '+price+" 🪙</button>":'<span class="mut">✔ Habis</span>')+"</div>";
+  });
+  /* penukaran mingguan 84 di tempatnya */
+  if(typeof MARKET84_TRADES!=="undefined"){
+    h+="<h3>🎆 Penukaran Pasar Malam Mingguan</h3>";
+    var p84=null; try{ p84=g84(); }catch(e){}
+    var trades=(p84&&p84.market.day===gameDayNum())?(p84.market.trades||0):0;
+    h+='<p class="mut">Tukar hasilmu jadi koin (maks 3× per malam pasar · sudah '+trades+"/3):</p>";
+    [["bunga","🌸"],["ikan","🐠"],["kayu","🪵"]].forEach(function(pr){
+      var t=MARKET84_TRADES[pr[0]];
+      h+='<div class="row"><div class="grow"><div class="t">'+t.label+" → "+t.pay+' 🪙</div><div class="d">Di tas: '+(S.bag[t.item]||0)+"</div></div>"
+        +'<button class="btn" data-pm133trade="'+pr[0]+'">Tukar</button></div>';
+    });
+  }
+  h+=pm133WarungHtml();
+  return h;
+}
+function pm133WarungHtml(){
+  var h="<h3>🍜 Lapak Warungmu di Lapangan</h3>";
+  if(!pm133WarungReady()){
+    h+='<p class="mut">Slot lapak timur lapangan disediakan untuk pemilik warung. Bangun warungmu di kavling (rumah tahap 2+, panel 🏠 Kavling), masak hidangan, lalu pada malam pasar kamu bisa membuka lapak di sini dan melayani keramaian — warung di kavling tetap berjalan seperti biasa.</p>';
+    return h;
+  }
+  var w=warung115St(), avail=warung115StockedMenus();
+  var stokTxt=avail.length?avail.map(function(m){ return m.icon+" "+m.name+" ×"+(w.stock[m.id]||0); }).join(" · "):"stok hidangan kosong — masak dulu dari panel Warung";
+  h+='<div class="row"><div class="grow"><div class="t">'+(PM133_WARUNG.open?"🟢 Lapakmu BUKA di Pasar Malam":"🌙 Lapakmu tutup")+'</div><div class="d">Warung Lv.'+w.lv+" · "+warung115Stars(w.rating)+"<br>Stok: "+esc(stokTxt)+"<br>Pengunjung membeli berkala selama lapak buka & kamu berada di lapangan; harga + tip pasar malam masuk ke kas warung yang sama.</div></div>"
+    +'<button class="btn '+(PM133_WARUNG.open?"":"jade")+'" data-pm133warung="1">'+(PM133_WARUNG.open?"Tutup Lapak":"Buka Lapak")+"</button></div>";
+  return h;
+}
+try{
+  var _openSheet133=openSheet;
+  openSheet=function(kind){
+    if(kind==="pasarmalam133"){
+      curSheet=kind;
+      try{ var cb=$("chatBox"); if(cb)cb.classList.remove("open"); var eb=$("emoteBar"); if(eb)eb.style.display="none"; }catch(e){}
+      $("sheetBody").innerHTML=pm133SheetHtml();
+      $("sheet").classList.add("open");
+      return;
+    }
+    return _openSheet133.apply(null,arguments);
+  };
+}catch(e){}
+try{
+  document.addEventListener("click",function(e){
+    var t=e.target&&e.target.closest?e.target:null; if(!t||!t.closest)return;
+    var b;
+    if((b=t.closest("[data-pm133vendor]"))){ var vv=b.getAttribute("data-pm133vendor");
+      if(vv!=="warung")PM133_CUR=parseInt(vv,10)||0;
+      openSheet("pasarmalam133"); return; }
+    if((b=t.closest("[data-pm133buy]"))){ var pp=b.getAttribute("data-pm133buy").split(":");
+      if(pm133Buy(+pp[0],+pp[1]))openSheet("pasarmalam133"); return; }
+    if((b=t.closest("[data-pm133trade]"))){
+      if(typeof marketTrade84==="function"&&marketTrade84(b.getAttribute("data-pm133trade")))openSheet("pasarmalam133");
+      return; }
+    if((b=t.closest("[data-pm133warung]"))){ pm133WarungToggle(); openSheet("pasarmalam133"); return; }
+  },false);
+}catch(e){}
+
+/* ---------- tombol aksi kontekstual ---------- */
+try{
+  var _currentAction133=currentAction;
+  currentAction=function(){
+    var a=_currentAction133.apply(null,arguments);
+    try{
+      if(typeof S==="undefined"||!S||!S.name||S.inDun||S.inHome||S.inAula||S.inScene||S.sleeping)return a;
+      if(a&&(a.id==="talk"||a.id==="masuk132"||a.id==="layar128"||a.id==="turun128"))return a;
+      var pt={x:Math.floor(S.x/TS),y:Math.floor((S.y+6)/TS)};
+      /* plakat plaza */
+      if(Math.abs(pt.x-PM133.plakat.x)<=2&&Math.abs(pt.y-PM133.plakat.y)<=2){
+        var ph=pm133Phase();
+        return {id:"plakat133",label:"🏮 Plakat Pasar Malam",
+          hint:ph==="open"?("Pasar Malam SEDANG BUKA di lapangan barat daya plaza — sisa "+pm133FmtMins(pm133MinsLeftAt(gameDayNum(),gameHourFloat()))+".")
+            :(ph==="setup"?("Lapak sedang dipasang — Pasar Malam dibuka 19:00 jam game malam ini di lapangan barat daya plaza.")
+            :("Pasar Malam Mingguan: hari ke-5 siklus 7 hari, 19:00–04:00 jam game, di lapangan barat daya plaza.")),
+          fn:function(){ openSheet("pasarmalam133"); }};
+      }
+      if(pm133Phase()!=="open")return a;
+      if(!pm133NearField(3))return a;
+      var best=-1,bd=1e9;
+      for(var i=0;i<PM133_SLOTS.length;i++){ var r=pm133SlotRect(i);
+        var cx=(r.x+1.5)*TS, cy=(r.y+1)*TS, d=Math.hypot(cx-S.x,cy-S.y);
+        if(d<bd){ bd=d; best=i; } }
+      if(best>=0&&bd<=3.1*TS){
+        var rect=pm133SlotRect(best);
+        if(rect.player){
+          return {id:"lapakku133",label:PM133_WARUNG.open?"🍜 Lapak Warungmu":"🍜 Lapak Warga",
+            hint:pm133WarungReady()?(PM133_WARUNG.open?"Lapakmu BUKA — pengunjung membeli dari stok warungmu. Ketuk untuk mengatur.":"Slot lapakmu di Pasar Malam — ketuk untuk membuka lapak warung.")
+              :"Slot lapak untuk pemilik warung — bangun warung di kavling untuk ikut berjualan di sini.",
+            fn:function(){ openSheet("pasarmalam133"); }};
+        }
+        var v=PM133_VENDORS[best];
+        PROX_MARK={x:rect.x+1,y:rect.y+1};
+        return {id:"lapak133",label:"🏮 Lapak "+v.name,hint:v.title+" — dagangan bergilir malam ini, stok terbatas",
+          fn:(function(idx){ return function(){ PM133_CUR=idx; openSheet("pasarmalam133"); }; })(best)};
+      }
+    }catch(e){}
+    return a;
+  };
+}catch(e){}
+
+/* ---------- tabrakan: lapak & pohon hanya saat pasar berdiri ---------- */
+try{
+  var _isSolid133=isSolid;
+  isSolid=function(x,y){
+    try{
+      if(x===PM133.tree.x&&y===PM133.tree.y)return true;
+      if(pm133Phase()==="open"&&pm133InField(x,y)&&pm133StallAt(x,y)>=0)return true;
+    }catch(e){}
+    return _isSolid133(x,y);
+  };
+}catch(e){}
+try{
+  var _treeAt133=treeAt;
+  treeAt=function(x,y){
+    try{ if(pm133InField(x,y))return null; }catch(e){}
+    return _treeAt133.apply(null,arguments);
+  };
+}catch(e){}
+
+/* ---------- gambar: tanah lapangan ---------- */
+function pm133GroundTile(x,y,sx,sy,t){
+  var ph=pm133Phase();
+  var edge=(x===PM133.x||x===PM133.x+PM133.w-1||y===PM133.y||y===PM133.y+PM133.h-1);
+  var jalan=(y>=PM133.y+3&&y<=PM133.y+7);
+  var hv=hash2(x*7+3,y*11+5);
+  if(ph==="closed"){
+    /* lapangan tanah padat biasa */
+    px(sx,sy,TS,TS,edge?"#8f744c":(hv>0.5?"#a98a5f":"#9f8057"));
+    px(sx+3+hv*26,sy+4+((hv*61)%1)*28,7,3,"rgba(90,64,32,.35)");
+    px(sx+8+((hv*37)%1)*20,sy+26-hv*14,5,2.4,"rgba(255,240,200,.20)");
+    if(edge){ px(sx,sy,TS,3,"#7d6238"); }
+    return;
+  }
+  /* malam pasar / pemasangan: batu cobble hangat */
+  px(sx,sy,TS,TS,"#5d4a33");
+  var tones=jalan?["#c2a878","#b89c6c","#cbb184"]:["#a98f66","#a1845c","#b39870"];
+  for(var ry=0;ry<3;ry++)for(var rx=0;rx<3;rx++){
+    var hh=hash2(x*13+rx*7,y*17+ry*5);
+    ctx.fillStyle=tones[Math.floor(hh*3)%3];
+    ctx.beginPath(); ctx.roundRect(sx+1.6+rx*13,sy+1.6+ry*13,11.4,11.4,3.6); ctx.fill();
+    ctx.fillStyle="rgba(255,246,220,.18)";
+    ctx.beginPath(); ctx.roundRect(sx+3+rx*13,sy+2.6+ry*13,8,3.4,2); ctx.fill();
+  }
+  if(edge)px(sx,sy,TS,3,"#8a6a42");
+}
+try{
+  var _drawTile133=drawTile;
+  drawTile=function(x,y,sx,sy,t){
+    try{
+      if(pm133InField(x,y)){
+        if(typeof window!=="undefined"&&window.__tile130){ window.__tile130.x=x; window.__tile130.y=y; }
+        pm133GroundTile(x,y,sx,sy,t);
+        return;
+      }
+    }catch(e){}
+    return _drawTile133.apply(null,arguments);
+  };
+}catch(e){}
+
+/* ---------- gambar: lapak, pohon, lampion, keramaian ---------- */
+function pm133Lantern(cx,cy,r,col,t,ph){
+  var sway=Math.sin(t/700+ph)*1.6;
+  px(cx+sway-0.7,cy-r-6,1.4,6,"rgba(60,40,20,.8)");
+  ctx.fillStyle="rgba(255,180,80,.20)";
+  ctx.beginPath(); ctx.ellipse(cx+sway,cy,r*2.1,r*2.1,0,0,7); ctx.fill();
+  ctx.fillStyle=col;
+  ctx.beginPath(); ctx.ellipse(cx+sway,cy,r,r*1.18,0,0,7); ctx.fill();
+  ctx.fillStyle="rgba(255,240,200,.55)";
+  ctx.beginPath(); ctx.ellipse(cx+sway-r*0.3,cy-r*0.35,r*0.42,r*0.55,0,0,7); ctx.fill();
+  px(cx+sway-r*0.55,cy-r*1.28,r*1.1,2.2,"#e9b949");
+  px(cx+sway-r*0.55,cy+r*1.1,r*1.1,2.2,"#e9b949");
+  px(cx+sway-0.8,cy+r*1.3,1.6,4.5,"#c0392b");
+}
+function pm133Goods(cat,sx,sy,t){
+  /* dagangan di meja lapak per kategori */
+  if(cat==="makanan"||cat==="jajanan"){
+    [18,52,84].forEach(function(ox,i){
+      px(sx+ox,sy,20,5,"#7a7268"); px(sx+ox+2,sy-3,16,4,i%2?"#e8a13a":"#c95a3a");
+      ctx.fillStyle="rgba(255,255,255,.55)";
+      var yy=sy-8-((t/420+i*6)%12);
+      ctx.beginPath(); ctx.arc(sx+ox+10+Math.sin(t/500+i*2)*1.6,yy,2.4,0,7); ctx.fill();
+    });
+  } else if(cat==="bibit"){
+    [14,48,82].forEach(function(ox,i){
+      px(sx+ox,sy-2,24,8,"#a8743c"); px(sx+ox,sy-2,24,2.4,"#c1915a");
+      px(sx+ox+4,sy-9,5,7,"#5da24e"); px(sx+ox+11,sy-11,5,9,"#7ac74f"); px(sx+ox+17,sy-8,5,6,"#4e9a44");
+    });
+  } else if(cat==="bahan"){
+    [20,52,84].forEach(function(ox,i){
+      px(sx+ox,sy-10,9,13,["#7fd4c9","#b48ae0","#e9b949"][i%3]);
+      px(sx+ox+2.6,sy-14,3.6,4.4,"#5d4630");
+      ctx.fillStyle="rgba(255,255,255,.6)"; ctx.fillRect(sx+ox+1.6,sy-8,2.4,8);
+    });
+  } else if(cat==="pulau"){
+    px(sx+14,sy-4,30,7,"#a8743c");
+    ctx.fillStyle="#4a90c4"; ctx.beginPath(); ctx.ellipse(sx+29,sy-6,13,4.4,0,0,7); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(sx+16,sy-6); ctx.lineTo(sx+9,sy-10); ctx.lineTo(sx+9,sy-2); ctx.closePath(); ctx.fill();
+    [58,80].forEach(function(ox){ ctx.fillStyle="#7a9a4a"; ctx.beginPath(); ctx.arc(sx+ox,sy-4,7,0,7); ctx.fill();
+      ctx.fillStyle="rgba(255,255,255,.35)"; ctx.beginPath(); ctx.arc(sx+ox-2.4,sy-6.4,2.4,0,7); ctx.fill(); });
+  } else { /* langka */
+    px(sx+42,sy-8,36,12,"#6e4423"); px(sx+42,sy-8,36,3.4,"#8a5a2b"); px(sx+57,sy-5,6,5,"#e9b949");
+    [22,92].forEach(function(ox,i){ ctx.fillStyle=i?"#9fe8e0":"#ffd94d";
+      ctx.beginPath(); ctx.moveTo(sx+ox,sy-13); ctx.lineTo(sx+ox+5,sy-4); ctx.lineTo(sx+ox-5,sy-4); ctx.closePath(); ctx.fill(); });
+  }
+}
+function pm133DrawStall(i,camX,camY,t,setup){
+  var r=pm133SlotRect(i), sx=r.x*TS-camX, sy=r.y*TS-camY, W=r.w*TS;
+  if(sx<-170||sx>VWv+170||sy<-170||sy>VHv+170)return;
+  var v=r.player?null:PM133_VENDORS[i];
+  var kain=v?v.kain:"#2e7d6b", kain2=v?v.kain2:"#e9f2df";
+  /* bayangan + alas kayu */
+  ctx.fillStyle="rgba(40,26,8,.30)"; ctx.beginPath(); ctx.ellipse(sx+W/2,sy+78,W/2+8,7,0,0,7); ctx.fill();
+  px(sx+3,sy+66,W-6,12,"#8a5a2b"); px(sx+3,sy+66,W-6,2.6,"#a8743c");
+  for(var pl=0;pl<6;pl++)px(sx+8+pl*19,sy+68,2,8,"rgba(70,44,18,.5)");
+  /* dinding belakang hangat */
+  px(sx+10,sy+18,W-20,50,setup?"rgba(110,72,38,.55)":"#7c4f27");
+  px(sx+10,sy+18,W-20,4,"#96683a");
+  if(!setup){
+    var wg=ctx.createRadialGradient(sx+W/2,sy+42,6,sx+W/2,sy+42,62);
+    wg.addColorStop(0,"rgba(255,196,96,.50)"); wg.addColorStop(1,"rgba(255,196,96,0)");
+    ctx.fillStyle=wg; ctx.fillRect(sx-6,sy+8,W+12,68);
+  }
+  /* tiang */
+  [6,W-11].forEach(function(ox){ px(sx+ox,sy+8,5,62,"#6e4423"); px(sx+ox,sy+8,5,4,"#8a5a2b"); px(sx+ox-1.6,sy+66,8,5,"#9a8d72"); });
+  /* penjual di belakang meja */
+  if(v&&!setup){
+    var sway=Math.sin(t/900+i*2.1)*1.4;
+    ctx.save(); ctx.translate(sx+W/2+sway,sy+66); ctx.scale(1.08,1.08);
+    try{ drawChar(0,0,"down",{name:v.name},{shirt:v.shirt,faction:"Shu",hat:false,hair:"#2a2018",outfit:"petani",hatId:v.hatId,acc:"none",look:v.look}); }catch(e){}
+    ctx.restore();
+  }
+  /* meja counter + dagangan */
+  px(sx+8,sy+54,W-16,7,"#a8743c"); px(sx+8,sy+54,W-16,2.4,"#c99a5e");
+  px(sx+8,sy+61,W-16,9,"#7c4f27");
+  for(var cp=0;cp<5;cp++)px(sx+14+cp*22,sy+62,2,7,"rgba(60,38,16,.55)");
+  if(!setup)pm133Goods(v?v.cat:"makanan",sx,sy+52,t);
+  else { px(sx+16,sy+44,26,10,"#a8743c"); px(sx+78,sy+44,26,10,"#96683a"); } /* peti saat pemasangan */
+  /* peti & tong samping */
+  px(sx-2,sy+58,15,14,"#96683a"); px(sx-2,sy+58,15,3,"#b07f45");
+  px(sx+W-13,sy+56,13,16,"#7c4f27"); px(sx+W-13,sy+60,13,2.4,"#5d3a1e"); px(sx+W-13,sy+67,13,2.4,"#5d3a1e");
+  /* atap kain bergaris + tepi bergelombang */
+  var roofY=sy-16;
+  for(var ai=0;ai<8;ai++){
+    var col=ai%2?kain2:kain;
+    ctx.fillStyle=setup?"rgba(150,120,90,.75)":col;
+    ctx.beginPath();
+    ctx.moveTo(sx-4+ai*(W+8)/8,roofY+16);
+    ctx.lineTo(sx+8+ai*(W-16)/8,roofY);
+    ctx.lineTo(sx+8+(ai+1)*(W-16)/8,roofY);
+    ctx.lineTo(sx-4+(ai+1)*(W+8)/8,roofY+16);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.fillStyle="rgba(0,0,0,.18)"; ctx.fillRect(sx-4,roofY+14.6,W+8,2.6);
+  for(var sc=0;sc<9;sc++){ ctx.fillStyle=sc%2?kain2:kain;
+    ctx.beginPath(); ctx.arc(sx+2+sc*(W-4)/8,roofY+17.4,4.6,0,Math.PI); ctx.fill(); }
+  px(sx+6,roofY-3.4,W-12,4,"#6e4423");
+  /* lampu kecil berderet di bawah atap */
+  if(!setup)for(var li=0;li<7;li++){
+    var lx=sx+12+li*(W-24)/6, ly=roofY+23+Math.sin(li*1.4)*1.2;
+    ctx.fillStyle="rgba(255,214,120,"+(0.75+0.25*Math.sin(t/300+li+i)).toFixed(2)+")";
+    ctx.beginPath(); ctx.arc(lx,ly,2.6,0,7); ctx.fill();
+  }
+  /* papan nama */
+  var label=r.player?((typeof S!=="undefined"&&S&&S.name&&pm133WarungReady())?("Warung "+S.name):"Lapak Warga"):v.name;
+  ctx.font="900 11px Trebuchet MS"; ctx.textAlign="center";
+  var lw=Math.min(W-8,ctx.measureText(label).width+18);
+  px(sx+W/2-lw/2,roofY+19,lw,15,"#5d3a1e"); px(sx+W/2-lw/2,roofY+19,lw,2.4,"#7c4f27");
+  ctx.fillStyle="#ffeec2"; ctx.fillText(label,sx+W/2,roofY+30.4);
+  if(r.player&&PM133_WARUNG.open&&!setup){
+    ctx.font="900 8.5px sans-serif"; ctx.lineWidth=2.6; ctx.strokeStyle="rgba(30,20,8,.65)";
+    ctx.strokeText("BUKA",sx+W/2,sy+76); ctx.fillStyle="#aef0b2"; ctx.fillText("BUKA",sx+W/2,sy+76);
+  }
+  /* lampion sudut lapak */
+  if(!setup){
+    pm133Lantern(sx+9,roofY+34,6.4,"#e2543e",t,i*1.7);
+    pm133Lantern(sx+W-9,roofY+34,6.4,"#f4a950",t,i*2.3+1);
+  }
+  /* gelembung penjual saat pemain dekat */
+  if(v&&!setup&&typeof S!=="undefined"&&S&&Math.abs(S.x-(r.x+1.5)*TS)<5*TS&&Math.abs(S.y-(r.y+1)*TS)<5*TS){
+    var cyc=Math.floor(t/7000)+i;
+    if(cyc%3===0&&typeof drawNameTag==="function")
+      drawNameTag(sx+W/2,sy-24,"","",v.lines[Math.abs(cyc)%v.lines.length],(t%7000));
+  }
+}
+function pm133DrawTree(camX,camY,t,lit){
+  var cx=PM133.tree.x*TS+20-camX, by=PM133.tree.y*TS+38-camY;
+  if(cx<-190||cx>VWv+190||by<-260||by>VHv+120)return;
+  /* lingkaran batu & bayangan */
+  ctx.fillStyle="rgba(40,26,8,.28)"; ctx.beginPath(); ctx.ellipse(cx,by+2,64,11,0,0,7); ctx.fill();
+  for(var si=0;si<9;si++){ var ang=si/9*Math.PI*2;
+    px(cx+Math.cos(ang)*34-4,by-3+Math.sin(ang)*7,8,5,"#9a8d72"); }
+  /* akar & batang besar */
+  ctx.fillStyle="#5d3a1e";
+  ctx.beginPath(); ctx.moveTo(cx-15,by); ctx.quadraticCurveTo(cx-10,by-52,cx-6,by-86);
+  ctx.lineTo(cx+7,by-86); ctx.quadraticCurveTo(cx+11,by-50,cx+16,by); ctx.closePath(); ctx.fill();
+  ctx.fillStyle="rgba(255,220,170,.20)"; ctx.fillRect(cx-11,by-80,5,74);
+  ctx.strokeStyle="#5d3a1e"; ctx.lineWidth=7; ctx.lineCap="round";
+  [[-44,-112],[-24,-126],[26,-124],[46,-108],[0,-134]].forEach(function(b){
+    ctx.beginPath(); ctx.moveTo(cx,by-82); ctx.quadraticCurveTo(cx+b[0]*0.55,by-104,cx+b[0],by+b[1]+22); ctx.stroke(); });
+  ctx.lineCap="butt";
+  /* akar menjalar */
+  ctx.strokeStyle="#4e3018"; ctx.lineWidth=4;
+  [[-30,4],[-16,7],[18,7],[32,3]].forEach(function(b){
+    ctx.beginPath(); ctx.moveTo(cx,by-4); ctx.quadraticCurveTo(cx+b[0]*0.6,by+1,cx+b[0],by+b[1]); ctx.stroke(); });
+  /* tajuk berlapis */
+  var blobs=[[-46,-118,40],[-18,-140,48],[20,-138,46],[48,-114,38],[0,-112,52],[-30,-96,34],[32,-94,34]];
+  blobs.forEach(function(b,i){
+    ctx.fillStyle=i%2?"#35683a":"#40803f";
+    ctx.beginPath(); ctx.ellipse(cx+b[0],by+b[1],b[2],b[2]*0.78,0,0,7); ctx.fill();
+  });
+  blobs.forEach(function(b,i){
+    ctx.fillStyle=lit?"rgba(255,205,110,.30)":"rgba(190,230,160,.18)";
+    ctx.beginPath(); ctx.ellipse(cx+b[0]-b[2]*0.28,by+b[1]-b[2]*0.34,b[2]*0.55,b[2]*0.36,-0.5,0,7); ctx.fill();
+  });
+  if(lit){
+    /* lampion & lampu gantung di tajuk */
+    [[-52,-92],[-28,-80],[0,-86],[28,-80],[54,-90],[-40,-116],[42,-118],[0,-122]].forEach(function(p,i){
+      pm133Lantern(cx+p[0],by+p[1],i%3===0?7:5.4,["#e2543e","#f4a950","#ffd968"][i%3],t,i*1.31);
+    });
+    for(var li=0;li<16;li++){
+      var a2=li/16*Math.PI*2, lx=cx+Math.cos(a2)*62, ly=by-104+Math.sin(a2)*34;
+      ctx.fillStyle="rgba(255,220,140,"+(0.65+0.35*Math.sin(t/280+li*1.7)).toFixed(2)+")";
+      ctx.beginPath(); ctx.arc(lx,ly,2.3,0,7); ctx.fill();
+    }
+    /* spanduk pasar di batang */
+    ctx.font="900 13px Trebuchet MS"; ctx.textAlign="center";
+    var bw=ctx.measureText("PASAR MALAM").width+26;
+    px(cx-bw/2,by-74,bw,21,"#f3e3c2"); px(cx-bw/2,by-74,bw,3,"#b3372a"); px(cx-bw/2,by-56,bw,3,"#b3372a");
+    ctx.fillStyle="#7c2d20"; ctx.fillText("PASAR MALAM",cx,by-59.4);
+  }
+}
+function pm133DrawStrings(camX,camY,t){
+  /* deretan lampion gantung di atas jalan tengah (timur–barat) */
+  [PM133.y+3,PM133.y+7].forEach(function(ry,row){
+    var y0=ry*TS+8-camY;
+    for(var seg=0;seg<4;seg++){
+      var x1=(PM133.x+1+seg*4)*TS-camX, x2=(PM133.x+5+seg*4)*TS-camX;
+      if(x2<-80||x1>VWv+80||y0<-90||y0>VHv+90)continue;
+      ctx.strokeStyle="rgba(50,34,16,.75)"; ctx.lineWidth=1.6;
+      ctx.beginPath(); ctx.moveTo(x1,y0);
+      ctx.quadraticCurveTo((x1+x2)/2,y0+17,x2,y0); ctx.stroke();
+      for(var k=1;k<5;k++){
+        var f=k/5, lx=x1+(x2-x1)*f, ly=y0+2*17*f*(1-f)+8;
+        pm133Lantern(lx,ly,k%2?5.6:6.6,["#e2543e","#ffd968","#f4a950","#7ac7a0"][(k+seg+row)%4],t,seg*2+k+row*3);
+      }
+    }
+    /* tiang penyangga */
+    for(var p=0;p<5;p++){ var pxp=(PM133.x+1+p*4)*TS-camX;
+      if(pxp<-40||pxp>VWv+40)continue;
+      px(pxp-2,y0-2,4,34,"#6e4423"); px(pxp-4,y0-5,8,4,"#e9b949"); }
+  });
+}
+function pm133DrawPlakat(camX,camY,t){
+  var sx=PM133.plakat.x*TS-camX, sy=PM133.plakat.y*TS-camY;
+  if(sx<-90||sx>VWv+90||sy<-90||sy>VHv+90)return;
+  var ph=pm133Phase();
+  px(sx+17,sy+14,5,26,"#6e4423"); px(sx+4,sy+2,32,17,"#8a5a2b"); px(sx+4,sy+2,32,3,"#a8743c"); px(sx+4,sy+16,32,3,"#5d3a1e");
+  ctx.font="12px sans-serif"; ctx.textAlign="center"; ctx.fillText("🏮",sx+20,sy+15);
+  if(ph!=="closed"&&typeof S!=="undefined"&&S&&Math.abs(S.x-(PM133.plakat.x+0.5)*TS)<6*TS&&Math.abs(S.y-(PM133.plakat.y+0.5)*TS)<6*TS){
+    var lbl=ph==="open"?("🏮 PASAR MALAM BUKA · sisa "+pm133FmtMins(pm133MinsLeftAt(gameDayNum(),gameHourFloat())))
+      :("🏮 Pasar Malam malam ini 19:00 · ±"+pm133FmtMins(pm133MinsLeftAt(gameDayNum(),gameHourFloat()))+" lagi");
+    ctx.font="800 10.5px Trebuchet MS";
+    var lw=ctx.measureText(lbl).width+12;
+    ctx.fillStyle="rgba(30,18,4,.78)"; ctx.beginPath(); ctx.roundRect(sx+20-lw/2,sy-20,lw,16,6); ctx.fill();
+    ctx.fillStyle="#ffe9a8"; ctx.fillText(lbl,sx+20,sy-8.6);
+  }
+}
+function pm133DrawMarket(camX,camY,t){
+  var ph=pm133Phase();
+  /* pohon besar selalu ada (lapangan biasa di luar malam pasar) */
+  pm133DrawTree(camX,camY,t,ph==="open");
+  pm133DrawPlakat(camX,camY,t);
+  if(ph==="closed")return;
+  var setup=(ph==="setup");
+  /* panggung kecil slot timur baris utara: platform, gong, bangku */
+  var stx=(PM133.x+13)*TS-camX, sty=(PM133.y+1)*TS-camY;
+  if(stx>-170&&stx<VWv+170&&sty>-170&&sty<VHv+170){
+    px(stx+4,sty+52,112,18,"#8a5a2b"); px(stx+4,sty+52,112,3,"#a8743c");
+    px(stx+16,sty+16,5,38,"#6e4423"); px(stx+99,sty+16,5,38,"#6e4423");
+    ctx.strokeStyle="rgba(50,34,16,.8)"; ctx.lineWidth=1.6;
+    ctx.beginPath(); ctx.moveTo(stx+18,sty+18); ctx.quadraticCurveTo(stx+60,sty+30,stx+101,sty+18); ctx.stroke();
+    for(var bi=0;bi<7;bi++){ var bf=bi/6, bx=stx+20+bf*80, byy=sty+19+2*11*bf*(1-bf);
+      ctx.fillStyle=["#e2543e","#ffd968","#2e7d6b","#f4a950"][bi%4];
+      ctx.beginPath(); ctx.moveTo(bx-4,byy); ctx.lineTo(bx+4,byy); ctx.lineTo(bx,byy+8); ctx.closePath(); ctx.fill(); }
+    if(!setup){
+      ctx.fillStyle="#c9962e"; ctx.beginPath(); ctx.arc(stx+60,sty+40,13,0,7); ctx.fill();
+      ctx.fillStyle="#e9b949"; ctx.beginPath(); ctx.arc(stx+60,sty+40,9.4,0,7); ctx.fill();
+      ctx.fillStyle="#8a6d1f"; ctx.beginPath(); ctx.arc(stx+60,sty+40,3.4,0,7); ctx.fill();
+      pm133Lantern(stx+18,sty+34,5.6,"#e2543e",t,4.2);
+      pm133Lantern(stx+101,sty+34,5.6,"#f4a950",t,5.1);
+    }
+    px(stx+24,sty+84,30,5,"#7c4f27"); px(stx+66,sty+84,30,5,"#7c4f27");
+  }
+  /* lapak baris utara lalu selatan (urutan gambar mengikuti y) */
+  for(var i=0;i<PM133_SLOTS.length;i++)pm133DrawStall(i,camX,camY,t,setup);
+  if(!setup)pm133DrawStrings(camX,camY,t);
+  /* pengunjung */
+  PM133_VIS.forEach(function(a){
+    var sx=a.x-camX, sy=a.y-camY;
+    if(sx<-70||sx>VWv+70||sy<-90||sy>VHv+70)return;
+    ctx.save(); ctx.translate(sx,sy+14); ctx.scale(1.16,1.16);
+    try{ drawChar(0,0,a.dir,a,{shirt:a.shirt,faction:"Shu",hat:false,hair:"#2a2018",outfit:"petani",hatId:"none",acc:"none",look:a.look}); }catch(e){}
+    ctx.restore();
+    if(a._bubble&&t-a._bubbleTs<4500&&typeof drawNameTag==="function")
+      drawNameTag(sx,sy-40,"","",a._bubble,t-a._bubbleTs);
+    else if(Math.abs(a.x-S.x)<5*TS&&Math.abs(a.y-S.y)<5*TS&&typeof drawNameTag==="function")
+      drawNameTag(sx,sy-40,a.name,"","",9999);
+  });
+}
+try{
+  var _drawNightWorld133=drawNightWorld;
+  drawNightWorld=function(camX,camY,t){
+    _drawNightWorld133.apply(null,arguments);
+    try{
+      if(typeof S==="undefined"||!S||S.inDun||S.inHome||S.inAula||S.inScene)return;
+      var cx=(PM133.x+PM133.w/2)*TS, cy=(PM133.y+PM133.h/2)*TS;
+      if(Math.abs(cx-S.x)>26*TS||Math.abs(cy-S.y)>26*TS){
+        if(Math.abs(PM133.plakat.x*TS-S.x)>10*TS)return;
+      }
+      pm133DrawMarket(camX,camY,t);
+    }catch(e){}
+  };
+}catch(e){}
+/* cahaya hangat menyebar dari tiap lapak — sesudah tint malam,
+   memakai lapis cahaya langit yang ada */
+try{
+  var _drawSkyLight133=drawSkyLight;
+  drawSkyLight=function(h,t){
+    _drawSkyLight133.apply(null,arguments);
+    try{
+      if(pm133Phase()!=="open"||typeof S==="undefined"||!S||S.inDun||S.inHome||S.inAula||S.inScene)return;
+      if(!pm133NearField(14))return;
+      var camX=lastCam.x, camY=lastCam.y;
+      ctx.save();
+      ctx.globalCompositeOperation="lighter";
+      for(var i=0;i<PM133_SLOTS.length;i++){ var r=pm133SlotRect(i);
+        var cx=(r.x+1.5)*TS-camX, cy=(r.y+1)*TS-camY;
+        if(cx<-190||cx>VWv+190||cy<-190||cy>VHv+190)continue;
+        var g=ctx.createRadialGradient(cx,cy,8,cx,cy,118);
+        g.addColorStop(0,"rgba(255,176,84,.26)"); g.addColorStop(0.55,"rgba(255,150,60,.11)"); g.addColorStop(1,"rgba(255,150,60,0)");
+        ctx.fillStyle=g; ctx.beginPath(); ctx.arc(cx,cy,118,0,7); ctx.fill();
+      }
+      var tx=(PM133.tree.x+0.5)*TS-camX, ty=(PM133.tree.y-1)*TS-camY;
+      if(tx>-260&&tx<VWv+260&&ty>-260&&ty<VHv+260){
+        var tg=ctx.createRadialGradient(tx,ty,10,tx,ty,190);
+        tg.addColorStop(0,"rgba(255,196,96,.22)"); tg.addColorStop(1,"rgba(255,196,96,0)");
+        ctx.fillStyle=tg; ctx.beginPath(); ctx.arc(tx,ty,190,0,7); ctx.fill();
+      }
+      ctx.restore();
+    }catch(e){ try{ ctx.restore(); }catch(e2){} }
+  };
+}catch(e){}
+
+/* ---------- label wilayah & titik peta ---------- */
+try{
+  var _regionAt133=regionAt;
+  regionAt=function(x,y){
+    try{ if(x>=PM133.x-4&&x<PM133.x+PM133.w+4&&y>=PM133.y-4&&y<PM133.y+PM133.h+4)return "🏮 Lapangan Pasar Malam · Desa Awal"; }catch(e){}
+    return _regionAt133.apply(null,arguments);
+  };
+  var _mapPois133=mapPois;
+  mapPois=function(){
+    var list=_mapPois133.apply(null,arguments);
+    try{ list.push({id:"pasarmalam133",icon:"🏮",name:"Lapangan Pasar Malam",x:PM133.x+PM133.w,y:PM133.y+5}); }catch(e){}
+    return list;
+  };
+}catch(e){}
+
+/* ---------- chip HUD: pengumuman sore + hitung mundur/sisa ---------- */
+function pm133Chip(){
+  try{
+    var chip=document.getElementById("pm133Chip");
+    if(!chip){
+      var host=document.getElementById("hudRight");
+      if(!host)return null;
+      chip=document.createElement("div");
+      chip.id="pm133Chip"; chip.className="hudbox";
+      chip.style.cssText="display:none;flex:none;width:max-content;font-size:11px;padding:2px 9px;background:#fff3d6;border-color:#b8860b;color:#6b3d05;font-weight:800;white-space:nowrap";
+      host.appendChild(chip);
+    }
+    return chip;
+  }catch(e){ return null; }
+}
+function pm133HudTick(){
+  try{
+    var chip=pm133Chip(); if(!chip)return;
+    if(typeof S==="undefined"||!S||!S.name){ chip.style.display="none"; return; }
+    var ph=pm133Phase(), day=gameDayNum(), hour=gameHourFloat();
+    if(ph==="setup"){
+      chip.style.display="block";
+      chip.textContent="🏮 19:00 · ±"+pm133FmtMins(pm133MinsLeftAt(day,hour)).replace(" ","");
+    } else if(ph==="open"){
+      chip.style.display="block";
+      chip.textContent="🏮 Sisa "+pm133FmtMins(pm133MinsLeftAt(day,hour)).replace(" ","");
+    } else chip.style.display="none";
+  }catch(e){}
+}
+try{
+  var _refreshHud133=refreshHud;
+  refreshHud=function(){ var r=_refreshHud133.apply(null,arguments); try{ pm133HudTick(); }catch(e){} return r; };
+}catch(e){}
+
+/* ---------- denyut pasar: pengumuman, pengunjung, penjualan, suasana ---------- */
+var PM133_STATE={phase:"",announced:{},musicT:0};
+function pm133Ambient(){
+  /* lapis gamelan lembut — hanya bila musik prosedural menyala
+     & radio tidak sedang mengambil alih */
+  try{
+    if(typeof MUS==="undefined"||!MUS.on||typeof AC==="undefined"||!AC)return;
+    if(typeof S==="undefined"||!S||S.mute||document.hidden)return;
+    if(typeof RADIO!=="undefined"&&RADIO.st)return;
+    if(pm133Phase()!=="open"||!pm133NearField(10))return;
+    var scale=[261.63,293.66,329.63,392.0,440.0,523.25];
+    var f=scale[Math.floor(Math.random()*scale.length)];
+    if(typeof musPluck==="function")musPluck(f,0.045,1.4,AC.currentTime+0.03);
+    if(Math.random()<0.3&&typeof musPluck==="function")musPluck(130.81,0.05,1.8,AC.currentTime+0.03);
+  }catch(e){}
+}
+try{
+  setInterval(function(){
+    try{
+      if(typeof started==="undefined"||!started||typeof S==="undefined"||!S||!S.name)return;
+      var ph=pm133Phase(), mid=pm133MarketId();
+      if(ph!==PM133_STATE.phase){
+        var prev=PM133_STATE.phase; PM133_STATE.phase=ph;
+        if(ph==="setup"&&!PM133_STATE.announced["setup"+mid]){
+          PM133_STATE.announced["setup"+mid]=1;
+          toast("🏮 Sore ini lapak Pasar Malam mulai dipasang di lapangan barat daya plaza — dibuka pukul 19:00 jam game!",5200);
+        }
+        if(ph==="open"&&prev!==""){
+          if(!PM133_STATE.announced["open"+mid]){
+            PM133_STATE.announced["open"+mid]=1;
+            toast("🏮 Pasar Malam Mingguan DIBUKA di lapangan barat daya plaza! Enam lapak penjual bernama + lampion sampai 04:00 jam game.",5600);
+            try{ sfx("levelup"); }catch(e){}
+          }
+          /* pemain yang berdiri di tapak lapak digeser halus ke jalan tengah */
+          try{
+            var ptx=Math.floor(S.x/TS), pty=Math.floor((S.y+6)/TS);
+            if(pm133InField(ptx,pty)&&pm133StallAt(ptx,pty)>=0&&!S.inHome&&!S.inDun&&!S.inScene&&!S.inAula){
+              S.x=(PM133.x+8)*TS+20; S.y=(PM133.y+6)*TS+10;
+              toast("🏮 Lapak-lapak berdiri di sekelilingmu — kamu bergeser ke jalan tengah pasar.");
+            }
+          }catch(e){}
+        }
+        if(ph==="closed"&&prev==="open"){
+          toast("🏮 Pasar Malam tutup — lapak dibongkar, lapangan kembali bersih. Sampai jumpa malam pasar berikutnya!",4800);
+          PM133_WARUNG.open=false;
+        }
+      }
+      pm133HudTick();
+      if(PM133_WARUNG.open&&ph==="open"&&nowMs()>=PM133_WARUNG.nextSale){
+        PM133_WARUNG.nextSale=nowMs()+16000+Math.random()*14000;
+        pm133WarungSale(false);
+      }
+      if(nowMs()-PM133_STATE.musicT>1500){ PM133_STATE.musicT=nowMs(); pm133Ambient(); }
+    }catch(e){}
+  },1000);
+  setInterval(function(){
+    try{
+      if(typeof started==="undefined"||!started||typeof S==="undefined"||!S||!S.name)return;
+      if(S.inHome||S.inDun||S.inScene||S.inAula)return;
+      if(pm133Phase()==="open"||PM133_VIS.length)pm133TickVisitors(100);
+    }catch(e){}
+  },100);
+}catch(e){}
+
+window.__p133Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST133.length,
+  field:typeof PM133!=="undefined"&&PM133.w===17&&PM133.h===11,
+  vendors:typeof PM133_VENDORS!=="undefined"&&PM133_VENDORS.length===6&&PM133_VENDORS.every(function(v){return v.lines.length>=3&&v.pool.length===8;}),
+  schedule:typeof pm133PhaseAt==="function"&&pm133PhaseAt(5,20)==="open"&&pm133PhaseAt(5,17)==="setup"&&pm133PhaseAt(6,2)==="open"&&pm133PhaseAt(6,12)==="closed"&&pm133PhaseAt(4,20)==="closed",
+  stock:typeof pm133Stock==="function"&&pm133Stock(0,5).length===4,
+  visitors:typeof pm133TickVisitors==="function"&&typeof pm133Walkable==="function",
+  warung:typeof pm133WarungToggle==="function"&&typeof pm133WarungSale==="function",
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 133 — uji offline: di luar jadwal lapangan bersih
+   (tanpa lapak solid, tanpa sisa di save), pada malam pasar
+   semua lapak & penjual muncul, dagangan bisa dibeli &
+   stok bergilir antar malam, pengunjung bergerak sah di
+   jalan tengah, warung pemain bisa membuka lapak &
+   menjual, sesudah acara lapangan bersih lagi, regresi
+   56–132 utuh. Gerbang ganda PATCH 52; fbOk dipaksa mati;
+   fase pasar disimulasikan lewat fungsi murni pm133PhaseAt
+   (jam game bersama tidak diubah). */
+window.__patch133TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch133Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevStarted, prevPlot, prevPlotId, prevRandom, prevVis, prevBought, prevWarung;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevPlot=myPlot; prevPlotId=myPlotId; prevRandom=Math.random;
+       prevVis=PM133_VIS; prevBought=PM133_BOUGHT; prevWarung={open:PM133_WARUNG.open,sold:PM133_WARUNG.sold}; }catch(e){}
+  function finish133(){
+    try{ S=prevS; fbOk=prevFbOk; started=prevStarted; myPlot=prevPlot; myPlotId=prevPlotId; Math.random=prevRandom;
+         PM133_VIS=prevVis; PM133_BOUGHT=prevBought; PM133_WARUNG.open=prevWarung.open; PM133_WARUNG.sold=prevWarung.sold;
+         closeSheet(); }catch(e){}
+    window.__patch133Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 133 (Pasar Malam Hidup): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    ck("versi-133",PATCH_VER===133);
+    ck("catatan-maks-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST133&&PATCH_NOTES_LATEST133.length>=1&&PATCH_NOTES_LATEST133.length<=2);
+    ck("label-versi-2-patch-133",typeof labelVersi122==="function"&&labelVersi122()==="Versi 2 · Patch 133");
+    try{ fbOk=false; }catch(e){}
+    S=defaultState(); S.name="Pengunjung Uji133"; S.faction="Shu"; S.coins=9000; S.bag={}; S.energy=100; S._loaded=true;
+    started=true; myPlot=null; myPlotId=null;
+    PM133_VIS=[]; PM133_BOUGHT={}; PM133_WARUNG.open=false; PM133_WARUNG.sold=0;
+
+    /* (A) jadwal mingguan 84: hari ke-5 siklus 7 */
+    ck("jadwal-hari-pasar-84",pm133MarketDay(5)===true&&pm133MarketDay(12)===true&&pm133MarketDay(19)===true&&pm133MarketDay(4)===false&&pm133MarketDay(6)===false);
+    ck("fase-sore-pemasangan",pm133PhaseAt(5,16)==="setup"&&pm133PhaseAt(5,18.9)==="setup"&&pm133PhaseAt(5,15.9)==="closed");
+    ck("fase-malam-buka",pm133PhaseAt(5,19)==="open"&&pm133PhaseAt(5,23.5)==="open"&&pm133PhaseAt(6,0.5)==="open"&&pm133PhaseAt(6,3.9)==="open");
+    ck("fase-sesudah-acara-tutup",pm133PhaseAt(6,4)==="closed"&&pm133PhaseAt(6,12)==="closed"&&pm133PhaseAt(4,20)==="closed"&&pm133PhaseAt(7,2)==="closed");
+    ck("hitung-mundur-sore",pm133MinsLeftAt(5,17)===120&&pm133MinsLeftAt(5,18.5)===30);
+    ck("sisa-waktu-acara",pm133MinsLeftAt(5,20)===480&&pm133MinsLeftAt(6,3)===60&&pm133MinsLeftAt(6,12)===-1);
+
+    /* (B) lapangan: bersih di luar jadwal, tidak menabrak bangunan/ladang/plaza/jalan */
+    var bersih=true, tabrak=false;
+    for(var fy=PM133.y;fy<PM133.y+PM133.h;fy++)for(var fx=PM133.x;fx<PM133.x+PM133.w;fx++){
+      var k=tileKind(fx,fy);
+      if(k==="building"||k==="farm"||k==="plaza"||k==="path"||k==="water"||k==="sea")tabrak=true;
+      if(treeAt(fx,fy))bersih=false;
+    }
+    ck("lapangan-tidak-menabrak-bangunan-ladang-plaza-jalan",!tabrak);
+    ck("lapangan-bersih-tanpa-pohon-prosedural",bersih);
+    ck("lapangan-dekat-plaza",Math.abs(PM133.x+8-SX)<=20&&Math.abs(PM133.y+5-SY)<=25);
+    ck("pohon-besar-di-tengah",PM133.tree.x===PM133.x+8&&PM133.tree.y===PM133.y+5&&isSolid(PM133.tree.x,PM133.tree.y)===true);
+    ck("label-wilayah-lapangan",regionAt(PM133.x+8,PM133.y+5).indexOf("Lapangan Pasar Malam")>=0);
+    ck("lapangan-di-peta",mapPois().some(function(p){return p.id==="pasarmalam133";}));
+
+    /* (C) enam penjual bernama + dialog + kategori dagangan */
+    ck("enam-penjual-bernama",PM133_VENDORS.length===6&&["Bu Sari","Pak Bimo","Bu Lastri","Mas Rian","Mbah Joyo","Dek Nia"].every(function(nm,i){return PM133_VENDORS[i].name===nm;}));
+    ck("penjual-berdialog",PM133_VENDORS.every(function(v){return v.lines.length>=3&&v.title.length>3;}));
+    ck("kategori-dagangan-lengkap",["makanan","bibit","bahan","pulau","langka","jajanan"].every(function(c){return PM133_VENDORS.some(function(v){return v.cat===c;});}));
+    ck("lapak-dua-sisi-jalan-tengah",PM133_SLOTS.length===7&&PM133_SLOTS.filter(function(s){return s.row==="utara";}).length===3&&PM133_SLOTS.filter(function(s){return s.row==="selatan";}).length===4);
+    ck("semua-lapak-di-dalam-lapangan",PM133_SLOTS.every(function(s,i){var r=pm133SlotRect(i);return pm133InField(r.x,r.y)&&pm133InField(r.x+r.w-1,r.y+r.h-1);}));
+
+    /* (D) stok bergilir antar malam & harga berbeda dari toko */
+    var stokA=pm133Stock(0,5).map(function(s){return s.poolIdx;}).join(",");
+    var stokB=pm133Stock(0,12).map(function(s){return s.poolIdx;}).join(",");
+    var stokC=pm133Stock(0,19).map(function(s){return s.poolIdx;}).join(",");
+    ck("stok-empat-per-lapak",pm133Stock(0,5).length===4&&PM133_VENDORS.every(function(v,i){return pm133Stock(i,5).length===4;}));
+    ck("stok-bergilir-antar-malam",!(stokA===stokB&&stokB===stokC));
+    ck("stok-deterministik-malam-sama",pm133Stock(3,5).map(function(s){return s.poolIdx;}).join(",")===pm133Stock(3,5).map(function(s){return s.poolIdx;}).join(","));
+    var adaMurah=false, adaPremium=false;
+    PM133_VENDORS.forEach(function(v){ v.pool.forEach(function(d){ if(d.mult<0.98)adaMurah=true; if(d.mult>1.02)adaPremium=true; }); });
+    ck("harga-ada-murah-ada-premium",adaMurah&&adaPremium);
+    ck("barang-pulau-dijual",PM133_VENDORS[3].pool.some(function(d){return d.bag==="ikan7";})&&PM133_VENDORS[3].pool.some(function(d){return d.bag==="kelapa132";}));
+    ck("barang-langka-terbatas",PM133_VENDORS[4].pool.every(function(d){return d.stok<=2;}));
+
+    /* (E) beli dagangan pada malam pasar (fase disimulasikan) */
+    S.x=(PM133.x+8)*TS+20; S.y=(PM133.y+6)*TS+10; S.dir="up";
+    var coins0=S.coins;
+    var st0=pm133Stock(0)[0], price0=pm133Price(st0.def);
+    ck("beli-ditolak-di-luar-jadwal",pm133Buy(0,0,"closed")===false&&S.coins===coins0);
+    ck("beli-berhasil-pada-malam-pasar",pm133Buy(0,0,"open")===true&&S.coins===coins0-price0);
+    ck("barang-masuk-tas-atau-benih",st0.def.seed?(S.seeds[st0.def.seed]||0)>=st0.def.qty:(S.bag[st0.def.bag]||0)>=st0.def.qty);
+    var left0=pm133StockLeft(0,0);
+    ck("stok-berkurang-setelah-beli",left0===st0.def.stok-1);
+    /* borong sampai habis lalu ditolak */
+    var guard=0;
+    while(pm133StockLeft(0,0)>0&&guard++<10)pm133Buy(0,0,"open");
+    var coinsHabis=S.coins;
+    ck("stok-habis-ditolak",pm133StockLeft(0,0)===0&&pm133Buy(0,0,"open")===false&&S.coins===coinsHabis);
+    /* bibit dari Pak Bimo */
+    var seedSlot=-1;
+    pm133Stock(1).forEach(function(s){ if(s.def.seed&&seedSlot<0)seedSlot=s.slot; });
+    var seedDef=pm133Stock(1)[seedSlot].def, seedBefore=S.seeds[seedDef.seed]||0;
+    ck("beli-bibit-masuk-persediaan",seedSlot>=0&&pm133Buy(1,seedSlot,"open")===true&&(S.seeds[seedDef.seed]||0)===seedBefore+seedDef.qty);
+
+    /* (F) panel lapak tampil */
+    PM133_CUR=0; openSheet("pasarmalam133");
+    var html133=$("sheetBody").innerHTML||"";
+    ck("panel-lapak-tampil",html133.indexOf("Pasar Malam")>=0&&html133.indexOf("Bu Sari")>=0&&html133.indexOf("Lapak Warungmu")>=0);
+    try{ $("sheet").classList.remove("open"); }catch(e){}
+
+    /* (G) pengunjung bergerak sah di jalan tengah */
+    PM133_VIS=[];
+    pm133SpawnVisitors();
+    ck("pengunjung-terbentuk",PM133_VIS.length>=4&&PM133_VIS.length<=8);
+    var illegal=0, movedAny=false, startPos=PM133_VIS.map(function(a){return a.x+","+a.y;}).join("|");
+    for(var t1=0;t1<600;t1++){
+      pm133TickVisitors(100,"open");
+      PM133_VIS.forEach(function(a){
+        var tx=Math.floor(a.x/TS), ty=Math.floor(a.y/TS);
+        if(!pm133Walkable(tx,ty))illegal++;
+      });
+    }
+    movedAny=PM133_VIS.map(function(a){return a.x+","+a.y;}).join("|")!==startPos;
+    ck("pengunjung-bergerak",movedAny);
+    ck("pengunjung-tidak-nyangkut-petak-terlarang",illegal===0);
+    ck("pengunjung-masih-di-lapangan",PM133_VIS.every(function(a){return pm133Walkable(Math.floor(a.x/TS),Math.floor(a.y/TS));}));
+    /* sesudah acara: pengunjung pulang & lapangan kosong lagi */
+    for(var t2=0;t2<900&&PM133_VIS.length;t2++)pm133TickVisitors(100,"closed");
+    ck("pengunjung-pulang-sesudah-acara",PM133_VIS.length===0);
+
+    /* (H) warung pemain membuka lapak di lapangan */
+    var w=warung115St(); w.built=Date.now(); w.open=false; w.lv=1; w.stock={nasiayam:2}; w.served=0; w.earned=0;
+    ck("lapak-warung-ditolak-di-luar-jadwal",pm133WarungToggle("closed")===false&&PM133_WARUNG.open===false);
+    ck("lapak-warung-buka-pada-malam-pasar",pm133WarungToggle("open")===true&&PM133_WARUNG.open===true);
+    var coinsW=S.coins;
+    ck("pengunjung-membeli-di-lapak-warung",pm133WarungSale(true)===true&&S.coins>coinsW&&(w.stock.nasiayam||0)===1&&w.served===1);
+    ck("lapak-warung-tutup",pm133WarungToggle("open")===true&&PM133_WARUNG.open===false);
+    ck("warung-kavling-tidak-tergantikan",w.built>0&&w.open===false);
+
+    /* (I) gambar pasar tanpa error & tanpa sisa di save */
+    var drawOk=true;
+    try{
+      S.x=(PM133.x+8)*TS+20; S.y=(PM133.y+6)*TS+10; CAM.x=S.x; CAM.y=S.y;
+      drawWorld();
+      pm133DrawMarket(lastCam.x,lastCam.y,nowMs());
+      pm133DrawTree(lastCam.x,lastCam.y,nowMs(),true);
+      pm133DrawStrings(lastCam.x,lastCam.y,nowMs());
+    }catch(e){ drawOk=false; }
+    ck("gambar-pasar-tanpa-error",drawOk);
+    var snap133=JSON.stringify(snapshot());
+    ck("tanpa-sisa-pasar-di-save",snap133.indexOf("pm133")<0&&snap133.indexOf("PM133")<0&&snap133.indexOf("pasarmalam133")<0);
+    ck("tanah-save-tidak-berubah",!S.plots[PM133.x+","+PM133.y]&&!(S.treeDiff&&S.treeDiff[PM133.tree.x+","+PM133.tree.y]));
+
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    ck("regresi-132-ekspedisi",!!window.__p132Proof&&window.__p132Proof.ver===132&&window.__p132Proof.chain===true&&window.__p132Proof.secrets===true);
+    ck("regresi-131-radio",!!window.__p131Proof&&window.__p131Proof.ver===131&&window.__p131Proof.parse===true);
+    ck("regresi-130-luwes",!!window.__p130Proof&&window.__p130Proof.ver===130&&window.__p130Proof.spring===true);
+    ck("regresi-129-bangunan",!!window.__p129Proof&&window.__p129Proof.ver===129&&window.__p129Proof.audit===true);
+    ck("regresi-128-kepulauan",!!window.__p128Proof&&window.__p128Proof.ver===128&&window.__p128Proof.world===true);
+    ck("regresi-115-warung",!!window.__p115Proof&&window.__p115Proof.ver===115);
+    ck("regresi-120-npc-hidup",!!window.__p120Proof&&window.__p120Proof.ver===120);
+    ck("regresi-84-pasar-mingguan",typeof marketTrade84==="function"&&typeof marketDay84==="function"&&marketDay84(5)===true);
+    ck("bukti-133-rampung",!!window.__p133Proof&&window.__p133Proof.ver===133&&window.__p133Proof.vendors===true&&window.__p133Proof.schedule===true&&window.__p133Proof.field===true);
+    return finish133();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false;
+    try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
+    return finish133();
+  }
+};
+</script>
 </body>
 </html>
