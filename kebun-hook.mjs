@@ -986,7 +986,14 @@ async function prosesKebun(kirim, nomor, teksMentah) {
       return true;
     }
     case 'kos': {
-      if (sisa === 'ambil') { await antreAksi(kirim, playerId, 'kos_ambil', {}, 'Ambil sewa kos'); return true; }
+      if (sisa === 'ambil') {
+        // v14: pre-check dulu — belum punya Rumah Kos = pesan ramah, TIDAK diantrekan.
+        const { save: svKos } = await bacaProfil(playerId);
+        const kosKu = (svKos.g100 && typeof svKos.g100 === 'object' && svKos.g100.kos) || null;
+        if (!kosKu || !kosKu.built) { await kirim('🏘️ Kamu belum memiliki *Rumah Kos* — bangun dulu di kavlingmu lewat game (syaratnya rumah tahap 3+). Nggak gw antrein ya, percuma.'); return true; }
+        await antreAksi(kirim, playerId, 'kos_ambil', {}, 'Ambil sewa kos');
+        return true;
+      }
       const { save: svK } = await bacaProfil(playerId);
       const inn = (svK.inn && typeof svK.inn === 'object') ? svK.inn : null;
       let infoKos = '';
