@@ -517,7 +517,8 @@ body.uiBig #locToast{font-size:15px;}
   <div class="bootFog121" style="top:52%;animation-duration:19s;opacity:.22"></div>
   <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding:24px 20px calc(24px + env(safe-area-inset-bottom));text-align:center;color:#fff">
     <div class="bootLogo121" style="font-size:clamp(30px,7.5vw,54px)">KEBUN<br>TIGA KERAJAAN</div>
-    <div style="font-family:Georgia,'Times New Roman',serif;font-style:italic;font-size:clamp(13px,3.4vw,16px);color:#ffeec2;text-shadow:0 1px 6px rgba(0,0,0,.8);margin:8px 0 18px">✦ Dream it, play it, send me Your dreams ✦</div>
+    <div style="font-family:Georgia,'Times New Roman',serif;font-style:italic;font-size:clamp(13px,3.4vw,16px);color:#ffeec2;text-shadow:0 1px 6px rgba(0,0,0,.8);margin:8px 0 7px">✦ Dream it, play it, send me Your dreams ✦</div>
+    <div id="bootVer122" style="font-size:12px;font-weight:800;letter-spacing:.08em;color:#ffe9b0;background:rgba(10,14,10,.45);border:1px solid rgba(247,227,172,.55);border-radius:99px;padding:3px 12px;margin-bottom:15px;text-shadow:0 1px 5px rgba(0,0,0,.85)"></div>
     <div style="width:min(520px,92vw);height:14px;border-radius:99px;background:rgba(10,14,10,.55);border:1.5px solid rgba(247,227,172,.75);overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,.5)"><div id="bootBar121"></div></div>
     <div id="bootStage121" style="font-weight:800;font-size:13.5px;margin-top:9px;color:#fff6df;text-shadow:0 1px 5px rgba(0,0,0,.85)">⏳ Memeriksa sesi…</div>
     <div id="bootVeilMsg103" style="font-size:12.5px;line-height:1.5;min-height:18px;color:#e8f3d8;text-shadow:0 1px 5px rgba(0,0,0,.85)"></div>
@@ -59306,6 +59307,161 @@ window.__patch121TestRun=function(){
     try{ var P3=window.__p115Proof||{}; ck("bukti-115-utuh",P3.ver===115); }catch(e){ ck("bukti-115-utuh",false); }
   }catch(e){ parts.push({name:"exception:"+((e&&e.message)||e),pass:false}); }
   fbOk=fbBak;
+  var pass=parts.every(function(x){ return x.pass; });
+  return {pass:pass,parts:parts};
+};
+</script>
+
+<script>
+/* ============================================================
+   PATCH 122 — LABEL VERSI PER 100 PATCH
+   (ide pemilik 5 Des 09:08: "tiap 100 patch itu tambah 1v
+   jadi versi 1, 2 dst")
+   - Versi V = ceil(PATCH_VER/100): Patch 1-100 = Versi 1,
+     101-200 = Versi 2, 201-300 = Versi 3, dan seterusnya.
+     Label SELALU dihitung dari PATCH_VER (tidak pernah
+     ditulis manual) agar tidak pernah basi.
+   - Label "Versi V · Patch N" tampil di tiga tempat: layar
+     pemuatan PATCH 121 (di bawah judul/moto), modal
+     Pembaruan, dan bagian bawah panel Setelan.
+   - Murni label tampilan: tidak ada perubahan gameplay,
+     save, atau nomor patch internal.
+   ============================================================ */
+PATCH_VER=122;
+PATCH_SUBTITLE="Label Versi per 100 Patch";
+PATCH_NOTES_LATEST122=[
+ "🏷️ <b>Label versi baru!</b> Setiap 100 patch naik satu versi — Patch 1–100 adalah Versi 1, Patch 101–200 adalah Versi 2, dan seterusnya. Labelnya kini tampil di layar pemuatan, modal Pembaruan, dan bagian bawah Setelan.",
+ "✨ Ini murni label tampilan — gameplay, save, dan nomor patch tidak berubah sama sekali."
+];
+PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST122; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST122);
+try{ SYS_GUIDE.push({icon:"🏷️",title:"Label Versi (PATCH 122)",where:"Layar pemuatan, modal Pembaruan & bagian bawah panel Setelan.",how:"Versi game naik satu setiap 100 patch: Patch 1–100 = Versi 1, Patch 101–200 = Versi 2, Patch 201–300 = Versi 3, dan seterusnya. Label tampil sebagai \"Versi V · Patch N\" dan dihitung otomatis dari nomor patch berjalan.",req:"Tidak ada syarat — murni label tampilan, tanpa perubahan gameplay atau save.",goto:"setel"}); }catch(e){}
+
+function versiDariPatch122(p){
+  var n=(p==null?PATCH_VER:Number(p));
+  if(!isFinite(n)||n<1)n=1;
+  return Math.ceil(n/100);
+}
+function labelVersi122(p){
+  var n=(p==null?PATCH_VER:Number(p));
+  if(!isFinite(n)||n<1)n=1;
+  n=Math.floor(n);
+  return "Versi "+versiDariPatch122(n)+" · Patch "+n;
+}
+window.__versiDariPatch122=versiDariPatch122;
+window.__labelVersi122=labelVersi122;
+
+/* (1) layar pemuatan: label di bawah judul/moto */
+var bootVer122Ok=false;
+try{
+  var bv122=document.getElementById("bootVer122");
+  if(bv122){ bv122.textContent=labelVersi122(); bootVer122Ok=(bv122.textContent===labelVersi122()); }
+}catch(e){}
+
+/* (2) modal Pembaruan: judul versi memakai label baru */
+try{
+  var _showPatch122=showPatchNotes;
+  showPatchNotes=function(){
+    var r=_showPatch122.apply(null,arguments);
+    try{
+      var pv=document.getElementById("patchVer");
+      if(pv)pv.textContent=labelVersi122()+((typeof PATCH_SUBTITLE!=="undefined"&&PATCH_SUBTITLE)?" — "+PATCH_SUBTITLE:"");
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+
+/* (3) panel Setelan: label di bagian paling bawah, tepat satu */
+try{
+  var _os122=openSheet;
+  openSheet=function(kind){
+    var r=_os122.apply(null,arguments);
+    try{
+      if(kind==="setel"){
+        var B=document.getElementById("sheetBody");
+        if(B){
+          var old=document.getElementById("setelVer122");
+          if(old&&old.parentNode)old.parentNode.removeChild(old);
+          var f=document.createElement("div");
+          f.id="setelVer122"; f.className="mut";
+          f.style.cssText="text-align:center;font-weight:800;padding:14px 8px 4px";
+          f.textContent=labelVersi122();
+          B.appendChild(f);
+        }
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+
+window.__p122Proof={
+  ver:PATCH_VER,
+  label:labelVersi122(),
+  formula:versiDariPatch122(99)===1&&versiDariPatch122(100)===1&&versiDariPatch122(101)===2&&versiDariPatch122(200)===2&&versiDariPatch122(201)===3,
+  boot:bootVer122Ok,
+  notes:PATCH_NOTES_LATEST122.length<=2
+};
+</script>
+<script>
+"use strict";
+/* PATCH 122 — uji offline: rumus versi benar untuk 99/100/101/200/201,
+   label muncul di layar pemuatan, modal Pembaruan & bawah Setelan
+   (digambar dari kode asli), regresi 56-121. */
+window.__patch122TestRun=function(){
+  if(!suite52Allowed())return {pass:false,reason:"dev gate"};
+  var parts=[]; function ck(n,c){ parts.push({name:n,pass:!!c}); }
+  var fbBak=fbOk, stBak=started, sheetBak=curSheet, sBak=null;
+  try{ sBak=S?JSON.stringify(S):null; }catch(e){}
+  var ovBak=false; try{ ovBak=$("patchOv").classList.contains("open"); }catch(e){}
+  fbOk=false;
+  try{
+    /* rumus versi per 100 patch */
+    ck("rumus-99-versi-1",versiDariPatch122(99)===1&&labelVersi122(99)==="Versi 1 · Patch 99");
+    ck("rumus-100-versi-1",versiDariPatch122(100)===1&&labelVersi122(100)==="Versi 1 · Patch 100");
+    ck("rumus-101-versi-2",versiDariPatch122(101)===2&&labelVersi122(101)==="Versi 2 · Patch 101");
+    ck("rumus-200-versi-2",versiDariPatch122(200)===2&&labelVersi122(200)==="Versi 2 · Patch 200");
+    ck("rumus-201-versi-3",versiDariPatch122(201)===3&&labelVersi122(201)==="Versi 3 · Patch 201");
+    ck("label-saat-ini-dari-patch-ver",PATCH_VER===122&&labelVersi122()==="Versi "+Math.ceil(PATCH_VER/100)+" · Patch "+PATCH_VER);
+    ck("catatan-rilis-maks-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST122&&PATCH_NOTES_LATEST122.length>=1&&PATCH_NOTES_LATEST122.length<=2);
+
+    /* (1) layar pemuatan: label ada, di bawah moto, sebelum bar kemajuan */
+    var bv=document.getElementById("bootVer122");
+    ck("label-di-layar-pemuatan",!!bv&&bv.textContent===labelVersi122());
+    ck("label-di-bawah-moto",!!bv&&!!bv.previousElementSibling&&bv.previousElementSibling.textContent.indexOf("Dream it")>=0);
+    var bar=document.getElementById("bootBar121");
+    ck("label-sebelum-bar-kemajuan",!!bv&&!!bar&&!!(bv.compareDocumentPosition(bar)&4));
+
+    /* (2) modal Pembaruan digambar dari kode asli */
+    showPatchNotes();
+    var pv=document.getElementById("patchVer");
+    ck("label-di-modal-pembaruan",!!pv&&pv.textContent.indexOf(labelVersi122()+" — ")===0);
+    ck("modal-catatan-maks-2",document.getElementById("patchList").children.length<=2);
+    if(!ovBak)$("patchOv").classList.remove("open");
+
+    /* (3) Setelan digambar dari kode asli: label paling bawah, tepat satu */
+    S=defaultState(); S.name="Petani Uji122"; S.faction="Wei"; S._loaded=true;
+    started=true;
+    try{ closeSheet(); }catch(e){} curSheet="";
+    openSheet("setel");
+    var B=$("sheetBody"), foot=document.getElementById("setelVer122");
+    ck("setelan-terbuka",curSheet==="setel");
+    ck("label-di-setelan",!!foot&&foot.textContent===labelVersi122());
+    ck("label-paling-bawah-setelan",!!foot&&!!B&&B.lastElementChild===foot);
+    openSheet("setel");
+    var B2=$("sheetBody"), foot2=document.getElementById("setelVer122");
+    ck("label-setelan-tepat-satu-saat-render-ulang",B2.querySelectorAll("#setelVer122").length===1&&B2.lastElementChild===foot2&&foot2.textContent===labelVersi122());
+    try{ closeSheet(); }catch(e){}
+
+    ck("bukti-122-rampung",!!window.__p122Proof&&window.__p122Proof.ver===122&&window.__p122Proof.formula===true&&window.__p122Proof.boot===true);
+    try{ window.__regresiChain(ck); }catch(e){ ck("rantai-regresi-error",false); }
+    try{ var P=window.__p121Proof||{}; ck("bukti-121-utuh",P.ver===121&&P.imgEmbedded===true); }catch(e){ ck("bukti-121-utuh",false); }
+    try{ var P2=window.__p120Proof||{}; ck("bukti-120-utuh",P2.ver===120&&P2.agents===true); }catch(e){ ck("bukti-120-utuh",false); }
+    try{ var P3=window.__p119Proof||{}; ck("bukti-119-utuh",P3.ver===119&&P3.allFunctional===true); }catch(e){ ck("bukti-119-utuh",false); }
+    try{ var P4=window.__p115Proof||{}; ck("bukti-115-utuh",P4.ver===115); }catch(e){ ck("bukti-115-utuh",false); }
+  }catch(e){ parts.push({name:"exception: "+((e&&e.message)||e),pass:false}); }
+  try{ if(sBak){ var v=JSON.parse(sBak); S=Object.assign(defaultState(),v); } }catch(e){}
+  fbOk=fbBak; started=stBak; curSheet=sheetBak;
+  try{ closeSheet(); }catch(e){}
+  try{ if(!ovBak)$("patchOv").classList.remove("open"); }catch(e){}
   var pass=parts.every(function(x){ return x.pass; });
   return {pass:pass,parts:parts};
 };
