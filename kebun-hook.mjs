@@ -14,8 +14,13 @@
 //   kebun transfer            — cek status transfer progres Dynasty -> Kebun
 //   tarik                     — (saat sesi mancing aktif) tarik kail
 //
-// ATURAN KEAMANAN: modul ini TIDAK PERNAH menulis node saves/profiles.
-// Menulis hanya ke waLinks, waInbox, waActions (+ hapus waLinkCodes).
+// ATURAN KEAMANAN: modul ini tidak pernah menulis node profiles, dan
+// tidak pernah menulis save secara utuh. Satu-satunya pengecualian (v12):
+// eksekutor langsung menulis CABANG save tertentu (coins/bag/seeds/stats/
+// xp/level/tourW/warung115/g100.bank/g100.p35) untuk 8 aksi beraturan
+// sederhana saat pemain offline — selalu PUT per cabang dari save segar.
+// Selebihnya menulis hanya ke waLinks, waInbox, waActions (+ hapus
+// waLinkCodes), claims35 (penjaga klaim harian) & tournament (cermin skor).
 
 const BASE = 'https://kebun-3-kerajaan-default-rtdb.asia-southeast1.firebasedatabase.app';
 
@@ -92,9 +97,14 @@ function mulaiPengawas() {
       // periksa yang diawasi
       for (const w of [...WATCH.values()]) {
         if (Date.now() - w.ts > 24 * 3600000) { WATCH.delete(`${w.playerId}/${w.key}`); simpanWatch(); continue; }
-        const entri = await get(`waActions/${w.playerId}/${w.key}`).catch(() => null);
+        let entri = await get(`waActions/${w.playerId}/${w.key}`).catch(() => null);
         if (!entri) { WATCH.delete(`${w.playerId}/${w.key}`); simpanWatch(); continue; }
-        if (entri.status === 'done' || entri.status === 'fail') await kabariAksi(w, entri);
+        // v12: entri pending beraturan sederhana dieksekusi langsung bila pemain offline
+        if (entri.status === 'pending' && WA12_INSTAN[entri.type]) {
+          await wa12CobaEksekusi(w.playerId, w.key).catch(() => false);
+          entri = await get(`waActions/${w.playerId}/${w.key}`).catch(() => entri);
+        }
+        if (entri && (entri.status === 'done' || entri.status === 'fail')) await kabariAksi(w, entri);
       }
     } catch (_) {}
   }, 25000);
@@ -195,6 +205,377 @@ async function bacaProfil(playerId) {
 async function setorInbox(playerId, entri) {
   await post(`waInbox/${playerId}`, Object.assign({ src: 'wa', ts: Date.now() }, entri));
 }
+
+// ===== v12: EKSEKUTOR LANGSUNG (aksi instan saat pemain offline) =====
+// Delapan type beraturan sederhana dieksekusi bot LANGSUNG ke save —
+// hanya bila pemain TIDAK sedang main (profiles.lastSeen > 3 menit);
+// bila online, antrean dibiarkan untuk game (persis seperti sebelumnya).
+// Semua rumus/tabel di bawah DISALIN PERSIS dari file game PATCH 160
+// (blok PATCH 157: wa157Jual/wa157JualSemua/wa157Beli/wa157KlaimHarian/
+// wa157Bank/wa157Warung + priceOf/sellMult/bankAccrue/p35 di file game).
+// Tulis save HANYA per cabang yang berubah (PUT per cabang) — tidak
+// pernah PUT seluruh save. Struktur save tak sesuai dugaan = batalkan
+// & kembalikan entri ke pending untuk game.
+const WA12_INSTAN = { bank_nabung: 1, bank_tarik: 1, jual: 1, jual_semua: 1, beli: 1, klaim_harian: 1, warung_buka: 1, warung_tutup: 1 };
+const WA12_ANCHOR = 1767225600000; // GAME_ANCHOR game: 2026-01-01T00:00:00Z
+function wa12GameDayNum() { return Math.floor(((Date.now() - WA12_ANCHOR) * 4) / 86400000); } // gameElapsed=(now-ANCHOR)*4
+function wa12SeasonNow() { var s = Math.floor(wa12GameDayNum() / 14) % 4; if (s < 0) s += 4; return ['Semi', 'Panas', 'Gugur', 'Dingin'][s]; }
+function wa12Fmt(n) { try { return Number(n || 0).toLocaleString('id-ID'); } catch (e) { return String(Math.floor(n || 0)); } }
+const WA12_CROPS = {"lobak": {"name": "Lobak", "icon": "🥕", "buy": 10, "sell": 28, "season": "Semi"}, "padi": {"name": "Padi", "icon": "🌾", "buy": 15, "sell": 46, "season": "Panas"}, "jahe": {"name": "Jahe", "icon": "🫚", "buy": 22, "sell": 72, "season": "Panas"}, "teh": {"name": "Daun Teh", "icon": "🍃", "buy": 30, "sell": 98, "season": "Semi"}, "semangka": {"name": "Semangka", "icon": "🍉", "buy": 45, "sell": 155, "season": "Panas"}, "labu": {"name": "Labu", "icon": "🎃", "buy": 38, "sell": 122, "season": "Gugur"}, "terong": {"name": "Terong", "icon": "🍆", "buy": 32, "sell": 104, "season": "Panas"}, "apel": {"name": "Apel (Pohon)", "icon": "🍎", "buy": 60, "sell": 95, "season": "Gugur"}, "persik": {"name": "Persik (Pohon)", "icon": "🍑", "buy": 55, "sell": 88, "season": "Panas", "onlySeason25": true}, "pir": {"name": "Pir (Pohon)", "icon": "🍐", "buy": 55, "sell": 86, "season": "Semi", "onlySeason25": true}, "teratai": {"name": "Teratai", "icon": "🪷", "buy": 40, "sell": 90, "season": "Panas"}};
+const WA12_GOODS = {"susu": {"name": "Susu Segar", "icon": "🥛", "price": 15}, "telur": {"name": "Telur Ayam", "icon": "🥚", "price": 10}, "madu": {"name": "Madu Hutan", "icon": "🍯", "price": 25}, "umpan": {"name": "Umpan Siap Pakai", "icon": "🪱", "price": 12}, "serat": {"name": "Serat Rami", "icon": "🧵", "price": 20}};
+const WA12_FISH = [{"name": "Ikan Mas Kecil", "sell": 15}, {"name": "Lele Sungai", "sell": 24}, {"name": "Ikan Gurame", "sell": 55}, {"name": "Ikan Pike Yangtze", "sell": 140}, {"name": "Koi Emas Kekaisaran", "sell": 320}];
+const WA12_FOODS = {"m_supsayur": {"name": "Sup Sayur", "icon": "🍲", "sell": 20}, "m_ikanbakar": {"name": "Ikan Bakar", "icon": "🐟", "sell": 26}, "m_supikan": {"name": "Sup Ikan Asam", "icon": "🍜", "sell": 30}, "m_tehherbal": {"name": "Teh Herbal", "icon": "🍵", "sell": 22}, "m_buburlabu": {"name": "Bubur Labu", "icon": "🥣", "sell": 38}, "m_buburgandum": {"name": "Bubur Gandum", "icon": "🥣", "sell": 26}, "m_tumisjamur": {"name": "Tumis Jamur", "icon": "🍄", "sell": 34}, "m_supjamur": {"name": "Sup Jamur", "icon": "🍄", "sell": 28}, "m_satesayur": {"name": "Sate Sayur", "icon": "🍢", "sell": 26}, "m_susumadu": {"name": "Susu Madu", "icon": "🥛", "sell": 30}, "m_jusbuah": {"name": "Jus Buah", "icon": "🧃", "sell": 22}, "m_saladkebun": {"name": "Salad Kebun", "icon": "🥗", "sell": 20}, "m_terongbakar": {"name": "Terong Bakar", "icon": "🍆", "sell": 28}, "m_telurceplok": {"name": "Telur Ceplok Salad", "icon": "🍳", "sell": 18}, "keju": {"name": "Keju Kambing", "icon": "🧀", "sell": 120}, "m_kariikan": {"name": "Kari Ikan Sungai", "icon": "🍛", "sell": 34}, "m_rotigandum": {"name": "Roti Gandum", "icon": "🍞", "sell": 30}, "m_rotimadu": {"name": "Roti Madu", "icon": "🍯", "sell": 32}, "m_saladberi": {"name": "Salad Beri Liar", "icon": "🥗", "sell": 24}, "m_sirupberi": {"name": "Sirup Beri", "icon": "🍶", "sell": 26}, "m_supkrim": {"name": "Sup Krim Padi", "icon": "🥣", "sell": 32}, "m_tehmawar": {"name": "Teh Bunga Mawar", "icon": "🌹", "sell": 24}, "m_tehjahesusu": {"name": "Teh Jahe Susu", "icon": "🍵", "sell": 24}, "m_tehtimi": {"name": "Teh Timi Pelindung", "icon": "🍵", "sell": 26}, "m_terongjahe": {"name": "Terong Panggang Jahe", "icon": "🍆", "sell": 30}, "m_ikangoreng": {"name": "Ikan Goreng Tepung", "icon": "🐟", "sell": 32}, "m_labukeju": {"name": "Labu Panggang Keju", "icon": "🎃", "sell": 40}, "m_jahebakar": {"name": "Jahe Bakar Madu", "icon": "🫚", "sell": 28}, "m_labutumbuk": {"name": "Labu Tumbuk Susu", "icon": "🥔", "sell": 30}, "m_pailabu": {"name": "Pai Labu Kekaisaran", "icon": "🥧", "sell": 48}, "m_pizza": {"name": "Roti Pizza Sayur", "icon": "🍕", "sell": 38}, "m_kuetelur": {"name": "Kue Telur Susu", "icon": "🍰", "sell": 30}, "m_rotiikan": {"name": "Roti Isi Ikan", "icon": "🥖", "sell": 32}, "m_rotilapis": {"name": "Roti Lapis Sayur", "icon": "🥪", "sell": 36}, "m_rotihitam": {"name": "Roti Hitam Jahe", "icon": "🍞", "sell": 36}, "m_pangsit": {"name": "Pangsit Goreng Sayur", "icon": "🥟", "sell": 30}, "m_smoothie": {"name": "Smoothie Beri Susu", "icon": "🥤", "sell": 28}, "m_supkrimikan": {"name": "Sup Krim Ikan", "icon": "🍲", "sell": 36}, "m_takoyaki": {"name": "Bola Ikan Bakar", "icon": "🍡", "sell": 38}, "kuepanen": {"name": "Kue Panen", "icon": "🥮", "sell": 45}, "tangyuan": {"name": "Tangyuan Lentera", "icon": "🍡", "sell": 36}, "pilqi": {"name": "Pil Qi", "icon": "💊", "sell": 60}, "pilkuat": {"name": "Pil Kekuatan", "icon": "🔴", "sell": 80}, "pilangin": {"name": "Pil Langkah Angin", "icon": "🌀", "sell": 70}, "pilpersik": {"name": "Pil Persik Abadi", "icon": "🍑", "sell": 300}, "mentega": {"name": "Mentega", "icon": "🧈", "sell": 42}, "ramuanMerah": {"name": "Ramuan Merah", "icon": "🧪", "sell": 55}, "pilexp": {"name": "Pil Pengalaman", "icon": "💠", "sell": 120}, "arakBeras": {"name": "Arak Beras Hangat", "icon": "🍶", "sell": 42}, "kacangRebus": {"name": "Kacang Rebus Jahe", "icon": "🥜", "sell": 13}, "supArak": {"name": "Sup Ayam Arak", "icon": "🍲", "sell": 44}, "tehsusu": {"name": "Teh Susu Kambing", "icon": "🧋", "sell": 95}, "arakpersik": {"name": "Arak Persik", "icon": "🍶", "sell": 400}, "pakanFerm78": {"name": "Pakan Fermentasi", "icon": "🫙", "sell": 45}, "pilreso98": {"name": "Pil Resonansi", "icon": "🔆", "sell": 150}};
+const WA12_KNOWN = ["kayu", "batu", "mantou", "bijih", "emas", "susu", "telur", "madu", "jamur", "herba", "bunga", "beri", "umpan", "umpanPro", "pakanPro", "persik", "tepung", "arang", "serat", "kainsutra", "ikanbulan", "belutlentera", "fosil", "kristal", "permatam", "papan", "meja", "bangku", "daging", "pagarBambu", "lesung", "buket", "pilqi", "pilpersik", "beras"];
+const WA12_PRICE_BASE = { kayu: 18, batu: 8, bijih: 45, emas: 160, fosil: 60, kristal: 120, permatam: 300, susu: 8, telur: 6, daging: 40, madu: 15, jamur: 12, herba: 10, bunga: 8, beri: 12, papan: 20, meja: 44, bangku: 42, pagarBambu: 58, lesung: 30, buket: 50, tepung: 130, arang: 90, serat: 14, kainsutra: 150, ikanbulan: 180, belutlentera: 95, persik: 250 };
+const WA12_NAMES = { kayu: '🪵 Kayu', batu: '🪨 Batu', mantou: '🥟 Mantou Zhuge Liang', bijih: '⛏️ Bijih Besi', emas: '🌟 Emas Puncak', susu: '🥛 Susu Segar', telur: '🥚 Telur Ayam', madu: '🍯 Madu Hutan', jamur: '🍄 Jamur Liar', herba: '🌿 Herba Liar', bunga: '🌸 Bunga Liar', beri: '🫐 Beri Liar', umpan: '🪱 Umpan', persik: '🍑 Persik Abadi', tepung: '🌾 Tepung Gandum', arang: '⬛ Arang Bakau', serat: '🧵 Serat Rami', kainsutra: '👘 Kain Sutra', ikanbulan: '🌙 Ikan Bulan Perak', belutlentera: '🏮 Belut Lentera', fosil: '🦴 Fosil Kuno', kristal: '🔮 Kristal', permatam: '💎 Permata Monster', papan: '🟫 Papan Kayu', meja: '🪑 Meja Kayu Kecil', bangku: '🛋️ Bangku Bambu', daging: '🍖 Daging Babi', pagarBambu: '🎋 Pagar Bambu', lesung: '🗿 Lesung Batu', buket: '💐 Buket Bunga' };
+const WA12_LOGIN_RW = [{ c: 50, xp: 0 }, { c: 75, xp: 5 }, { c: 100, xp: 10 }, { c: 150, xp: 15 }, { c: 200, xp: 20 }, { c: 300, xp: 30 }, { c: 500, xp: 50, item: 'umpan', n: 3 }]; // LOGIN_RW35 game
+function wa12Name(id) {
+  if (WA12_NAMES[id]) return WA12_NAMES[id];
+  if (WA12_FOODS[id]) return WA12_FOODS[id].icon + ' ' + WA12_FOODS[id].name;
+  if (String(id).indexOf('ikan') === 0 && WA12_FISH[+String(id).slice(4)]) return '🐟 ' + WA12_FISH[+String(id).slice(4)].name;
+  if (WA12_CROPS[id]) return WA12_CROPS[id].icon + ' ' + WA12_CROPS[id].name;
+  return String(id);
+}
+function wa12PriceOf(id) {
+  if (WA12_PRICE_BASE[id] !== undefined) return WA12_PRICE_BASE[id];
+  if (WA12_FOODS[id]) return WA12_FOODS[id].sell;
+  if (String(id).indexOf('ikan') === 0) { const f = WA12_FISH[+String(id).slice(4)]; return f ? f.sell : 0; }
+  if (WA12_CROPS[id]) return WA12_CROPS[id].sell;
+  return 0;
+}
+function wa12Norm(s) { return String(s == null ? '' : s).toLowerCase().replace(/[^a-z0-9]/g, ''); }
+function wa12ResolveItem(S, raw) {
+  var q = wa12Norm(raw);
+  if (!q) return null;
+  if (q.indexOf('benih') === 0 && q.length > 5) q = q.slice(5);
+  var cands = [], seen = {};
+  function add(id) { if (id && !seen[id]) { seen[id] = 1; cands.push(id); } }
+  Object.keys(S.bag || {}).forEach(add);
+  Object.keys(WA12_CROPS).forEach(add);
+  Object.keys(WA12_GOODS).forEach(add);
+  add('mantou');
+  WA12_KNOWN.forEach(add);
+  Object.keys(WA12_FOODS).forEach(add);
+  for (var i = 0; i < WA12_FISH.length; i++) add('ikan' + i);
+  var j, id;
+  for (j = 0; j < cands.length; j++) if (cands[j] === raw) return cands[j];
+  for (j = 0; j < cands.length; j++) { id = cands[j]; if (wa12Norm(id) === q) return id; }
+  for (j = 0; j < cands.length; j++) {
+    id = cands[j];
+    if (wa12Norm(wa12Name(id)) === q) return id;
+    if (WA12_CROPS[id] && wa12Norm(WA12_CROPS[id].name) === q) return id;
+    if (WA12_GOODS[id] && wa12Norm(WA12_GOODS[id].name) === q) return id;
+    if (WA12_FOODS[id] && wa12Norm(WA12_FOODS[id].name) === q) return id;
+    if (/^ikan\d+$/.test(id) && WA12_FISH[+id.slice(4)] && wa12Norm(WA12_FISH[+id.slice(4)].name) === q) return id;
+  }
+  return null;
+}
+function wa12Price(id) {
+  if (/^ikan\d+$/.test(id) && !WA12_FISH[+id.slice(4)]) return 0;
+  var p = wa12PriceOf(id);
+  return (typeof p === 'number' && isFinite(p) && p > 0) ? p : 0;
+}
+function wa12UnsellableWhy(S, id) {
+  if (id === 'mantou' || id === 'umpan') return 'itu bekalmu (mantou/umpan tidak dijual di Pasar NPC)';
+  if (WA12_FOODS[id]) return 'masakan tidak dijual di Pasar NPC — itu bekalmu';
+  const pins = (S.g100 && S.g100.p36 && Array.isArray(S.g100.p36.pins)) ? S.g100.p36.pins : [];
+  if (pins.indexOf(id) >= 0) return 'barang itu ter-pin di tasmu — lepas pin-nya dulu di web bila mau dijual';
+  if (wa12Price(id) <= 0) return 'Pasar NPC tidak membeli barang itu';
+  return null;
+}
+function wa12Qty(args) {
+  var raw = (args.qty !== undefined) ? args.qty : ((args.jumlah !== undefined) ? args.jumlah : args.n);
+  if (raw === undefined || raw === null || raw === '') return { qty: 1 };
+  if (typeof raw === 'string' && /^(all|semua)$/i.test(raw.trim())) return { all: true };
+  var n = Math.floor(+raw);
+  if (!(n > 0)) return { err: 'Jumlah harus angka positif (atau "all" untuk semua stok).' };
+  return { qty: n };
+}
+function wa12AddBag(S, id, n) { if (!S.bag[id]) S.bag[id] = 0; S.bag[id] += n; if (S.bag[id] <= 0) delete S.bag[id]; }
+function wa12BagCount(S) { var n = 0, k; for (k in S.bag) if (S.bag[k] > 0) n++; return n; }
+async function wa12SellMult(S) {
+  var m = S.faction === 'Shu' ? 1.1 : 1;
+  try {
+    const wk = Math.floor(wa12GameDayNum() / 7); // tourWeek game
+    const res = await get(`tournament/${wk - 1}/result`).catch(() => null);
+    const champ = (res && res.winner) ? res.winner : ''; // CHAMP game dibaca dari node ini
+    if (champ && champ === S.faction) m += 0.05;
+  } catch (_) {}
+  return m;
+}
+function wa12GainXp(S, n) { // gainXp game, tanpa efek visual; buff exp dari S.buffs
+  if (Array.isArray(S.buffs)) { const t = Date.now(); for (var i = 0; i < S.buffs.length; i++) if (S.buffs[i] && S.buffs[i].type === 'exp' && S.buffs[i].until > t) { n = Math.round(n * 1.05); break; } }
+  S.xp = (typeof S.xp === 'number' ? S.xp : 0) + n;
+  if (typeof S.level !== 'number' || !(S.level >= 1)) S.level = 1;
+  while (S.xp >= S.level * 100) { S.xp -= S.level * 100; S.level++; }
+}
+function wa12TourEnsure(S) {
+  var wk = Math.floor(wa12GameDayNum() / 7);
+  if (!S.tourW || typeof S.tourW !== 'object') S.tourW = { week: -1, sell: 0, fish: 0, floor0: 1 };
+  if (S.tourW.week !== wk) S.tourW = { week: wk, sell: 0, fish: 0, floor0: (S.dun && S.dun.maxFloor) || 1 };
+}
+function wa12CreditSale(S, total, soldN) { // wa157CreditSale game (koin, statistik, EXP, hook turnamen)
+  S.coins += total;
+  if (S.stats) { S.stats.earned = (S.stats.earned || 0) + total; S.stats.sold = (S.stats.sold || 0) + soldN; }
+  wa12GainXp(S, Math.min(30, Math.floor(total / 20)));
+  wa12TourEnsure(S); S.tourW.sell = (S.tourW.sell || 0) + total;
+}
+async function wa12TourPush(playerId, S) { // tourPush game: cermin skor ke node tournament/{pekan}/{pid}
+  if (!S.name) return;
+  var wk = Math.floor(wa12GameDayNum() / 7);
+  await put(`tournament/${wk}/${playerId}`, { f: S.faction, name: S.name, sell: Math.round(S.tourW.sell || 0), fish: S.tourW.fish || 0, floor: Math.max(0, ((S.dun && S.dun.maxFloor) || 1) - (S.tourW.floor0 || 1)) }).catch(() => {});
+}
+function wa12Jual(S, args, mult) {
+  var raw = args.item || args.barang || args.nama || '';
+  var id = wa12ResolveItem(S, raw);
+  if (!id) return { ok: false, result: '❓ Barang tidak dikenal: ' + String(raw || '(kosong)') + '. Contoh: jual lobak 5, atau jual ikan0 all.' };
+  var why = wa12UnsellableWhy(S, id);
+  if (why) return { ok: false, result: '🚫 Barang tidak bisa dijual: ' + wa12Name(id) + ' — ' + why + '.' };
+  var stock = (S.bag && S.bag[id]) || 0;
+  if (stock <= 0) return { ok: false, result: '🎒 Kamu tidak punya ' + wa12Name(id) + ' di tas.' };
+  var q = wa12Qty(args);
+  if (q.err) return { ok: false, result: '❓ ' + q.err };
+  var qty = q.all ? stock : q.qty;
+  if (qty > stock) return { ok: false, result: '🎒 Stok ' + wa12Name(id) + ' di tas hanya ×' + stock + ', tidak bisa jual ×' + qty + '.' };
+  var total = Math.round(wa12Price(id) * qty * mult);
+  wa12AddBag(S, id, -qty);
+  wa12CreditSale(S, total, qty);
+  return { ok: true, tourPush: true, result: '💰 Terjual ' + wa12Name(id) + ' ×' + qty + ' ke Pasar NPC: +' + wa12Fmt(total) + ' 🪙 (harga satuan ±' + wa12Fmt(Math.round(wa12Price(id) * mult)) + ' 🪙). Saldo koin sekarang ' + wa12Fmt(S.coins) + ' 🪙' + (stock - qty > 0 ? (', sisa ' + wa12Name(id) + ' di tas ×' + (stock - qty)) : '') + '.' };
+}
+function wa12IsCropOrFish(id) {
+  if (WA12_CROPS[id]) return true;
+  if (/^ikan\d+$/.test(id)) return !!WA12_FISH[+id.slice(4)];
+  return id === 'ikanbulan' || id === 'belutlentera';
+}
+function wa12JualSemua(S, mult) {
+  var total = 0, soldN = 0, kinds = [], skipped = [];
+  Object.keys(S.bag || {}).forEach(function (id) {
+    var n = S.bag[id] || 0;
+    if (n <= 0) return;
+    if (wa12IsCropOrFish(id) && !wa12UnsellableWhy(S, id)) {
+      var sub = Math.round(wa12Price(id) * n * mult);
+      total += sub; soldN += n;
+      kinds.push(wa12Name(id) + ' ×' + n + ' (' + wa12Fmt(sub) + ' 🪙)');
+    } else {
+      skipped.push(wa12Name(id) + ' ×' + n);
+    }
+  });
+  if (!kinds.length)
+    return { ok: false, result: '🌾 Tidak ada hasil tani/ikan yang bisa dijual di tasmu.' + (skipped.length ? (' Isi tas saat ini dilewati semua: ' + skipped.join(', ') + '.') : ' Tasmu kosong — panen/mancing dulu ya.') };
+  Object.keys(S.bag || {}).forEach(function (id) {
+    if ((S.bag[id] || 0) > 0 && wa12IsCropOrFish(id) && !wa12UnsellableWhy(S, id)) delete S.bag[id];
+  });
+  wa12CreditSale(S, total, soldN);
+  return { ok: true, tourPush: true, result: '💰 Jual semua hasil tani & ikan: +' + wa12Fmt(total) + ' 🪙 dari ' + kinds.length + ' jenis item — ' + kinds.join(' · ') + '.' + (skipped.length ? (' Dilewati (tidak ikut terjual): ' + skipped.join(', ') + '.') : '') + ' Saldo koin sekarang ' + wa12Fmt(S.coins) + ' 🪙.' };
+}
+function wa12Beli(S, args) {
+  var raw = args.item || args.barang || args.nama || '';
+  var id = wa12ResolveItem(S, raw);
+  var q = wa12Qty(args);
+  if (q.err) return { ok: false, result: '❓ ' + q.err };
+  if (q.all) return { ok: false, result: '❓ Jumlah beli harus angka, misalnya: beli lobak 5.' };
+  var qty = q.qty;
+  if (qty > 999) return { ok: false, result: '❓ Jumlah beli kebanyakan (maks 999 sekali perintah).' };
+  var isSeed = false, price = 0, label = '';
+  if (id && WA12_CROPS[id]) {
+    var c = WA12_CROPS[id];
+    if (c.onlySeason25 && c.season !== wa12SeasonNow())
+      return { ok: false, result: '🍂 Benih ' + c.name + ' itu MUSIMAN — hanya dijual di Musim ' + c.season + '. Sekarang Musim ' + wa12SeasonNow() + '.' };
+    isSeed = true; price = c.buy; label = c.icon + ' Benih ' + c.name;
+  }
+  if (!isSeed && id === 'mantou') { price = 30; label = wa12Name(id); }
+  if (!isSeed && price <= 0) {
+    if (id && WA12_GOODS[id]) { price = WA12_GOODS[id].price; label = WA12_GOODS[id].icon + ' ' + WA12_GOODS[id].name; }
+  }
+  if (!id || price <= 0)
+    return { ok: false, result: '🛒 Barang tidak ada di katalog toko NPC: ' + String(raw || '(kosong)') + '. Yang dijual: benih tanaman (lobak, padi, jahe, teh, semangka, labu, terong, dst.), susu, telur, madu, umpan, serat & mantou.' };
+  var total = price * qty;
+  if (S.coins < total)
+    return { ok: false, result: '🪙 Koin tidak cukup: ' + label + ' ×' + qty + ' butuh ' + wa12Fmt(total) + ' 🪙, koinmu ' + wa12Fmt(S.coins) + ' 🪙.' };
+  if (!isSeed && wa12BagCount(S) >= 12 && !(S.bag && S.bag[id]))
+    return { ok: false, result: '🎒 Tas penuh (12 slot) — jual dulu sebagian isi tasmu, baru beli ' + label + '.' };
+  S.coins -= total;
+  if (isSeed) { if (!S.seeds) S.seeds = {}; S.seeds[id] = (S.seeds[id] || 0) + qty; }
+  else wa12AddBag(S, id, qty);
+  return { ok: true, result: '🛒 Beli ' + label + ' ×' + qty + ' seharga ' + wa12Fmt(total) + ' 🪙 (satuan ' + wa12Fmt(price) + ' 🪙). ' + (isSeed ? ('Benihmu sekarang ×' + (S.seeds[id] || 0) + '.') : ('Di tas sekarang ×' + ((S.bag && S.bag[id]) || 0) + '.')) + ' Sisa koin ' + wa12Fmt(S.coins) + ' 🪙.' };
+}
+function wa12DateStr(d) { function z(n) { return (n < 10 ? '0' : '') + n; } return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); }
+function wa12TodayStr() { return wa12DateStr(new Date()); }
+function wa12YesterdayStr() { var d = new Date(); d.setDate(d.getDate() - 1); return wa12DateStr(d); }
+function wa12P35(S) { // p35() game: state di g100.p35
+  if (!S.g100 || typeof S.g100 !== 'object') return null;
+  if (!S.g100.p35) S.g100.p35 = {};
+  var p = S.g100.p35;
+  if (!p.onb) p.onb = { step: 0, done: 0, skip: 0, started: 0, baseH: 0, baseS: 0 };
+  if (!p.daily) p.daily = { day: -1, list: [] };
+  if (!p.login) p.login = { last: '', streak: 0, claimed: '' };
+  return p;
+}
+function wa12LoginTouch(p) { // p35LoginTouch game
+  var today = wa12TodayStr();
+  if (p.login.last !== today) {
+    var last = p.login.last, streak = p.login.streak || 0, yesterday = wa12YesterdayStr();
+    p.login.streak = (last === today) ? Math.max(1, streak || 1) : ((last === yesterday) ? (streak || 0) + 1 : 1);
+    p.login.last = today;
+  }
+  return p.login;
+}
+async function wa12ClaimGuard(playerId, key) { // p35ClaimGuard game via transaksi claims35 — di sini transaksi ETag REST
+  const pth = `claims35/${playerId}/${key}`;
+  try {
+    const res = await fetch(url(pth), { headers: { 'X-Firebase-ETag': 'true' } });
+    if (!res.ok) return true; // jaringan gagal → toleransi yang sama seperti game
+    const etag = res.headers.get('etag');
+    const cur = await res.json().catch(() => null);
+    if (cur) return false;
+    if (!etag) return true;
+    const r2 = await fetch(url(pth), { method: 'PUT', headers: { 'Content-Type': 'application/json', 'if-match': etag }, body: JSON.stringify({ ts: Date.now() }) });
+    if (r2.status === 412) return false;
+    return true;
+  } catch (_) { return true; }
+}
+async function wa12KlaimHarian(playerId, S) {
+  var p = wa12P35(S);
+  if (!p) return { ok: false, result: '🎁 Hadiah harian belum tersedia untuk akun ini.' };
+  wa12LoginTouch(p);
+  var today = wa12TodayStr();
+  if (p.login.claimed === today)
+    return { ok: false, result: '🎁 Hadiah harian sudah diklaim hari ini (streak ' + (p.login.streak || 1) + ' hari) — kembali besok untuk streak berikutnya!' };
+  var idx = ((Math.max(1, p.login.streak || 1) - 1) % 7), rw = WA12_LOGIN_RW[idx], streak = p.login.streak || 1;
+  const boleh = await wa12ClaimGuard(playerId, 'login_' + today);
+  if (!boleh)
+    return { ok: false, result: '🎁 Hadiah harian sudah diklaim hari ini (mungkin dari perangkat lain) — kembali besok ya.' };
+  p.login.claimed = today;
+  S.coins += rw.c; if (S.stats) S.stats.earned = (S.stats.earned || 0) + rw.c;
+  if (rw.item && WA12_GOODS[rw.item]) wa12AddBag(S, rw.item, rw.n || 1);
+  if (rw.xp) wa12GainXp(S, rw.xp);
+  return { ok: true, result: '🎁 Hadiah Login Beruntun hari ke-' + (idx + 1) + ' (streak ' + streak + ' hari) diklaim: +' + wa12Fmt(rw.c) + ' 🪙' + (rw.xp ? (' · +' + rw.xp + ' EXP') : '') + (rw.item ? (' · +' + (rw.n || 1) + ' ' + wa12Name(rw.item)) : '') + '. Saldo koin sekarang ' + wa12Fmt(S.coins) + ' 🪙.' };
+}
+function wa12BankAccrue(S) { // bankAccrue game persis
+  var g = S.g100;
+  if (!g.bank || typeof g.bank !== 'object') g.bank = { bal: 0, day: wa12GameDayNum() };
+  var d = wa12GameDayNum() - g.bank.day;
+  if (d > 0 && g.bank.bal > 0) {
+    var bunga = Math.min(Math.floor(g.bank.bal * 0.01 * Math.min(d, 30)), 500 * Math.min(d, 30));
+    if (bunga > 0) g.bank.bal += bunga;
+    g.bank.day = wa12GameDayNum();
+  }
+}
+function wa12Bank(S, args, deposit) {
+  if (!S.g100 || typeof S.g100 !== 'object') S.g100 = {}; // gNorm game
+  var raw = (args.amount !== undefined) ? args.amount : ((args.jumlah !== undefined) ? args.jumlah : args.n);
+  var all = (typeof raw === 'string' && /^(all|semua)$/i.test(raw.trim()));
+  var amt = all ? null : Math.floor(+raw);
+  if (!all && !(amt > 0))
+    return { ok: false, result: '🏦 Jumlah harus angka positif, misalnya: ' + (deposit ? 'nabung 500' : 'tarik 500') + '.' };
+  wa12BankAccrue(S);
+  var g = S.g100;
+  if (!g.bank || typeof g.bank !== 'object') g.bank = { bal: 0, day: wa12GameDayNum() };
+  if (deposit) {
+    if (all) amt = S.coins;
+    if (amt <= 0) return { ok: false, result: '🏦 Tidak ada koin untuk ditabung — koin di tanganmu 0 🪙.' };
+    if (amt > S.coins)
+      return { ok: false, result: '🪙 Koin tidak cukup untuk ditabung: mau nabung ' + wa12Fmt(amt) + ' 🪙, koin di tanganmu ' + wa12Fmt(S.coins) + ' 🪙.' };
+    g.bank.bal += amt; S.coins -= amt;
+    return { ok: true, result: '🏦 Nabung ' + wa12Fmt(amt) + ' 🪙 ke Bank Desa. Saldo tabungan sekarang ' + wa12Fmt(g.bank.bal) + ' 🪙, koin di tangan ' + wa12Fmt(S.coins) + ' 🪙. Bunga 1% per hari game tetap berjalan.' };
+  }
+  if (all) amt = g.bank.bal;
+  if (amt <= 0) return { ok: false, result: '🏦 Saldo tabunganmu kosong — belum ada yang bisa ditarik.' };
+  if (amt > g.bank.bal)
+    return { ok: false, result: '🏦 Saldo tabungan tidak cukup: mau tarik ' + wa12Fmt(amt) + ' 🪙, saldo tabunganmu ' + wa12Fmt(g.bank.bal) + ' 🪙.' };
+  g.bank.bal -= amt; S.coins += amt;
+  return { ok: true, result: '🏦 Tarik ' + wa12Fmt(amt) + ' 🪙 dari Bank Desa. Koin di tangan sekarang ' + wa12Fmt(S.coins) + ' 🪙, sisa tabungan ' + wa12Fmt(g.bank.bal) + ' 🪙.' };
+}
+function wa12WarungSt(S) { // warung115St game
+  if (!S.warung115 || typeof S.warung115 !== 'object') S.warung115 = { built: 0, open: false, lv: 1, xp: 0, rating: 4, stock: {}, served: 0, earned: 0, lost: 0 };
+  var w = S.warung115;
+  if (!w.stock || typeof w.stock !== 'object') w.stock = {};
+  if (!(w.lv >= 1)) w.lv = 1;
+  if (!(w.rating >= 1)) w.rating = 4; if (w.rating > 5) w.rating = 5;
+  if (!(w.xp >= 0)) w.xp = 0;
+  if (!(w.served >= 0)) w.served = 0;
+  if (!(w.earned >= 0)) w.earned = 0;
+  if (!(w.lost >= 0)) w.lost = 0;
+  return w;
+}
+function wa12Warung(S, openIt) {
+  var w = wa12WarungSt(S);
+  if (!w || !w.built)
+    return { ok: false, result: '🍜 Kamu belum memiliki warung — bangun dulu warungmu di kavling lewat web, baru bisa dibuka/ditutup dari WA.' };
+  if (!!w.open === !!openIt)
+    return { ok: true, result: openIt ? '🍜 Warungmu sudah dalam keadaan BUKA — pelanggan datang selama kamu berada di sekitar kavling.' : '🌙 Warungmu sudah dalam keadaan TUTUP.' };
+  w.open = !!openIt; // warung115Toggle game (cermin kavling diselaraskan game saat sesi berikutnya)
+  var stock = 0;
+  Object.keys(w.stock || {}).forEach(function (k) { stock += w.stock[k] || 0; });
+  return { ok: true, result: openIt
+    ? ('🍜 Warung BUKA! Stok hidanganmu ' + stock + ' porsi — pelanggan akan datang selama kamu berada di sekitar kavling.' + (stock <= 0 ? ' Masak dulu menu dari panel Warung di web biar ada yang bisa dilayani.' : ''))
+    : '🌙 Warung TUTUP. Stok hidanganmu (' + stock + ' porsi) tersimpan aman untuk sesi buka berikutnya.' };
+}
+async function wa12KlaimEntri(playerId, key) { // klaim entri seperti transaksi game: pending -> processing (ETag)
+  try {
+    const res = await fetch(url(`waActions/${playerId}/${key}`), { headers: { 'X-Firebase-ETag': 'true' } });
+    if (!res.ok) return null;
+    const etag = res.headers.get('etag');
+    const entri = await res.json().catch(() => null);
+    if (!entri || entri.status !== 'pending' || !etag) return null;
+    entri.status = 'processing'; entri.at = Date.now(); entri.by = 'bot-wa';
+    const r2 = await fetch(url(`waActions/${playerId}/${key}`), { method: 'PUT', headers: { 'Content-Type': 'application/json', 'if-match': etag }, body: JSON.stringify(entri) });
+    if (!r2.ok) return null;
+    return entri;
+  } catch (_) { return null; }
+}
+async function wa12Jalankan(playerId, entri) {
+  const S = await get(`saves/${playerId}`).catch(() => null);
+  if (!S || typeof S !== 'object' || Array.isArray(S)) return null;
+  if (typeof S.coins !== 'number' || !isFinite(S.coins)) return null;
+  if (!S.bag || typeof S.bag !== 'object' || Array.isArray(S.bag)) return null;
+  if (S.seeds !== undefined && (typeof S.seeds !== 'object' || Array.isArray(S.seeds))) return null;
+  if (!S.seeds) S.seeds = {};
+  if (entri.type === 'klaim_harian' && !S.stats) return null; // game membaca stats.earned langsung
+  const args = (entri.args && typeof entri.args === 'object') ? entri.args : {};
+  const cabang = ['coins', 'bag', 'seeds', 'stats', 'xp', 'level', 'tourW', 'warung115'];
+  const sblm = {};
+  for (const c of cabang) sblm[c] = JSON.stringify(S[c] === undefined ? null : S[c]);
+  const sblmBank = JSON.stringify((S.g100 && S.g100.bank) === undefined ? null : S.g100.bank);
+  const sblmP35 = JSON.stringify((S.g100 && S.g100.p35) === undefined ? null : S.g100.p35);
+  let out = null;
+  if (entri.type === 'bank_nabung') out = wa12Bank(S, args, true);
+  else if (entri.type === 'bank_tarik') out = wa12Bank(S, args, false);
+  else if (entri.type === 'jual') out = wa12Jual(S, args, await wa12SellMult(S));
+  else if (entri.type === 'jual_semua') out = wa12JualSemua(S, await wa12SellMult(S));
+  else if (entri.type === 'beli') out = wa12Beli(S, args);
+  else if (entri.type === 'klaim_harian') out = await wa12KlaimHarian(playerId, S);
+  else if (entri.type === 'warung_buka') out = wa12Warung(S, true);
+  else if (entri.type === 'warung_tutup') out = wa12Warung(S, false);
+  if (!out) return null;
+  const tulis = [];
+  for (const c of cabang) if (JSON.stringify(S[c] === undefined ? null : S[c]) !== sblm[c]) tulis.push(put(`saves/${playerId}/${c}`, S[c]));
+  if (JSON.stringify((S.g100 && S.g100.bank) === undefined ? null : S.g100.bank) !== sblmBank) tulis.push(put(`saves/${playerId}/g100/bank`, S.g100.bank));
+  if (JSON.stringify((S.g100 && S.g100.p35) === undefined ? null : S.g100.p35) !== sblmP35) tulis.push(put(`saves/${playerId}/g100/p35`, S.g100.p35));
+  await Promise.all(tulis);
+  if (out.tourPush) await wa12TourPush(playerId, S);
+  return out;
+}
+// Coba eksekusi langsung satu entri. true = selesai dieksekusi bot
+// (status done/fail sudah ditulis); false = biarkan untuk game.
+async function wa12CobaEksekusi(playerId, key) {
+  const awal = await get(`waActions/${playerId}/${key}`).catch(() => null);
+  if (!awal || awal.status !== 'pending' || !WA12_INSTAN[awal.type]) return false;
+  const profil = await get(`profiles/${playerId}`).catch(() => null);
+  const lastSeen = profil ? Number(profil.lastSeen) || 0 : 0;
+  if (lastSeen && Date.now() - lastSeen <= 180000) return false; // sedang online — game memproses ±10 dtk
+  const entri = await wa12KlaimEntri(playerId, key);
+  if (!entri) return false;
+  let out = null;
+  try { out = await wa12Jalankan(playerId, entri); } catch (_) { out = null; }
+  if (!out) { // struktur tak sesuai dugaaan — kembalikan ke pending untuk game
+    await req('PATCH', `waActions/${playerId}/${key}`, { status: 'pending' }).catch(() => {});
+    return false;
+  }
+  await req('PATCH', `waActions/${playerId}/${key}`, { status: out.ok ? 'done' : 'fail', result: out.result, doneAt: Date.now() }).catch(() => {});
+  return true;
+}
+
 async function antreAksi(kirim, playerId, type, args, label) {
   const res = await post(`waActions/${playerId}`, { type, args: args || {}, ts: Date.now(), status: 'pending' });
   const key = res && res.name;
@@ -202,6 +583,15 @@ async function antreAksi(kirim, playerId, type, args, label) {
   if (kirim.jid) {
     WATCH.set(`${playerId}/${key}`, { playerId, key, jid: kirim.jid, label, status: 'pending', ts: Date.now() });
     simpanWatch();
+  }
+  // v12: aksi beraturan sederhana dieksekusi LANGSUNG bila pemain offline
+  if (WA12_INSTAN[type]) {
+    const beres = await wa12CobaEksekusi(playerId, key).catch(() => false);
+    if (beres) {
+      const w = WATCH.get(`${playerId}/${key}`);
+      const akhir = await get(`waActions/${playerId}/${key}`).catch(() => null);
+      if (w && akhir && (akhir.status === 'done' || akhir.status === 'fail')) { await kabariAksi(w, akhir); return; }
+    }
   }
   await kirim(`⏳ *${label}* udah masuk antrean!\nBuka game-nya bentar (pastikan login akunmu) biar diterapkan — hasilnya gw kabarin di sini, nggak usah ditungguin.`);
 }
