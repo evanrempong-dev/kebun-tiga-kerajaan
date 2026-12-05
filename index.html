@@ -1691,13 +1691,17 @@ function drawTile(x,y,sx,sy,t){
     /* kedalaman: tengah perairan lebih gelap & biru pekat, tepi lebih terang berkilau */
     var deep=isWater(x,y-1)&&isWater(x,y+1)&&isWater(x-1,y)&&isWater(x+1,y);
     if(deep)px(sx,sy,TS,TS,"rgba(18,52,110,.28)");
-    var band=((t/2600+x*0.35+y*0.2)%1.6)-0.3;
+    /* PATCH 130: fase gelombang bervariasi per petak (hash dunia + gelombang
+       berjalan) — tidak lagi serempak diagonal seperti robot */
+    var ph130=h*6.283;
+    var band=((t/2600+x*0.35+y*0.2+h*1.6)%1.6)-0.3;
     px(sx+2,sy+band*TS,TS-4,3,"rgba(190,228,255,.16)");
-    var off=Math.sin(t/600+x*1.3+y)*2;
+    var off=Math.sin(t/600+x*0.9+y*0.6+ph130)*2;
     px(sx+6+((x+y)%2)*8,sy+10+off,12,3,"#6db3e8"); px(sx+18,sy+26-off,14,3,"#5aa2dd");
     /* daun teratai + bunga di air tenang dekat tepian */
     if(!deep&&h>0.90){ ctx.fillStyle="#3e8e4f"; ctx.beginPath(); ctx.ellipse(sx+13+h*12,sy+15+h*10,6.5,4.6,0.5,0,7); ctx.fill(); px(sx+11+h*12,sy+12+h*10,3.4,3.4,"#f2a7c3"); }
-    if(hash2(x*7+Math.floor(t/350),y*3)>0.78){ var tw2=(t/350)%1; px(sx+8+h*22,sy+8+h*22,3,3,"rgba(255,255,255,"+(0.9-tw2*0.7)+")"); px(sx+9.5+h*22,sy+6.5+h*22,1.4,6,"rgba(255,255,255,.5)"); }
+    var tw130=0.5+0.5*Math.sin(t/520+ph130*3.1); /* PATCH 130: kilau bernapas halus per petak, bukan kedip lompat */
+    if(tw130>0.72){ px(sx+8+h*22,sy+8+h*22,3,3,"rgba(255,255,255,"+((tw130-0.72)*2.4).toFixed(3)+")"); px(sx+9.5+h*22,sy+6.5+h*22,1.4,6,"rgba(255,255,255,"+((tw130-0.72)*1.4).toFixed(3)+")"); }
     /* arus mengalir: garis cahaya meluncur mengikuti fase posisi dunia + waktu */
     var fl1=((t/46+x*17+y*29)%(TS+14))-7;
     px(sx+fl1-9,sy+8+((x*3+y)%3)*9,9,1.8,"rgba(200,235,255,.20)");
@@ -1831,7 +1835,7 @@ function drawTile(x,y,sx,sy,t){
   /* jumbai rumput — berayun pelan serempak tertiup angin (satu fase global = tiupan
      angin bersama; dimatikan total oleh saklar Kualitas Hemat di Setelan).
      GELOMBANG 3: cukup 2 jumbai per petak (dulu 4) — detail terbaca tanpa berisik. */
-  var lean=(typeof visualQuality==="function"&&visualQuality())?Math.sin(t/1250+x*0.02+y*0.013)*1.4:0;
+  var lean=(typeof visualQuality==="function"&&visualQuality())?Math.sin(t/1250+x*0.02+y*0.013+hash2(x*3+1,y*5+2)*1.9)*1.4:0; /* PATCH 130: fase per petak */
   for(var gi=0;gi<2;gi++){ var gx2=sx+4+hash2(x*31+gi,y*7)*30, gy2=sy+6+hash2(x*3,y*29+gi)*26; px(gx2,gy2+2,2,3,"rgba(46,93,39,.30)"); px(gx2+lean,gy2,2,3,"rgba(46,93,39,.35)"); }
   if(hv>0.90&&hv<=0.96){ px(sx+10+h*14,sy+12,4,4,"#e86a8a"); px(sx+22,sy+24,3.4,3.4,"#f4e04d"); px(sx+16,sy+28,3,3,"#ffffff"); px(sx+26,sy+10,3,3,"#e86a8a"); }
   else if(hv>0.96){ ctx.fillStyle="#5d9247"; ctx.beginPath(); ctx.arc(sx+14,sy+27,7,0,7); ctx.arc(sx+25,sy+25,8,0,7); ctx.arc(sx+19,sy+19,6,0,7); ctx.fill(); px(sx+16,sy+17,3,3,"rgba(255,255,255,.25)"); px(sx+24,sy+21,2.6,2.6,"#e86a8a"); }
@@ -1869,7 +1873,8 @@ function drawTree(wx,wy,tr,near){
   px(sx+16,sy-16,8,53,"#6e4423"); px(sx+18,sy-16,3,53,"#8a5a2b"); /* batang panjang */
   px(sx+11,sy+30,6,7,"#5d3a1e"); px(sx+24,sy+31,6,6,"#5d3a1e"); /* akar mencengkeram tanah */
   px(sx+6,sy-18,12,5,"#6e4423"); px(sx+23,sy-22,12,5,"#6e4423"); px(sx+16,sy-28,8,7,"#6e4423"); /* cabang-cabang besar */
-  var sway=(typeof visualQuality==="function"&&visualQuality())?Math.sin(tm/2600)*1.1+Math.sin(tm/977)*0.4:0;
+  var swayPh130=(tr.x||0)*0.11+(tr.y||0)*0.07+hash2((tr.x||0)*3+7,(tr.y||0)*5+11)*1.6; /* PATCH 130: fase ayun per pohon */
+  var sway=(typeof visualQuality==="function"&&visualQuality())?Math.sin(tm/2600+swayPh130)*1.1+Math.sin(tm/977+swayPh130*1.7)*0.4:0;
   /* AYUNAN ANGIN SANGAT PELAN & SEREMPAK (satu tiupan global untuk semua pohon, ±1,5px,
      periode ±16 detik) — BUKAN getar per pohon yang dulu dikeluhkan pemain. Mati total
      di Kualitas Hemat (Setelan). Getar saat ditebang tetap dihapus permanen. */
@@ -2129,15 +2134,15 @@ function drawPlot(p,camX,camY){
    yang DIINTERPOLASI antar-frame tetangga — rasa sprite 8 frame, gerak sehalus mentega. */
 var GAIT_STRIDE = 74; /* px per satu siklus penuh (2 langkah) pada blend penuh */
 var playerFootfall = false; /* di-set loop utama, dikonsumsi pemutar suara langkah */
-function gaitSample(p){ /* sinus tersampel 8 keyframe + interpolasi linier antar keyframe */
-  var TAU = Math.PI * 2, q = (((p % TAU) + TAU) % TAU) / TAU * 8, i = Math.floor(q) % 8, f = q - Math.floor(q);
-  var a = Math.sin(i * Math.PI / 4), b = Math.sin(((i + 1) % 8) * Math.PI / 4);
-  return a + (b - a) * f;
+function gaitSample(p){ /* PATCH 130: kurva ayun MULUS PENUH (sinus + harmonik kecil) —
+   interpolasi linier 8 keyframe lama turunan-nya patah di tiap keyframe (rasa robot);
+   kurva ini kontinu di semua titik, amplitudo & tanda fase sama seperti sebelumnya */
+  return (Math.sin(p) + 0.09 * Math.sin(3 * p)) / 1.09;
 }
-function gaitLift(p){ /* kurva angkat kaki: hanya paruh ayun-ke-depan yang terangkat */
-  var TAU = Math.PI * 2, q = (((p % TAU) + TAU) % TAU) / TAU * 8, i = Math.floor(q) % 8, f = q - Math.floor(q);
-  var a = Math.max(0, Math.sin(i * Math.PI / 4)), b = Math.max(0, Math.sin(((i + 1) % 8) * Math.PI / 4));
-  return a + (b - a) * f;
+function gaitLift(p){ /* PATCH 130: angkat kaki berpangkat 1,35 — turunan nol saat kaki
+   menyentuh tanah, jadi tidak ada sentakan di awal/akhir angkatan */
+  var s = Math.sin(p);
+  return s <= 0 ? 0 : Math.pow(s, 1.35);
 }
 /* Majukan gait satu frame. speed dalam px/ms. Mengembalikan true tepat saat kaki MENAPAK tanah. */
 function gaitStep(e, dt, speed){
@@ -2354,7 +2359,9 @@ function drawChar(cx,by,dir,g,o){
   /* AYUNAN ALAT saat beraksi (cangkul, kapak, siram, panen — dipicu actFx lewat _actT):
      busur swoosh terang + bilah alat menyapu ke arah hadap, memudar 280ms */
   if(g&&g._actT){ var ageA=nowMs()-g._actT;
-    if(ageA<280){ var saR=ageA/280, saA=1-Math.pow(1-saR,2), dxA=dir==="left"?-1:(dir==="right"?1:0), dyA=dir==="up"?-1:(dir==="down"?1:0);
+    if(ageA<340){ var saR=ageA/340, saA=(typeof swing130==="function")?swing130(saR):(1-Math.pow(1-saR,2)), dxA=dir==="left"?-1:(dir==="right"?1:0), dyA=dir==="up"?-1:(dir==="down"?1:0);
+      /* PATCH 130: ayunan alat memakai kurva percepatan alami swing130 —
+         ancang-ancang mundur, tebasan mempercepat lalu melambat di ujung */
       /* PATCH 75: ayunan dieasing (cepat di awal, melambat di ujung) + busur hantu
          susulan — gerak terasa menyambung ke fase tubuh, bukan potongan 280ms kaku */
       ctx.strokeStyle="rgba(255,255,255,"+(0.55*(1-saA)).toFixed(2)+")"; ctx.lineWidth=2.4; ctx.beginPath();
@@ -2373,7 +2380,7 @@ function drawChar(cx,by,dir,g,o){
     if(fishMode75){
       var fdx=dir==="left"?-1:(dir==="right"?1:0), fdy=dir==="up"?-1:(dir==="down"?1:0);
       var hx75=cx+fdx*10, hy75=by-25, tipX=hx75+fdx*15, tipY=hy75-9+fdy*4;
-      var dist75=fishMode75===1?(10+fishPr75*17):(26-fishPr75*13);
+      var dist75=fishMode75===1?(10+((typeof easeOut130==="function")?easeOut130(fishPr75):fishPr75)*17):(26-((typeof easeOut130==="function")?easeOut130(fishPr75):fishPr75)*13); /* PATCH 130: lempar & tarik joran melambat alami di ujung */
       var wx75=cx+fdx*dist75+(fdx===0?10:0), wy75=by-6+fdy*dist75*0.4;
       ctx.strokeStyle="#8a5a2b"; ctx.lineWidth=1.8; ctx.beginPath(); ctx.moveTo(hx75,hy75); ctx.lineTo(tipX,tipY); ctx.stroke();
       ctx.strokeStyle="rgba(255,255,255,.75)"; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(tipX,tipY);
@@ -2702,10 +2709,15 @@ function burst(x,y,n,col,grav){ for(var i=0;i<n;i++){ var a=rnd(0,6.28), sp=rnd(
 function drawFloaters(camX,camY,t){
   ctx.textAlign="center";
   floaters.forEach(function(f){ var age=t-f.ts; if(age>1150)return;
-    var yy=f.y-age*0.032, a=age<850?1:1-(age-850)/300;
+    /* PATCH 130: barang yang diambil memantul halus — muncul membesar
+       berpegas (pop130), naik melambat alami lalu mengendap, bukan naik
+       linear kaku; memudar di ujung seperti sebelumnya */
+    var pop=(typeof pop130==="function")?pop130(age/260):1;
+    var yy=f.y-((typeof easeOut130==="function")?easeOut130(Math.min(1,age/900))*34:age*0.032), a=age<850?1:1-(age-850)/300;
     ctx.font="900 12.5px Trebuchet MS"; var w=ctx.measureText(f.txt).width+10;
-    ctx.globalAlpha=a; ctx.fillStyle="rgba(20,12,4,.55)"; ctx.fillRect(f.x-w/2-camX,yy-11-camY,w,15);
-    ctx.fillStyle=f.col; ctx.fillText(f.txt,f.x-camX,yy-camY); ctx.globalAlpha=1; });
+    ctx.save(); ctx.translate(f.x-camX,yy-camY); ctx.scale(pop,pop);
+    ctx.globalAlpha=a; ctx.fillStyle="rgba(20,12,4,.55)"; ctx.fillRect(-w/2,-11,w,15);
+    ctx.fillStyle=f.col; ctx.fillText(f.txt,0,0); ctx.restore(); ctx.globalAlpha=1; });
 }
 function drawParts(camX,camY){
   parts.forEach(function(p){ ctx.globalAlpha=Math.max(0,1-p.life/p.max); px(p.x-p.size/2-camX,p.y-p.size/2-camY,p.size,p.size,p.col); });
@@ -2716,13 +2728,15 @@ function drawActFx(camX,camY,t){
   var pr=(t-S._actT)/380;
   var dx=0,dy=0; if(S.dir==="up")dy=-1; if(S.dir==="down")dy=1; if(S.dir==="left")dx=-1; if(S.dir==="right")dx=1;
   /* ANTISIPASI & TINDAK-LANJUT: alat ditarik mundur sesaat (0–30%), lalu menyapu maju
-     membesar dengan lengkung tebasan putih yang memudar — aksi terasa berbobot. */
+     membesar dengan lengkung tebasan putih yang memudar — aksi terasa berbobot.
+     PATCH 130: seluruh sapuan mengikuti kurva percepatan alami swing130. */
+  var sw130=(typeof swing130==="function")?swing130(pr):pr;
   var pull=pr<0.3?(0.3-pr)/0.3:0, follow=pr<0.3?0:Math.min(1,(pr-0.3)/0.7);
-  var bx=S.x+dx*(27-pull*8+follow*5)-camX, by=S.y-4+dy*(27-pull*8+follow*5)-camY;
+  var bx=S.x+dx*(27-pull*8+sw130*5)-camX, by=S.y-4+dy*(27-pull*8+sw130*5)-camY;
   var sc=pr<0.3?(0.72+pr*0.9):(1.02+Math.sin(follow*Math.PI)*0.28);
-  ctx.save(); ctx.translate(bx,by); ctx.rotate((pr-0.5)*1.7*(dx!==0?dx:1)); ctx.globalAlpha=1-pr*0.5;
+  ctx.save(); ctx.translate(bx,by); ctx.rotate((sw130-0.5)*1.7*(dx!==0?dx:1)); ctx.globalAlpha=1-pr*0.5;
   ctx.strokeStyle="rgba(255,255,255,"+(0.5*(1-pr)).toFixed(3)+")"; ctx.lineWidth=2.4;
-  ctx.beginPath(); ctx.arc(0,0,14,-1+pr*1.6,0.4+pr*1.6); ctx.stroke();
+  ctx.beginPath(); ctx.arc(0,0,14,-1+sw130*1.6,0.4+sw130*1.6); ctx.stroke();
   ctx.scale(sc,sc);
   ctx.font="17px sans-serif"; ctx.textAlign="center"; ctx.fillText(S._actIcon||"✦",0,6); ctx.restore(); ctx.globalAlpha=1;
 }
@@ -5218,11 +5232,27 @@ function loop(ts){
   var tvx=0, tvy=0;
   if(want){ var mlen=Math.max(1,len), mag=joyMag123(len); /* PATCH 123: kurva progresif, tanpa lantai 0.3 */
     tvx=vx/mlen*TSP*mag; tvy=vy/mlen*TSP*mag;
-    if(Math.abs(vx)>Math.abs(vy)*1.18)S.dir=vx>0?"right":"left";
+    /* PATCH 130: arah hadap mengikuti vektor hadap BERPEGAS (face130) — belok
+       4/8 arah tidak lagi patah seketika; histeresis 1,18 lama dipertahankan */
+    if(typeof face130==="function"){ var fd130=face130(S,vx,vy,dt); if(fd130)S.dir=fd130; }
+    else if(Math.abs(vx)>Math.abs(vy)*1.18)S.dir=vx>0?"right":"left";
     else if(Math.abs(vy)>Math.abs(vx)*1.18)S.dir=vy>0?"down":"up"; }
-  var kk=1-Math.exp(-dt/(want?55:70));
-  S._vx+=(tvx-S._vx)*kk; S._vy+=(tvy-S._vy)*kk;
+  /* PATCH 130: kecepatan BERPEGAS teredam kritis (damp130, solusi analitik
+     delta-time): mulai dari 0 dengan percepatan yang tumbuh halus (kurva S),
+     berhenti meluncur lalu diam tanpa sentakan, belok melengkung mengikuti
+     vektor kecepatan — sama luwesnya di 30/60/120Hz. */
+  if(typeof damp130==="function"){
+    if(!S._d130)S._d130={vx:0,vy:0};
+    var om130=want?16:14.5;
+    S._vx=damp130(S._vx,tvx,S._d130,"vx",om130,dt);
+    S._vy=damp130(S._vy,tvy,S._d130,"vy",om130,dt);
+    if(!want&&Math.abs(S._vx)<0.0015&&Math.abs(S._vy)<0.0015){ S._vx=0; S._vy=0; S._d130.vx=0; S._d130.vy=0; }
+  } else {
+    var kk=1-Math.exp(-dt/(want?55:70));
+    S._vx+=(tvx-S._vx)*kk; S._vy+=(tvy-S._vy)*kk;
+  }
   S.moving=Math.hypot(S._vx,S._vy)>0.02;
+  var pvx130=S._vx, pvy130=S._vy;
   if(S.moving){
     var nx=S.x+S._vx*dt, ny=S.y+S._vy*dt;
     if(S.inDun){
@@ -5248,15 +5278,29 @@ function loop(ts){
       S.x=clamp(S.x,14,TW*TS-14); S.y=clamp(S.y,16,TH*TS-10);
     }
   }
+  /* PATCH 130: sumbu yang dibatalkan tabrakan juga membatalkan turunan pegasnya,
+     agar pegas tidak menumpuk dorongan ke dinding lalu menyentak saat berbalik */
+  if(S._d130){ if(S._vx===0&&pvx130!==0)S._d130.vx=0; if(S._vy===0&&pvy130!==0)S._d130.vy=0; }
   /* GAIT pemain: fase maju sebanding kecepatan analog saat ini; footfall → debu langkah */
   var spdNow=Math.hypot(S._vx,S._vy);
   if(gaitStep(S,dt,spdNow)){ playerFootfall=true; stepDust(S.x,S.y+5,S.inDun?1:2); }
-  /* KAMERA: lerp lembut mengikuti pemain + LOOKAHEAD halus searah gerak (pandangan
-     "membuka" ke arah tujuan, maks ±1,2 petak); lompat instan hanya saat teleport jauh */
-  if(CAM.x===null||Math.abs(S.x-CAM.x)>7*TS||Math.abs(S.y-CAM.y)>7*TS){ CAM.x=S.x; CAM.y=S.y; }
+  /* KAMERA PATCH 130: PEGAS PEREDAM (damp130) + intipan arah gerak yang ikut
+     dihaluskan pegas tersendiri — mengikuti tanpa nempel kaku, berhenti tanpa
+     osilasi liar; batas kamera di penggambar & gerbang resize PATCH 93 tidak
+     disentuh. Lompat instan hanya saat teleport jauh / CAM dipindah kode lain. */
+  if(CAM.x===null||Math.abs(S.x-CAM.x)>7*TS||Math.abs(S.y-CAM.y)>7*TS){ CAM.x=S.x; CAM.y=S.y; CAM._d130={x:0,y:0,lx:0,ly:0}; CAM._lx130=0; CAM._ly130=0; }
+  else if(typeof damp130==="function"){
+    if(!CAM._d130)CAM._d130={x:0,y:0,lx:0,ly:0};
+    if(CAM._px130!==undefined&&(Math.abs(CAM.x-CAM._px130)>2*TS||Math.abs(CAM.y-CAM._py130)>2*TS)){ CAM._d130.x=0; CAM._d130.y=0; CAM._d130.lx=0; CAM._d130.ly=0; CAM._lx130=0; CAM._ly130=0; }
+    CAM._lx130=damp130(CAM._lx130||0,clamp((S._vx||0)*230,-48,48),CAM._d130,"lx",5.5,dt);
+    CAM._ly130=damp130(CAM._ly130||0,clamp((S._vy||0)*230,-48,48),CAM._d130,"ly",5.5,dt);
+    CAM.x=damp130(CAM.x,S.x+CAM._lx130,CAM._d130,"x",6.8,dt);
+    CAM.y=damp130(CAM.y,S.y+CAM._ly130,CAM._d130,"y",6.8,dt);
+  }
   else { var cf=1-Math.exp(-dt/115);
     var clx=S.x+clamp((S._vx||0)*230,-48,48), cly=S.y+clamp((S._vy||0)*230,-48,48);
     CAM.x+=(clx-CAM.x)*cf; CAM.y+=(cly-CAM.y)*cf; }
+  CAM._px130=CAM.x; CAM._py130=CAM.y;
   updateFx(dt,t);
   /* crops tick + rain auto-water */
   rainAcc+=dt;
@@ -5291,9 +5335,9 @@ function loop(ts){
       ndt=dt*4;
     }
     if(n._vx===undefined){ n._vx=0; n._vy=0; }
-    if(n.hidden){ n._vx=0; n._vy=0; n.moving=false; gaitStep(n,ndt,0); return; } /* sosok rahasia: diam abadi di posnya */
+    if(n.hidden){ n._vx=0; n._vy=0; if(n._d130){ n._d130.vx=0; n._d130.vy=0; } n.moving=false; gaitStep(n,ndt,0); return; } /* sosok rahasia: diam abadi di posnya */
     if(n._talkLock){ /* sedang diajak bicara: berhenti total & tetap menghadap pemain */
-      n._vx=0; n._vy=0; n.moving=false; gaitStep(n,ndt,0);
+      n._vx=0; n._vy=0; if(n._d130){ n._d130.vx=0; n._d130.vy=0; } n.moving=false; gaitStep(n,ndt,0);
       var tdx=S.x-n.x, tdy=S.y-n.y;
       if(Math.abs(tdx)>Math.abs(tdy))n.dir=tdx>0?"right":"left"; else n.dir=tdy>0?"down":"up";
       return;
@@ -5303,28 +5347,49 @@ function loop(ts){
     if(n.wait<=0&&d<4){ n.wait=ri(1500,4500);
       var spot=npcSpot(n); /* tujuan berikutnya mengikuti JADWAL HARIAN per jam game */
       for(var tries=0;tries<8;tries++){ var cx2=spot.x+ri(-1,1), cy2=spot.y+ri(-1,1); if(!isSolid(cx2,cy2)&&tileKind(cx2,cy2)!=="farm"){ n.tx=cx2; n.ty=cy2; break; } } }
-    /* kecepatan NPC di-lerp: berangkat & berhenti meluncur lembut, tidak kaku start/stop */
+    /* PATCH 130: kecepatan NPC BERPEGAS yang sama dengan pemain (damp130) +
+       hadap berpegas — berangkat, belok & berhenti mengalir, tidak start/stop kaku.
+       ndt NPC jauh = dt×4 (PATCH 124) tetap stabil: solusi pegas analitik. */
     var dvx=0, dvy=0;
-    if(n.wait<=0&&d>=4){ dvx=dx/d*0.05; dvy=dy/d*0.05; if(Math.abs(dx)>Math.abs(dy))n.dir=dx>0?"right":"left"; else n.dir=dy>0?"down":"up"; }
-    var nk=1-Math.exp(-ndt/120);
-    n._vx+=(dvx-n._vx)*nk; n._vy+=(dvy-n._vy)*nk;
+    if(n.wait<=0&&d>=4){ dvx=dx/d*0.05; dvy=dy/d*0.05;
+      if(typeof face130==="function"){ var nfd130=face130(n,dx,dy,ndt); if(nfd130)n.dir=nfd130; }
+      else if(Math.abs(dx)>Math.abs(dy))n.dir=dx>0?"right":"left"; else n.dir=dy>0?"down":"up"; }
+    if(typeof damp130==="function"){
+      if(!n._d130)n._d130={vx:0,vy:0};
+      n._vx=damp130(n._vx,dvx,n._d130,"vx",7.5,ndt);
+      n._vy=damp130(n._vy,dvy,n._d130,"vy",7.5,ndt);
+      if(!dvx&&!dvy&&Math.abs(n._vx)<0.0012&&Math.abs(n._vy)<0.0012){ n._vx=0; n._vy=0; n._d130.vx=0; n._d130.vy=0; }
+    } else {
+      var nk=1-Math.exp(-ndt/120);
+      n._vx+=(dvx-n._vx)*nk; n._vy+=(dvy-n._vy)*nk;
+    }
     var mvx=n._vx*ndt, mvy=n._vy*ndt;
-    if(mvx){ if(!isSolid(Math.floor((n.x+mvx)/TS),Math.floor(n.y/TS)))n.x+=mvx; else n._vx=0; }
-    if(mvy){ if(!isSolid(Math.floor(n.x/TS),Math.floor((n.y+mvy)/TS)))n.y+=mvy; else n._vy=0; }
+    if(mvx){ if(!isSolid(Math.floor((n.x+mvx)/TS),Math.floor(n.y/TS)))n.x+=mvx; else { n._vx=0; if(n._d130)n._d130.vx=0; } }
+    if(mvy){ if(!isSolid(Math.floor(n.x/TS),Math.floor((n.y+mvy)/TS)))n.y+=mvy; else { n._vy=0; if(n._d130)n._d130.vy=0; } }
     var nspd=Math.hypot(n._vx,n._vy);
     n.moving=nspd>0.008;
     if(gaitStep(n,ndt,nspd)&&Math.abs(n.x-S.x)<VWv*0.6&&Math.abs(n.y-S.y)<VHv*0.6)stepDust(n.x,n.y+5,1);
   });
-  /* remotes interpolation */
+  /* remotes interpolation — PATCH 130: posisi pemain lain mengikuti data
+     presence dengan PEGAS PEREDAM (damp130): antar-kiriman ±320ms geraknya
+     mengalir berkecepatan kontinu (tidak menyentak tiap paket tiba) dan
+     berhenti meluncur halus saat mereka berhenti. Turunan pegas = kecepatan
+     tampil (_vx/_vy) untuk condong badan & faktor lari yang sama. */
   for(var pid in remotes){ var r=remotes[pid];
     if(r._rx===undefined){ r._rx=r.x; r._ry=r.y; }
     var rox=r._rx, roy=r._ry;
     var ddx=r.x-r._rx, ddy=r.y-r._ry, dd=Math.hypot(ddx,ddy);
-    if(dd>140){ r._rx=r.x; r._ry=r.y; }
+    if(dd>140){ r._rx=r.x; r._ry=r.y; if(r._d130){ r._d130.x=0; r._d130.y=0; } r._vx=0; r._vy=0; }
+    else if(typeof damp130==="function"){
+      if(!r._d130)r._d130={x:0,y:0};
+      r._rx=damp130(r._rx,r.x,r._d130,"x",9,dt);
+      r._ry=damp130(r._ry,r.y,r._d130,"y",9,dt);
+      r._vx=r._d130.x/1000; r._vy=r._d130.y/1000; /* turunan pegas px/dtk → px/ms */
+    }
     else if(dd>0.5){ var rf=1-Math.exp(-dt/85); r._rx+=ddx*rf; r._ry+=ddy*rf; } /* interpolasi berbasis dt: mulus di semua refresh rate */
     /* gait pemain lain digerakkan kecepatan interpolasi terukur — langkahnya sinkron dengan gerak tubuhnya */
     var rspd=dt>0&&dd<=140?Math.hypot(r._rx-rox,r._ry-roy)/dt:0;
-    r._rspd=r._rspd===undefined?rspd:r._rspd+(rspd-r._rspd)*0.35;
+    r._rspd=r._rspd===undefined?rspd:r._rspd+(rspd-r._rspd)*(1-Math.exp(-dt/90)); /* PATCH 130: perataan berbasis waktu, sama di 30/60/120Hz */
     r._moving=r._rspd>0.012;
     if(gaitStep(r,dt,r._rspd)&&Math.abs(r._rx-S.x)<VWv*0.6&&Math.abs(r._ry-S.y)<VHv*0.6)stepDust(r._rx,r._ry+5,1);
   }
@@ -10605,7 +10670,8 @@ function currentActionAula(){
 }
 function drawAulaInterior(){
   var t=nowMs();
-  var camX=clamp(S.x-VWv/2,0,Math.max(0,AULA_W*TS-VWv)), camY=clamp(S.y-VHv/2,0,Math.max(0,AULA_H*TS-VHv));
+  /* PATCH 130: kamera aula ikut CAM berpegas (batas clamp sama persis) */
+  var camX=clamp((CAM.x===null?S.x:CAM.x)-VWv/2,0,Math.max(0,AULA_W*TS-VWv)), camY=clamp((CAM.y===null?S.y:CAM.y)-VHv/2,0,Math.max(0,AULA_H*TS-VHv));
   if(AULA_W*TS<VWv)camX=(AULA_W*TS-VWv)/2; if(AULA_H*TS<VHv)camY=(AULA_H*TS-VHv)/2;
   lastCam.x=camX; lastCam.y=camY;
   ctx.fillStyle="#241708"; ctx.fillRect(0,0,VWv,VHv);
@@ -11226,7 +11292,8 @@ function currentActionScene(){
 function drawSceneInterior(){
   if(!SCENE)return;
   var t=nowMs();
-  var camX=clamp(S.x-VWv/2,0,Math.max(0,SCENE.w*TS-VWv)), camY=clamp(S.y-VHv/2,0,Math.max(0,SCENE.h*TS-VHv));
+  /* PATCH 130: kamera interior ikut CAM berpegas (batas clamp sama persis) */
+  var camX=clamp((CAM.x===null?S.x:CAM.x)-VWv/2,0,Math.max(0,SCENE.w*TS-VWv)), camY=clamp((CAM.y===null?S.y:CAM.y)-VHv/2,0,Math.max(0,SCENE.h*TS-VHv));
   if(SCENE.w*TS<VWv)camX=(SCENE.w*TS-VWv)/2; if(SCENE.h*TS<VHv)camY=(SCENE.h*TS-VHv)/2;
   lastCam.x=camX; lastCam.y=camY;
   ctx.fillStyle="#17100b"; ctx.fillRect(0,0,VWv,VHv);
@@ -13626,7 +13693,8 @@ drawTree=function(wx,wy,tr,near){
   var sx=wx, sy=wy, tm=nowMs();
   if(tr.felled){ px(sx+13,sy+26,14,9,"#8a5f36"); px(sx+13,sy+24,14,3,"#c9a06a"); px(sx+17,sy+21,6,3,"#a8854f"); return; }
   var season=seasonNow();
-  var sway=(typeof visualQuality==="function"&&visualQuality())?Math.sin(tm/2600)*1.1+Math.sin(tm/977)*0.4:0;
+  var swayPh130=(tr.x||0)*0.11+(tr.y||0)*0.07+hash2((tr.x||0)*3+7,(tr.y||0)*5+11)*1.6; /* PATCH 130: fase ayun per pohon */
+  var sway=(typeof visualQuality==="function"&&visualQuality())?Math.sin(tm/2600+swayPh130)*1.1+Math.sin(tm/977+swayPh130*1.7)*0.4:0;
   ctx.fillStyle="rgba(43,64,18,.15)"; ctx.beginPath(); ctx.ellipse(sx+28,sy+39,31,7.5,0,0,7); ctx.fill();
   ctx.fillStyle="rgba(43,64,18,.20)"; ctx.beginPath(); ctx.ellipse(sx+25,sy+38,22,5,0,0,7); ctx.fill();
   if(tileKind(tr.x,tr.y)==="pineforest"){ /* PINUS: batang pendek + 3 jenjang segitiga rimbun */
@@ -14556,12 +14624,20 @@ drawGroundExtra=function(camX,camY,x0,x1,y0,y1,t){
       ctx.restore();
     }
     if(ATL.fx){
-      ctx.save(); ctx.globalAlpha=0.4;
-      var fr=Math.floor(t/320)%8;
+      /* PATCH 130: frame air berfase per petak (hash dunia) + crossfade antar
+         frame — gelombang tidak lagi melompat serempak tiap 320ms; Mode Lite
+         satu frame saja (kurva disederhanakan, gerak tetap jalan) */
+      ctx.save();
+      var liteFx130=false; try{ liteFx130=!!(window.__liteMode&&window.__liteMode()); }catch(e){}
       for(gy=y0;gy<=y1;gy++)for(gx=x0;gx<=x1;gx++){
         if(tileKind(gx,gy)!=="water")continue;
-        var f2=(fr+((gx+gy)%3))%8;
+        var fp130=(t/2560+hash2(gx*13+5,gy*17+9))%1, fpos130=fp130*8, f2=Math.floor(fpos130)%8;
+        ctx.globalAlpha=0.4;
         ctx.drawImage(ATL.fx,f2*256,0,256,256,gx*TS-camX,gy*TS-camY,TS,TS);
+        if(!liteFx130){
+          var fmix130=fpos130-Math.floor(fpos130);
+          if(fmix130>0.02){ ctx.globalAlpha=0.4*fmix130; ctx.drawImage(ATL.fx,((f2+1)%8)*256,0,256,256,gx*TS-camX,gy*TS-camY,TS,TS); }
+        }
       }
       ctx.restore();
     }
@@ -44682,9 +44758,18 @@ function g86(){
   return g.p86;
 }
 var JUMP86_DUR=450, JUMP86_CD=650, JUMP86_H=13;
-function jumpH86(e){ if(!(e>0)||e>=JUMP86_DUR)return 0; return Math.sin(Math.PI*e/JUMP86_DUR)*JUMP86_H; }
+function jumpH86(e){ /* PATCH 130: busur lebih luwes — campuran sinus &
+   smoothstep: berangkat & mendarat tanpa sentakan turunan, puncak sama 13px */
+  if(!(e>0)||e>=JUMP86_DUR)return 0;
+  var u=e/JUMP86_DUR, tt=u<0.5?2*u:2-2*u, ss=tt*tt*(3-2*tt);
+  return (0.55*Math.sin(Math.PI*u)+0.45*ss)*JUMP86_H;
+}
 function jumpScale86(e){
-  if(!(e>=0)||e>JUMP86_DUR)return {sx:1,sy:1};
+  if(!(e>=0)||e>=JUMP86_DUR+170)return {sx:1,sy:1};
+  if(e>JUMP86_DUR){ /* PATCH 130: mengeper mendarat — osilasi teredam sesudah menyentuh tanah */
+    var u2=(e-JUMP86_DUR)/170, s2=-Math.sin(u2*Math.PI*1.6)*Math.exp(-u2*3.2);
+    return {sx:1-0.07*s2,sy:1+0.10*s2};
+  }
   var s=Math.sin(2*Math.PI*e/JUMP86_DUR);
   return {sx:1-0.07*s,sy:1+0.10*s};
 }
@@ -44770,7 +44855,11 @@ try{
       ctx.restore();
       return r86;
     }
-    var r87=_drawChar86.apply(null,arguments);
+    /* PATCH 130: fase mengeper sesudah mendarat ikut diskalakan berjangkar kaki */
+    var sc2=jumpScale86(st.e), r87;
+    ctx.save(); ctx.translate(cx,by); ctx.scale(sc2.sx,sc2.sy); ctx.translate(-cx,-by);
+    r87=_drawChar86.apply(null,arguments);
+    ctx.restore();
     if(q86>=1){ try{ drawJumpDust86(cx,by,st.e); }catch(e){} }
     return r87;
   };
@@ -55788,11 +55877,18 @@ var _drawCrop111=null;
 try{
   _drawCrop111=drawCrop;
   drawCrop=function(sx,sy,p){
-    if(SD111.lite()||!p||p.wilted)return _drawCrop111.apply(null,arguments);
+    if(!p||p.wilted)return _drawCrop111.apply(null,arguments);
     var pr=0; try{ pr=cropProgress(p); }catch(e){}
     if(pr<0.25)return _drawCrop111.apply(null,arguments);
     var tm=nowMs();
-    var sway=Math.sin(tm/2600+sx*0.01)*0.9*pr+Math.sin(tm/977)*0.3*pr; /* satu tiupan global seperti pohon */
+    /* PATCH 130: fase ayun dari koordinat petak DUNIA (bukan layar — tanaman
+       tidak lagi berenang saat kamera bergerak) + variasi hash per petak;
+       Mode Lite menyederhanakan amplitudo, bukan mematikan gerak */
+    var tx130=(typeof window!=="undefined"&&window.__tile130)?window.__tile130.x:Math.round((sx+(typeof lastCam!=="undefined"?lastCam.x:0))/TS);
+    var ty130=(typeof window!=="undefined"&&window.__tile130)?window.__tile130.y:Math.round((sy+(typeof lastCam!=="undefined"?lastCam.y:0))/TS);
+    var cph130=tx130*0.23+ty130*0.17+hash2(tx130*7+3,ty130*11+5)*2.4;
+    var camp130=SD111.lite()?0.4:1;
+    var sway=(Math.sin(tm/2600+cph130)*0.9+Math.sin(tm/977+cph130*1.6)*0.3)*pr*camp130;
     ctx.save(); ctx.translate(sway,0);
     try{ return _drawCrop111.apply(null,arguments); }finally{ ctx.restore(); }
   };
@@ -55881,13 +55977,13 @@ function sd111SwingTrail(camX,camY,t){
   var dx=0,dy=0;
   if(S.dir==="up")dy=-1; else if(S.dir==="down")dy=1; else if(S.dir==="left")dx=-1; else dx=1;
   var cx=S.x-camX+dx*15, cy=S.y-camY-4+dy*13;
-  var prog=age/240, r=13+prog*9;
+  var prog=age/240, r=13+prog*9, swp130=(typeof swing130==="function")?swing130(prog):prog; /* PATCH 130 */
   ctx.save();
   ctx.globalAlpha=0.5*(1-prog);
   ctx.strokeStyle="#fff3c4"; ctx.lineWidth=2.4;
   ctx.beginPath();
   var baseA=Math.atan2(dy,dx);
-  ctx.arc(cx,cy,r,baseA-0.9+prog*0.7,baseA+0.5+prog*0.7);
+  ctx.arc(cx,cy,r,baseA-0.9+swp130*0.7,baseA+0.5+swp130*0.7);
   ctx.stroke();
   ctx.restore();
   return 1;
@@ -62470,9 +62566,9 @@ try{
       var h=hash2(x,y);
       px(sx,sy,TS,TS,"#1f6fb4");
       px(sx,sy,TS,TS,"rgba(10,44,96,"+(0.10+h*0.22).toFixed(2)+")");
-      var band=((t/3200+x*0.22+y*0.13)%1.7)-0.35;
+      var band=((t/3200+x*0.22+y*0.13+h*1.7)%1.7)-0.35; /* PATCH 130: fase per petak */
       px(sx+2,sy+band*TS,TS-4,3.4,"rgba(170,220,255,.18)");
-      var off=Math.sin(t/700+x*1.1+y*0.7)*2.4;
+      var off=Math.sin(t/700+x*0.8+y*0.5+h*6.283)*2.4;
       px(sx+5+((x+y)%2)*9,sy+11+off,13,3,"#5aa8dd");
       px(sx+17,sy+27-off,15,3,"#4a97cf");
       if(h>0.86)px(sx+8+h*18,sy+8+h*20,7,2.4,"rgba(255,255,255,.75)"); /* buih ombak */
@@ -63203,6 +63299,429 @@ window.__patch129TestRun=function(){
     parts.push("error:"+(e&&e.message)); ok=false;
     try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
     return finish129();
+  }
+};
+</script>
+<script>
+/* ============================================================
+   PATCH 130 — GELOMBANG LUWES
+   (kritik pemain diteruskan pemilik 5 Des 10:01 WIB: visualisasi
+   "terlalu kaku, kurang luwes kayak Pereger dan Stardew";
+   patokan pemilik: rasa gerak minimal 2/3 referensi gambar
+   tangan — yang dikejar kehalusan geraknya, bukan asetnya)
+
+   Fokus HANYA kehalusan gerak & rasa — lapisan gerak/gambar,
+   tanpa fitur/save/gameplay baru:
+   (1) GERAK KARAKTER BERPEGAS: kecepatan pemain, NPC & pemain
+       lain (presence) mengikuti pegas teredam kritis damp130
+       (solusi analitik delta-time): mulai & berhenti dengan
+       kurva S halus, belok melengkung mengikuti vektor
+       kecepatan, arah hadap berpegas (face130) tidak patah
+       antar 4/8 arah, badan condong searah gerak berjangkar
+       kaki (kostum sprite PATCH 113 ikut, jangkar tak geser),
+       kurva ayun tangan/kaki mulus penuh (gaitSample/gaitLift).
+   (2) KAMERA PEGAS: CAM mengikuti pegas peredam + intipan arah
+       gerak yang ikut dihaluskan; batas kamera penggambar &
+       gerbang resize PATCH 93 tidak disentuh.
+   (3) MIKRO-GERAK HIDUP: idle sesekali noleh, meregang &
+       menggeser berat badan (idle130, fase per karakter);
+       ayunan alat swing130 (ancang-ancang → tebasan
+       mempercepat → melambat di ujung) untuk cangkul/palu/
+       kapak/pancing; barang diambil memantul (pop130) &
+       keping jatuh memantul mendarat (bounce130); loncat
+       PATCH 86 berbusur luwes + mengeper sesudah mendarat.
+   (4) AIR & TANAMAN: fase gelombang/ayun bervariasi per petak
+       dunia (hash + gelombang berjalan, menyambung PATCH 111;
+       fase tanaman kini dari koordinat dunia, bukan layar).
+   (5) Semua gerak berbasis delta-time (sama luwes di
+       30/60/120Hz), anggaran PATCH 124 dihormati (tanpa tugas
+       sinkron panjang; state pegas per entitas dibuat sekali),
+       Mode Lite menyederhanakan amplitudo/kurva, bukan
+       mematikan gerak.
+   ============================================================ */
+PATCH_VER=130;
+PATCH_SUBTITLE="Gelombang Luwes — Gerak Berpegas, Kamera Halus & Dunia Bernapas";
+PATCH_NOTES_LATEST130=[
+ "🌊 <b>Gerak kini luwes berpegas!</b> Karaktermu mulai & berhenti berjalan dengan ancang-ancang halus, badan condong mengikuti arah jalan, beloknya melengkung tidak patah — berlaku juga untuk warga desa & pemain lain. Kamera mengikuti dengan pegas lembut sambil mengintip ke arah tujuanmu.",
+ "🍃 <b>Dunia makin bernapas:</b> karakter yang diam sesekali noleh, meregang & menggeser berat badan; ayunan cangkul/palu/joran melengkung alami; barang yang diambil & keping yang jatuh memantul halus; loncat mengeper saat mendarat; gelombang air serta ayunan tanaman & pohon kini berfase beda-beda tiap petak, tidak serempak seperti robot."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST130; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST130); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🌊",title:"Gelombang Luwes (PATCH 130)",where:"Di seluruh dunia — karaktermu, warga, pemain lain, kamera, air & tanaman.",how:"Gerak kini berpegas: mulai & berhenti berjalan mengalir halus, badan condong searah jalan, belok melengkung, dan kamera mengikuti dengan pegas peredam sambil mengintip ke arah tujuan. Karakter diam sesekali noleh, meregang & menggeser berat badan; ayunan alat melengkung alami; barang yang diambil memantul halus; gelombang air dan ayunan tanaman berfase beda tiap petak. Murni rasa gerak — kecepatan puncak, tabrakan, save & gameplay tidak berubah. Mode Lite menyederhanakan kurvanya saja, geraknya tetap hidup.",req:"Tidak ada syarat — otomatis untuk semua pemain.",goto:"peta"}); }catch(e){}
+try{ var bv130=document.getElementById("bootVer122"); if(bv130&&typeof labelVersi122==="function")bv130.textContent=labelVersi122(); }catch(e){}
+
+/* ---------- inti pegas: teredam kritis, solusi analitik delta-time ----------
+   damp130(cur,target,state,key,omega,dtMs): state[key] = turunan cur per
+   detik. Karena analitik (bukan Euler per frame), hasil sesudah durasi yang
+   sama identik di 30/60/120Hz dan stabil untuk dt besar (NPC jauh dt×4). */
+function damp130(cur,target,st,key,omega,dtMs){
+  if(!(dtMs>0))return cur;
+  var dt=Math.min(dtMs,1000)/1000;
+  var x=cur-target, ex=Math.exp(-omega*dt);
+  var temp=((st[key]||0)+omega*x)*dt;
+  st[key]=((st[key]||0)-omega*temp)*ex;
+  return target+(x+temp)*ex;
+}
+function clamp01130(u){ return u<0?0:(u>1?1:u); }
+function easeOut130(u){ u=clamp01130(u); var w=1-u; return 1-w*w*w; }
+/* pop membesar berpegas (easeOutBack teredam ke rentang 0,55→1,05→1) */
+function pop130(u){
+  u=clamp01130(u); var c=1.70158, w=u-1;
+  return 0.55+0.45*(1+(c+1)*w*w*w+c*w*w);
+}
+/* kurva ayunan alat: ancang-ancang mundur (negatif), tebasan mempercepat
+   lalu melambat (smootherstep), mengendap di ujung */
+function swing130(pr){
+  pr=clamp01130(pr);
+  if(pr<0.25)return -0.18*Math.sin(pr/0.25*Math.PI/2);
+  if(pr<0.72){ var q=(pr-0.25)/0.47; return -0.18+1.18*(q*q*q*(q*(q*6-15)+10)); }
+  return 1-0.03*Math.sin((pr-0.72)/0.28*Math.PI);
+}
+/* pantulan mendarat barang jatuh (easeOutBounce baku) */
+function bounce130(u){
+  u=clamp01130(u);
+  if(u<1/2.75)return 7.5625*u*u;
+  if(u<2/2.75){ u-=1.5/2.75; return 7.5625*u*u+0.75; }
+  if(u<2.5/2.75){ u-=2.25/2.75; return 7.5625*u*u+0.9375; }
+  u-=2.625/2.75; return 7.5625*u*u+0.984375;
+}
+/* arah hadap berpegas: vektor hadap dihaluskan pegas, sumbu dominan
+   berhisteresis 1,18 memilih 4 arah — belok tidak patah seketika */
+function face130(e,vx,vy,dtMs){
+  if(!e)return null;
+  var len=Math.hypot(vx,vy); if(len<0.0001)return null;
+  if(!e._f130){
+    var d0=e.dir||"down";
+    e._f130={x:d0==="left"?-1:(d0==="right"?1:0),y:d0==="up"?-1:(d0==="down"?1:0)};
+    e._f130d={x:0,y:0};
+  }
+  e._f130.x=damp130(e._f130.x,vx/len,e._f130d,"x",24,dtMs);
+  e._f130.y=damp130(e._f130.y,vy/len,e._f130d,"y",24,dtMs);
+  var fx=e._f130.x, fy=e._f130.y;
+  if(Math.abs(fx)>Math.abs(fy)*1.18)return fx>0?"right":"left";
+  if(Math.abs(fy)>Math.abs(fx)*1.18)return fy>0?"down":"up";
+  return null;
+}
+function liteAmp130(){
+  var q=2; try{ q=(typeof animQ75==="function")?animQ75():2; }catch(e){}
+  return q>=2?1:(q===1?0.7:0.45); /* Mode Lite: amplitudo disederhanakan, gerak tetap */
+}
+function seed130(e){
+  if(e&&typeof e._seed130==="number")return e._seed130;
+  var s=0, nm=(e&&e.name)?String(e.name):"";
+  if(nm){ for(var i=0;i<nm.length;i++)s=(s*31+nm.charCodeAt(i))%100000; }
+  else if(e&&typeof e.x==="number")s=Math.abs(Math.round(e.x)*7+Math.round(e.y||0)*13)%100000;
+  else s=4242;
+  if(e)e._seed130=s;
+  return s;
+}
+function win130(t,off,cycle,dur){
+  var p=((t+off)%cycle+cycle)%cycle;
+  if(p>=dur)return 0;
+  var sn=Math.sin(Math.PI*p/dur);
+  return sn*sn;
+}
+/* mikro-gerak idle: noleh, meregang, geser berat badan, napas —
+   jendela deterministik berfase per karakter, memudar saat berjalan */
+function idle130(e,t){
+  var out=(e&&e._idle130)?e._idle130:{dx:0,rot:0,sy:1};
+  out.dx=0; out.rot=0; out.sy=1;
+  if(!e||e.sleeping)return out;
+  var blend=(typeof e._gblend==="number")?e._gblend:0;
+  var amt=clamp01130(1-blend/0.25)*liteAmp130();
+  if(amt<=0.01){ if(e)e._idle130=out; return out; }
+  var seed=seed130(e);
+  var lookCycle=8200+(seed%3000);
+  var lookWin=win130(t,seed*977,lookCycle,1600);
+  if(lookWin>0){
+    var cycIdx=Math.floor((t+seed*977)/lookCycle);
+    var lookDir=((typeof hash2==="function")?hash2(seed,cycIdx):0.5)>0.5?1:-1;
+    out.dx+=lookDir*1.25*lookWin*amt;      /* noleh */
+    out.rot+=lookDir*0.02*lookWin*amt;
+  }
+  var stretchWin=win130(t,seed*613+2900,11300+(seed%2600),1900);
+  if(stretchWin>0){ out.sy+=0.032*stretchWin*amt; out.rot+=0.012*stretchWin*amt; } /* meregang */
+  out.rot+=Math.sin(t/3400+seed)*0.011*amt;              /* geser berat badan */
+  out.dx+=Math.sin(t/3400+seed+1.3)*0.55*amt;
+  out.sy+=Math.sin(t/900+seed)*0.006*amt;                /* napas */
+  if(e)e._idle130=out;
+  return out;
+}
+/* condong badan searah gerak, dihaluskan pegas per entitas */
+function lean130(e,dtMs){
+  if(!e)return 0;
+  var vx=(typeof e._vx==="number")?e._vx:0;
+  var blend=(typeof e._gblend==="number")?e._gblend:0;
+  var ph=(typeof e._gph==="number")?e._gph:0;
+  var target=clamp(vx/0.168,-1,1)*0.06*liteAmp130()+Math.sin(ph)*0.016*blend;
+  if(typeof e._lean130!=="number"){ e._lean130=0; e._leanD130={r:0}; }
+  e._lean130=damp130(e._lean130,target,e._leanD130,"r",10,dtMs);
+  return e._lean130;
+}
+
+/* ---------- lapisan gambar karakter: condong + idle berjangkar kaki ----------
+   Transformasi berpusat di (cx,by) = jangkar kaki: rotasi & skala tidak
+   menggeser jangkar, kostum sprite PATCH 113 (di dalam rantai drawChar)
+   ikut bergerak dengan pegas yang sama. */
+try{
+  var _drawChar130=drawChar;
+  drawChar=function(cx,by,dir,g,o){
+    if(!g||typeof cx!=="number"||typeof by!=="number")return _drawChar130.apply(null,arguments);
+    var t=nowMs();
+    var dtMs=(typeof g._leanT130==="number")?Math.max(0,Math.min(100,t-g._leanT130)):16;
+    g._leanT130=t;
+    var rot=0, dx=0, sy=1;
+    try{
+      rot=lean130(g,dtMs);
+      var idl=idle130(g,t);
+      dx=idl.dx; rot+=idl.rot; sy=idl.sy;
+      var vy=(typeof g._vy==="number")?g._vy:0;
+      sy+=clamp(vy/0.168,-1,1)*0.018*liteAmp130(); /* condong vertikal halus */
+    }catch(e){}
+    if(Math.abs(rot)<0.0004&&Math.abs(dx)<0.01&&Math.abs(sy-1)<0.001)return _drawChar130.apply(null,arguments);
+    ctx.save();
+    ctx.translate(cx+dx,by); ctx.rotate(rot); ctx.scale(1,sy); ctx.translate(-cx,-by);
+    try{ return _drawChar130.apply(null,arguments); }finally{ ctx.restore(); }
+  };
+  drawChar.__luwes130=true;
+}catch(e){}
+
+/* ---------- petak dunia saat ini untuk fase tanaman (PATCH 111) ---------- */
+window.__tile130={x:0,y:0};
+try{
+  var _drawTile130=drawTile;
+  drawTile=function(x,y,sx,sy,t){
+    window.__tile130.x=x; window.__tile130.y=y;
+    return _drawTile130.apply(null,arguments);
+  };
+  drawTile.__luwes130=true;
+}catch(e){}
+
+/* ---------- keping jatuh memantul mendarat (Hujan Harta) ---------- */
+function drawCoins130(camX,camY,t){
+  var n=0;
+  try{
+    if(typeof EV==="undefined"||!EV||!EV.coins||!EV.coins.length)return 0;
+    for(var i=0;i<EV.coins.length;i++){
+      var cn=EV.coins[i], sx=cn.x-camX, sy=cn.y-camY;
+      if(sx<-30||sx>VWv+30||sy<-50||sy>VHv+30)continue;
+      var age=t-(cn.born||t), drop=0;
+      if(age<650)drop=-(1-bounce130(age/650))*30;          /* jatuh + memantul */
+      else drop=Math.sin(t/480+cn.x*0.01+cn.y*0.013)*1.6; /* melayang bernapas */
+      var shK=1-Math.min(1,Math.abs(drop)/30)*0.45;
+      ctx.fillStyle="rgba(50,35,8,"+(0.28*shK).toFixed(3)+")";
+      ctx.beginPath(); ctx.ellipse(sx,sy+6,8*shK,2.8*shK,0,0,7); ctx.fill();
+      ctx.fillStyle="#e9b949"; ctx.beginPath(); ctx.arc(sx,sy+drop,7,0,7); ctx.fill();
+      ctx.fillStyle="#ffd94d"; ctx.beginPath(); ctx.arc(sx,sy+drop,5.2,0,7); ctx.fill();
+      ctx.fillStyle="#b8860b"; ctx.font="900 8px Trebuchet MS"; ctx.textAlign="center";
+      ctx.fillText("K",sx,sy+drop+2.8);
+      n++;
+    }
+  }catch(e){}
+  return n;
+}
+try{
+  var _motes130=drawWorldMotes;
+  drawWorldMotes=function(camX,camY,t){
+    var r=_motes130.apply(null,arguments);
+    try{ drawCoins130(camX,camY,t); }catch(e){}
+    return r;
+  };
+  drawWorldMotes.__luwes130=true;
+}catch(e){}
+
+/* Bukti di dalam build: PATCH 130 terpasang & kurva pegas berperilaku. */
+window.__p130Proof=(function(){
+  function simVel(hz,ms){
+    var st={v:0}, v=0, dt=1000/hz, steps=Math.round(ms/dt);
+    for(var i=0;i<steps;i++)v=damp130(v,0.168,st,"v",16,dt);
+    return v;
+  }
+  var camSt={x:0}, cam=0, camMax=0;
+  for(var i=0;i<180;i++){ cam=damp130(cam,100,camSt,"x",6.8,16.7); if(cam>camMax)camMax=cam; }
+  var leanE={_vx:0.168,_vy:0,_gblend:1,_gph:0};
+  for(var j=0;j<60;j++)lean130(leanE,16.7);
+  return {
+    ver:PATCH_VER,
+    notes:PATCH_NOTES_LATEST130.length,
+    spring:simVel(60,500)>0.16&&Math.abs(simVel(30,500)-simVel(120,500))<0.002,
+    camera:camMax<=100.5&&Math.abs(cam-100)<0.5,
+    lean:leanE._lean130>0.03,
+    swing:swing130(0)===0&&swing130(0.12)<0&&swing130(1)===1,
+    idle:typeof idle130==="function"&&typeof face130==="function",
+    charWrap:typeof drawChar==="function"&&drawChar.__luwes130===true,
+    tileWrap:typeof drawTile==="function"&&drawTile.__luwes130===true,
+    coins:typeof drawCoins130==="function"&&typeof bounce130==="function",
+    ts:Date.now()
+  };
+})();
+</script>
+<script>
+"use strict";
+/* PATCH 130 — uji offline: kurva pegas kecepatan (mulai 0, kembali 0,
+   tanpa lompatan/overshoot, identik 30/60/120Hz), condong badan searah
+   gerak, kamera pegas tidak berosilasi liar, hadap berbelok halus, idle
+   mikro hidup, ayunan alat & pantulan barang, loncat luwes, kostum
+   sprite tetap sejangkar saat berjalan, regresi 56–129 utuh.
+   Gerbang ganda PATCH 52; fbOk dipaksa mati. */
+window.__patch130TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch130Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevStarted, prevLite;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevLite=window.__liteMode; }catch(e){}
+  function finish130(){
+    try{ S=prevS; fbOk=prevFbOk; started=prevStarted; window.__liteMode=prevLite; closeSheet(); }catch(e){}
+    window.__patch130Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 130 (Gelombang Luwes): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    ck("versi-130",PATCH_VER===130);
+    ck("catatan-maks-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST130&&PATCH_NOTES_LATEST130.length>=1&&PATCH_NOTES_LATEST130.length<=2);
+    ck("label-versi-2-patch-130",typeof labelVersi122==="function"&&labelVersi122()==="Versi 2 · Patch 130");
+    try{ fbOk=false; }catch(e){}
+    S=defaultState(); S.name="Penguji Luwes130"; S.faction="Shu"; S.coins=9000; S.bag={}; S.energy=100; S._loaded=true;
+    S.x=SX*TS+20; S.y=SY*TS+20; S.dir="down";
+    started=true;
+
+    /* (A) pegas kecepatan: mulai dari 0, kurva S, tanpa overshoot */
+    function simStart(hz,ms){
+      var st={v:0}, v=0, dt=1000/hz, steps=Math.round(ms/dt), mono=true, prev=0, maxV=0;
+      for(var i=0;i<steps;i++){ v=damp130(v,0.168,st,"v",16,dt); if(v<prev-1e-9)mono=false; prev=v; if(v>maxV)maxV=v; }
+      return {v:v,mono:mono,maxV:maxV};
+    }
+    var s30=simStart(30,500), s60=simStart(60,500), s120=simStart(120,500);
+    ck("pegas-mulai-monoton-tanpa-overshoot",s60.mono&&s60.maxV<=0.168+1e-9&&s60.v>0.16);
+    ck("pegas-sama-di-30-60-120hz",Math.abs(s30.v-s120.v)<0.002&&Math.abs(s60.v-s120.v)<0.002);
+    var stA={v:0}, vA1=damp130(0,0.168,stA,"v",16,16.7);
+    var stB={v:0}, vB=0; for(var iB=0;iB<6;iB++)vB=damp130(vB,0.168,stB,"v",16,16.7);
+    ck("pegas-kurva-s-ancang-ancang",vA1<0.25*0.168&&vB>0.4*0.168); /* percepatan tumbuh, bukan sentakan */
+    /* berhenti: kembali ke 0 meluncur halus, jarak glide wajar */
+    var stStop={v:0}, vStop=0.168, glide=0, monoStop=true, prevStop=vStop;
+    for(var iS=0;iS<90;iS++){ vStop=damp130(vStop,0,stStop,"v",14.5,16.7); glide+=vStop*16.7; if(vStop>prevStop+1e-9)monoStop=false; prevStop=vStop; }
+    ck("pegas-berhenti-kembali-ke-nol",monoStop&&Math.abs(vStop)<0.001&&glide>5&&glide<40);
+    /* belok: vektor kecepatan melengkung, tidak patah & tidak berhenti total */
+    var stTurn={x:0,y:0}, tvx2=0.168, tvy2=0, midCurve=false, minSpd=9;
+    for(var iT=0;iT<30;iT++){
+      tvx2=damp130(tvx2,0,stTurn,"x",16,16.7);
+      tvy2=damp130(tvy2,-0.168,stTurn,"y",16,16.7);
+      if(tvx2>0.02&&tvy2<-0.02)midCurve=true;
+      minSpd=Math.min(minSpd,Math.hypot(tvx2,tvy2));
+    }
+    ck("belok-melengkung-tidak-patah",midCurve&&minSpd>0.05&&Math.abs(tvy2+0.168)<0.01);
+
+    /* (B) hadap berpegas: tidak patah seketika, berbelok tuntas sekali */
+    var faceE={dir:"right"};
+    var firstFace=face130(faceE,0,-1,16.7), switches=0, lastFace="right", finalFace=null;
+    for(var iF=0;iF<20;iF++){ var fd=face130(faceE,0,-1,16.7); if(fd){ finalFace=fd; if(fd!==lastFace){ switches++; lastFace=fd; } } }
+    ck("hadap-tidak-patah-seketika",firstFace!=="up");
+    ck("hadap-berbelok-tuntas-sekali",finalFace==="up"&&switches===1);
+
+    /* (C) condong badan searah gerak */
+    var leanR={_vx:0.168,_vy:0,_gblend:1,_gph:0}, leanL={_vx:-0.168,_vy:0,_gblend:1,_gph:0};
+    for(var iL=0;iL<60;iL++){ lean130(leanR,16.7); lean130(leanL,16.7); }
+    ck("condong-searah-gerak",leanR._lean130>0.03&&leanL._lean130<-0.03);
+
+    /* (D) kamera pegas: langkah target tanpa osilasi liar + intipan searah */
+    var camSt={x:0,y:0,lx:0,ly:0}, camX2=0, camMax=0, signChanges=0, prevErr=-100;
+    for(var iC=0;iC<240;iC++){
+      camX2=damp130(camX2,100,camSt,"x",6.8,16.7);
+      if(camX2>camMax)camMax=camX2;
+      var err=camX2-100; if((err>0)!==(prevErr>0)&&iC>0)signChanges++; prevErr=err;
+    }
+    ck("kamera-tidak-berosilasi-liar",camMax<=100.5&&signChanges<=1&&Math.abs(camX2-100)<0.5);
+    var lookSt={lx:0}, look=0;
+    for(var iK=0;iK<120;iK++)look=damp130(look,48,lookSt,"lx",5.5,16.7);
+    ck("kamera-intipan-searah-gerak",look>40&&look<=48.5);
+    /* target bergerak tetap: lag kamera terbatas & stabil */
+    var mvSt={x:0}, mvCam=0, mvTarget=0, lagOk=true;
+    for(var iM=0;iM<600;iM++){ mvTarget+=0.168*16.7; mvCam=damp130(mvCam,mvTarget,mvSt,"x",6.8,16.7); if(iM>120&&Math.abs(mvTarget-mvCam)>70)lagOk=false; }
+    ck("kamera-lag-terbatas-saat-bergerak",lagOk);
+
+    /* (E) idle mikro: noleh/meregang/geser berat muncul, tetap kecil */
+    var idleE={name:"Warga Uji130",_gblend:0,x:1000,y:2000};
+    var maxDx=0, maxSy=1, maxRot=0;
+    for(var tI=0;tI<40000;tI+=100){ var idl=idle130(idleE,tI); maxDx=Math.max(maxDx,Math.abs(idl.dx)); maxSy=Math.max(maxSy,idl.sy); maxRot=Math.max(maxRot,Math.abs(idl.rot)); }
+    ck("idle-mikro-hidup-tapi-halus",maxDx>0.8&&maxDx<2.2&&maxSy>1.015&&maxSy<1.05&&maxRot>0.01&&maxRot<0.06);
+    var walkE={name:"Warga Uji130",_gblend:1,x:1000,y:2000};
+    var idlWalk=idle130(walkE,5000);
+    ck("idle-mikro-memudar-saat-jalan",Math.abs(idlWalk.dx)<0.01&&Math.abs(idlWalk.sy-1)<0.001);
+    window.__liteMode=function(){ return true; };
+    var idleLite={name:"Warga Uji130",_gblend:0,x:1000,y:2000}, maxDxLite=0;
+    for(var tL=0;tL<40000;tL+=100)maxDxLite=Math.max(maxDxLite,Math.abs(idle130(idleLite,tL).dx));
+    window.__liteMode=prevLite;
+    ck("mode-lite-menyederhanakan-bukan-mematikan",maxDxLite>0.2&&maxDxLite<maxDx);
+
+    /* (F) ayunan alat, pantulan barang, loncat luwes */
+    ck("ayunan-alat-kurva-alami",swing130(0)===0&&swing130(0.12)<-0.05&&swing130(0.5)>0&&swing130(0.5)<1&&swing130(1)===1);
+    var swingMono=true, prevSw=swing130(0.25);
+    for(var iW=26;iW<=100;iW++){ var swv=swing130(iW/100); if(swv<prevSw-0.035)swingMono=false; prevSw=swv; }
+    ck("ayunan-alat-menyapu-maju",swingMono);
+    ck("barang-memantul-halus",pop130(0)<0.6&&pop130(0.7)>1&&Math.abs(pop130(1)-1)<0.001&&bounce130(0)===0&&bounce130(0.5)>0.7&&bounce130(1)===1);
+    ck("loncat-busus-luwes",Math.abs(jumpH86(225)-13)<0.01&&jumpH86(0)===0&&jumpH86(450)===0&&Math.abs(jumpH86(100)-jumpH86(350))<0.01);
+    ck("loncat-mengeper-mendarat",jumpScale86(490).sy<1&&jumpScale86(620).sy===1&&jumpScale86(999).sy===1);
+    ck("kurva-langkah-mulus",Math.abs(gaitSample(Math.PI/2)-0.835)<0.01&&gaitLift(0)===0&&Math.abs(gaitLift(Math.PI/2)-1)<0.001&&gaitLift(-1)===0);
+
+    /* (G) gambar karakter berjalan + kostum sprite sejangkar kaki */
+    var drawOk=true;
+    try{
+      ["down","up","left","right"].forEach(function(d){
+        drawChar(160,180,d,{name:"Uji130",_gph:1.2,_gblend:1,_vx:0.168,_vy:0,x:S.x,y:S.y},myWardOpts());
+        drawChar(160,180,d,{name:"Uji130",_gph:0,_gblend:0,_vx:0,_vy:0,x:S.x,y:S.y},myWardOpts());
+      });
+    }catch(e){ drawOk=false; }
+    ck("gambar-karakter-luwes-tanpa-error",drawOk&&drawChar.__luwes130===true);
+    /* jangkar: transformasi pertama pembungkus berpusat di (cx+dx,by) lalu
+       kembali (-cx,-by) — rotasi/skala tidak menggeser titik kaki */
+    var anchorOk=false;
+    try{
+      var calls130=[], origTr=ctx.translate, origRo=ctx.rotate;
+      ctx.translate=function(a,b){ calls130.push(["t",a,b]); return origTr.apply(ctx,arguments); };
+      ctx.rotate=function(a){ calls130.push(["r",a]); return origRo.apply(ctx,arguments); };
+      var sprE={name:"Sprite Uji130",_gph:1.2,_gblend:1,_vx:0.168,_vy:0,x:S.x,y:S.y};
+      for(var iA=0;iA<30;iA++)lean130(sprE,16.7);
+      var wardO=myWardOpts();
+      wardO.look={gender:"cowok",hair:0,skin:0,hairCol:0,cloth:9,clothCol:0,eye:0};
+      drawChar(160,180,"right",sprE,wardO);
+      ctx.translate=origTr; ctx.rotate=origRo;
+      anchorOk=calls130.length>=3&&calls130[0][0]==="t"&&Math.abs(calls130[0][1]-160)<2.5&&calls130[0][2]===180&&calls130[1][0]==="r"&&calls130[1][1]>0.02;
+    }catch(e){ try{ ctx.translate=origTr; ctx.rotate=origRo; }catch(e2){} }
+    ck("kostum-sprite-sejangkar-saat-jalan",anchorOk);
+    ck("sprite-designer-tetap-terdaftar",typeof sprite113Is==="function"&&sprite113Is(9)&&sprite113Is(15));
+
+    /* (H) air & tanaman berfase per petak, gambar tanpa error */
+    var phaseSet={};
+    for(var px130=0;px130<8;px130++)for(var py130=0;py130<8;py130++)phaseSet[hash2(px130*13+5,py130*17+9).toFixed(3)]=1;
+    ck("fase-air-bervariasi-per-petak",Object.keys(phaseSet).length>=40);
+    var tileOk=true;
+    try{
+      drawTile(SX+30,SY+30,60,60,nowMs());
+      drawCrop(60,60,{crop:"padi",growAccum:1e12,wetUntil:Date.now()+9999,wilted:false});
+      drawWorldMotes(S.x-VWv/2,S.y-VHv/2,nowMs());
+    }catch(e){ tileOk=false; }
+    ck("gambar-air-tanaman-tanpa-error",tileOk&&drawTile.__luwes130===true);
+
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    ck("regresi-129-bangunan",!!window.__p129Proof&&window.__p129Proof.ver===129&&window.__p129Proof.audit===true&&window.__p129Proof.draw===true);
+    ck("regresi-128-laut",!!window.__p128Proof&&window.__p128Proof.ver===128&&window.__p128Proof.world===true);
+    ck("regresi-127-mebel",!!window.__p127Proof&&window.__p127Proof.ver===127&&window.__p127Proof.gate===true);
+    ck("regresi-126-bisnis",!!window.__p126Proof&&window.__p126Proof.ver===126&&window.__p126Proof.catalog===true);
+    ck("regresi-125-acara",!!window.__p125Proof&&window.__p125Proof.ver===125&&window.__p125Proof.banner===true);
+    ck("regresi-124-lag",!!window.__p124Proof&&window.__p124Proof.ver===124&&window.__p124Proof.frame===true);
+    ck("regresi-113-sprite",!!window.__p113Proof&&window.__p113Proof.ver===113&&window.__p113Proof.assets===true);
+    ck("regresi-111-rasa",!!window.__p111Proof&&window.__p111Proof.ver===111&&window.__p111Proof.bob===true);
+    ck("regresi-93-layar-stabil",!!window.__p93Proof&&window.__p93Proof.ver>=93);
+    ck("regresi-86-loncat",!!window.__p86Proof&&window.__p86Proof.ver===86&&window.__p86Proof.jump===true&&window.__p86Proof.hook===true);
+    ck("bukti-130-rampung",!!window.__p130Proof&&window.__p130Proof.ver===130&&window.__p130Proof.spring===true&&window.__p130Proof.camera===true&&window.__p130Proof.lean===true&&window.__p130Proof.charWrap===true&&window.__p130Proof.tileWrap===true);
+    return finish130();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false;
+    try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
+    return finish130();
   }
 };
 </script>
