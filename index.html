@@ -69996,5 +69996,750 @@ window.__patch138TestRun=function(){
   }
 };
 </script>
+<script>
+/* ================= PATCH 139 — KASUS MISTERI DESA =================
+   Terinspirasi Mysteria (daftar inspirasi resmi pemilik 5 Des):
+   event detektif MINGGUAN untuk semua pemain.
+   (1) KASUS MINGGUAN deterministik dari epoch jam game bersama
+       (GAME_ANCHOR, jam dikoreksi server .info/serverTimeOffset —
+       pola yang sama dengan Perang Serikat 136 & Upeti 138):
+       pekan game yang sama = kasus, pelaku, tempat & petunjuk
+       yang SAMA untuk semua pemain; pekan berikutnya kasusnya
+       berganti. Ada 8 kasus buatan yang berputar; sesudah satu
+       putaran penuh pelakunya bergeser, jadi jawaban lama tidak
+       bisa dihafal. Tidak ada data kasus yang perlu disimpan di
+       server — semuanya diturunkan dari pekan.
+   (2) PENYELIDIKAN: 4 petunjuk per kasus — periksa 2 tempat
+       terkait di Desa Awal (tombol aksi kontekstual) dan tanya
+       2 NPC saksi (dialognya memberi petunjuk). Petunjuk tercatat
+       di panel kasus (panel 📜 Misi / papan kasus di plaza).
+       Tiap petunjuk menyebut ciri khas pelaku; daftar tersangka
+       menampilkan ciri tiap orang, jadi pelaku bisa disimpulkan.
+   (3) MENUDUH: minimal 2 petunjuk terkumpul, kesempatan 3×.
+       Benar pada kesempatan pertama = hadiah penuh + gelar
+       sementara "🔍 Detektif Desa" sepekan itu; salah =
+       kesempatan berkurang & hadiah mengecil (100% → 65% → 40%).
+       Kesempatan habis = kasus tertutup untukmu pekan itu.
+       TIDAK ADA hukuman lain. Kasus kedaluwarsa di akhir pekan
+       game dan jawabannya diumumkan di papan pengumuman panel
+       kasus (kasus pekan lalu selalu terbaca) + pengumuman desa
+       sekali per pekan (node kasus139/{pekan}/announced).
+   Progres per pemain di S.g100.kasus139 (ikut snapshot save
+   yang ada). Node RTDB baru kasus139 hanya untuk penanda
+   pengumuman global sekali — barisnya ditambahkan ke teks
+   Rules Database di Setelan. */
+PATCH_VER=139;
+PATCH_SUBTITLE="Kasus Misteri Desa — event detektif mingguan: kumpulkan petunjuk, tuduh pelakunya";
+var PATCH_NOTES_LATEST139=[
+ "🔍 <b>Kasus Misteri Desa tiba!</b> Tiap pekan game ada <b>satu kasus misteri</b> di Desa Awal — sama untuk semua pemain. Periksa <b>tempat-tempat terkait</b> dan tanya <b>NPC saksi</b> untuk mengumpulkan 4 petunjuk, lalu tuduh pelakunya dari daftar tersangka di panel 📜 Misi (atau papan kasus di plaza).",
+ "🏆 Tuduhan benar pada <b>kesempatan pertama</b> = hadiah penuh + gelar <b>🔍 Detektif Desa</b> sepekan itu. Salah tuduh tidak dihukum — kesempatanmu saja berkurang dan hadiahnya mengecil. Di akhir pekan kasusnya berganti dan <b>jawaban pekan lalu diumumkan</b> di papan pengumuman panel kasus."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST139; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST139); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🔍",title:"Kasus Misteri Desa (PATCH 139)",where:"Panel 📜 Misi → seksi 🔍 Kasus Misteri Desa · papan kasus di selatan plaza Desa Awal · tempat & saksi tersebar di Desa Awal.",how:"Tiap pekan game (7 hari game, sama untuk semua pemain) muncul satu kasus misteri desa — ada 8 kasus yang berputar dan pelakunya bergeser tiap putaran. Kumpulkan 4 PETUNJUK: periksa 2 tempat terkait (dekati titiknya, tombol aksi berubah jadi 🔍 Periksa) dan tanya 2 NPC saksi (bicara seperti biasa, dialognya memberi petunjuk). Semua petunjuk tercatat di panel kasus dan menyebut ciri khas pelaku — cocokkan dengan ciri tiap tersangka. MENUDUH butuh minimal 2 petunjuk dan kesempatanmu 3×: benar pada kesempatan pertama = hadiah penuh (koin+EXP) dan gelar sementara 🔍 Detektif Desa sepekan itu; kesempatan kedua hadiahnya 65%, ketiga 40%. Salah tuduh tidak ada hukuman selain kesempatan berkurang. Di akhir pekan kasus kedaluwarsa, kasus baru muncul, dan jawaban pekan lalu diumumkan di papan pengumuman panel kasus.",req:"Tanpa syarat — semua pemain bisa ikut tiap pekan.",goto:"kasus139"}); }catch(e){}
+try{ var bv139=document.getElementById("bootVer122"); if(bv139&&typeof labelVersi122==="function")bv139.textContent=labelVersi122(); }catch(e){}
+try{
+  if(typeof RTDB_RULES==="string"&&RTDB_RULES.indexOf('"kasus139"')<0)
+    RTDB_RULES=RTDB_RULES.replace('    "dmSeen":','    "kasus139": { ".read": true, "$pekan": { ".write": true } },\n    "dmSeen":');
+}catch(e){}
+
+/* ---------- ciri khas warga (tetap per orang, jadi petunjuk
+   selalu bisa dicocokkan dengan daftar tersangka) ---------- */
+var KASUS139_CIRI={
+  "Zhang Fei":"sarung tangan kulit pandai besi berbau asap arang",
+  "Sun Shangxiang":"wangi teh melati dari kios pasar",
+  "Hua Tuo":"bau herba dan minyak obat",
+  "Bibi Lan":"celemek bertepung dapur penginapan",
+  "Zhuge Liang":"kipas bulu dan noda tinta kaligrafi",
+  "Liu Bei":"jubah hijau tetua desa",
+  "Utusan Kekaisaran":"lencana utusan dan sepatu bot perjalanan berdebu"
+};
+function kasus139Suspect(nama,motif){ return {nama:nama,ciri:KASUS139_CIRI[nama]||"",motif:motif}; }
+
+/* ---------- 8 kasus buatan yang berputar ----------
+   tempat: titik periksa di Desa Awal (dx,dy dari SX,SY)
+   saksi: NPC yang dialognya memberi petunjuk (bukan tersangka)
+   {ciri} pada teks petunjuk diganti ciri khas pelaku pekan itu */
+var KASUS139_CASES=[
+ {id:"panji",icon:"🚩",judul:"Panji Desa Hilang",hadiah:600,pelakuAwal:0,
+  cerita:"Panji kebanggaan desa lenyap dari tiangnya di plaza semalam. Tidak ada bekas congkelan — pelakunya orang dalam yang tahu cara melepas talinya.",
+  tempat:[
+   {nama:"Tiang Panji Plaza",dx:-7,dy:5,teks:"Di kaki tiang panji ada bekas seretan kain dan sisa bau khas: {ciri}. Tali panji dilepas rapi, bukan dipotong."},
+   {nama:"Air Mancur Plaza",dx:2,dy:2,teks:"Jejak kaki basah menjauhi air mancur, dan di tepinya tertinggal bau {ciri}. Pelaku sempat mencuci tangan di sini."}],
+  saksi:[
+   {nama:"Liu Bei",teks:"Semalam aku melihat sosok di plaza membawa gulungan kain panjang. Yang kuingat jelas: {ciri}."},
+   {nama:"Zhuge Liang",teks:"Aku mendengar tali panji berderit tengah malam. Pagi ini di sekitar tiang masih tercium {ciri}."}],
+  tersangka:[
+   kasus139Suspect("Zhang Fei","ingin meminjam panji untuk menguji tiang besi barunya"),
+   kasus139Suspect("Sun Shangxiang","ingin menjahit ulang tepi panji yang robek sebelum festival"),
+   kasus139Suspect("Hua Tuo","mengira kain panji bisa jadi perban darurat untuk pasiennya"),
+   kasus139Suspect("Bibi Lan","ingin mencuci panji yang berdebu sebelum tamu penting datang")],
+  penyelesaian:"{nama} mengaku: ia {motif}. Panji ditemukan terlipat rapi dan langsung dipasang kembali — desa tertawa lega, tidak ada yang dihukum."},
+ {id:"panen",icon:"🧺",judul:"Hasil Panen Tertukar",hadiah:550,pelakuAwal:1,
+  cerita:"Peti lobak dan peti jahe di kios pasar tertukar labelnya semalam. Pembeli pagi ini kebingungan — siapa yang mengutak-atik peti-peti itu?",
+  tempat:[
+   {nama:"Kios Pasar",dx:6,dy:11,teks:"Label peti ditempel ulang dengan lem baru. Di tutup peti masih menempel bau {ciri}."},
+   {nama:"Orang-orangan Ladang Desa",dx:-4,dy:6,teks:"Di dekat orang-orangan sawah ada label peti cadangan yang terjatuh, berbau {ciri}."}],
+  saksi:[
+   {nama:"Liu Bei",teks:"Pagi-pagi aku melihat seseorang menata ulang peti di kios. Ciri yang kuingat: {ciri}."},
+   {nama:"Hua Tuo",teks:"Jahe dan lobak tertukar? Semalam ada yang bertanya padaku soal khasiat jahe — orangnya berciri {ciri}."}],
+  tersangka:[
+   kasus139Suspect("Sun Shangxiang","menata ulang peti agar yang segar di depan, tapi labelnya tertukar"),
+   kasus139Suspect("Bibi Lan","mencari jahe terbaik untuk dapur penginapan sebelum kios buka"),
+   kasus139Suspect("Zhuge Liang","menguji sistem label baru hasil kaligrafinya sendiri"),
+   kasus139Suspect("Utusan Kekaisaran","memeriksa peti-peti untuk laporan upeti desa")],
+  penyelesaian:"{nama} mengaku: ia {motif}. Label peti dibetulkan bersama-sama dan pembeli yang kebingungan diberi bonus lobak."},
+ {id:"kolam",icon:"🐾",judul:"Jejak Misterius di Kolam Plaza",hadiah:500,pelakuAwal:2,
+  cerita:"Pagi ini ada jejak kaki misterius mengelilingi kolam air mancur plaza dan ikan-ikan kecilnya gelisah. Siapa yang berkeliaran di kolam tengah malam?",
+  tempat:[
+   {nama:"Air Mancur Plaza",dx:2,dy:2,teks:"Jejak kaki mengelilingi kolam tiga kali. Di batu tepi kolam tertinggal bau {ciri} dan remah pakan ikan."},
+   {nama:"Selatan Plaza",dx:3,dy:7,teks:"Jejak basah berlanjut ke selatan plaza lalu hilang. Di tanahnya masih tercium {ciri}."}],
+  saksi:[
+   {nama:"Zhuge Liang",teks:"Dari jendelaku terlihat sosok memberi makan ikan tengah malam. Yang tampak jelas: {ciri}."},
+   {nama:"Bibi Lan",teks:"Semalam ada yang meminjam remah roti dari dapurku untuk ikan. Orangnya berciri {ciri}."}],
+  tersangka:[
+   kasus139Suspect("Hua Tuo","memberi makan ikan dengan ramuan herba agar kolam bebas penyakit"),
+   kasus139Suspect("Zhang Fei","mencelupkan besi panas ke kolam untuk mendinginkannya"),
+   kasus139Suspect("Utusan Kekaisaran","mencuci sepatu botnya di kolam sesudah perjalanan jauh"),
+   kasus139Suspect("Sun Shangxiang","melepas ikan kecil hadiah pelanggan ke kolam plaza")],
+  penyelesaian:"{nama} mengaku: ia {motif}. Ikan-ikan kolam ternyata sehat dan gemuk — jejak misterius pun terpecahkan."},
+ {id:"lonceng",icon:"🔔",judul:"Lonceng Balai Berbunyi Tengah Malam",hadiah:650,pelakuAwal:3,
+  cerita:"Lonceng Balai Desa berbunyi tiga kali tengah malam, membangunkan separuh desa. Tidak ada kebakaran, tidak ada tamu — siapa yang menarik talinya?",
+  tempat:[
+   {nama:"Balai Desa",dx:13,dy:-11,teks:"Tali lonceng masih bergoyang pelan. Pada talinya menempel bau {ciri}."},
+   {nama:"Plaza Desa",dx:0,dy:4,teks:"Di plaza ada jejak langkah tergesa menjauhi balai, dan udara masih menyimpan {ciri}."}],
+  saksi:[
+   {nama:"Sun Shangxiang",teks:"Aku terbangun oleh lonceng dan melihat sosok berlari dari balai. Ciri yang kuingat: {ciri}."},
+   {nama:"Hua Tuo",teks:"Pasienku yang insomnia bercerita ada orang di balai tengah malam, berciri {ciri}."}],
+  tersangka:[
+   kasus139Suspect("Zhuge Liang","menguji apakah lonceng balai masih nyaring untuk keadaan darurat"),
+   kasus139Suspect("Utusan Kekaisaran","memberi tanda kedatangannya seperti adat ibu kota"),
+   kasus139Suspect("Zhang Fei","menempa palu baru dan tak sengaja menyenggol tali lonceng"),
+   kasus139Suspect("Liu Bei","memanggil warga untuk pengumuman mendadak yang ternyata bisa menunggu pagi")],
+  penyelesaian:"{nama} mengaku: ia {motif}. Warga memaafkan sambil menguap — lonceng balai kini diberi papan jadwal bunyi."},
+ {id:"resep",icon:"🥟",judul:"Resep Mantou Raib",hadiah:550,pelakuAwal:0,
+  cerita:"Catatan resep mantou legendaris hilang dari dapur penginapan. Dapur bersih, tidak ada yang rusak — pelakunya tahu persis di mana resep disimpan.",
+  tempat:[
+   {nama:"Penginapan Desa",dx:-15,dy:-10,teks:"Di meja dapur ada bekas tepung berbentuk persegi — tempat catatan resep biasa diletakkan. Udara dapur menyimpan bau {ciri}."},
+   {nama:"Kios Pasar",dx:6,dy:11,teks:"Di kios ada yang membeli ragi dan tepung pagi-pagi sekali. Penjual mencatat ciri pembelinya: {ciri}."}],
+  saksi:[
+   {nama:"Liu Bei",teks:"Kemarin ada yang bertanya padaku soal takaran mantou yang empuk. Orangnya berciri {ciri}."},
+   {nama:"Zhang Fei",teks:"HAH! Semalam aku mencium bau mantou dari arah yang tidak biasa. Yang lewat depan bengkelku berciri {ciri}."}],
+  tersangka:[
+   kasus139Suspect("Bibi Lan","menyembunyikan resepnya sendiri agar tidak diintip tamu"),
+   kasus139Suspect("Zhuge Liang","menyalin resep untuk mantou buatannya yang terkenal"),
+   kasus139Suspect("Sun Shangxiang","ingin menjual mantou di kios pasar mulai pekan ini"),
+   kasus139Suspect("Hua Tuo","meneliti takaran ragi untuk ramuan pencernaan")],
+  penyelesaian:"{nama} mengaku: ia {motif}. Resep dikembalikan, dan sebagai gantinya desa dapat pesta mantou gratis sore itu."},
+ {id:"palu",icon:"🔨",judul:"Palu Pandai Besi Berpindah",hadiah:600,pelakuAwal:1,
+  cerita:"Palu kesayangan Zhang Fei ditemukan di tengah ladang timur pagi ini, padahal semalam masih di bengkel. Siapa yang memindahkannya?",
+  tempat:[
+   {nama:"Bengkel Pandai Besi",dx:21,dy:-3,teks:"Di lantai bengkel ada jejak langkah keluar yang bukan milik pandai besi, berbau {ciri}."},
+   {nama:"Ladang Timur Desa",dx:16,dy:5,teks:"Palu tergeletak di pematang ladang. Gagangnya masih menyimpan bau {ciri}."}],
+  saksi:[
+   {nama:"Hua Tuo",teks:"Semalam aku pulang larut dan melihat seseorang memanggul sesuatu yang berat. Cirinya: {ciri}."},
+   {nama:"Zhuge Liang",teks:"Aku mendengar bunyi logam beradu dari arah ladang timur. Pagi ini di sana tercium {ciri}."}],
+  tersangka:[
+   kasus139Suspect("Zhang Fei","memakai palunya sendiri untuk memancang pagar ladang lalu lupa"),
+   kasus139Suspect("Utusan Kekaisaran","meminjam palu untuk memperbaiki roda keretanya"),
+   kasus139Suspect("Liu Bei","meminjam palu untuk memperbaiki papan pengumuman desa"),
+   kasus139Suspect("Sun Shangxiang","meminjam palu untuk memasang rak baru di kios")],
+  penyelesaian:"{nama} mengaku: ia {motif}. Palu dikembalikan ke bengkel dan Zhang Fei hanya menggerutu sebentar."},
+ {id:"herba",icon:"🌿",judul:"Keranjang Herba Hilang",hadiah:500,pelakuAwal:2,
+  cerita:"Keranjang herba hasil petikan seharian hilang dari kebun herba Hua Tuo. Yang tersisa hanya daun-daun berserakan dan bau yang tidak biasa.",
+  tempat:[
+   {nama:"Kebun Herba",dx:-7,dy:13,teks:"Daun herba berserakan membentuk jalur keluar kebun. Di tanahnya tertinggal bau {ciri}."},
+   {nama:"Ladang Desa",dx:-10,dy:10,teks:"Di pematang ladang ada sehelai daun herba terjatuh, masih berbau {ciri}."}],
+  saksi:[
+   {nama:"Sun Shangxiang",teks:"Kemarin ada yang menawar herba segar di kiosku dengan harga tinggi. Orangnya berciri {ciri}."},
+   {nama:"Liu Bei",teks:"Aku melihat seseorang membawa keranjang penuh daun sore kemarin. Ciri yang kuingat: {ciri}."}],
+  tersangka:[
+   kasus139Suspect("Hua Tuo","memindahkan keranjangnya sendiri ke tempat teduh lalu lupa"),
+   kasus139Suspect("Bibi Lan","mengambil herba untuk teh tamu penginapan yang sedang sakit"),
+   kasus139Suspect("Utusan Kekaisaran","mengumpulkan contoh herba desa untuk laporan kekaisaran"),
+   kasus139Suspect("Zhuge Liang","memetik herba untuk campuran teh penenang pikirannya")],
+  penyelesaian:"{nama} mengaku: ia {motif}. Keranjang herba kembali utuh, dan Hua Tuo membagi teh herba untuk semua."},
+ {id:"surat",icon:"✉️",judul:"Surat Utusan Tertukar",hadiah:700,pelakuAwal:3,
+  cerita:"Dua surat resmi di Balai Desa tertukar amplopnya: surat untuk tetua terkirim ke penginapan, dan sebaliknya. Siapa yang mengacak-acak meja balai?",
+  tempat:[
+   {nama:"Balai Desa",dx:13,dy:-11,teks:"Di meja balai ada bekas lilin segel yang masih lunak dan bau {ciri}."},
+   {nama:"Penginapan Desa",dx:-15,dy:-10,teks:"Amplop yang salah kirim masih tergeletak di meja penginapan, berbau {ciri}."}],
+  saksi:[
+   {nama:"Zhang Fei",teks:"Aku melihat seseorang keluar dari balai membawa dua amplop. HAH, cirinya jelas: {ciri}."},
+   {nama:"Sun Shangxiang",teks:"Kemarin ada yang membeli lilin segel di kiosku. Pembelinya berciri {ciri}."}],
+  tersangka:[
+   kasus139Suspect("Utusan Kekaisaran","menata ulang surat-suratnya sendiri dan tertukar amplop"),
+   kasus139Suspect("Liu Bei","membaca surat tetua lebih dulu sebelum disegel ulang"),
+   kasus139Suspect("Zhuge Liang","memeriksa ejaan surat resmi sebelum dikirim"),
+   kasus139Suspect("Bibi Lan","mengantar surat yang tertinggal di penginapan ke balai")],
+  penyelesaian:"{nama} mengaku: ia {motif}. Kedua surat akhirnya sampai ke alamat yang benar dan desa bernapas lega."}
+];
+var KASUS139={tries:3,minClues:2,tiers:[1,0.65,0.4],xpTiers:[60,40,25],
+  papan:{x:SX+3,y:SY+7},announceTried:{}};
+
+/* ---------- pekan game dari epoch bersama (jam server) ---------- */
+function kasus139SrvNow(){
+  var off=0;
+  try{ if(typeof OFF138!=="undefined"&&OFF138.offset!==null&&isFinite(OFF138.offset))off=OFF138.offset;
+       else if(typeof _srvOff!=="undefined"&&isFinite(_srvOff))off=_srvOff; }catch(e){}
+  return Date.now()+off;
+}
+function kasus139WeekAt(srvMs){
+  var day=Math.floor(((srvMs-GAME_ANCHOR)*4)/86400000);
+  return Math.floor(day/7);
+}
+function kasus139WeekStartMs(week){ return GAME_ANCHOR+(week*7*86400000)/4; }
+function kasus139WeekEndMs(week){ return kasus139WeekStartMs(week+1); }
+function kasus139Fill(teks,pelaku){
+  return String(teks||"").split("{ciri}").join(pelaku.ciri)
+    .split("{nama}").join(pelaku.nama).split("{motif}").join(pelaku.motif);
+}
+/* kasus pekan tertentu: deterministik penuh dari nomor pekan —
+   pemain mana pun, perangkat mana pun, hasilnya identik */
+function kasus139CaseForWeek(week){
+  if(KASUS139._cacheWeek===week&&KASUS139._cacheCase)return KASUS139._cacheCase;
+  var n=KASUS139_CASES.length;
+  var idx=(((week*5+2)%n)+n)%n; /* langkah 5 dari 8: tiap pekan kasus berganti, semua terputar */
+  var def=KASUS139_CASES[idx];
+  var cycle=Math.floor(week/n);
+  var pelakuIdx=(((def.pelakuAwal+cycle)%def.tersangka.length)+def.tersangka.length)%def.tersangka.length;
+  var pelaku=def.tersangka[pelakuIdx];
+  var clues=[];
+  def.tempat.forEach(function(t,i){
+    clues.push({id:"tempat"+i,jenis:"tempat",oleh:t.nama,dx:t.dx,dy:t.dy,
+      teks:kasus139Fill(t.teks,pelaku)});
+  });
+  def.saksi.forEach(function(s,i){
+    clues.push({id:"saksi"+i,jenis:"saksi",oleh:s.nama,
+      teks:kasus139Fill(s.teks,pelaku)});
+  });
+  var out={week:week,idx:idx,def:def,pelaku:pelaku,pelakuIdx:pelakuIdx,
+    clues:clues,penyelesaian:kasus139Fill(def.penyelesaian,pelaku),
+    endsAt:kasus139WeekEndMs(week)};
+  KASUS139._cacheWeek=week; KASUS139._cacheCase=out;
+  return out;
+}
+function kasus139CaseAt(srvMs){
+  return kasus139CaseForWeek(kasus139WeekAt(srvMs==null?kasus139SrvNow():srvMs));
+}
+function kasus139Prev(srvMs){
+  var w=kasus139WeekAt(srvMs==null?kasus139SrvNow():srvMs);
+  return kasus139CaseForWeek(w-1);
+}
+function kasus139RewardFor(def,triesLeft){
+  var used=KASUS139.tries-triesLeft;
+  if(used<0||used>=KASUS139.tiers.length)return 0;
+  return Math.round(def.hadiah*KASUS139.tiers[used]);
+}
+
+/* ---------- progres per pemain (S.g100.kasus139) ---------- */
+function kasus139St(srvMs){
+  var g=(typeof fixG==="function")?fixG():null;
+  if(!g)return null;
+  var week=kasus139WeekAt(srvMs==null?kasus139SrvNow():srvMs);
+  var st=g.kasus139;
+  if(!st||typeof st!=="object"){
+    st=g.kasus139={week:week,clues:{},tries:KASUS139.tries,wrong:{},
+      solved:0,reward:0,perfect:0,announced:week,
+      solvedTotal:0,perfectTotal:0,titleWeek:-1};
+    return st;
+  }
+  if(st.week!==week){
+    /* pekan berganti: progres pekan lama kedaluwarsa, riwayat tetap */
+    st.week=week; st.clues={}; st.tries=KASUS139.tries; st.wrong={};
+    st.solved=0; st.reward=0; st.perfect=0;
+    if(typeof st.announced!=="number")st.announced=week;
+  }
+  if(!st.clues||typeof st.clues!=="object")st.clues={};
+  if(!st.wrong||typeof st.wrong!=="object")st.wrong={};
+  if(typeof st.tries!=="number")st.tries=KASUS139.tries;
+  return st;
+}
+function kasus139ClueCount(st){ return st?Object.keys(st.clues||{}).length:0; }
+function kasus139Closed(st){ return !!st&&(!st.solved&&st.tries<=0); }
+
+/* kumpulkan petunjuk (tempat/saksi): sekali per petunjuk per pekan */
+function kasus139Collect(clueId,srvMs){
+  var c=kasus139CaseAt(srvMs), st=kasus139St(srvMs);
+  if(!st)return {ok:false,reason:"no-state"};
+  var clue=null;
+  for(var i=0;i<c.clues.length;i++)if(c.clues[i].id===clueId)clue=c.clues[i];
+  if(!clue)return {ok:false,reason:"no-clue"};
+  if(st.solved)return {ok:false,reason:"solved",clue:clue};
+  if(kasus139Closed(st))return {ok:false,reason:"closed",clue:clue};
+  if(st.clues[clueId])return {ok:false,reason:"already",clue:clue};
+  st.clues[clueId]=1;
+  try{ queueSave(); }catch(e){}
+  return {ok:true,clue:clue,count:kasus139ClueCount(st)};
+}
+
+/* menuduh satu tersangka: benar = hadiah menurut kesempatan,
+   salah = kesempatan berkurang; tidak ada hukuman lain */
+function kasus139Accuse(nama,srvMs){
+  var now=(srvMs==null?kasus139SrvNow():srvMs);
+  var c=kasus139CaseAt(now), st=kasus139St(now);
+  if(!st)return {ok:false,reason:"no-state"};
+  if(st.solved)return {ok:false,reason:"solved"};
+  if(kasus139Closed(st))return {ok:false,reason:"closed"};
+  var suspect=null;
+  c.def.tersangka.forEach(function(t){ if(t.nama===nama)suspect=t; });
+  if(!suspect)return {ok:false,reason:"no-suspect"};
+  if(st.wrong[nama])return {ok:false,reason:"already-wrong",tries:st.tries};
+  if(kasus139ClueCount(st)<KASUS139.minClues)
+    return {ok:false,reason:"need-clues",need:KASUS139.minClues,count:kasus139ClueCount(st)};
+  if(nama!==c.pelaku.nama){
+    st.wrong[nama]=1; st.tries=Math.max(0,st.tries-1);
+    try{ queueSave(); }catch(e){}
+    return {ok:true,correct:false,tries:st.tries,
+      nextReward:st.tries>0?kasus139RewardFor(c.def,st.tries):0};
+  }
+  var reward=kasus139RewardFor(c.def,st.tries);
+  var used=KASUS139.tries-st.tries;
+  var xp=KASUS139.xpTiers[used]||25;
+  var perfect=(used===0);
+  st.solved=1; st.reward=reward; st.perfect=perfect?1:0;
+  st.solvedTotal=(st.solvedTotal||0)+1;
+  if(perfect){ st.perfectTotal=(st.perfectTotal||0)+1; st.titleWeek=c.week; }
+  try{
+    S.coins+=reward;
+    if(S.stats)S.stats.earned=(S.stats.earned||0)+reward;
+    if(typeof gainXp==="function")gainXp(xp);
+  }catch(e){}
+  if(perfect){
+    try{
+      S.tempTitle="🔍 Detektif Desa";
+      S.tempTitleUntil=c.endsAt;
+      S.title="🔍 Detektif Desa";
+      if(S._unlocked&&S._unlocked.indexOf(S.title)<0)S._unlocked.push(S.title);
+      if(typeof presenceWrite==="function")presenceWrite(true);
+    }catch(e){}
+  }
+  try{ queueSave(); }catch(e){}
+  return {ok:true,correct:true,reward:reward,xp:xp,perfect:perfect,
+    pelaku:c.pelaku.nama,penyelesaian:c.penyelesaian};
+}
+
+/* ---------- panel kasus + papan pengumuman jawaban ---------- */
+function kasus139SisaTeks(srvMs){
+  var now=(srvMs==null?kasus139SrvNow():srvMs);
+  var c=kasus139CaseAt(now);
+  var day=Math.floor(((now-GAME_ANCHOR)*4)/86400000);
+  var dow=((day%7)+7)%7;
+  return "Hari ke-"+(dow+1)+" dari 7 pekan ini · kasus berganti dalam "+(7-dow)+" hari game";
+}
+function kasus139Html(srvMs){
+  var now=(srvMs==null?kasus139SrvNow():srvMs);
+  var c=kasus139CaseAt(now), st=kasus139St(now), prev=kasus139Prev(now);
+  var count=kasus139ClueCount(st);
+  var h="<h2>🔍 Kasus Misteri Desa</h2>";
+  h+='<p class="mut" style="margin-top:0">Event detektif mingguan — kasus yang sama untuk semua pemain. '+esc(kasus139SisaTeks(now))+'.</p>';
+  h+='<div class="row"><div class="grow"><div class="t">'+c.def.icon+" "+esc(c.def.judul)+'</div><div class="d">'+esc(c.def.cerita)+"</div></div></div>";
+  if(st&&st.solved){
+    h+='<div class="row"><div class="grow"><div class="t">✅ Kasus terpecahkan!</div><div class="d">'+esc(c.penyelesaian)
+      +"<br>Hadiahmu: <b>"+st.reward+" 🪙</b>"+(st.perfect?" · gelar <b>🔍 Detektif Desa</b> sepekan ini":"")
+      +". Kasus baru muncul pekan depan.</div></div></div>";
+  }else if(kasus139Closed(st)){
+    h+='<div class="row"><div class="grow"><div class="t">🕰️ Kesempatan menuduh habis</div><div class="d">Kasus pekan ini tertutup untukmu — tanpa hukuman apa pun. Jawabannya diumumkan di papan pengumuman sesudah pekan berganti, dan kasus baru menanti pekan depan.</div></div></div>';
+  }else{
+    h+='<p class="mut">Petunjuk terkumpul: <b>'+count+"/4</b> · kesempatan menuduh: <b>"+(st?st.tries:0)+"×</b>"
+      +" · hadiah benar sekarang: <b>"+kasus139RewardFor(c.def,st?st.tries:0)+" 🪙</b>"
+      +(count<KASUS139.minClues?(" · kumpulkan minimal "+KASUS139.minClues+" petunjuk untuk menuduh"):"")+"</p>";
+  }
+  h+="<h3>🧩 Petunjuk</h3>";
+  c.clues.forEach(function(cl){
+    var got=!!(st&&st.clues[cl.id]);
+    if(got){
+      h+='<div class="row"><div class="grow"><div class="t">'+(cl.jenis==="tempat"?"🔍 ":"💬 ")+esc(cl.oleh)+'</div><div class="d">'+esc(cl.teks)+"</div></div></div>";
+    }else{
+      h+='<div class="row" style="opacity:.85"><div class="grow"><div class="t">❓ '+(cl.jenis==="tempat"?("Periksa: "+esc(cl.oleh)):("Tanya saksi: "+esc(cl.oleh)))+'</div><div class="d">'
+        +(cl.jenis==="tempat"?"Dekati tempatnya di Desa Awal lalu tekan tombol aksi 🔍 Periksa.":"Bicara dengan warga ini di Desa Awal — dialognya memberi petunjuk.")
+        +"</div></div></div>";
+    }
+  });
+  h+="<h3>🕵️ Tersangka</h3>";
+  c.def.tersangka.forEach(function(t){
+    var wrong=!!(st&&st.wrong[t.nama]);
+    var can=!!st&&!st.solved&&!kasus139Closed(st)&&!wrong&&count>=KASUS139.minClues;
+    h+='<div class="row"><div class="grow"><div class="t">'+esc(t.nama)+(wrong?" — ❌ bukan pelakunya":"")+'</div><div class="d">Ciri khas: '+esc(t.ciri)+"</div></div>"
+      +(wrong?'<span class="mut">Bersih</span>':'<button class="btn jade" data-k139tuduh="'+esc(t.nama)+'"'+(can?"":" disabled")+">Tuduh</button>")
+      +"</div>";
+  });
+  h+="<h3>📌 Papan Pengumuman — Jawaban Pekan Lalu</h3>";
+  h+='<div class="row"><div class="grow"><div class="t">'+prev.def.icon+" "+esc(prev.def.judul)+" — pelakunya <b>"+esc(prev.pelaku.nama)+"</b></div><div class=\"d\">"+esc(prev.penyelesaian)+"</div></div></div>";
+  if(st&&((st.solvedTotal||0)>0))
+    h+='<p class="mut">Riwayat detektifmu: '+st.solvedTotal+" kasus terpecahkan"
+      +((st.perfectTotal||0)>0?(" · "+st.perfectTotal+"× benar pada kesempatan pertama"):"")+".</p>";
+  return h;
+}
+try{
+  var _openSheet139=openSheet;
+  openSheet=function(kind){
+    if(kind==="kasus139"){
+      curSheet=kind;
+      try{ var cb=$("chatBox"); if(cb)cb.classList.remove("open");
+           var eb=$("emoteBar"); if(eb)eb.style.display="none"; }catch(e){}
+      $("sheetBody").innerHTML=kasus139Html();
+      $("sheet").classList.add("open");
+      return;
+    }
+    var r=_openSheet139.apply(null,arguments);
+    try{
+      if(kind==="misi"&&typeof S!=="undefined"&&S&&S.name){
+        var B=$("sheetBody");
+        if(B&&!document.getElementById("k139MisiBtn")){
+          var c=kasus139CaseAt(), st=kasus139St();
+          var status=st&&st.solved?"✅ sudah terpecahkan pekan ini"
+            :kasus139Closed(st)?"kesempatan habis — jawaban diumumkan pekan depan"
+            :("petunjuk "+kasus139ClueCount(st)+"/4 · kesempatan menuduh "+(st?st.tries:0)+"×");
+          var d=document.createElement("div");
+          d.id="k139MisiBtn";
+          d.innerHTML="<h3>🔍 Kasus Misteri Desa</h3>"
+            +'<div class="row"><div class="grow"><div class="t">'+c.def.icon+" "+esc(c.def.judul)+'</div><div class="d">Event detektif mingguan · '+esc(status)+".</div></div>"
+            +'<button class="btn jade" data-k139open="1" style="white-space:nowrap">Selidiki 🔍</button></div>';
+          if(B.children.length>1)B.insertBefore(d,B.children[1]);
+          else B.appendChild(d);
+        }
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+try{
+  document.addEventListener("click",function(e){
+    var t=e.target&&e.target.closest?e.target:null; if(!t||!t.closest)return;
+    var b;
+    if((b=t.closest("[data-k139open]"))){ openSheet("kasus139"); return; }
+    if((b=t.closest("[data-k139tuduh]"))){
+      var nama=b.getAttribute("data-k139tuduh");
+      var r=kasus139Accuse(nama);
+      if(r.ok&&r.correct){
+        try{ sfx("coin"); burst(S.x,S.y-20,16,"#ffd94d",0.05); }catch(x){}
+        toast("🔍 BENAR! Pelakunya "+r.pelaku+". Hadiah +"+r.reward+" 🪙 · +"+r.xp+" EXP"
+          +(r.perfect?" · gelar 🔍 Detektif Desa sepekan ini!":""),5600);
+      }else if(r.ok&&!r.correct){
+        try{ sfx("error"); }catch(x){}
+        toast("❌ "+nama+" bukan pelakunya. Kesempatan tersisa "+r.tries+"×"
+          +(r.tries>0?(" · hadiah benar berikutnya "+r.nextReward+" 🪙"):" · kasus pekan ini tertutup untukmu")
+          +". Tanpa hukuman lain — selidiki lagi petunjuknya!",5200);
+      }else if(r.reason==="need-clues"){
+        toast("🧩 Kumpulkan minimal "+r.need+" petunjuk dulu (baru "+r.count+") sebelum menuduh.",4200);
+      }
+      openSheet("kasus139");
+      return;
+    }
+  },false);
+}catch(e){}
+
+/* ---------- saksi: dialog NPC memberi petunjuk ---------- */
+try{
+  var _talkNpc139=talkNpc;
+  talkNpc=function(n){
+    var r=_talkNpc139.apply(null,arguments);
+    try{
+      if(typeof S!=="undefined"&&S&&S.name&&n){
+        var c=kasus139CaseAt();
+        for(var i=0;i<c.clues.length;i++){
+          var cl=c.clues[i];
+          if(cl.jenis==="saksi"&&cl.oleh===n.name){
+            var res=kasus139Collect(cl.id);
+            if(res.ok){
+              curNpcLine="🔍 Soal kasus pekan ini… "+cl.teks+" (Petunjuk tercatat di panel kasus: "+res.count+"/4)";
+              n._bubble=curNpcLine; n._bubbleTs=nowMs();
+              openSheet("npc");
+            }
+            break;
+          }
+        }
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+
+/* ---------- periksa tempat + papan kasus: aksi kontekstual ---------- */
+try{
+  var _currentAction139=currentAction;
+  currentAction=function(){
+    var a=_currentAction139.apply(null,arguments);
+    try{
+      if(typeof S==="undefined"||!S||!S.name||S.inDun||S.inHome||S.inAula||S.inScene||S.sleeping)return a;
+      if(a&&(a.id==="talk"||a.id==="masuk132"||a.id==="layar128"||a.id==="turun128"||a.id==="plakat133"))return a;
+      var pt={x:Math.floor(S.x/TS),y:Math.floor((S.y+6)/TS)};
+      var c=kasus139CaseAt(), st=kasus139St();
+      if(st&&!st.solved&&!kasus139Closed(st)){
+        for(var i=0;i<c.clues.length;i++){
+          var cl=c.clues[i];
+          if(cl.jenis!=="tempat"||st.clues[cl.id])continue;
+          if(Math.abs(pt.x-(SX+cl.dx))<=2&&Math.abs(pt.y-(SY+cl.dy))<=2){
+            return {id:"periksa139",label:"🔍 Periksa "+cl.oleh,
+              hint:"Tempat terkait kasus pekan ini: "+c.def.judul,
+              fn:(function(clue){ return function(){
+                var res=kasus139Collect(clue.id);
+                if(res.ok){
+                  try{ sfx("pop"); burst(S.x,S.y-16,10,"#ffd94d",0.04); }catch(x){}
+                  toast("🔍 Petunjuk ditemukan ("+res.count+"/4): "+clue.teks,6400);
+                }
+                openSheet("kasus139");
+              }; })(cl)};
+          }
+        }
+      }
+      if(Math.abs(pt.x-KASUS139.papan.x)<=2&&Math.abs(pt.y-KASUS139.papan.y)<=2){
+        return {id:"papan139",label:"📌 Papan Kasus Desa",
+          hint:c.def.icon+" "+c.def.judul+" — event detektif mingguan, jawaban pekan lalu terpasang di sini",
+          fn:function(){ openSheet("kasus139"); }};
+      }
+    }catch(e){}
+    return a;
+  };
+}catch(e){}
+
+/* ---------- gambar papan kasus di plaza ---------- */
+function kasus139DrawPapan(camX,camY){
+  var sx=KASUS139.papan.x*TS-camX, sy=KASUS139.papan.y*TS-camY;
+  if(sx<-90||sx>VWv+90||sy<-90||sy>VHv+90)return;
+  px(sx+17,sy+14,5,26,"#6e4423"); px(sx+3,sy+1,34,19,"#8a5a2b");
+  px(sx+3,sy+1,34,3,"#a8743c"); px(sx+3,sy+17,34,3,"#5d3a1e");
+  px(sx+7,sy+6,11,9,"#f3e9cf"); px(sx+21,sy+6,11,9,"#e9dcbc");
+  try{ ctx.font="11px sans-serif"; ctx.textAlign="center"; ctx.fillText("🔍",sx+20,sy+15); }catch(e){}
+}
+try{
+  var _drawNightWorld139=drawNightWorld;
+  drawNightWorld=function(camX,camY,t){
+    _drawNightWorld139.apply(null,arguments);
+    try{
+      if(typeof S==="undefined"||!S||S.inDun||S.inHome||S.inAula||S.inScene)return;
+      if(Math.abs(KASUS139.papan.x*TS-S.x)>12*TS||Math.abs(KASUS139.papan.y*TS-S.y)>12*TS)return;
+      kasus139DrawPapan(camX,camY);
+    }catch(e){}
+  };
+}catch(e){}
+
+/* ---------- peta: papan kasus tercatat ---------- */
+try{
+  if(typeof mapPois==="function"){
+    var _mapPois139=mapPois;
+    mapPois=function(){
+      var list=_mapPois139.apply(null,arguments);
+      try{ list.push({id:"kasus139",icon:"🔍",name:"Papan Kasus Misteri Desa",x:KASUS139.papan.x,y:KASUS139.papan.y}); }catch(e){}
+      return list;
+    };
+  }
+}catch(e){}
+
+/* ---------- pengumuman jawaban saat pekan berganti ---------- */
+function kasus139CheckAnnounce(){
+  try{
+    if(typeof started==="undefined"||!started||typeof S==="undefined"||!S||!S.name||!S._loaded)return;
+    var now=kasus139SrvNow(), week=kasus139WeekAt(now);
+    var st=kasus139St(now);
+    if(!st||typeof st.announced!=="number"||st.announced>=week)return;
+    var prev=kasus139CaseForWeek(week-1);
+    st.announced=week;
+    try{ queueSave(); }catch(e){}
+    toast("📌 Papan Pengumuman: kasus pekan lalu \""+prev.def.judul+"\" pelakunya "+prev.pelaku.nama
+      +". Kasus baru pekan ini: "+kasus139CaseForWeek(week).def.judul+" — selidiki di panel 📜 Misi!",7200);
+    /* pengumuman desa sekali per pekan untuk semua pemain */
+    if(typeof fbOk!=="undefined"&&fbOk&&typeof db!=="undefined"&&db&&!KASUS139.announceTried[week]){
+      KASUS139.announceTried[week]=1;
+      try{
+        db.ref("kasus139/"+week+"/announced").transaction(function(cur){
+          if(cur)return; /* sudah diumumkan pemain lain */
+          return {by:(typeof PID!=="undefined"?PID:""),ts:now};
+        },function(err,committed){
+          if(!err&&committed&&typeof announceWorld==="function")
+            announceWorld("🔍 Kasus Misteri Desa pekan lalu terpecahkan di papan pengumuman: pelakunya "
+              +prev.pelaku.nama+". Kasus baru pekan ini: "+kasus139CaseForWeek(week).def.judul+" — kumpulkan petunjuk & tuduh pelakunya!");
+        });
+      }catch(e){}
+    }
+  }catch(e){}
+}
+try{ setInterval(kasus139CheckAnnounce,5000); }catch(e){}
+
+window.__p139Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST139.length,
+  cases:KASUS139_CASES.length,
+  cluesPerCase:kasus139CaseAt().clues.length,
+  suspects:kasus139CaseAt().def.tersangka.length,
+  tries:KASUS139.tries,
+  panel:typeof kasus139Html==="function",
+  rules:typeof RTDB_RULES==="string"&&RTDB_RULES.indexOf('"kasus139"')>0,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 139 — uji offline (gerbang ganda PATCH 52, fbOk mati):
+   kasus sama untuk semua pemain pada pekan yang sama & berganti
+   pekan berikutnya (8 kasus berputar, pelaku bergeser sesudah
+   satu putaran), petunjuk konsisten dengan pelaku, tuduhan
+   benar/salah & pengecilan hadiah, gelar detektif, kedaluwarsa
+   & pengumuman jawaban, progres tersimpan, regresi 56–138. */
+window.__patch139TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch139Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevStarted, prevSheet;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevSheet=curSheet; }catch(e){}
+  function finish139(){
+    try{ S=prevS; fbOk=prevFbOk; started=prevStarted; curSheet=prevSheet; closeSheet(); }catch(e){}
+    window.__patch139Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 139 (Kasus Misteri Desa): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    ck("versi-139",PATCH_VER===139);
+    ck("catatan-maks-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST139&&PATCH_NOTES_LATEST139.length>=1&&PATCH_NOTES_LATEST139.length<=2);
+    ck("label-versi-2-patch-139",typeof labelVersi122==="function"&&labelVersi122()==="Versi 2 · Patch 139");
+    ck("rules-node-kasus139",typeof RTDB_RULES==="string"&&RTDB_RULES.indexOf('"kasus139"')>0);
+    try{ fbOk=false; }catch(e){}
+    started=true;
+    var week0=kasus139WeekAt(Date.now());
+    var T0=kasus139WeekStartMs(week0)+3600000; /* 1 jam nyata sesudah pekan mulai */
+    var WEEK_MS=kasus139WeekEndMs(week0)-kasus139WeekStartMs(week0);
+
+    /* (A) deterministik: pekan sama = kasus/pelaku/petunjuk sama */
+    var cA=kasus139CaseAt(T0), cB=kasus139CaseAt(T0+WEEK_MS-7200000);
+    ck("pekan-sama-kasus-sama",cA.week===cB.week&&cA.def.id===cB.def.id
+      &&cA.pelaku.nama===cB.pelaku.nama
+      &&JSON.stringify(cA.clues)===JSON.stringify(cB.clues));
+    var cNext=kasus139CaseAt(T0+WEEK_MS);
+    ck("pekan-berikut-kasus-berganti",cNext.week===cA.week+1&&cNext.def.id!==cA.def.id);
+    var seen={}, distinct=true;
+    for(var w=0;w<8;w++){ var cw=kasus139CaseForWeek(week0+w);
+      if(seen[cw.def.id])distinct=false; seen[cw.def.id]=1; }
+    ck("delapan-kasus-berputar",KASUS139_CASES.length>=6&&distinct
+      &&Object.keys(seen).length===KASUS139_CASES.length);
+    var cRound=kasus139CaseForWeek(week0+8);
+    ck("pelaku-bergeser-putaran-berikut",cRound.def.id===cA.def.id
+      &&cRound.pelaku.nama!==cA.pelaku.nama);
+
+    /* (B) petunjuk konsisten dengan pelaku di semua kasus */
+    var konsisten=true;
+    for(var w2=0;w2<16;w2++){
+      var cc=kasus139CaseForWeek(week0+w2);
+      if(cc.clues.length!==4||cc.def.tersangka.length!==4)konsisten=false;
+      cc.clues.forEach(function(cl){
+        if(cl.teks.indexOf(cc.pelaku.ciri)<0)konsisten=false;
+        cc.def.tersangka.forEach(function(t){
+          if(t.nama!==cc.pelaku.nama&&cl.teks.indexOf(t.ciri)>=0)konsisten=false;
+        });
+        if(cl.jenis==="saksi"&&cl.oleh===cc.pelaku.nama)konsisten=false;
+      });
+      if(cc.penyelesaian.indexOf(cc.pelaku.nama)<0)konsisten=false;
+    }
+    ck("petunjuk-konsisten-pelaku",konsisten);
+
+    /* fixture pemain */
+    S=defaultState(); S.name="Detektif Uji139"; S.faction="Shu";
+    S.coins=1000; S.energy=100; S.level=6; S.xp=0; S._loaded=true;
+    var st=kasus139St(T0);
+    ck("state-pekan-ini",!!st&&st.week===cA.week&&st.tries===3&&kasus139ClueCount(st)===0);
+
+    /* (C) tuduh sebelum cukup petunjuk ditolak, kesempatan utuh */
+    var rEarly=kasus139Accuse(cA.pelaku.nama,T0);
+    ck("tuduh-tanpa-petunjuk-ditolak",!rEarly.ok&&rEarly.reason==="need-clues"&&st.tries===3&&!st.solved);
+
+    /* (D) kumpulkan petunjuk: tempat + saksi, dobel tidak tercatat */
+    var col1=kasus139Collect("tempat0",T0);
+    var col2=kasus139Collect("saksi0",T0);
+    var colDup=kasus139Collect("tempat0",T0);
+    ck("petunjuk-terkumpul",col1.ok&&col2.ok&&kasus139ClueCount(st)===2);
+    ck("petunjuk-dobel-ditolak",!colDup.ok&&colDup.reason==="already"&&kasus139ClueCount(st)===2);
+    ck("petunjuk-asing-ditolak",!kasus139Collect("ngawur",T0).ok);
+
+    /* (E) tuduh salah: kesempatan & hadiah mengecil, tanpa hukuman */
+    var wrongName=cA.def.tersangka.filter(function(t){ return t.nama!==cA.pelaku.nama; })[0].nama;
+    var coinsBefore=S.coins;
+    var rWrong=kasus139Accuse(wrongName,T0);
+    ck("tuduh-salah-kesempatan-kurang",rWrong.ok&&!rWrong.correct&&st.tries===2
+      &&S.coins===coinsBefore&&!st.solved);
+    ck("hadiah-mengecil",kasus139RewardFor(cA.def,3)===cA.def.hadiah
+      &&rWrong.nextReward===Math.round(cA.def.hadiah*0.65)
+      &&kasus139RewardFor(cA.def,1)===Math.round(cA.def.hadiah*0.4));
+    var rWrong2=kasus139Accuse(wrongName,T0);
+    ck("tuduh-orang-sama-ditolak",!rWrong2.ok&&st.tries===2);
+
+    /* (F) benar pada kesempatan kedua: hadiah 65%, tanpa gelar */
+    var rRight=kasus139Accuse(cA.pelaku.nama,T0);
+    ck("tuduh-benar-kesempatan-kedua",rRight.ok&&rRight.correct&&!rRight.perfect
+      &&rRight.reward===Math.round(cA.def.hadiah*0.65)
+      &&S.coins===coinsBefore+rRight.reward&&st.solved===1);
+    var rAgain=kasus139Accuse(cA.pelaku.nama,T0);
+    ck("hadiah-sekali-saja",!rAgain.ok&&S.coins===coinsBefore+rRight.reward);
+
+    /* (G) progres tersimpan di snapshot save */
+    var snap139=snapshot();
+    ck("progres-masuk-snapshot",!!(snap139.g100&&snap139.g100.kasus139
+      &&snap139.g100.kasus139.week===cA.week&&snap139.g100.kasus139.solved===1
+      &&snap139.g100.kasus139.clues.tempat0===1));
+
+    /* (H) pekan berganti: progres kedaluwarsa, jawaban diumumkan */
+    var stNext=kasus139St(T0+WEEK_MS);
+    ck("kedaluwarsa-pekan-baru",stNext.week===cA.week+1&&!stNext.solved
+      &&stNext.tries===3&&kasus139ClueCount(stNext)===0
+      &&stNext.solvedTotal===1);
+    var prevAns=kasus139Prev(T0+WEEK_MS);
+    ck("jawaban-pekan-lalu",prevAns.def.id===cA.def.id&&prevAns.pelaku.nama===cA.pelaku.nama);
+    var htmlNext=kasus139Html(T0+WEEK_MS);
+    ck("papan-pengumuman-jawaban",htmlNext.indexOf("Papan Pengumuman")>=0
+      &&htmlNext.indexOf(cA.pelaku.nama)>=0
+      &&htmlNext.indexOf(cNext.def.judul)>=0);
+
+    /* (I) benar kesempatan pertama: hadiah penuh + gelar detektif */
+    kasus139Collect("tempat0",T0+WEEK_MS);
+    kasus139Collect("tempat1",T0+WEEK_MS);
+    var coins2=S.coins;
+    var rPerfect=kasus139Accuse(cNext.pelaku.nama,T0+WEEK_MS);
+    ck("benar-pertama-hadiah-penuh",rPerfect.ok&&rPerfect.correct&&rPerfect.perfect
+      &&rPerfect.reward===cNext.def.hadiah&&S.coins===coins2+cNext.def.hadiah);
+    ck("gelar-detektif-pekan-itu",S.tempTitle==="🔍 Detektif Desa"
+      &&S.title==="🔍 Detektif Desa"&&S.tempTitleUntil===cNext.endsAt
+      &&stNext.perfectTotal===1&&stNext.titleWeek===cNext.week);
+
+    /* (J) kesempatan habis: tertutup tanpa hukuman, jawaban tetap
+       diumumkan pekan berikutnya */
+    var T2=T0+2*WEEK_MS, c2=kasus139CaseAt(T2);
+    var st2=kasus139St(T2);
+    kasus139Collect("saksi0",T2); kasus139Collect("saksi1",T2);
+    var coins3=S.coins;
+    c2.def.tersangka.filter(function(t){ return t.nama!==c2.pelaku.nama; })
+      .forEach(function(t){ kasus139Accuse(t.nama,T2); });
+    ck("kesempatan-habis-tertutup",st2.tries===0&&kasus139Closed(st2)&&S.coins===coins3);
+    var rLate=kasus139Accuse(c2.pelaku.nama,T2);
+    ck("tuduh-sesudah-tertutup-ditolak",!rLate.ok&&S.coins===coins3);
+    var htmlAfter=kasus139Html(T2+WEEK_MS);
+    ck("jawaban-tetap-diumumkan",htmlAfter.indexOf(c2.pelaku.nama)>=0
+      &&kasus139Prev(T2+WEEK_MS).pelaku.nama===c2.pelaku.nama);
+
+    /* (K) panel kasus tampil */
+    openSheet("kasus139");
+    var B=document.getElementById("sheetBody");
+    ck("panel-kasus-tampil",!!B&&B.innerHTML.indexOf("Kasus Misteri Desa")>=0
+      &&B.innerHTML.indexOf("Tersangka")>=0);
+    closeSheet();
+
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    ck("regresi-138-upeti-offline",!!window.__p138Proof&&window.__p138Proof.ver===138&&window.__p138Proof.capHours===8);
+    ck("regresi-137-empang-serius",!!window.__p137Proof&&window.__p137Proof.ver===137&&window.__p137Proof.species===4);
+    ck("regresi-136-perang-serikat",!!window.__p136Proof&&window.__p136Proof.ver===136&&window.__p136Proof.schedule===true);
+    ck("regresi-135-denah",!!window.__p135Proof&&window.__p135Proof.ver===135&&window.__p135Proof.walls===true);
+    ck("regresi-134-warung-kelontong",!!window.__p134Proof&&window.__p134Proof.ver===134&&window.__p134Proof.cats===true);
+    ck("bukti-139-rampung",!!window.__p139Proof&&window.__p139Proof.ver===139
+      &&window.__p139Proof.cases>=6&&window.__p139Proof.cluesPerCase===4
+      &&window.__p139Proof.panel===true&&window.__p139Proof.rules===true);
+    return finish139();
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
+    return finish139();
+  }
+};
+</script>
 </body>
 </html>
