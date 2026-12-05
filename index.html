@@ -64390,5 +64390,895 @@ window.__patch131TestRun=function(){
   }
 };
 </script>
+<script>
+/* ============================================================
+   PATCH 132 — EKSPEDISI KEPULAUAN
+   (permintaan pemilik 5 Des 10:06 WIB: dunia diperluas →
+   lebih banyak misi, misi rahasia & lebih banyak tempat;
+   gelombang konten khusus laut & kepulauan PATCH 128)
+
+   (1) RANTAI MISI KEPULAUAN BESAR (9 langkah): lanjutan rantai
+       pembuka Kapten Bahari (128) — terbuka sesudah rantai itu
+       tuntas. Antar peti rempah ke Kampung Nelayan Rempah,
+       tangkap Kakap Karang, kumpulkan Kelapa Muda di Palem
+       Tropis untuk Mercusuar Bambu, antar minyak lampu ke Gua
+       Karang Vulkanik, kumpulkan Batu Karang, sumbat 3 celah
+       lava (ancaman pulau vulkanik), bawa Rempah Selatan ke
+       Kuil Laut Tua di Bintang Selatan, antar Api Biru Samudra
+       kembali ke mercusuar, lapor Kapten Bahari. Puncak:
+       5.000 koin + Kompas Bintang Samudra (eksklusif, tidak
+       dijual di mana pun) + gelar Laksamana Kepulauan.
+       Bahan khas pulau dipetik dari titik kumpul tetap yang
+       selalu tumbuh lagi — tidak ada langkah yang tersangkut
+       musim/keberuntungan semata (Kakap Karang ikan laut
+       umum; bahan antar-pulau berupa titipan tercatat di
+       save, tidak bisa hilang/terjual).
+   (2) MISI RAHASIA (3): TIDAK tampil di panel Misi sebelum
+       ditemukan — dipicu penemuan di kepulauan (membaca
+       plakat tua, berdiam di lingkaran batu salju, membawa
+       Kakap Karang ke penjaga gua), petunjuk samar lewat
+       dialog warga, hadiah unik masing-masing.
+   (3) TEMPAT BARU (4) di pulau yang belum terpakai 128:
+       Mercusuar Bambu (Pulau Bambu), Kampung Nelayan Rempah
+       (Pulau Rempah Selatan), Gua Karang Vulkanik (Pulau
+       Vulkanik), Kuil Laut Tua (Pulau Bintang Selatan) —
+       semua bisa dimasuki (interior adegan pola yang ada),
+       berlabel wilayah, berplakat & tercatat di peta.
+   (4) Warga kepulauan baru berdialog & berjadwal harian
+       (spots pagi/siang/sore, malam pulang — pola NPC hidup).
+   Kemajuan per langkah tersimpan di S.g100.exp132 (ikut
+   snapshot save server yang ada), hadiah tepat sekali
+   (penjaga claimed per langkah & done per rahasia).
+   ============================================================ */
+PATCH_VER=132;
+PATCH_SUBTITLE="Ekspedisi Kepulauan — Rantai Misi Besar, Rahasia & Tempat Baru";
+PATCH_NOTES_LATEST132=[
+ "🧭 <b>Ekspedisi Kepulauan dimulai!</b> Selesaikan rantai misi Kapten Bahari, lalu terima <b>rantai 9 misi besar</b> keliling kepulauan: antar barang antar pulau, tangkap Kakap Karang, petik kelapa & rempah, sumbat celah lava di pulau vulkanik — berpuncak <b>5.000 🪙 + Kompas Bintang Samudra eksklusif + gelar Laksamana Kepulauan</b>.",
+ "🏝️ <b>4 tempat baru bisa dimasuki:</b> Mercusuar Bambu, Kampung Nelayan Rempah, Gua Karang Vulkanik & Kuil Laut Tua — lengkap dengan warga kepulauan berjadwal harian. Dan dengar-dengar… ada <b>misi rahasia</b> yang tidak tertulis di papan misi mana pun. Temukan sendiri petunjuk samarnya di kepulauan!"
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST132; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST132); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🧭",title:"Ekspedisi Kepulauan (PATCH 132)",where:"Kapten Bahari di Dermaga Samudra (rantai misi) · Mercusuar Bambu di Pulau Bambu · Kampung Nelayan Rempah di Pulau Rempah Selatan · Gua Karang Vulkanik di Pulau Vulkanik · Kuil Laut Tua di Pulau Bintang Selatan.",how:"RANTAI 9 MISI: terbuka sesudah rantai pembuka Kapten Bahari (PATCH 128) tuntas — terima di panel Kapten Bahari atau panel Misi. Langkahnya mengantar titipan antar pulau, menangkap Kakap Karang, memetik bahan khas pulau dari titik kumpul tetap (Kelapa Muda di Palem Tropis, Batu Karang di Pulau Karang, Rempah Selatan di kampung nelayan — selalu tumbuh lagi), menyumbat celah lava vulkanik, dan berpuncak hadiah besar + barang eksklusif + gelar. TEMPAT BARU: keempat tempat di atas bisa dimasuki, berlabel wilayah & tercatat di peta setelah ditemukan. Kemajuan tersimpan per langkah.",req:"Rantai pembuka Kapten Bahari selesai; berlayar antar pulau seperti biasa (perahu kota gratis dari Dermaga Samudra).",goto:"peta"}); }catch(e){}
+try{ var bv132=document.getElementById("bootVer122"); if(bv132&&typeof labelVersi122==="function")bv132.textContent=labelVersi122(); }catch(e){}
+
+/* ---------- state PATCH 132 (S.g100.exp132 — ikut snapshot yang ada) ---------- */
+function exp132St(){
+  if(typeof S==="undefined"||!S)return null;
+  var g=null; try{ g=gNorm(); }catch(e){}
+  if(!g)return null;
+  if(!g.exp132||typeof g.exp132!=="object")g.exp132={step:-1,prog:0,done:0,carry:"",claimed:{},cracks:{},secret:{},visited:{}};
+  var st=g.exp132;
+  if(typeof st.step!=="number")st.step=-1;
+  if(typeof st.prog!=="number")st.prog=0;
+  if(typeof st.done!=="number")st.done=0;
+  if(typeof st.carry!=="string")st.carry="";
+  if(!st.claimed||typeof st.claimed!=="object")st.claimed={};
+  if(!st.cracks||typeof st.cracks!=="object")st.cracks={};
+  if(!st.secret||typeof st.secret!=="object")st.secret={};
+  if(!st.visited||typeof st.visited!=="object")st.visited={};
+  return st;
+}
+function pin132(id){
+  try{ var g=gNorm(); if(!g.p36)g.p36={}; if(!Array.isArray(g.p36.pins))g.p36.pins=[];
+    if(g.p36.pins.indexOf(id)<0)g.p36.pins.push(id); }catch(e){}
+}
+function grant132(id){
+  addBag(id,1); pin132(id);
+}
+
+/* ---------- barang khas kepulauan & eksklusif (tidak dijual di mana pun) ---------- */
+var ITEMS132={
+  kelapa132:"🥥 Kelapa Muda Palem", batukarang132:"🪸 Batu Karang", rempah132:"🌺 Rempah Selatan",
+  kompas132:"🧭 Kompas Bintang Samudra", lentera132:"🏮 Lentera Karang Kecil",
+  mutiara132:"❄️ Mutiara Salju Samudra", kalung132:"🪸 Kalung Karang Bara"
+};
+try{
+  var _itemName132=itemName;
+  itemName=function(id){ if(ITEMS132[id])return ITEMS132[id]; return _itemName132.apply(null,arguments); };
+  var _priceOf132=priceOf;
+  priceOf=function(id){ if(ITEMS132[id])return 0; return _priceOf132.apply(null,arguments); };
+}catch(e){}
+
+/* ---------- 4 tempat baru di pulau yang belum terpakai 128 ---------- */
+function isl132(id){ for(var i=0;i<ISLANDS128.length;i++)if(ISLANDS128[i].id===id)return ISLANDS128[i]; return null; }
+var PLACES132=[
+  {id:"mercusuar",name:"Mercusuar Bambu",icon:"🗼",isl:"bambu",dx:16,dy:-22,w:3,h:4,kind:"mercusuar132",scene:"mercusuar132"},
+  {id:"kampung",name:"Kampung Nelayan Rempah",icon:"🎣",isl:"rempah",dx:-24,dy:-20,w:4,h:3,kind:"kampung132",scene:"kampung132"},
+  {id:"gua",name:"Gua Karang Vulkanik",icon:"🌋",isl:"vulkanik",dx:14,dy:-20,w:5,h:3,kind:"gua132",scene:"gua132"},
+  {id:"kuil",name:"Kuil Laut Tua",icon:"🛕",isl:"bintang",dx:14,dy:-24,w:5,h:3,kind:"kuil132",scene:"kuil132"}
+];
+PLACES132.forEach(function(p){ var il=isl132(p.isl); p.x=il.x+p.dx; p.y=il.y+p.dy; p.door={x:p.x+Math.floor(p.w/2),y:p.y+p.h}; p.island=il; });
+function place132(id){ for(var i=0;i<PLACES132.length;i++)if(PLACES132[i].id===id)return PLACES132[i]; return null; }
+try{
+  PLACES132.forEach(function(p){
+    if(!BUILDINGS.some(function(b){return b.label===p.name;}))
+      BUILDINGS.push({x:p.x,y:p.y,w:p.w,h:p.h,kind:p.kind,label:p.name,door:{x:p.door.x,y:p.door.y}});
+  });
+  /* rumah-rumah kecil kampung nelayan (bisa numpang tidur seperti rumah warga) */
+  var rem132=isl132("rempah");
+  [{dx:16,dy:-22},{dx:18,dy:14},{dx:-26,dy:12}].forEach(function(o){
+    var bx=rem132.x+o.dx, by=rem132.y+o.dy;
+    if(!BUILDINGS.some(function(b){return b.x===bx&&b.y===by;}))
+      BUILDINGS.push({x:bx,y:by,w:3,h:3,kind:"house",label:"Rumah Nelayan Rempah",door:{x:bx+1,y:by+3}});
+  });
+  BUILDINGS.forEach(function(b){ for(var bx2=b.x;bx2<b.x+b.w;bx2++)for(var by2=b.y;by2<b.y+b.h;by2++)BUILD_SET[bx2+","+by2]=1; });
+  try{ if(typeof kindCache!=="undefined"&&kindCache&&kindCache.clear)kindCache.clear(); }catch(e){}
+  if(typeof ZONE_PLATES!=="undefined")PLACES132.forEach(function(p){
+    if(!ZONE_PLATES.some(function(z){return z.t.indexOf(p.name.toUpperCase())>=0;}))
+      ZONE_PLATES.push({x:p.x,y:p.y-6,t:p.icon+" "+p.name.toUpperCase()});
+  });
+}catch(e){}
+
+/* ---------- warga kepulauan: dialog + jadwal harian (spots) ---------- */
+try{
+  if(typeof NPCS!=="undefined"){
+    var bam132=isl132("bambu"), vul132=isl132("vulkanik"), bin132=isl132("bintang"), sal132=isl132("salju");
+    var warga132=[
+      {name:"Nenek Sinar",title:"Penjaga Mercusuar Bambu",shirt:6,hx:bam132.x+14,hy:bam132.y-16,
+       spots:[[bam132.x+14,bam132.y-16],[bam132.x+20,bam132.y-14],[bam132.x+12,bam132.y-20]],
+       lines:["Lentera mercusuar ini kujaga sejak rambutku masih hitam. Kapal yang melihat cahayanya tak pernah karam di karang Bambu.",
+              "Minyak kelapa dari Palem Tropis paling jernih untuk lentera. Lima kelapa muda cukup untuk semusim.",
+              "Di sisi barat mercusuar ada plakat tua peninggalan penjaga pertama. Hurufnya hampir hilang… tapi pesannya belum selesai."]},
+      {name:"Bu Pala",title:"Nelayan Kampung Rempah",shirt:3,hx:rem132.x-20,hy:rem132.y-14,
+       spots:[[rem132.x-20,rem132.y-14],[rem132.x-14,rem132.y-12],[rem132.x+12,rem132.y-16]],
+       lines:["Kampung kami kecil, tapi rempah dari kebun selatan wangi sampai ke pelabuhan kalau angin baik.",
+              "Nona Cengkeh di Kota Pelabuhan itu keponakanku. Titipannya selalu sampai — pelaut Samudra bisa dipercaya.",
+              "Kakap Karang panggang dengan rempah kami? Sekali coba, ikan sungai terasa hambar."]},
+      {name:"Pak Layar",title:"Kepala Kampung Nelayan Rempah",shirt:1,hx:rem132.x+12,hy:rem132.y-16,
+       spots:[[rem132.x+12,rem132.y-16],[rem132.x+8,rem132.y-12],[rem132.x-18,rem132.y-12]],
+       lines:["Selamat datang di Kampung Nelayan Rempah. Rumah-rumah kami terbuka — numpang tidur pun boleh.",
+              "Kebun rempah di selatan kampung itu dapur hidup kami. Petik secukupnya, ia tumbuh lagi.",
+              "Kalau berlayar ke Bintang Selatan, sampaikan salamku ke Rara Segara di Kuil Laut Tua."]},
+      {name:"Pak Bara",title:"Penjaga Gua Karang Vulkanik",shirt:4,hx:vul132.x+12,hy:vul132.y-14,
+       spots:[[vul132.x+12,vul132.y-14],[vul132.x+20,vul132.y-12],[vul132.x+10,vul132.y-18]],
+       lines:["Gua ini bernapas, Nak. Celah-celah lavanya harus disumbat Batu Karang sebelum apinya menjalar ke padang.",
+              "Minyak lampu dari mercusuar membuat lorong gua terang semalaman. Nenek Sinar tahu takarannya.",
+              "Kakap Karang panggang… aduh, perutku bunyi tiap membayangkannya. Di sini cuma ada batu dan asap."]},
+      {name:"Rara Segara",title:"Pendeta Kuil Laut Tua",shirt:7,hx:bin132.x+12,hy:bin132.y-18,
+       spots:[[bin132.x+12,bin132.y-18],[bin132.x+18,bin132.y-14],[bin132.x+8,bin132.y-14]],
+       lines:["Kuil ini lebih tua dari ketiga kerajaan. Laut yang membangunnya, laut pula yang menjaganya.",
+              "Rempah Selatan yang dibakar di altar membuat Api Biru Samudra menyala — api yang tak padam ditiup angin.",
+              "Plakat-plakat tua di kepulauan ini saling bercerita. Yang membaca satu, biasanya dicari yang lain."]},
+      {name:"Pak Beku",title:"Pertapa Pulau Salju Kecil",shirt:5,hx:sal132.x-10,hy:sal132.y-12,
+       spots:[[sal132.x-10,sal132.y-12],[sal132.x-4,sal132.y-10],[sal132.x-14,sal132.y-8]],
+       lines:["Dingin itu guru yang jujur. Ia tak pernah berpura-pura hangat.",
+              "Lingkaran batu di sebelah timur tempatku… orang dulu berdiam di sana mendengarkan bintang. Coba saja, diam yang sungguh-sungguh.",
+              "Ikan laut di perairan salju rasanya paling bersih. Buktikan sendiri dengan joranmu."]}
+    ];
+    warga132.forEach(function(w){
+      if(NPCS.some(function(n){return n.name===w.name;}))return;
+      NPCS.push({name:w.name,title:w.title,shirt:w.shirt,x:w.hx*TS,y:w.hy*TS,dir:"down",
+        hx:w.hx,hy:w.hy,tx:w.hx,ty:w.hy,wait:0,spots:w.spots,lines:w.lines});
+    });
+  }
+}catch(e){}
+
+/* ---------- titik kumpul bahan, celah lava, plakat & lingkaran batu ---------- */
+var NODES132=[];
+try{
+  var pal132=isl132("palem"), kar132=isl132("karang");
+  [[-20,-14],[18,-18],[-24,10],[22,14],[0,24]].forEach(function(o,i){
+    NODES132.push({id:"kelapa"+i,item:"kelapa132",icon:"🥥",label:"Petik Kelapa Muda",x:pal132.x+o[0],y:pal132.y+o[1]});
+  });
+  [[-20,-14],[18,-18],[-24,10],[22,14],[0,24]].forEach(function(o,i){
+    NODES132.push({id:"karang"+i,item:"batukarang132",icon:"🪸",label:"Ambil Batu Karang",x:kar132.x+o[0],y:kar132.y+o[1]});
+  });
+  [[-14,16],[0,22],[14,20],[-26,6],[26,-6]].forEach(function(o,i){
+    NODES132.push({id:"rempah"+i,item:"rempah132",icon:"🌺",label:"Petik Rempah Selatan",x:rem132.x+o[0],y:rem132.y+o[1]});
+  });
+}catch(e){}
+var CRACKS132=[];
+try{ [[22,-10],[26,2],[18,12]].forEach(function(o,i){
+  CRACKS132.push({id:"celah"+i,x:vul132.x+o[0],y:vul132.y+o[1]});
+}); }catch(e){}
+var PLAQUE132={x:bam132.x+12,y:bam132.y-22};
+var STONE132={x:sal132.x+8,y:sal132.y-16};
+
+/* ---------- rantai misi besar 9 langkah ---------- */
+var QUEST132=[
+  {id:"peti",label:"Antar Peti Rempah ke Kampung Nelayan",desc:"Bawa titipan Nona Cengkeh berlayar ke Pulau Rempah Selatan dan serahkan ke Bu Pala di Kampung Nelayan Rempah.",reward:600,tx:rem132.x-20,ty:rem132.y-14},
+  {id:"kakap",label:"Tangkap 2 Kakap Karang",desc:"Mancing di laut lepas atau tepi pantai pulau sampai dapat 2 Kakap Karang (umpan membantumu).",reward:700,tx:104151,ty:10002},
+  {id:"kelapa",label:"Kumpulkan 5 Kelapa Muda untuk Mercusuar",desc:"Petik Kelapa Muda dari pohon-pohon di Pulau Palem Tropis, lalu antar ke Nenek Sinar di Mercusuar Bambu (Pulau Bambu).",reward:800,tx:bam132.x+14,ty:bam132.y-16},
+  {id:"minyak",label:"Antar Minyak Lampu ke Gua Vulkanik",desc:"Bawa minyak lampu racikan Nenek Sinar ke Pak Bara di Gua Karang Vulkanik (Pulau Vulkanik).",reward:900,tx:vul132.x+12,ty:vul132.y-14},
+  {id:"batukarang",label:"Kumpulkan 3 Batu Karang",desc:"Ambil Batu Karang dari titik-titik karang di Pulau Karang — untuk menyumbat celah lava.",reward:800,tx:kar132.x,ty:kar132.y},
+  {id:"celah",label:"Sumbat 3 Celah Lava",desc:"Kembali ke Pulau Vulkanik dan sumbat ketiga celah lava di sekitar Gua Karang Vulkanik (1 Batu Karang per celah).",reward:1200,tx:vul132.x+22,ty:vul132.y-10},
+  {id:"rempahkuil",label:"Bawa 3 Rempah Selatan ke Kuil Laut Tua",desc:"Petik Rempah Selatan di Kampung Nelayan Rempah, lalu berlayar jauh ke Kuil Laut Tua di Pulau Bintang Selatan dan serahkan ke Rara Segara.",reward:1100,tx:bin132.x+12,ty:bin132.y-18},
+  {id:"apibiru",label:"Antar Api Biru Samudra ke Mercusuar",desc:"Bawa Api Biru Samudra dari Rara Segara kembali ke Nenek Sinar di Mercusuar Bambu.",reward:1200,tx:bam132.x+14,ty:bam132.y-16},
+  {id:"lapor",label:"Lapor ke Kapten Bahari",desc:"Pulang ke Dermaga Samudra dan laporkan tuntasnya Ekspedisi Kepulauan ke Kapten Bahari.",reward:5000,tx:104144,ty:10005}
+];
+var SECRET132=[
+  {id:"plakat",name:"Pesan Plakat Mercusuar",desc:"Plakat tua itu menyebut nama Rara Segara. Sampaikan pesannya ke Kuil Laut Tua di Pulau Bintang Selatan.",reward:900,item:"lentera132",xp:60},
+  {id:"bintangsalju",name:"Bisikan Lingkaran Batu Salju",desc:"Bintang-bintang memintamu membuktikan joranmu: tangkap 1 ikan laut di perairan mana pun.",reward:800,item:"mutiara132",xp:55},
+  {id:"kakapbara",name:"Kakap untuk Penjaga Gua",desc:"Serahkan 1 Kakap Karang ke Pak Bara di Gua Karang Vulkanik.",reward:700,item:"kalung132",xp:50}
+];
+function secret132(id){ for(var i=0;i<SECRET132.length;i++)if(SECRET132[i].id===id)return SECRET132[i]; return null; }
+function sea128Done132(){ try{ var st=sea128St(); return !!(st&&st.done); }catch(e){ return false; } }
+
+function exp132Html(){
+  var st=exp132St();
+  var h="<h3>🧭 Ekspedisi Kepulauan — Rantai Misi Besar</h3>";
+  if(!st)return h;
+  if(st.done){
+    h+='<div class="row"><div class="grow"><div class="t">🏆 Ekspedisi Kepulauan tuntas — gelar “Laksamana Kepulauan” & Kompas Bintang Samudra milikmu!</div><div class="d">Mercusuar Bambu, Kampung Nelayan Rempah, Gua Karang Vulkanik & Kuil Laut Tua kini bagian dari peta hidupmu.</div></div></div>';
+  } else if(st.step<0){
+    if(sea128Done132()){
+      h+='<div class="row"><div class="grow"><div class="t">📜 Rantai 9 misi keliling kepulauan</div><div class="d">Antar titipan antar pulau, tangkap Kakap Karang, kumpulkan bahan khas pulau, sumbat celah lava vulkanik, sampai Kuil Laut Tua. Hadiah total 12.300 🪙 + Kompas Bintang Samudra eksklusif + gelar Laksamana Kepulauan.</div></div><button class="btn jade" data-exp132="accept">Terima</button></div>';
+    } else {
+      h+='<div class="row"><div class="grow"><div class="t">🔒 Ekspedisi Kepulauan belum terbuka</div><div class="d">Selesaikan dulu rantai misi pembuka Kapten Bahari di Dermaga Samudra — sesudah itu ekspedisi besar ini menantimu.</div></div></div>';
+    }
+  } else {
+    QUEST132.forEach(function(q,i){
+      var mark=i<st.step?"✅":(i===st.step?"🧭":"🔒");
+      var extra="";
+      if(i===st.step){
+        if(q.id==="kakap")extra=" ("+Math.min(st.prog||0,2)+"/2)";
+        else if(q.id==="kelapa")extra=" (kelapa: "+Math.min(S.bag.kelapa132||0,5)+"/5)";
+        else if(q.id==="batukarang")extra=" (batu karang: "+Math.min(S.bag.batukarang132||0,3)+"/3)";
+        else if(q.id==="celah")extra=" ("+Math.min(st.prog||0,3)+"/3 celah)";
+        else if(q.id==="rempahkuil")extra=" (rempah: "+Math.min(S.bag.rempah132||0,3)+"/3)";
+      }
+      h+='<div class="row"><div class="grow"><div class="t">'+mark+" Misi "+(i+1)+": "+q.label+extra+'</div><div class="d">'+q.desc+" Hadiah "+q.reward+" 🪙.</div></div></div>";
+    });
+  }
+  /* misi rahasia: HANYA yang sudah ditemukan yang tampil */
+  var found132=SECRET132.filter(function(sc){ return st.secret[sc.id]&&st.secret[sc.id].found; });
+  if(found132.length){
+    h+="<h3>🔮 Misi Rahasia Kepulauan</h3>";
+    found132.forEach(function(sc){
+      var s2=st.secret[sc.id];
+      h+='<div class="row"><div class="grow"><div class="t">'+(s2.done?"✅":"🔮")+" "+sc.name+'</div><div class="d">'+(s2.done?("Selesai — hadiah "+sc.reward+" 🪙 & "+ITEMS132[sc.item]+" sudah milikmu."):sc.desc+" Hadiah "+sc.reward+" 🪙 + "+ITEMS132[sc.item]+".")+"</div></div></div>";
+    });
+  }
+  return h;
+}
+function exp132Accept(){
+  var st=exp132St(); if(!st||st.done||st.step>=0)return false;
+  if(!sea128Done132()){ try{ toast("🔒 Selesaikan dulu rantai misi pembuka Kapten Bahari, baru Ekspedisi Kepulauan terbuka.",4200); sfx("error"); }catch(e){} return false; }
+  st.step=0; st.prog=0; st.carry="petiRempah";
+  try{ sfx("levelup"); toast("🧭 EKSPEDISI KEPULAUAN DIMULAI! Nona Cengkeh menitipkan Peti Rempah — antar ke Bu Pala di Kampung Nelayan Rempah, Pulau Rempah Selatan.",5600); queueSave(); }catch(e){}
+  return true;
+}
+function exp132Advance(){
+  var st=exp132St(); if(!st||st.done||st.step<0||st.step>=QUEST132.length)return false;
+  var q=QUEST132[st.step];
+  if(st.claimed[q.id])return false; /* hadiah tepat sekali */
+  st.claimed[q.id]=1;
+  S.coins+=q.reward; S.stats.earned=(S.stats.earned||0)+q.reward;
+  st.step++; st.prog=0;
+  try{
+    sfx("levelup"); burst(S.x,S.y-18,14,"#ffd94d",0.05); gainXp(25+st.step*5);
+    if(st.step===1){ addBag("umpan",3); }
+    if(st.step>=QUEST132.length){
+      st.done=1; st.carry="";
+      grant132("kompas132");
+      if(!S.storyTitles)S.storyTitles={};
+      S.storyTitles["Laksamana Kepulauan"]=1;
+      try{ checkTitles(); }catch(e){}
+      toast("🏆 EKSPEDISI KEPULAUAN TUNTAS! +"+q.reward+" 🪙 · 🧭 Kompas Bintang Samudra (eksklusif) masuk tasmu · Gelar baru: “Laksamana Kepulauan” (pilih di Setelan).",6800);
+      if(typeof announceWorld==="function")announceWorld("🧭 "+S.name+" menuntaskan Ekspedisi Kepulauan dan bergelar Laksamana Kepulauan!");
+    } else {
+      toast("📜 Misi ekspedisi selesai: "+q.label+"! +"+q.reward+" 🪙 · Berikutnya: "+QUEST132[st.step].label+".",5600);
+    }
+    queueSave();
+  }catch(e){}
+  return true;
+}
+function secretFind132(id){
+  var st=exp132St(), sc=secret132(id); if(!st||!sc)return false;
+  if(!st.secret[id])st.secret[id]={found:0,done:0};
+  if(st.secret[id].found)return false;
+  st.secret[id].found=1;
+  try{ sfx("levelup"); vibrate(60); burst(S.x,S.y-20,16,"#ffe9a8",0.05);
+    toast("🔮 MISI RAHASIA DITEMUKAN: "+sc.name+"! "+sc.desc+" (tercatat di panel Misi)",6400); queueSave(); }catch(e){}
+  return true;
+}
+function secretDone132(id){
+  var st=exp132St(), sc=secret132(id); if(!st||!sc)return false;
+  var s2=st.secret[id]; if(!s2||!s2.found||s2.done)return false; /* hadiah tepat sekali */
+  s2.done=1;
+  S.coins+=sc.reward; S.stats.earned=(S.stats.earned||0)+sc.reward;
+  grant132(sc.item);
+  try{ sfx("levelup"); vibrate(70); burst(S.x,S.y-20,18,"#ffd94d",0.05); gainXp(sc.xp);
+    toast("🔮 MISI RAHASIA SELESAI: "+sc.name+"! +"+sc.reward+" 🪙 · +"+sc.xp+" EXP · "+ITEMS132[sc.item]+" masuk tasmu.",6400);
+    if(typeof announceWorld==="function")announceWorld("🔮 "+S.name+" menyelesaikan misi rahasia kepulauan: "+sc.name+"!");
+    queueSave(); }catch(e){}
+  return true;
+}
+/* bicara NPC: transisi langkah rantai & rahasia */
+function talk132(n){
+  if(!n||typeof S==="undefined"||!S||!S.name)return;
+  var st=exp132St(); if(!st)return;
+  try{
+    if(n.name==="Bu Pala"&&st.step===0&&st.carry==="petiRempah"){ st.carry=""; exp132Advance(); return; }
+    if(n.name==="Nenek Sinar"&&st.step===2){
+      if((S.bag.kelapa132||0)>=5){ addBag("kelapa132",-5); st.carry="minyakLampu"; exp132Advance(); }
+      else toast("🥥 Nenek Sinar: “Butuh 5 Kelapa Muda dari Palem Tropis untuk minyak lentera, Nak. Punyamu "+(S.bag.kelapa132||0)+"/5.”",4600);
+      return;
+    }
+    if(n.name==="Pak Bara"&&st.step===3&&st.carry==="minyakLampu"){ st.carry=""; exp132Advance();
+      if((S.bag.ikan7||0)>=1&&(!st.secret.kakapbara||!st.secret.kakapbara.found))secretFind132("kakapbara");
+      return; }
+    if(n.name==="Rara Segara"&&st.step===6){
+      if((S.bag.rempah132||0)>=3){ addBag("rempah132",-3); st.carry="apiBiru"; exp132Advance();
+        if(st.secret.plakat&&st.secret.plakat.found&&!st.secret.plakat.done)secretDone132("plakat"); }
+      else toast("🌺 Rara Segara: “Api Biru hanya menyala dari 3 Rempah Selatan. Punyamu "+(S.bag.rempah132||0)+"/3 — petik di Kampung Nelayan Rempah.”",4800);
+      return;
+    }
+    if(n.name==="Nenek Sinar"&&st.step===7&&st.carry==="apiBiru"){ st.carry=""; exp132Advance(); return; }
+    if(n.name==="Kapten Bahari"&&st.step===8){ exp132Advance(); return; }
+    /* rahasia: pesan plakat disampaikan ke Rara */
+    if(n.name==="Rara Segara"&&st.secret.plakat&&st.secret.plakat.found&&!st.secret.plakat.done){ secretDone132("plakat"); return; }
+    /* rahasia: kakap untuk Pak Bara — bawa dulu (ditemukan), bicara lagi (serahkan) */
+    if(n.name==="Pak Bara"){
+      var sb=st.secret.kakapbara;
+      if(sb&&sb.found&&!sb.done){
+        if((S.bag.ikan7||0)>=1){ addBag("ikan7",-1); secretDone132("kakapbara"); }
+        else toast("🐟 Pak Bara: “Kakap Karang panggangnya mana, Nak? Joranmu menunggu di laut.”",4200);
+        return;
+      }
+      if(!sb||!sb.found){
+        if((S.bag.ikan7||0)>=1)secretFind132("kakapbara");
+        return;
+      }
+    }
+  }catch(e){}
+}
+try{
+  var _talkNpc132=talkNpc;
+  talkNpc=function(n){
+    var r=_talkNpc132.apply(null,arguments);
+    try{ talk132(n); }catch(e){}
+    return r;
+  };
+}catch(e){}
+/* panel: suntik ekspedisi ke panel Misi & panel Kapten Bahari */
+try{
+  var _openSheet132=openSheet;
+  openSheet=function(kind){
+    var r=_openSheet132.apply(null,arguments);
+    try{
+      if(kind==="misi"||kind==="laut128"){
+        var inject132=function(){
+          try{
+            var B=$("sheetBody");
+            if(B&&curSheet===kind&&!document.getElementById("exp132misi")&&B.innerHTML.indexOf("Memuat")<0){
+              var d=document.createElement("div"); d.id="exp132misi"; d.innerHTML=exp132Html(); B.appendChild(d);
+            }
+          }catch(e){}
+        };
+        inject132(); setTimeout(inject132,700);
+      }
+    }catch(e){}
+    return r;
+  };
+  document.addEventListener("click",function(e){
+    var t=e.target&&e.target.closest?e.target.closest("[data-exp132]"):null;
+    if(!t)return;
+    e.preventDefault();
+    if(t.getAttribute("data-exp132")==="accept"&&exp132Accept()){
+      try{ openSheet(curSheet==="laut128"?"laut128":"misi"); }catch(e2){}
+    }
+  },false);
+}catch(e){}
+
+/* ---------- interior 4 tempat baru (pola adegan yang ada) ---------- */
+try{
+  if(typeof SCENE_DEFS!=="undefined"){
+    SCENE_DEFS.mercusuar132={w:12,h:10,doorX:6,title:"🗼 Mercusuar Bambu — Ruang Lentera",floor:"wood",
+      solids:[[5,1],[6,1],[2,4],[9,4],[2,7]],
+      npcs:[{x:6,y:2,name:"Nenek Sinar",title:"Penjaga Mercusuar Bambu",shirt:6,dir:"down",lines:["Naiklah, lihat lentera raksasa ini. Cahayanya menembus kabut sejauh mata memandang.","Minyak kelapa Palem membuat apinya jernih. Tak ada minyak lain yang sebanding."]}],
+      stations:[
+        {x0:5,y0:1,x1:6,y1:1,icon:"🔦",name:"Lentera Raksasa",label:"🔦 Lentera",hint:"Lentera mercusuar — penuntun kapal di karang Bambu",fn:function(){ toast("🔦 Lentera raksasa berputar pelan. Dari sini laut Bambu terlihat sampai ke cakrawala.",4200); }},
+        {x0:2,y0:4,x1:2,y1:4,icon:"🔭",name:"Teropong Penjaga",label:"🔭 Teropong",hint:"Teropong tua Nenek Sinar",fn:function(){ toast("🔭 Lewat teropong: Pulau Palem Tropis di barat daya, karang-karang Bambu berkilau di utara.",4600); }},
+        {x0:9,y0:4,x1:9,y1:4,icon:"🗺️",name:"Peta Kepulauan",label:"🗺️ Peta",hint:"Peta kepulauan gambar tangan para penjaga",fn:function(){ openSheet("peta"); }},
+        {x0:2,y0:7,x1:2,y1:7,icon:"🛏️",name:"Kasur Penjaga",label:"🛏️ Istirahat",hint:"Kasur penjaga mercusuar — numpang tidur pulihkan energi",fn:function(){ openSleep(); }}
+      ]};
+    SCENE_DEFS.kampung132={w:14,h:10,doorX:7,title:"🎣 Kampung Nelayan Rempah — Rumah Kepala Kampung",floor:"wood",
+      solids:[[2,1],[3,1],[10,1],[11,1],[3,5],[10,5]],
+      npcs:[{x:7,y:2,name:"Pak Layar",title:"Kepala Kampung Nelayan Rempah",shirt:1,dir:"down",lines:["Masuk, masuk. Rumah kepala kampung ini terbuka untuk pelaut mana pun.","Jaring di sudut itu baru selesai kujalin. Ikan karang takkan lolos."]},
+            {x:4,y:3,name:"Bu Pala",title:"Nelayan Kampung Rempah",shirt:3,dir:"down",lines:["Duduk dulu, teh rempahnya masih hangat.","Kebun rempah selatan kampung selalu siap dipetik."]}],
+      stations:[
+        {x0:2,y0:1,x1:3,y1:1,icon:"🕸️",name:"Jaring Nelayan",label:"🕸️ Jaring",hint:"Jaring nelayan kampung — periksa umpan tersangkut",fn:function(){ var st=exp132St(); var day=(typeof gameDayNum==="function")?gameDayNum():0;
+          if(st&&st.umpanDay===day){ toast("🕸️ Jaringnya bersih hari ini. Besok mungkin ada umpan tersangkut lagi."); return; }
+          if(st)st.umpanDay=day; addBag("umpan",2); sfx("pop"); toast("🕸️ Ada 2 🪱 Umpan tersangkut di jaring — ambil saja, kata Pak Layar."); queueSave(); }},
+        {x0:10,y0:1,x1:11,y1:1,icon:"🌺",name:"Rak Rempah",label:"🌺 Rak Rempah",hint:"Rak rempah kering kampung",fn:function(){ toast("🌺 Cengkeh, pala, kayu manis — wangi rak ini saja sudah membuat perut bunyi.",4200); }},
+        {x0:3,y0:5,x1:3,y1:5,icon:"🍳",name:"Dapur Kampung",label:"🍳 Dapur",hint:"Dapur kampung nelayan",fn:function(){ toast("🍳 Panci ikan kuah rempah mengepul. Resep kampung ini tidak tertulis di buku mana pun.",4400); }},
+        {x0:10,y0:5,x1:10,y1:5,icon:"🛏️",name:"Kasur Tamu Kampung",label:"🛏️ Istirahat",hint:"Kasur tamu kampung — numpang tidur pulihkan energi",fn:function(){ openSleep(); }}
+      ]};
+    SCENE_DEFS.gua132={w:15,h:11,doorX:7,title:"🌋 Gua Karang Vulkanik — Lorong Lava",floor:"tavern",
+      solids:[[3,1],[4,1],[10,1],[11,1],[7,4],[2,7],[12,7]],
+      npcs:[{x:7,y:2,name:"Pak Bara",title:"Penjaga Gua Karang Vulkanik",shirt:4,dir:"down",lines:["Hati-hati melangkah, lorong ini hangat sepanjang tahun.","Kristal di dinding gua berkilau kena cahaya lava. Indah, tapi jangan disentuh — panas!"]}],
+      stations:[
+        {x0:3,y0:1,x1:4,y1:1,icon:"🔮",name:"Kristal Gua",label:"🔮 Kristal",hint:"Kristal dinding gua berkilau cahaya lava",fn:function(){ toast("🔮 Kristal gua memantulkan cahaya lava jadi pelangi kecil di dinding karang.",4200); }},
+        {x0:10,y0:1,x1:11,y1:1,icon:"🌋",name:"Sungai Lava Kecil",label:"🌋 Lava",hint:"Aliran lava kecil di dasar gua",fn:function(){ toast("🌋 Lava mengalir pelan seperti sungai emas cair. Pak Bara mengawalnya tiap hari.",4400); }},
+        {x0:7,y0:4,x1:7,y1:4,icon:"🏮",name:"Lampu Minyak Gua",label:"🏮 Lampu Gua",hint:"Lampu minyak dari mercusuar menerangi lorong",fn:function(){ toast("🏮 Lampu minyak Nenek Sinar — lorong gua terang tanpa asap.",4000); }},
+        {x0:2,y0:7,x1:2,y1:7,icon:"🪸",name:"Tumpukan Batu Karang",label:"🪸 Batu Karang",hint:"Stok batu karang penjaga gua",fn:function(){ toast("🪸 Batu karang cadangan Pak Bara untuk menyumbat celah. Yang segar dari Pulau Karang paling kuat.",4600); }},
+        {x0:12,y0:7,x1:12,y1:7,icon:"🛏️",name:"Alas Tidur Penjaga",label:"🛏️ Istirahat",hint:"Alas tidur penjaga gua — numpang tidur pulihkan energi",fn:function(){ openSleep(); }}
+      ]};
+    SCENE_DEFS.kuil132={w:15,h:11,doorX:7,title:"🛕 Kuil Laut Tua — Ruang Altar",floor:"wood",
+      solids:[[6,1],[7,1],[8,1],[2,4],[12,4],[2,8],[12,8]],
+      npcs:[{x:7,y:2,name:"Rara Segara",title:"Pendeta Kuil Laut Tua",shirt:7,dir:"down",lines:["Selamat datang di Kuil Laut Tua. Laut mendengar langkahmu sejak kau mendarat.","Altar di belakangku menyala biru bila rempah selatan dibakar di atasnya."]}],
+      stations:[
+        {x0:6,y0:1,x1:8,y1:1,icon:"🔥",name:"Altar Api Biru",label:"🔥 Altar",hint:"Altar Api Biru Samudra — berdoa sebentar",fn:function(){ var st=exp132St(); var day=(typeof gameDayNum==="function")?gameDayNum():0;
+          if(st&&st.altarDay===day){ toast("🔥 Api Biru berdenyut tenang. Berkah hari ini sudah kau terima."); return; }
+          if(st)st.altarDay=day; S.energy=Math.min(maxEnergy(),S.energy+15);
+          try{ if(typeof cultGainQi==="function")cultGainQi(10); }catch(e){}
+          sfx("levelup"); toast("🔥 Berkah Kuil Laut Tua mengalir: +15 ⚡ energi & +10 Qi. Sekali sehari.",4600); queueSave(); }},
+        {x0:2,y0:4,x1:2,y1:4,icon:"🐚",name:"Kerang Raksasa",label:"🐚 Kerang",hint:"Kerang raksasa persembahan laut",fn:function(){ toast("🐚 Dekatkan telinga: suara ombak Bintang Selatan terdengar dari dalam kerang.",4200); }},
+        {x0:12,y0:4,x1:12,y1:4,icon:"📜",name:"Gulungan Plakat Kuno",label:"📜 Gulungan",hint:"Salinan plakat-plakat kepulauan",fn:function(){ toast("📜 Gulungan ini menyalin plakat dari mercusuar, gua, dan kampung-kampung yang sudah hilang ditelan laut.",4800); }},
+        {x0:2,y0:8,x1:2,y1:8,icon:"🛏️",name:"Bale Istirahat Kuil",label:"🛏️ Istirahat",hint:"Bale istirahat kuil — numpang tidur pulihkan energi",fn:function(){ openSleep(); }}
+      ]};
+  }
+}catch(e){}
+function enterPlace132(p){
+  if(!S||S.inScene||S.inDun||S.inHome||S.inAula||S.sleeping)return false;
+  var def=(typeof SCENE_DEFS!=="undefined")?SCENE_DEFS[p.scene]:null; if(!def)return false;
+  S._sceneReturn={x:S.x,y:S.y,dir:S.dir};
+  S._sceneDoorPx={x:(p.door.x+0.5)*TS,y:(p.door.y+0.5)*TS};
+  SCENE={kind:p.scene,w:def.w,h:def.h,doorX:def.doorX,title:def.title,floor:def.floor,npcs:def.npcs,stations:def.stations,solidSet:sceneSolidSet(def)};
+  S.inScene=p.scene; S.meditating=false; S.flying=false; S.mountOn=false;
+  S.x=SCENE.doorX*TS+20; S.y=(SCENE.h-2)*TS+6; S.dir="up"; S._vx=0; S._vy=0;
+  CAM.x=S.x; CAM.y=S.y;
+  try{ $("sheet").classList.remove("open"); }catch(e){}
+  sfx("pop");
+  toast(p.icon+" Kamu masuk ke "+p.name+". Warga di dalam menyambutmu — pintu keluar di selatan ruangan.",4400);
+  try{ presenceWrite(true); }catch(e){}
+  return true;
+}
+try{
+  var _buildingAction132=buildingAction;
+  buildingAction=function(b){
+    if(b){
+      for(var i=0;i<PLACES132.length;i++){ var p=PLACES132[i];
+        if(b.label===p.name&&b.kind===p.kind)
+          return {id:"masuk132",label:p.icon+" Masuk "+p.name,hint:p.name+" · "+p.island.name+" — MASUK: interior & warga kepulauan di dalam",fn:(function(pp){ return function(){ enterPlace132(pp); }; })(p)};
+      }
+    }
+    return _buildingAction132.apply(null,arguments);
+  };
+}catch(e){}
+
+/* ---------- label wilayah & titik peta tempat baru ---------- */
+try{
+  var _regionAt132=regionAt;
+  regionAt=function(x,y){
+    try{
+      for(var i=0;i<PLACES132.length;i++){ var p=PLACES132[i];
+        if(Math.abs(x-p.x)<=45&&Math.abs(y-p.y)<=45)return p.icon+" "+p.name+" · "+p.island.name;
+      }
+    }catch(e){}
+    return _regionAt132.apply(null,arguments);
+  };
+  var _mapPois132=mapPois;
+  mapPois=function(){
+    var list=_mapPois132.apply(null,arguments);
+    try{ PLACES132.forEach(function(p){ list.push({id:"tempat132_"+p.id,icon:p.icon,name:p.name+" · "+p.island.name,x:p.door.x,y:p.door.y}); }); }catch(e){}
+    return list;
+  };
+  var _refreshHud132=refreshHud;
+  refreshHud=function(){
+    var r=_refreshHud132.apply(null,arguments);
+    try{
+      if(S&&S.inScene&&typeof SCENE!=="undefined"&&SCENE&&/132$/.test(S.inScene)){
+        var lt=$("locToast"); if(lt)lt.textContent="📍 "+SCENE.title;
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+
+/* ---------- aksi titik kumpul, celah lava & plakat tua ---------- */
+function gather132(node){
+  if(!S||!node)return false;
+  if(bagCount()>=12&&!S.bag[node.item]){ toast("🎒 Tas penuh (12 slot)!"); sfx("error"); return false; }
+  if(typeof spendEnergy==="function"&&!spendEnergy(2))return false;
+  grant132(node.item);
+  try{ sfx("pop"); burst(S.x,S.y-16,8,"#8fce6a",0.04);
+    toast(node.icon+" "+itemName(node.item)+" didapat! (di tas: "+(S.bag[node.item]||0)+") Titik ini tumbuh lagi — petik kapan pun butuh.",3600);
+    queueSave(); }catch(e){}
+  return true;
+}
+function crack132(c){
+  var st=exp132St(); if(!st||!c)return false;
+  if(st.cracks[c.id]){ toast("🪸 Celah lava ini sudah tersumbat rapat. Padang vulkanik aman karenamu."); return false; }
+  if(st.step!==5){ toast("🌋 Celah lava berdenyut panas. Pak Bara bilang celah-celah ini harus disumbat Batu Karang sebelum apinya menjalar.",4600); return false; }
+  if((S.bag.batukarang132||0)<1){ toast("🪸 Butuh 1 Batu Karang untuk menyumbat celah ini — ambil di Pulau Karang.",4200); sfx("error"); return false; }
+  addBag("batukarang132",-1);
+  st.cracks[c.id]=1; st.prog=(st.prog||0)+1;
+  try{ sfx("forge"); burst(S.x,S.y-16,12,"#ff9a3d",0.05); queueSave(); }catch(e){}
+  if(st.prog>=3)exp132Advance();
+  else toast("🌋 Celah lava tersumbat! ("+st.prog+"/3) Api di padang vulkanik mereda selangkah lagi.",4400);
+  return true;
+}
+function plaque132(){
+  var st=exp132St();
+  if(st&&(!st.secret.plakat||!st.secret.plakat.found)){
+    secretFind132("plakat");
+    toast("🪨 Plakat tua berbunyi: “Penjaga pertama menitipkan cahaya ini. Sampaikan ke Rara Segara di Kuil Laut Tua — katakan apinya masih dijaga.”",6400);
+    return true;
+  }
+  toast("🪨 Plakat tua penjaga pertama mercusuar. Hurufnya hampir hilang dimakan garam laut.",4200);
+  return true;
+}
+try{
+  var _currentAction132=currentAction;
+  currentAction=function(){
+    var a=_currentAction132.apply(null,arguments);
+    try{
+      if(typeof S!=="undefined"&&S&&S.name&&!S.inDun&&!S.inHome&&!S.inAula&&!S.inScene&&!(typeof sailing128==="function"&&sailing128())){
+        if(a&&(a.id==="talk"||a.id==="masuk132"||a.id==="layar128"))return a;
+        var pt=playerTile128();
+        function near132(x,y){ return Math.abs(pt.x-x)<=2&&Math.abs(pt.y-y)<=2; }
+        if(near132(PLAQUE132.x,PLAQUE132.y))
+          return {id:"plakat132",label:"🪨 Baca Plakat Tua",hint:"Plakat batu tua di sisi barat mercusuar, hurufnya hampir hilang",fn:function(){ plaque132(); }};
+        for(var i=0;i<CRACKS132.length;i++){ var c=CRACKS132[i];
+          if(near132(c.x,c.y))return {id:"celah132",label:"🌋 Celah Lava",hint:"Celah lava di padang vulkanik — sumbat dengan Batu Karang",fn:(function(cc){ return function(){ crack132(cc); }; })(c)};
+        }
+        for(var j=0;j<NODES132.length;j++){ var nd=NODES132[j];
+          if(near132(nd.x,nd.y))return {id:"kumpul132",label:nd.icon+" "+nd.label,hint:"Titik kumpul bahan khas pulau — selalu tumbuh lagi",fn:(function(nn){ return function(){ gather132(nn); }; })(nd)};
+        }
+      }
+    }catch(e){}
+    return a;
+  };
+}catch(e){}
+
+/* ---------- ikan laut: progres kakap & rahasia lingkaran batu ---------- */
+function onSeaFish132(idx){
+  var st=exp132St(); if(!st)return;
+  try{
+    if(st.step===1&&idx===7){
+      st.prog=(st.prog||0)+1;
+      if(st.prog>=2)exp132Advance();
+      else { toast("🐟 Kakap Karang pertama untuk ekspedisi! ("+st.prog+"/2)",4000); queueSave(); }
+    }
+    var sb=st.secret.bintangsalju;
+    if(sb&&sb.found&&!sb.done)secretDone132("bintangsalju");
+  }catch(e){}
+}
+try{
+  if(typeof seaFish128==="function"){
+    var _seaFish132=seaFish128;
+    seaFish128=function(){
+      var before={}; [6,7,8,9].forEach(function(i){ before[i]=(S&&S.bag["ikan"+i])||0; });
+      var r=_seaFish132.apply(null,arguments);
+      try{ [6,7,8,9].forEach(function(i){ if(((S&&S.bag["ikan"+i])||0)>before[i])onSeaFish132(i); }); }catch(e){}
+      return r;
+    };
+  }
+}catch(e){}
+
+/* ---------- denyut ekspedisi: batu karang cukup, lingkaran batu, kunjungan tempat ---------- */
+var still132={t:0,spark:0};
+function exp132Tick(dt,t){
+  var st=exp132St(); if(!st||typeof S==="undefined"||!S||!S.name)return;
+  if(S.inDun||S.inHome||S.inAula||S.inScene)return;
+  var pt=playerTile128();
+  if(st.step===4&&(S.bag.batukarang132||0)>=3)exp132Advance();
+  /* rahasia lingkaran batu salju: berdiam sungguh-sungguh di titiknya */
+  var sb=st.secret.bintangsalju;
+  if(!sb||!sb.found){
+    var inStone=Math.abs(pt.x-STONE132.x)<=1&&Math.abs(pt.y-STONE132.y)<=1&&!(typeof sailing128==="function"&&sailing128());
+    if(inStone){
+      still132.t+=dt;
+      if(still132.t>1200&&t-still132.spark>1100){ still132.spark=t; try{ burst(S.x,S.y-24,3,"#cfe8ff",0.02); vibrate(6); }catch(e){} }
+      if(still132.t>=5000){ still132.t=0; secretFind132("bintangsalju"); }
+    } else still132.t=0;
+  }
+  PLACES132.forEach(function(p){
+    if(!st.visited[p.id]&&Math.abs(pt.x-p.x)<=40&&Math.abs(pt.y-p.y)<=40){
+      st.visited[p.id]=1;
+      try{ toast(p.icon+" Kamu tiba di <b>"+p.name+"</b> ("+p.island.name+")! Tempatnya tercatat di peta — masuk dan sapa warganya.",5000); sfx("levelup"); queueSave(); }catch(e){}
+    }
+  });
+}
+try{
+  var _updateSecrets132=updateSecrets;
+  updateSecrets=function(dt,t){
+    var r=_updateSecrets132.apply(null,arguments);
+    try{ exp132Tick(dt,t); }catch(e){}
+    return r;
+  };
+}catch(e){}
+
+/* ---------- gambar: bangunan tempat baru, titik kumpul, penanda misi ---------- */
+try{
+  var _drawBuilding132=drawBuilding;
+  drawBuilding=function(b,sx,sy){
+    if(b&&(b.kind==="mercusuar132"||b.kind==="gua132"||b.kind==="kuil132")){
+      var w=b.w*TS,h=b.h*TS;
+      ctx.fillStyle="rgba(50,40,10,.22)"; ctx.beginPath(); ctx.ellipse(sx+w/2,sy+h+4,w/2+6,7,0,0,7); ctx.fill();
+      if(b.kind==="mercusuar132"){
+        px(sx+w/2-17,sy+18,34,h-18,"#f3ead2");
+        for(var mb=0;mb<3;mb++)px(sx+w/2-17,sy+34+mb*34,34,15,"#b3372a");
+        px(sx+w/2-17,sy+18,4,h-18,"rgba(255,255,255,.35)"); px(sx+w/2+13,sy+18,4,h-18,"rgba(90,58,25,.25)");
+        px(sx+w/2-8,sy+h-30,16,30,"#6e4423"); px(sx+w/2-8,sy+h-30,16,3,"#8a5a2b");
+        px(sx+w/2-13,sy+2,26,17,"#54331a"); px(sx+w/2-10,sy+5,20,11,isNight()?"#ffe9a8":"#bcd9ea");
+        px(sx+w/2-16,sy-4,32,7,"#b3372a"); px(sx+w/2-2,sy-10,4,6,"#e9b949");
+        if(isNight()){ var lg132=ctx.createRadialGradient(sx+w/2,sy+10,3,sx+w/2,sy+10,54);
+          lg132.addColorStop(0,"rgba(255,233,168,.55)"); lg132.addColorStop(1,"rgba(255,233,168,0)");
+          ctx.fillStyle=lg132; ctx.beginPath(); ctx.arc(sx+w/2,sy+10,54,0,7); ctx.fill(); }
+        return;
+      }
+      if(b.kind==="gua132"){
+        px(sx+2,sy+16,w-4,h-16,"#5a4632"); px(sx+8,sy+6,w-16,16,"#6e5840"); px(sx+18,sy-2,w-36,12,"#7d6850");
+        px(sx+2,sy+16,5,h-16,"rgba(255,255,255,.14)"); px(sx+w-7,sy+16,5,h-16,"rgba(0,0,0,.28)");
+        ctx.fillStyle="#1c120a"; ctx.beginPath(); ctx.ellipse(sx+w/2,sy+h-24,26,26,0,Math.PI,0); ctx.fill();
+        px(sx+w/2-26,sy+h-24,52,24,"#1c120a");
+        px(sx+w/2-4,sy+h-16,8,5,"rgba(255,110,40,.85)");
+        ctx.font="13px sans-serif"; ctx.textAlign="center"; ctx.fillText("🌋",sx+w/2,sy+16);
+        return;
+      }
+      /* kuil laut tua */
+      px(sx+1,sy+h-3,w-2,5,"#9a8d72"); px(sx+1,sy+h-3,w-2,2,"#b3a78d");
+      px(sx+8,sy+24,w-16,h-26,"#e8dcc0");
+      [10,w/2-4,w-18].forEach(function(cx132){ px(sx+cx132,sy+20,8,h-22,"#c9b48a"); px(sx+cx132,sy+20,8,3,"#e9b949"); });
+      for(var kr132=0;kr132<3;kr132++){ var kw132=w+kr132*8,kx132=sx-kr132*4,ky132=sy+14-kr132*6;
+        px(kx132,ky132,kw132,7,"#2e7d6b"); px(kx132,ky132+5,kw132,2,"rgba(0,0,0,.22)");
+        px(kx132-2,ky132-3,5,4,"#2e7d6b"); px(kx132-3,ky132-5,3,3,"#e9b949");
+        px(kx132+kw132-3,ky132-3,5,4,"#2e7d6b"); px(kx132+kw132,ky132-5,3,3,"#e9b949"); }
+      px(sx+w/2-10,sy+h-32,20,32,"#54331a"); px(sx+w/2-7,sy+h-29,14,29,"#3a2412");
+      px(sx+w/2-3,sy+h-20,6,6,isNight()?"#7fd4ff":"rgba(127,212,255,.55)"); /* api biru di pintu kuil */
+      ctx.font="12px sans-serif"; ctx.textAlign="center"; ctx.fillText("🛕",sx+w/2,sy+22);
+      return;
+    }
+    var r132=_drawBuilding132.apply(null,arguments);
+    if(b&&b.kind==="kampung132"){
+      ctx.font="13px sans-serif"; ctx.textAlign="center";
+      ctx.fillText("🎣",sx+b.w*TS/2,sy+24);
+    }
+    return r132;
+  };
+  var _drawWorld132=drawWorld;
+  drawWorld=function(){
+    var r=_drawWorld132.apply(null,arguments);
+    try{
+      if(typeof S==="undefined"||!S||S.inDun||S.inHome||S.inAula||S.inScene)return r;
+      var t=nowMs(), camX=lastCam.x, camY=lastCam.y, pt=playerTile128();
+      function onScr132(x,y){ var sx=x*TS-camX, sy=y*TS-camY; return (sx>-60&&sx<VWv+60&&sy>-60&&sy<VHv+60)?{sx:sx,sy:sy}:null; }
+      NODES132.forEach(function(nd){
+        if(Math.abs(pt.x-nd.x)>40||Math.abs(pt.y-nd.y)>40)return;
+        var o=onScr132(nd.x,nd.y); if(!o)return;
+        var bob132=Math.sin(t/600+nd.x)*1.6;
+        ctx.font="17px sans-serif"; ctx.textAlign="center";
+        ctx.fillText(nd.icon,o.sx+20,o.sy+26+bob132);
+      });
+      var st=exp132St();
+      CRACKS132.forEach(function(c){
+        if(Math.abs(pt.x-c.x)>40||Math.abs(pt.y-c.y)>40)return;
+        var o=onScr132(c.x,c.y); if(!o)return;
+        var sealed=st&&st.cracks[c.id];
+        px(o.sx+6,o.sy+24,28,5,sealed?"#8a857c":"#3a2412");
+        if(!sealed){ px(o.sx+10,o.sy+25,20,2.6,"rgba(255,110,40,"+(0.65+Math.sin(t/300+c.x)*0.3).toFixed(2)+")");
+          ctx.font="14px sans-serif"; ctx.textAlign="center"; ctx.fillText("🌋",o.sx+20,o.sy+20); }
+        else { ctx.font="13px sans-serif"; ctx.textAlign="center"; ctx.fillText("🪸",o.sx+20,o.sy+20); }
+      });
+      if(Math.abs(pt.x-PLAQUE132.x)<=40&&Math.abs(pt.y-PLAQUE132.y)<=40){
+        var op=onScr132(PLAQUE132.x,PLAQUE132.y);
+        if(op){ px(op.sx+11,op.sy+12,18,24,"#8a857c"); px(op.sx+11,op.sy+12,18,3,"#a49c8d");
+          px(op.sx+14,op.sy+19,12,2,"rgba(60,50,35,.55)"); px(op.sx+14,op.sy+24,9,2,"rgba(60,50,35,.45)"); }
+      }
+      if(Math.abs(pt.x-STONE132.x)<=40&&Math.abs(pt.y-STONE132.y)<=40){
+        var os=onScr132(STONE132.x,STONE132.y);
+        if(os){ for(var si132=0;si132<8;si132++){ var ang132=si132/8*Math.PI*2;
+          px(os.sx+20+Math.cos(ang132)*26-3,os.sy+20+Math.sin(ang132)*18-4,6,8,"#9aa4ae"); } }
+      }
+      /* penanda tujuan misi ekspedisi berjalan */
+      if(st&&!st.done&&st.step>=0&&st.step<QUEST132.length){
+        var q=QUEST132[st.step], om=onScr132(q.tx,q.ty);
+        if(om){ var mb=Math.sin(t/380)*4;
+          ctx.font="19px sans-serif"; ctx.textAlign="center";
+          ctx.fillText("🧭",om.sx+20,om.sy-14+mb);
+          ctx.fillStyle="rgba(255,217,77,.9)"; ctx.beginPath();
+          ctx.moveTo(om.sx+14,om.sy-8+mb); ctx.lineTo(om.sx+26,om.sy-8+mb); ctx.lineTo(om.sx+20,om.sy+1+mb); ctx.closePath(); ctx.fill();
+        }
+      }
+    }catch(e){}
+    return r;
+  };
+  var _drawScene132=drawSceneInterior;
+  drawSceneInterior=function(){
+    var r=_drawScene132.apply(null,arguments);
+    try{
+      if(typeof SCENE==="undefined"||!SCENE||!/132$/.test(SCENE.kind))return r;
+      var camX=clamp((CAM.x===null?S.x:CAM.x)-VWv/2,0,Math.max(0,SCENE.w*TS-VWv));
+      var camY=clamp((CAM.y===null?S.y:CAM.y)-VHv/2,0,Math.max(0,SCENE.h*TS-VHv));
+      if(SCENE.w*TS<VWv)camX=(SCENE.w*TS-VWv)/2; if(SCENE.h*TS<VHv)camY=(SCENE.h*TS-VHv)/2;
+      var tint132={mercusuar132:"rgba(70,110,160,.10)",kampung132:"rgba(255,176,84,.10)",gua132:"rgba(255,90,30,.13)",kuil132:"rgba(60,160,200,.12)"}[SCENE.kind];
+      if(tint132){ ctx.fillStyle=tint132; ctx.fillRect(0,0,VWv,VHv); }
+      SCENE.stations.forEach(function(st2){
+        var sx=(st2.x0+(st2.x1-st2.x0+1)/2)*TS-camX, sy=st2.y0*TS-camY;
+        px(st2.x0*TS-camX+2,sy+4,(st2.x1-st2.x0+1)*TS-4,TS-8,"rgba(90,58,25,.35)");
+        ctx.font="17px sans-serif"; ctx.textAlign="center";
+        ctx.fillText(st2.icon,sx,sy+27);
+      });
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+
+window.__p132Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST132.length,
+  chain:typeof QUEST132!=="undefined"&&QUEST132.length===9,
+  secrets:typeof SECRET132!=="undefined"&&SECRET132.length===3,
+  places:typeof PLACES132!=="undefined"&&PLACES132.length===4&&PLACES132.every(function(p){return BUILDINGS.some(function(b){return b.label===p.name;});}),
+  scenes:typeof SCENE_DEFS!=="undefined"&&!!SCENE_DEFS.mercusuar132&&!!SCENE_DEFS.kampung132&&!!SCENE_DEFS.gua132&&!!SCENE_DEFS.kuil132,
+  npcs:typeof NPCS!=="undefined"&&["Nenek Sinar","Bu Pala","Pak Layar","Pak Bara","Rara Segara","Pak Beku"].every(function(nm){return NPCS.some(function(n){return n.name===nm;});}),
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 132 — uji offline: rantai 9 misi selesai ujung-ke-ujung
+   dengan fixture, 3 misi rahasia hanya terpicu pemicunya &
+   tidak bocor ke panel sebelum ditemukan, 4 tempat baru
+   terjangkau perahu (pintu di pulau, laut di sekelilingnya)
+   & bisa dimasuki, hadiah tepat sekali, kemajuan masuk
+   snapshot save, regresi 56–131 utuh. Gerbang ganda PATCH 52;
+   fbOk dipaksa mati; Math.random diganti deterministik selama
+   uji mancing agar spesiesnya pasti. */
+window.__patch132TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch132Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevStarted, prevPlot, prevPlotId, prevRandom;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevPlot=myPlot; prevPlotId=myPlotId; prevRandom=Math.random; }catch(e){}
+  function finish132(){
+    try{ S=prevS; fbOk=prevFbOk; started=prevStarted; myPlot=prevPlot; myPlotId=prevPlotId; Math.random=prevRandom; closeSheet(); }catch(e){}
+    window.__patch132Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 132 (Ekspedisi Kepulauan): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  function npc132(nm){ var f=null; NPCS.forEach(function(n){ if(n.name===nm)f=n; }); return f; }
+  function goto132(x,y){ S.x=x*TS+20; S.y=y*TS+10; S.dir="down"; }
+  try{
+    ck("versi-132",PATCH_VER===132);
+    ck("catatan-maks-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST132&&PATCH_NOTES_LATEST132.length>=1&&PATCH_NOTES_LATEST132.length<=2);
+    ck("label-versi-2-patch-132",typeof labelVersi122==="function"&&labelVersi122()==="Versi 2 · Patch 132");
+    try{ fbOk=false; }catch(e){}
+    S=defaultState(); S.name="Pelaut Uji132"; S.faction="Wu"; S.coins=9000; S.bag={}; S.energy=100; S._loaded=true;
+    started=true; myPlot=null; myPlotId=null;
+    var st=exp132St(), st128=sea128St();
+
+    /* (A) tempat baru: bangunan, pintu sah, label, plakat, peta, interior */
+    var poi132=mapPois();
+    PLACES132.forEach(function(p){
+      var b=null; BUILDINGS.forEach(function(bb){ if(bb.label===p.name)b=bb; });
+      ck("tempat-"+p.id+"-terdaftar",!!b&&b.kind===p.kind);
+      ck("tempat-"+p.id+"-di-pulau",!!island128At(p.door.x,p.door.y,0)&&island128At(p.door.x,p.door.y,0).id===p.isl);
+      ck("tempat-"+p.id+"-pintu-sah",tileKind(p.door.x,p.door.y)!=="sea"&&!isSolid(p.door.x,p.door.y));
+      ck("tempat-"+p.id+"-label-wilayah",regionAt(p.x,p.y).indexOf(p.name)>=0);
+      ck("tempat-"+p.id+"-plakat",ZONE_PLATES.some(function(z){return z.t.indexOf(p.name.toUpperCase())>=0;}));
+      ck("tempat-"+p.id+"-di-peta",poi132.some(function(pp){return pp.id==="tempat132_"+p.id;}));
+      ck("tempat-"+p.id+"-dikelilingi-laut",tileKind(p.island.x-p.island.rx-120,p.island.y)==="sea"||tileKind(p.island.x+p.island.rx+120,p.island.y)==="sea");
+      var act=buildingAction(b);
+      ck("tempat-"+p.id+"-aksi-masuk",!!act&&act.id==="masuk132");
+      goto132(p.door.x,p.door.y);
+      ck("tempat-"+p.id+"-bisa-dimasuki",enterPlace132(p)===true&&S.inScene===p.scene&&!!SCENE&&SCENE.stations.length>=4&&SCENE.npcs.length>=1);
+      exitScene(true);
+      ck("tempat-"+p.id+"-keluar-kembali",!S.inScene&&Math.floor(S.x/TS)===p.door.x);
+    });
+    ck("klaim-padang-pulau-tetap-sah",ISLANDS128.every(function(il){return claimableAt(il.x-7,il.y-7,false)===true;}));
+
+    /* (B) warga kepulauan: dialog & jadwal */
+    ["Nenek Sinar","Bu Pala","Pak Layar","Pak Bara","Rara Segara","Pak Beku"].forEach(function(nm){
+      var n=npc132(nm);
+      ck("warga-"+nm,!!n&&n.lines.length>=2&&Array.isArray(n.spots)&&n.spots.length===3&&n.spots.every(function(sp){return !isSolid(sp[0],sp[1]);}));
+    });
+
+    /* (C) rahasia tidak bocor ke panel sebelum ditemukan */
+    var html0=exp132Html();
+    ck("rahasia-tidak-bocor-panel",html0.indexOf("Pesan Plakat")<0&&html0.indexOf("Bisikan Lingkaran")<0&&html0.indexOf("Kakap untuk Penjaga")<0&&html0.indexOf("Misi Rahasia Kepulauan")<0);
+
+    /* (D) rantai terkunci sebelum rantai 128 tuntas, lalu diterima */
+    st128.done=0;
+    ck("rantai-terkunci-sebelum-128",exp132Accept()===false&&st.step===-1);
+    st128.done=1;
+    var coins0=S.coins;
+    ck("rantai-diterima",exp132Accept()===true&&st.step===0&&st.carry==="petiRempah");
+    ck("rantai-panel-tampil",exp132Html().indexOf("Antar Peti Rempah")>=0);
+
+    /* langkah 1: antar peti ke Bu Pala */
+    goto132(rem132.x-20,rem132.y-14); talkNpc(npc132("Bu Pala"));
+    ck("langkah1-peti-selesai",st.step===1&&S.coins===coins0+600);
+    /* langkah 2: tangkap 2 Kakap Karang (acak deterministik → ikan7) */
+    Math.random=function(){ return 0.5; };
+    st128.sailing=1; goto132(120000,20000); S.energy=100;
+    seaFish128(); seaFish128();
+    Math.random=prevRandom; st128.sailing=0;
+    ck("langkah2-kakap-selesai",st.step===2&&(S.bag.ikan7||0)>=2);
+    /* langkah 3: petik 5 kelapa di Palem, antar ke Nenek Sinar */
+    var kelNodes=NODES132.filter(function(nd){return nd.item==="kelapa132";});
+    kelNodes.forEach(function(nd){ goto132(nd.x,nd.y); S.energy=100; gather132(nd); });
+    ck("langkah3-kelapa-terkumpul",(S.bag.kelapa132||0)>=5);
+    goto132(bam132.x+14,bam132.y-16); talkNpc(npc132("Nenek Sinar"));
+    ck("langkah3-kelapa-selesai",st.step===3&&st.carry==="minyakLampu"&&(S.bag.kelapa132||0)===0);
+    /* langkah 4: antar minyak ke Pak Bara (kakap di tas memicu rahasia 3 di sini) */
+    goto132(vul132.x+12,vul132.y-14); talkNpc(npc132("Pak Bara"));
+    ck("langkah4-minyak-selesai",st.step===4);
+    ck("rahasia-kakapbara-ditemukan",!!(st.secret.kakapbara&&st.secret.kakapbara.found&&!st.secret.kakapbara.done));
+    /* langkah 5: kumpulkan 3 Batu Karang di Pulau Karang */
+    NODES132.filter(function(nd){return nd.item==="batukarang132";}).slice(0,3).forEach(function(nd){
+      goto132(nd.x,nd.y); S.energy=100; gather132(nd);
+    });
+    exp132Tick(16,nowMs());
+    ck("langkah5-batukarang-selesai",st.step===5&&(S.bag.batukarang132||0)>=3);
+    /* langkah 6: sumbat 3 celah lava */
+    CRACKS132.forEach(function(c){ goto132(c.x,c.y); crack132(c); });
+    ck("langkah6-celah-selesai",st.step===6&&(S.bag.batukarang132||0)===0);
+    /* langkah 7: petik 3 rempah, antar ke Rara Segara */
+    NODES132.filter(function(nd){return nd.item==="rempah132";}).slice(0,3).forEach(function(nd){
+      goto132(nd.x,nd.y); S.energy=100; gather132(nd);
+    });
+    goto132(bin132.x+12,bin132.y-18); talkNpc(npc132("Rara Segara"));
+    ck("langkah7-rempah-selesai",st.step===7&&st.carry==="apiBiru");
+    /* langkah 8: antar Api Biru ke Nenek Sinar */
+    goto132(bam132.x+14,bam132.y-16); talkNpc(npc132("Nenek Sinar"));
+    ck("langkah8-apibiru-selesai",st.step===8);
+    /* langkah 9: lapor Kapten Bahari — puncak */
+    var coinsPreFinal=S.coins;
+    goto132(104144,10005); talkNpc(npc132("Kapten Bahari"));
+    ck("langkah9-lapor-selesai",st.done===1&&st.step===9);
+    ck("hadiah-puncak",S.coins===coinsPreFinal+5000&&(S.bag.kompas132||0)===1&&!!(S.storyTitles&&S.storyTitles["Laksamana Kepulauan"]));
+    ck("total-hadiah-rantai",S.coins===coins0+12300);
+    /* hadiah tepat sekali: lapor & terima lagi tidak menambah apa pun */
+    talkNpc(npc132("Kapten Bahari"));
+    ck("hadiah-tepat-sekali",S.coins===coins0+12300&&(S.bag.kompas132||0)===1&&exp132Accept()===false&&exp132Advance()===false);
+
+    /* (E) rahasia 1: plakat tua → sampaikan ke Rara */
+    goto132(PLAQUE132.x,PLAQUE132.y);
+    ck("rahasia-plakat-belum-ditemukan",!(st.secret.plakat&&st.secret.plakat.found));
+    plaque132();
+    ck("rahasia-plakat-ditemukan",!!(st.secret.plakat&&st.secret.plakat.found&&!st.secret.plakat.done));
+    ck("rahasia-plakat-tampil-panel",exp132Html().indexOf("Pesan Plakat Mercusuar")>=0);
+    var coinsPlakat=S.coins;
+    goto132(bin132.x+12,bin132.y-18); talkNpc(npc132("Rara Segara"));
+    ck("rahasia-plakat-selesai",!!st.secret.plakat.done&&S.coins===coinsPlakat+900&&(S.bag.lentera132||0)===1);
+    talkNpc(npc132("Rara Segara"));
+    ck("rahasia-plakat-tepat-sekali",S.coins===coinsPlakat+900&&(S.bag.lentera132||0)===1);
+
+    /* (F) rahasia 2: berdiam di lingkaran batu salju → tangkap ikan laut */
+    goto132(STONE132.x,STONE132.y);
+    exp132Tick(2000,nowMs());
+    ck("rahasia-salju-belum-cukup-diam",!(st.secret.bintangsalju&&st.secret.bintangsalju.found));
+    exp132Tick(4000,nowMs());
+    ck("rahasia-salju-ditemukan",!!(st.secret.bintangsalju&&st.secret.bintangsalju.found&&!st.secret.bintangsalju.done));
+    var coinsSalju=S.coins;
+    Math.random=function(){ return 0.1; };
+    st128.sailing=1; goto132(120000,20000); S.energy=100;
+    seaFish128();
+    Math.random=prevRandom; st128.sailing=0;
+    ck("rahasia-salju-selesai",!!st.secret.bintangsalju.done&&S.coins===coinsSalju+800&&(S.bag.mutiara132||0)===1);
+
+    /* (G) rahasia 3: serahkan kakap ke Pak Bara */
+    var coinsBara=S.coins, kakapPre=S.bag.ikan7||0;
+    goto132(vul132.x+12,vul132.y-14); talkNpc(npc132("Pak Bara"));
+    ck("rahasia-kakapbara-selesai",!!st.secret.kakapbara.done&&S.coins===coinsBara+700&&(S.bag.kalung132||0)===1&&(S.bag.ikan7||0)===kakapPre-1);
+    talkNpc(npc132("Pak Bara"));
+    ck("rahasia-kakapbara-tepat-sekali",S.coins===coinsBara+700&&(S.bag.kalung132||0)===1);
+
+    /* (H) kemajuan masuk snapshot save (tahan muat ulang) */
+    var snap132=snapshot();
+    ck("kemajuan-masuk-snapshot",!!(snap132.g100&&snap132.g100.exp132&&snap132.g100.exp132.done===1&&snap132.g100.exp132.secret.plakat.done===1));
+    ck("barang-eksklusif-terpin",typeof p36IsPinned!=="function"||(p36IsPinned("kompas132")&&p36IsPinned("lentera132")));
+
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    ck("regresi-131-radio",!!window.__p131Proof&&window.__p131Proof.ver===131&&window.__p131Proof.parse===true&&window.__p131Proof.queue===true);
+    ck("regresi-130-luwes",!!window.__p130Proof&&window.__p130Proof.ver===130&&window.__p130Proof.spring===true&&window.__p130Proof.camera===true);
+    ck("regresi-129-bangunan",!!window.__p129Proof&&window.__p129Proof.ver===129&&window.__p129Proof.audit===true);
+    ck("regresi-128-kepulauan",!!window.__p128Proof&&window.__p128Proof.ver===128&&window.__p128Proof.world===true&&window.__p128Proof.islands===true&&window.__p128Proof.quest===true);
+    ck("bukti-132-rampung",!!window.__p132Proof&&window.__p132Proof.ver===132&&window.__p132Proof.chain===true&&window.__p132Proof.secrets===true&&window.__p132Proof.places===true&&window.__p132Proof.scenes===true&&window.__p132Proof.npcs===true);
+    return finish132();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false;
+    try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
+    return finish132();
+  }
+};
+</script>
 </body>
 </html>
