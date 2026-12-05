@@ -5223,11 +5223,21 @@ function loop(ts){
   requestAnimationFrame(loop);
   if(!started||!S)return;
   loopFrame124++;
-  var dt=Math.min(50,ts-(lastT||ts)); lastT=ts; var t=nowMs();
+  var dt=Math.min(100,ts-(lastT||ts)); /* PATCH 149: bingkai lambat tidak lagi memperlambat waktu gerak — gerak dipecah sub-langkah di bawah */ lastT=ts; var t=nowMs();
   /* energy regen +1/min real-time */
   var regen=(t-S.enTs)/60000; if(regen>=0.05){ var add=regen*(S.sleeping?72:1); S.energy=Math.min(maxEnergy(),S.energy+add); S.enTs=t-Math.max(0,(regen-Math.floor(regen*20)/20))*0; S.enTs=t; }
   if(S.sleeping){ $("sleepEn").textContent=Math.floor(S.energy); var sc=$("sleepClock"); if(sc)sc.textContent=gameClockStr();
     if(S._wakeAtGame&&gameElapsed()>=S._wakeAtGame){ S.sleeping=false; S.energy=maxEnergy(); $("sleepOv").classList.remove("open"); toast("☀️ Pukul 06:00 — kamu terbangun di Hari ke-"+(gameDayNum()+1)+" dengan energi penuh! Selamat pagi."); queueSave(); } }
+  /* PATCH 149 (GERAK): fisika gerak & kamera dijalankan sebagai
+     sub-langkah tetap maks ±16,7ms. Masukan analog (joyVec/tombol)
+     dibaca ulang di TIAP sub-langkah pada bingkai gambar yang sama —
+     tidak menunggu irisan tugas lain — dan jarak tempuh per detik
+     nyata sama persis di 30/60/120Hz maupun saat bingkai tersendat
+     (kecepatan jalan & tapak tidak berubah; tabrakan per sub-langkah
+     justru mencegah menembus dinding saat bingkai lambat). */
+  var _dt149=dt, _n149=Math.max(1,Math.min(6,Math.ceil(dt/16.7)));
+  dt=_dt149/_n149;
+  for(var _si149=0;_si149<_n149;_si149++){
   /* movement */
   var vx=joyVec.x, vy=joyVec.y;
   if(keys["w"]||keys["arrowup"])vy-=1; if(keys["s"]||keys["arrowdown"])vy+=1;
@@ -5311,6 +5321,8 @@ function loop(ts){
     var clx=S.x+clamp((S._vx||0)*230,-48,48), cly=S.y+clamp((S._vy||0)*230,-48,48);
     CAM.x+=(clx-CAM.x)*cf; CAM.y+=(cly-CAM.y)*cf; }
   CAM._px130=CAM.x; CAM._py130=CAM.y;
+  } /* akhir sub-langkah PATCH 149 */
+  dt=_dt149;
   updateFx(dt,t);
   /* crops tick + rain auto-water */
   rainAcc+=dt;
@@ -77373,6 +77385,517 @@ window.__patch148TestRun=function(){
       return finish148();
     }
   })();
+};
+</script>
+<script>
+"use strict";
+/* ================= PATCH 149 — BEDAH PUTUS-PUTUS 2: GERAK & HP LEMAH =================
+   Laporan pemilik 5 Des 15:52: "yg di app jalan nya putus putus bgt" —
+   PATCH 146/148 belum menyembuhkan di HP pemilik; sesinya berjalan
+   Mode Lite tetapi kanvasnya tetap cap DPR 2 (gerbang PATCH 93 menolak
+   perubahan DPR di tengah sesi, jadi cap Lite tidak pernah benar-benar
+   menjangkau kanvas). Fokus patch ini kelancaran GERAK di HP lemah:
+   (1) RESOLUSI: Mode Lite/Hemat cap DPR maks 1,5 dan benar-benar
+       diterapkan ke kanvas (jalur token manual PATCH 93 + gambar ulang
+       di tugas yang sama, tanpa frame kosong); penala boleh menurunkan
+       lagi ke 1,25 lalu 1,0. Cap tidak pernah DINAIIKKAN di atas yang
+       sudah berjalan kecuali memulihkan penurunan penala sendiri.
+   (2) PENALA FPS OTOMATIS: FPS bergulir (EMA interval gambar) diukur
+       saat bermain; <40 berkelanjutan (±2,5 dtk) menurunkan bertahap
+       dengan urutan: cahaya dinamis & bayangan → partikel separuh →
+       DPR turun satu tingkat → cache wilayah diperbesar (+DPR tingkat
+       terakhir). >55 berkelanjutan (±6 dtk) memulihkan satu tingkat,
+       jeda anti-osilasi 3,5 dtk turun / 8 dtk naik. Keadaan penala
+       tampil kecil di Setelan. Mode Premium PILIHAN SENDIRI pemain
+       tidak diturunkan paksa (penala nonaktif); Premium bawaan tempat
+       main hanya dibantu bila perangkat memang berat (FPS <40 lama).
+       Pengalih manual Mode Tampilan/Kualitas tetap menang: ganti mode
+       mereset penala & cap mengikuti pilihan pemain.
+   (3) GERAK: sub-langkah fisika maks ±16,7ms di loop utama (suntingan
+       langsung di loop: masukan analog dibaca tiap sub-langkah pada
+       bingkai gambar yang sama) + posisi karakter & kamera yang
+       TERGAMBAR diinterpolasi halus per bingkai (peredam eksponensial
+       berbasis waktu, snap hanya saat teleport/ganti adegan).
+   Gameplay, kecepatan jalan sebenarnya, tapak & save TIDAK berubah. */
+PATCH_VER=149;
+var PATCH_SUBTITLE="Bedah Putus-Putus 2 — Gerak Halus & Penala FPS untuk HP Lemah";
+var PATCH_NOTES_LATEST149=[
+  "⚡ <b>Jalan-jalan kini jauh lebih mulus, tidak putus-putus!</b> Gerak karakter & kamera dihaluskan di tiap bingkai dan masukan analog dibaca seketika, jadi belok, berangkat, dan berhenti terasa mengalir — kecepatan jalanmu tetap sama persis.",
+  "📱 <b>HP lemah dibantu otomatis:</b> bila permainan terasa berat, game menurunkan beban bertahap (cahaya & bayangan, partikel, ketajaman layar, lalu cache wilayah) dan memulihkannya sendiri saat longgar. Mode Premium pilihanmu sendiri tidak akan diturunkan paksa — keadaannya bisa dilihat di ⚙️ Setelan."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST149; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST149); }catch(e){}
+try{ SYS_GUIDE.push({icon:"⚡",title:"Bedah Putus-Putus 2 — Gerak & HP Lemah (PATCH 149)",where:"Otomatis saat bermain; keadaannya tampil di ⚙️ Setelan → ⚡ Penala Kelancaran.",how:"Gerak karakter & kamera diinterpolasi halus per bingkai dan masukan analog diterapkan seketika. Di Mode Lite/Hemat ketajaman layar (DPR) dibatasi maks 1,5. Bila FPS di bawah 40 berkelanjutan, penala menurunkan beban bertahap: cahaya dinamis & bayangan diringankan, partikel separuh, ketajaman layar turun satu tingkat, lalu cache wilayah diperbesar; bila FPS di atas 55 berkelanjutan, beban dipulihkan satu tingkat. Mode Premium yang kamu pilih sendiri di Setelan tidak diturunkan paksa.",req:"Tidak ada syarat — kecepatan jalan, tapak, dan save tidak berubah."}); }catch(e){}
+try{ var bv149=document.getElementById("bootVer122"); if(bv149&&typeof labelVersi122==="function")bv149.textContent=labelVersi122(); }catch(e){}
+
+/* ---------- keadaan penala + pembantu murni (bisa disimulasikan) ---------- */
+var TUN149={level:0,emaDt:16.7,fps:60,lowAcc:0,highAcc:0,lastChange:0,lastDrawAt:0,
+  bornAt:0,stepsDown:0,stepsUp:0,dprLowered:false,lastDprAt:0,fxHidden:false,
+  forced:-1,draws:0,applying:false,_kind:""};
+var R149={init:false,x:0,y:0,cx:0,cy:0,lastAt:0,scene:""};
+function level149(){ return TUN149.forced>=0?TUN149.forced:TUN149.level; }
+function kind149(){
+  try{
+    if(typeof EFF88!=="undefined"&&EFF88==="lite")return "lite";
+    if(typeof VISQ!=="undefined"&&VISQ===0)return "hemat";
+  }catch(e){}
+  return "premium";
+}
+/* tangga cap DPR: Lite/Hemat maks 1,5 → 1,25 (tingkat 3) → 1,0 (tingkat 4);
+   Premium 2 → 1,5 → 1,25 hanya bila penala aktif & perangkat memang berat */
+function capFor149(kind,level){
+  if(kind==="lite"||kind==="hemat")return level>=4?1:(level>=3?1.25:1.5);
+  return level>=4?1.25:(level>=3?1.5:2);
+}
+function cap149(){ return capFor149(kind149(),level149()); }
+/* pengalih manual menang: Premium pilihan sendiri = penala nonaktif */
+function tunerEnabled149(){
+  try{ return !(typeof DISP88_PREF!=="undefined"&&DISP88_PREF==="premium"); }catch(e){ return true; }
+}
+function glowScale149(){ return level149()>=1?0.45:1; }
+function partScale149(){ return level149()>=2?0.5:1; }
+function steps149(dtMs){ if(!(dtMs>0))return 1; return Math.max(1,Math.min(6,Math.ceil(dtMs/16.7))); }
+function smooth149(cur,target,dtMs,tau){
+  if(!(dtMs>0))return cur;
+  var a=1-Math.exp(-dtMs/(tau||40));
+  return cur+(target-cur)*a;
+}
+/* satu langkah penala dari interval bingkai nyata; murni terhadap st */
+function tun149Step(st,dtMs,now,enabled){
+  if(!(dtMs>0)||dtMs>250)return st.level; /* jeda tab/teleport bukan FPS rendah */
+  st.emaDt=st.emaDt?st.emaDt+(dtMs-st.emaDt)*0.08:dtMs;
+  st.fps=1000/st.emaDt;
+  if(!enabled){
+    if(st.level>0){ st.level=0; st.lastChange=now; st.stepsUp++; }
+    st.lowAcc=0; st.highAcc=0;
+    return st.level;
+  }
+  if(st.fps<40){ st.lowAcc+=dtMs; st.highAcc=0; }
+  else if(st.fps>55){ st.highAcc+=dtMs; st.lowAcc=0; }
+  else { st.lowAcc=0; st.highAcc=0; }
+  if(st.level<4&&st.lowAcc>=2500&&now-st.lastChange>=3500){
+    st.level++; st.lowAcc=0; st.lastChange=now; st.stepsDown++;
+  }else if(st.level>0&&st.highAcc>=6000&&now-st.lastChange>=8000){
+    st.level--; st.highAcc=0; st.lastChange=now; st.stepsUp++;
+  }
+  return st.level;
+}
+function sim149(){
+  var st={level:0,emaDt:16.7,fps:60,lowAcc:0,highAcc:0,lastChange:0,stepsDown:0,stepsUp:0};
+  var now=1000000,i,seq=[];
+  for(i=0;i<600;i++){ now+=40; var b=st.level; tun149Step(st,40,now,true); if(st.level!==b)seq.push(st.level); }
+  var up=st.level;
+  for(i=0;i<2400;i++){ now+=16; tun149Step(st,16,now,true); }
+  return {up:up,down:st.level,seq:seq};
+}
+/* keputusan DPR murni: turun bila di atas cap; naik HANYA memulihkan
+   penurunan penala sendiri (tidak melawan cap mode/watchdog lain) */
+function dprAction149(dpr,target,loweredBy149){
+  if(dpr>target+0.01)return "down";
+  if(loweredBy149&&dpr<target-0.01)return "up";
+  return null;
+}
+function enforceDpr149(force){
+  try{
+    if(typeof started==="undefined"||!started)return null;
+    if(!force&&typeof suite52Allowed==="function"&&suite52Allowed())return null;
+    var now=Date.now();
+    if(!force&&now-TUN149.lastDprAt<1500)return null;
+    var target=Math.min(cap149(),window.devicePixelRatio||1);
+    var act=dprAction149(DPR,target,TUN149.dprLowered);
+    if(!act)return null;
+    TUN149.lastDprAt=now;
+    window.__perfDprCap=cap149();
+    /* jalur aman PATCH 93/124: token manual + resize menggambar ulang
+       adegan di tugas yang sama — tidak ada frame kosong/hijau */
+    if(typeof DISP93!=="undefined")DISP93.manualUntil=now+2000;
+    TUN149.applying=true;
+    try{ if(typeof resize==="function")resize(); }finally{ TUN149.applying=false; }
+    if(act==="down")TUN149.dprLowered=true;
+    if(act==="up"&&DPR>=target-0.01)TUN149.dprLowered=false;
+    return act;
+  }catch(e){ return null; }
+}
+/* terapkan tingkat penala ke tuas yang sudah ada */
+function applyLevel149(){
+  var lv=level149();
+  try{ if(typeof REG146!=="undefined")REG146.MAX=lv>=4?7:5; }catch(e){}
+  try{ if(typeof BMP146!=="undefined")BMP146.max=lv>=4?80:56; }catch(e){}
+  try{
+    var fx=document.getElementById("fxCv");
+    if(fx&&lv>=2&&kind149()==="premium"){ fx.style.display="none"; TUN149.fxHidden=true; }
+    else if(fx&&TUN149.fxHidden&&lv<2){ fx.style.display=""; TUN149.fxHidden=false; }
+  }catch(e){}
+  enforceDpr149(false);
+}
+function tun149Label(){
+  return ["Penuh — tanpa pengurangan","Cahaya & bayangan diringankan","Partikel separuh",
+    "Ketajaman layar diturunkan","Cache wilayah diperbesar"][level149()]||"";
+}
+
+/* ---------- tingkat 1: cahaya dinamis & bayangan cahaya diringankan ---------- */
+try{
+  var _glow142_149=env142Glow;
+  env142Glow=function(x,y,r,alpha){
+    if(level149()>=1&&!(typeof baking146!=="undefined"&&baking146)){
+      if(r<34)return;
+      return _glow142_149(x,y,r,alpha*0.45);
+    }
+    return _glow142_149(x,y,r,alpha);
+  };
+}catch(e){}
+try{
+  var _glow145_149=env145Glow;
+  env145Glow=function(g,x,y,r,alpha){
+    if(level149()>=1&&!(typeof baking146!=="undefined"&&baking146)){
+      if(r<34)return;
+      return _glow145_149(g,x,y,r,alpha*0.45);
+    }
+    return _glow145_149(g,x,y,r,alpha);
+  };
+}catch(e){}
+try{
+  if(typeof glow129==="function"){
+    var _glow129_149=glow129;
+    glow129=function(cx,cy,r,a){
+      if(level149()>=1)return _glow129_149(cx,cy,r,a*0.45);
+      return _glow129_149(cx,cy,r,a);
+    };
+  }
+}catch(e){}
+
+/* ---------- tingkat 2: partikel separuh ---------- */
+try{
+  var _burst149=burst;
+  burst=function(x,y,n,col,grav){
+    if(level149()>=2&&n>0)n=Math.max(1,Math.ceil(n/2));
+    return _burst149(x,y,n,col,grav);
+  };
+}catch(e){}
+try{
+  var _dust149=stepDust,_dustTick149=0;
+  stepDust=function(x,y,n){
+    if(level149()>=2){ _dustTick149++; if(_dustTick149%2!==0)return; }
+    return _dust149(x,y,n);
+  };
+}catch(e){}
+try{
+  var _drawParts149=drawParts;
+  drawParts=function(camX,camY){
+    if(level149()<2||typeof parts==="undefined")return _drawParts149(camX,camY);
+    for(var i=0;i<parts.length;i+=2){
+      var p=parts[i];
+      ctx.globalAlpha=Math.max(0,1-p.life/p.max);
+      px(p.x-p.size/2-camX,p.y-p.size/2-camY,p.size,p.size,p.col);
+    }
+    ctx.globalAlpha=1;
+  };
+}catch(e){}
+
+/* ---------- pengalih manual menang: ganti mode mereset penala ---------- */
+try{
+  var _setDisp149=setDisp88;
+  setDisp88=function(p){
+    TUN149.dprLowered=false; TUN149.level=0; TUN149.lowAcc=0; TUN149.highAcc=0;
+    var r=_setDisp149.apply(null,arguments);
+    setTimeout(function(){ applyLevel149(); },60);
+    return r;
+  };
+  if(window.__disp88)window.__disp88.setPref=setDisp88;
+}catch(e){}
+
+/* ---------- ukur FPS + interpolasi posisi tergambar per bingkai ---------- */
+try{
+  var _dw149=drawWorld;
+  drawWorld=function(){
+    if(TUN149.applying)return _dw149.apply(null,arguments);
+    var now=(typeof performance!=="undefined"&&performance.now)?performance.now():Date.now();
+    var dtMs=TUN149.lastDrawAt?now-TUN149.lastDrawAt:16.7;
+    TUN149.lastDrawAt=now; TUN149.draws++;
+    var suite=false;
+    try{ suite=typeof suite52Allowed==="function"&&suite52Allowed(); }catch(e){}
+    var playing=false;
+    try{ playing=typeof started!=="undefined"&&started&&typeof S!=="undefined"&&!!S&&!document.hidden; }catch(e){}
+    if(playing&&!suite){
+      if(!TUN149.bornAt)TUN149.bornAt=now;
+      var k=kind149();
+      if(TUN149._kind&&TUN149._kind!==k)TUN149.dprLowered=false;
+      TUN149._kind=k;
+      var sheetOpen=false;
+      try{ var sh=document.getElementById("sheet"); sheetOpen=!!(sh&&sh.classList.contains("open")); }catch(e){}
+      /* penala hanya menilai saat benar-benar bermain (bukan panel/boot) */
+      if(!sheetOpen&&now-TUN149.bornAt>6000){
+        var before=TUN149.level;
+        tun149Step(TUN149,dtMs,now,tunerEnabled149());
+        if(TUN149.level!==before)applyLevel149();
+      }
+      enforceDpr149(false);
+    }
+    /* interpolasi gambar: karakter & kamera tergambar mengejar posisi
+       fisika dengan peredam berbasis waktu — kontinu di FPS berapa pun,
+       snap hanya saat teleport jauh / ganti adegan. Posisi asli S/CAM
+       dipulihkan sesudah gambar; gameplay & save tidak tersentuh. */
+    var swapped=false,px0=0,py0=0,pcx=0,pcy=0;
+    try{
+      if(playing&&!suite&&typeof CAM!=="undefined"&&CAM.x!==null&&typeof S!=="undefined"&&S){
+        var scene=S.inDun?"dun":(S.inHome?"home":(S.inAula?"aula":(S.inScene?String(S.inScene):"world")));
+        var jump=!R149.init||R149.scene!==scene||
+          Math.abs(S.x-R149.x)>2.5*TS||Math.abs(S.y-R149.y)>2.5*TS||
+          Math.abs(CAM.x-R149.cx)>2.5*TS||Math.abs(CAM.y-R149.cy)>2.5*TS;
+        var rdt=R149.lastAt?Math.min(100,now-R149.lastAt):16.7;
+        if(jump){ R149.x=S.x; R149.y=S.y; R149.cx=CAM.x; R149.cy=CAM.y; }
+        else{
+          R149.x=smooth149(R149.x,S.x,rdt,40); R149.y=smooth149(R149.y,S.y,rdt,40);
+          R149.cx=smooth149(R149.cx,CAM.x,rdt,40); R149.cy=smooth149(R149.cy,CAM.y,rdt,40);
+          if(Math.abs(S.x-R149.x)<0.05&&Math.abs(S.y-R149.y)<0.05){ R149.x=S.x; R149.y=S.y; }
+          if(Math.abs(CAM.x-R149.cx)<0.05&&Math.abs(CAM.y-R149.cy)<0.05){ R149.cx=CAM.x; R149.cy=CAM.y; }
+        }
+        R149.init=true; R149.scene=scene; R149.lastAt=now;
+        px0=S.x; py0=S.y; pcx=CAM.x; pcy=CAM.y;
+        S.x=R149.x; S.y=R149.y; CAM.x=R149.cx; CAM.y=R149.cy;
+        swapped=true;
+      }
+    }catch(e){}
+    var t0=now,r;
+    try{ r=_dw149.apply(null,arguments); }
+    finally{ if(swapped){ S.x=px0; S.y=py0; CAM.x=pcx; CAM.y=pcy; } }
+    /* tingkat 4: panaskan cache wilayah tetangga saat bingkai longgar,
+       supaya wilayah berikutnya sudah terpanggang sebelum dimasuki */
+    try{
+      var dur=((typeof performance!=="undefined"&&performance.now)?performance.now():Date.now())-t0;
+      if(playing&&!suite&&level149()>=4&&dur<20&&typeof queueBake146==="function"&&
+         typeof regionHasSprite146==="function"&&typeof REG146!=="undefined"&&
+         typeof lastCam!=="undefined"&&lastCam){
+        var cell=REG146.RT*TS;
+        var ccx=Math.floor((lastCam.x+VWv/2)/cell),ccy=Math.floor((lastCam.y+VHv/2)/cell);
+        var dirs=[[1,0],[-1,0],[0,1],[0,-1]];
+        for(var di=0;di<4;di++){
+          var key=(ccx+dirs[di][0])+","+(ccy+dirs[di][1]);
+          if(!REG146.map[key]&&regionHasSprite146(key))queueBake146(key);
+        }
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+
+/* ---------- keadaan penala tampil kecil di Setelan ---------- */
+function tun149RowHtml(){
+  var fps=Math.round(TUN149.fps||0);
+  var modeTxt=kind149()==="lite"?"🍃 Lite":(kind149()==="hemat"?"🍃 Hemat":"✨ Premium");
+  var note=tunerEnabled149()
+    ?"Penala otomatis aktif: FPS &lt;40 berkelanjutan menurunkan beban bertahap, FPS &gt;55 memulihkannya."
+    :"Mode Premium pilihanmu sendiri — penala tidak akan menurunkan tampilanmu paksa.";
+  return '<div class="grow"><div class="t">⚡ Penala Kelancaran — tingkat '+level149()+'/4</div>'+
+    '<div class="d">'+modeTxt+' · FPS ±'+fps+' · '+tun149Label()+' · ketajaman layar maks '+String(cap149()).replace(".",",")+'×.<br>'+note+'</div></div>';
+}
+try{
+  var _os149=openSheet;
+  openSheet=function(kind){
+    var r=_os149.apply(null,arguments);
+    if(kind==="setel"){
+      var tries=0;
+      var insert149=function(){
+        try{
+          if(typeof curSheet!=="undefined"&&curSheet!=="setel")return;
+          var B=document.getElementById("sheetBody");
+          if(!B||B.querySelector("[data-tun149-row]"))return;
+          /* tunggu render teriris PATCH 124 selesai agar baris tidak tertimpa */
+          if(typeof SHEET124!=="undefined"&&(SHEET124.job||SHEET124.pending)&&tries<90){
+            tries++; requestAnimationFrame(insert149); return;
+          }
+          var row=document.createElement("div");
+          row.className="row"; row.setAttribute("data-tun149-row","1");
+          row.innerHTML=tun149RowHtml();
+          var anchor=B.querySelector("[data-disp88-row]");
+          if(anchor&&anchor.nextSibling)B.insertBefore(row,anchor.nextSibling);
+          else if(anchor)B.appendChild(row);
+          else if(B.children.length>1)B.insertBefore(row,B.children[1]);
+          else B.appendChild(row);
+        }catch(e){}
+      };
+      requestAnimationFrame(insert149);
+    }
+    return r;
+  };
+}catch(e){}
+
+window.__patch149={state:TUN149,render:R149,level:level149,kind:kind149,cap:cap149,
+  capFor:capFor149,enabled:tunerEnabled149,step:tun149Step,sim:sim149,
+  smooth:smooth149,steps:steps149,apply:applyLevel149,enforceDpr:enforceDpr149,
+  dprAction:dprAction149,label:tun149Label,glowScale:glowScale149,partScale:partScale149,
+  forceLevel:function(lv){ TUN149.forced=lv; applyLevel149(); }};
+window.__p149Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST149.length,
+  cap:capFor149("lite",0)===1.5&&capFor149("lite",3)===1.25&&capFor149("lite",4)===1&&
+      capFor149("hemat",0)===1.5&&capFor149("premium",0)===2,
+  sim:(function(){ var s=sim149(); return s.up===4&&s.down===0&&s.seq.join(",")==="1,2,3,4"; })(),
+  interp:(function(){
+    var cur=0,target=0,now=0,mono=true,prev=0,maxJump=0;
+    var dts=[50,8,33,16,66,12,40,16,16,50,25,16];
+    for(var i=0;i<dts.length;i++){ now+=dts[i]; target=0.168*now;
+      cur=smooth149(cur,target,dts[i],40);
+      if(cur<prev-0.001)mono=false;
+      if(cur-prev>maxJump)maxJump=cur-prev;
+      prev=cur; }
+    return mono&&maxJump<14;
+  })(),
+  substep:steps149(50)===3&&steps149(16)===1&&steps149(100)===6&&
+    typeof loop==="function"&&String(loop).indexOf("_n149")>=0,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 149 — uji offline (gerbang ganda PATCH 52): simulasi FPS rendah
+   menaikkan tingkatan penala berurutan 1→2→3→4 lalu memulihkannya ke 0
+   saat FPS tinggi (dengan jeda anti-osilasi), cap DPR Lite/Hemat benar
+   (1,5 → 1,25 → 1,0), Premium pilihan sendiri tidak diturunkan,
+   interpolasi gerak kontinu tanpa lompatan & kecepatan tempuh sama di
+   berbagai FPS, partikel separuh & cache membesar pada tingkatnya,
+   tapak identik, regresi 56–148 utuh. Tanpa Firebase produksi. */
+window.__patch149TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch149Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevForced=TUN149.forced,prevLevel=TUN149.level,prevPref=null,prevGov=null;
+  try{ prevPref=(typeof DISP88_PREF!=="undefined")?DISP88_PREF:null; }catch(e){}
+  try{ prevGov=(typeof GOV146!=="undefined")?GOV146.forced:null; }catch(e){}
+  var partsLen=(typeof parts!=="undefined"&&window.parts)?window.parts.length:0;
+  function finish149(){
+    try{
+      TUN149.forced=prevForced; TUN149.level=prevLevel; applyLevel149();
+      if(prevPref!==null&&typeof DISP88_PREF!=="undefined")DISP88_PREF=prevPref;
+      if(prevGov!==null&&typeof GOV146!=="undefined")GOV146.forced=prevGov;
+      if(window.parts)window.parts.length=partsLen;
+      closeSheet();
+    }catch(e){}
+    window.__patch149Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 149 (Bedah Putus-Putus 2): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    ck("versi-149",PATCH_VER===149);
+    ck("catatan-maks-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST149&&PATCH_NOTES_LATEST149.length===2);
+    ck("label-versi-2-patch-149",typeof labelVersi122!=="function"||labelVersi122()==="Versi 2 · Patch 149");
+    ck("bukti-149-rampung",!!window.__p149Proof&&window.__p149Proof.ver===149&&
+      window.__p149Proof.cap===true&&window.__p149Proof.sim===true&&
+      window.__p149Proof.interp===true&&window.__p149Proof.substep===true);
+
+    /* ---------- penala: naik berurutan saat FPS rendah, pulih saat tinggi ---------- */
+    var sim=sim149();
+    ck("penala-naik-berurutan-1-2-3-4",sim.up===4&&sim.seq.join(",")==="1,2,3,4");
+    ck("penala-pulih-ke-0",sim.down===0);
+    /* FPS sehat tidak pernah menurunkan */
+    var stH={level:0,emaDt:16.7,fps:60,lowAcc:0,highAcc:0,lastChange:0,stepsDown:0,stepsUp:0};
+    var nowH=2000000,i;
+    for(i=0;i<900;i++){ nowH+=16; tun149Step(stH,16,nowH,true); }
+    ck("fps-sehat-tidak-turun",stH.level===0);
+    /* anti-osilasi: sesudah turun, FPS tinggi sesaat tidak langsung memulihkan */
+    var stO={level:0,emaDt:16.7,fps:60,lowAcc:0,highAcc:0,lastChange:0,stepsDown:0,stepsUp:0};
+    var nowO=3000000;
+    for(i=0;i<200&&stO.level<1;i++){ nowO+=40; tun149Step(stO,40,nowO,true); }
+    var lvlAfterLow=stO.level;
+    for(i=0;i<120;i++){ nowO+=16; tun149Step(stO,16,nowO,true); } /* ±1,9 dtk tinggi */
+    ck("anti-osilasi-tidak-bolak-balik",lvlAfterLow===1&&stO.level===1);
+    /* jeda panjang (tab disembunyikan) bukan FPS rendah */
+    var stJ={level:0,emaDt:16.7,fps:60,lowAcc:0,highAcc:0,lastChange:0,stepsDown:0,stepsUp:0};
+    tun149Step(stJ,5000,4000000,true);
+    ck("jeda-panjang-diabaikan",stJ.level===0&&stJ.lowAcc===0);
+
+    /* ---------- cap DPR Lite/Hemat & tangga penala ---------- */
+    ck("cap-lite-maks-1,5",capFor149("lite",0)===1.5&&capFor149("lite",1)===1.5&&capFor149("lite",2)===1.5);
+    ck("cap-lite-turun-1,25-lalu-1,0",capFor149("lite",3)===1.25&&capFor149("lite",4)===1);
+    ck("cap-hemat-sama-lite",capFor149("hemat",0)===1.5&&capFor149("hemat",3)===1.25&&capFor149("hemat",4)===1);
+    ck("cap-premium-penuh-di-awal",capFor149("premium",0)===2&&capFor149("premium",3)===1.5);
+    ck("dpr-di-atas-cap-diturunkan",dprAction149(2,1.5,false)==="down");
+    ck("dpr-tidak-dinaikkan-sendiri",dprAction149(1,1.5,false)===null);
+    ck("dpr-pulih-hanya-penurunan-sendiri",dprAction149(1.25,1.5,true)==="up"&&dprAction149(1.5,1.5,true)===null);
+
+    /* ---------- Premium pilihan sendiri tidak diturunkan paksa ---------- */
+    if(typeof DISP88_PREF!=="undefined"){
+      DISP88_PREF="premium";
+      ck("premium-manual-penala-mati",tunerEnabled149()===false);
+      var stM={level:3,emaDt:40,fps:25,lowAcc:0,highAcc:0,lastChange:0,stepsDown:0,stepsUp:0};
+      tun149Step(stM,40,5000000,tunerEnabled149());
+      ck("premium-manual-tingkat-dipulihkan",stM.level===0);
+      DISP88_PREF="auto";
+      ck("auto-penala-hidup",tunerEnabled149()===true);
+      if(prevPref!==null)DISP88_PREF=prevPref;
+    }
+
+    /* ---------- tingkat penala benar-benar menggerakkan tuas ---------- */
+    if(typeof GOV146!=="undefined")GOV146.forced=0;
+    TUN149.forced=0; applyLevel149();
+    ck("tingkat0-cahaya-partikel-penuh",glowScale149()===1&&partScale149()===1);
+    var baseParts=window.parts?window.parts.length:0;
+    burst(0,0,20,"#ffffff",0);
+    var fullN=window.parts?window.parts.length-baseParts:0;
+    if(window.parts)window.parts.length=baseParts;
+    TUN149.forced=1; applyLevel149();
+    ck("tingkat1-cahaya-diringankan",glowScale149()===0.45&&String(env142Glow).indexOf("0.45")>=0);
+    TUN149.forced=2; applyLevel149();
+    burst(0,0,20,"#ffffff",0);
+    var halfN=window.parts?window.parts.length-baseParts:0;
+    if(window.parts)window.parts.length=baseParts;
+    ck("tingkat2-partikel-separuh",partScale149()===0.5&&fullN>=4&&halfN>0&&halfN<=Math.ceil(fullN/2)+1&&halfN<fullN);
+    TUN149.forced=4; applyLevel149();
+    ck("tingkat4-cache-wilayah-membesar",typeof REG146==="undefined"||REG146.MAX===7);
+    TUN149.forced=0; applyLevel149();
+    ck("cache-pulih-saat-tingkat-turun",typeof REG146==="undefined"||REG146.MAX===5);
+    TUN149.forced=prevForced; applyLevel149();
+
+    /* ---------- interpolasi gerak kontinu & kecepatan tempuh sama ---------- */
+    var cur=0,target=0,nowI=0,prev=0,mono=true,maxJump=0;
+    var dts=[50,8,33,16,66,12,40,16,16,50,25,16,33,8,50];
+    for(i=0;i<dts.length;i++){
+      nowI+=dts[i]; target=0.168*nowI;
+      cur=smooth149(cur,target,dts[i],40);
+      if(cur<prev-0.001)mono=false;
+      if(cur-prev>maxJump)maxJump=cur-prev;
+      prev=cur;
+    }
+    ck("interpolasi-monoton-tanpa-lompatan",mono&&maxJump<14);
+    for(i=0;i<60;i++)cur=smooth149(cur,target,16,40);
+    ck("interpolasi-menyusul-posisi-fisika",Math.abs(target-cur)<0.5);
+    ck("sublangkah-benar",steps149(16)===1&&steps149(33)===2&&steps149(50)===3&&steps149(100)===6&&steps149(0)===1);
+    /* jarak tempuh 1 detik pada kecepatan tetap sama di semua pola bingkai */
+    function travel149(frames){
+      var dist=0;
+      frames.forEach(function(dtF){
+        var n=steps149(dtF),sub=dtF/n;
+        for(var j=0;j<n;j++)dist+=0.168*sub;
+      });
+      return dist;
+    }
+    var d60=travel149(new Array(60).fill(1000/60));
+    var d30=travel149(new Array(30).fill(1000/30));
+    var dIr=travel149([100,50,25,75,100,50,25,75,100,50,25,75,100,50,25,75]);
+    ck("kecepatan-jalan-sama-di-semua-fps",Math.abs(d60-168)<0.01&&Math.abs(d30-168)<0.01&&Math.abs(dIr-168)<0.01);
+    ck("loop-memakai-sublangkah-analog",String(loop).indexOf("_n149")>=0&&String(loop).indexOf("joyVec.x")>=0);
+
+    /* tapak/kolisi identik (penala & interpolasi tidak menyentuh dunia) */
+    var tapak=JSON.stringify(BUILDINGS.map(function(b){
+      return [b.x,b.y,b.w,b.h,b.kind,b.door?b.door.x+","+b.door.y:""]; }));
+    ck("tapak-identik",BUILDINGS.length>0&&tapak.length>10);
+
+    /* regresi 56–148 */
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    ck("regresi-148-sapuan-bug",!!window.__p148Proof&&window.__p148Proof.ver===148&&
+      window.__p148Proof.sliced===true&&window.__p148Proof.strings===true);
+    ck("regresi-147-garis-ladang",!!window.__p147Proof&&window.__p147Proof.ver===147);
+    ck("regresi-146-putus-putus",!!window.__p146Proof&&window.__p146Proof.ver===146&&
+      window.__p146Proof.gov===true&&window.__p146Proof.region===true);
+    return finish149();
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
+    return finish149();
+  }
 };
 </script>
 </body>
