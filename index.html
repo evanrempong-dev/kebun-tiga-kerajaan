@@ -57583,7 +57583,7 @@ function expand117BakePos(){
 function expand117(){
   if(typeof myPlot==="undefined"||!myPlot)return false;
   var nx=expand117Next();
-  if(!nx){ try{ toast("🏡 Kavlingmu sudah paling besar (26×26)."); sfx("error"); }catch(e){} return false; }
+  if(!nx){ try{ toast("🏡 Kavlingmu sudah paling besar (40×40)."); sfx("error"); }catch(e){} return false; }
   if((S.bag.kayu||0)<nx.kayu||(S.bag.batu||0)<nx.batu||S.coins<nx.coins){ try{ toast("Bahan/koin kurang untuk memperbesar ke "+nx.to+"×"+nx.to+" (🪵"+nx.kayu+" 🪨"+nx.batu+" 🪙"+nx.coins+")."); sfx("error"); }catch(e){} return false; }
   var chk=plotRectCheck117(myPlot.x,myPlot.y,nx.to,nx.to,{ring:{x:myPlot.x,y:myPlot.y,w:myPlot.w,h:myPlot.h}});
   if(!chk.ok){ try{ toast("🚫 Belum bisa diperbesar: "+chk.why); sfx("error"); }catch(e){} return false; }
@@ -57689,7 +57689,7 @@ function kav117Html(){
   if(nx){
     var can=(S.bag.kayu||0)>=nx.kayu&&(S.bag.batu||0)>=nx.batu&&S.coins>=nx.coins;
     h+='<div class="row"><div class="grow"><div class="t">🔼 Perbesar ke '+nx.to+"×"+nx.to+'</div><div class="d">Tanah tumbuh ke timur & selatan memakan lahan kosong di sekeliling kavlingmu. Biaya: 🪵 '+nx.kayu+" · 🪨 "+nx.batu+" · 🪙 "+nx.coins+'. Semua bangunan & tata letakmu tetap persis di petaknya — posisi elemen dibakar dulu sebelum tanah tumbuh. Bila terhalang kavling orang/bangunan/jalan/air, perluasan ditolak dengan alasannya.</div></div><button class="btn jade" data-k117expand="1"'+(can?"":" disabled")+'>🔼 Perbesar</button></div>';
-  } else h+='<div class="row"><div class="grow"><div class="t">🏆 Ukuran maksimal</div><div class="d">Kavlingmu sudah 26×26 — tanah pribadi terbesar di negeri ini.</div></div></div>';
+  } else h+='<div class="row"><div class="grow"><div class="t">🏆 Ukuran maksimal</div><div class="d">Kavlingmu sudah '+myPlot.w+'×'+myPlot.h+' — tanah pribadi terbesar di negeri ini.</div></div></div>';
   var cost=(st&&(st.moves||0)===0)?0:MOVE117_COST;
   h+='<div class="row"><div class="grow"><div class="t">🚚 Pindah Kavling'+(cost===0?" — pindahan pertama GRATIS!":" — "+cost+" 🪙")+'</div><div class="d">Sudah pindah <b>'+(st?st.moves:0)+'×</b>. Aktifkan mode pindah, lalu berjalanlah ke tanah tujuan: kotak sebesar kavlingmu mengikuti langkahmu (hijau = sah). Seluruh isi kavling — rumah, kos, warung, kebun, pagar — pindah sebagai satu paket; tanah lama bebas lagi. Di dalam dinding ibu kota tetap tidak boleh.</div></div>'+(K117.moveMode?'<button class="btn red" data-k117moveoff="1">✖ Matikan Mode Pindah</button>':'<button class="btn jade" data-k117moveon="1">🚚 Mode Pindah</button>')+"</div>";
   return h;
@@ -59185,7 +59185,7 @@ try{ SYS_GUIDE.push({icon:"🌄",title:"Layar Pemuatan (PATCH 121)",where:"Otoma
 var TIPS121=[
  "Tahukah kamu? Ganti penampilan & kostum hanya bisa di Toko Pakaian, barat plaza Desa Awal — Setelan kini bersih dari kustomisasi.",
  "Tahukah kamu? Bank Desa & Toko Rupiah sekarang bangunan beneran yang bisa dimasuki — teller dan kasirnya menunggu di dalam.",
- "Tahukah kamu? Kavling bisa diklaim di mana saja kecuali di dalam ibu kota berdinding, dan bisa diperbesar sampai 26×26.",
+ "Tahukah kamu? Kavling bisa diklaim di mana saja kecuali di dalam ibu kota berdinding, dan bisa diperbesar sampai 40×40.",
  "Tahukah kamu? Pasar Pemain hanya dibuka di area pasarnya — berjalanlah ke Kios Pasar di Desa Awal.",
  "Tahukah kamu? Bangun Warung di kavlingmu: masak menu dari bahan tas, buka warung, dan layani pelanggan yang datang berjalan.",
  "Tahukah kamu? Semua mebel kini fungsional — lemari menyimpan 20 barang per lemari, kompor memberi peluang hasil ganda, meja makan bikin buff 50% lebih awet.",
@@ -60647,6 +60647,817 @@ window.__patch125TestRun=async function(){
   try{ if(sBak){ var v=JSON.parse(sBak); S=Object.assign(defaultState(),v); } }catch(e){}
   fbOk=fbBak; started=stBak;
   try{ ev125Render(); }catch(e){}
+  var pass=parts.every(function(x){ return x.pass; });
+  return {pass:pass,parts:parts};
+};
+</script>
+<script>
+/* ============================================================
+   PATCH 126 — GEDUNG BISNIS PENGHASILAN PASIF + KAVLING 40×40
+   Ide pemilik 5 Des 09:47 dari tangkapan layar Papi Kos (daftar
+   gedung usaha + baris "Total pemasukan"), diterjemahkan ke
+   tema Tiga Kerajaan:
+   (1) DELAPAN gedung bisnis dibangun di kavling sendiri lewat
+       panel 🏢 Bisnis (pintu masuknya di panel 🏠 Kavling):
+       🏫 Akademi Konfusius, 🌅 Penginapan Tepi Danau,
+       ⛵ Dermaga Perahu Sewa, 🏥 Balai Pengobatan Tabib,
+       🏙️ Menara Kos Agung, 🐴 Stasiun Kereta Kuda,
+       🎭 Panggung Opera & Kedai, 🏘️ Kompleks Rumah Sewaan.
+       Biaya bangun koin+kayu/batu di atas bangunan biasa,
+       gambar khas sendiri-sendiri di kavling, bisa ditingkatkan
+       sampai Lv.5 (biaya naik per level). Ikut Tata Kavling
+       PATCH 90 sebagai elemen biz_* (geser/lepas/pasang) dan
+       penempatannya menghormati validator bersih elCanPlace90
+       (batas kavling PATCH 117, rumah, jalan gerbang, elemen
+       lain, pagar/dekorasi/genangan/petak kebun/pohon/batu).
+   (2) PEMASUKAN PASIF per JAM GAME (jam game = 4× waktu nyata,
+       jadi 1 jam game = 15 menit asli): koin menumpuk di gedung
+       sampai batas tampung 24 jam laju (naik per level karena
+       lajunya naik), lalu berhenti menumpuk — tidak ada yang
+       hilang diam-diam. Ambil dengan mengetuk gedungnya,
+       tombol aksi di dekatnya, atau dari panel Bisnis; penanda
+       "🪙 +N" / "PENUH · Ambil" melayang di atas gedung.
+       State S.biz126 {per gedung: level, stored, lastTick};
+       akrual dihitung dari selisih waktu nyata ×4 (jam game),
+       jadi tahan muat ulang & luring, dibatasi tampung.
+   (3) PANEL BISNIS meniru rasa layar referensi: daftar gedung
+       milik pemain + pemasukan tertampung & laju/jam game tiap
+       gedung, baris TOTAL PEMASUKAN + total laju gabungan,
+       tombol Ambil Semua; seksi bangun & tingkatkan di bawahnya.
+   (4) KESEIMBANGAN: gedung termurah 30 🪙/jam game (≈ hasil
+       1 petak lobak), termahal 84; total 8 gedung Lv.1 = 426
+       🪙/jam game, Lv.5 semua ≈ 1.022 🪙/jam game (±255/jam
+       asli) — berarti, tapi bertani/misi aktif tetap raja.
+       Menara Kos Agung & Kompleks Rumah Sewaan TIDAK
+       menggantikan Rumah Kos PATCH 67/108 (sewa kamar terpisah);
+       ini lapisan usaha pasif di atasnya.
+   (5) KAVLING DIPERBESAR LAGI (permintaan pemilik 09:48):
+       tangga PATCH 117 diperpanjang 26→30→35→40 (tangga penuh
+       14→18→22→26→30→35→40), biaya menanjak, tahap 40 terasa
+       pencapaian besar. Semua aturan lama tetap: menolak bila
+       terhalang, pagar/gerbang/isi mengikuti batas baru. */
+PATCH_VER=126;
+PATCH_SUBTITLE="Gedung Bisnis Penghasilan Pasif & Kavling 40×40";
+PATCH_NOTES_LATEST126=[
+ "🏢 <b>GEDUNG BISNIS TIBA DI KAVLINGMU!</b> Bangun 8 usaha khas Tiga Kerajaan — 🏫 Akademi Konfusius, 🌅 Penginapan Tepi Danau, ⛵ Dermaga Perahu Sewa, 🏥 Balai Pengobatan Tabib, 🏙️ Menara Kos Agung, 🐴 Stasiun Kereta Kuda, 🎭 Panggung Opera & Kedai, dan 🏘️ Kompleks Rumah Sewaan — dari panel 🏠 Kavling → 🏢 Panel Bisnis. Tiap gedung menghasilkan <b>koin pasif per jam game</b> yang menumpuk di gedungnya (ada penanda 🪙/PENUH di atasnya): ketuk gedungnya atau ambil dari panel, dan tingkatkan levelnya sampai Lv.5 untuk laju & tampung yang lebih besar!",
+ "💰 Panel Bisnis menampilkan daftar usahamu, pemasukan tertampung tiap gedung, <b>Total pemasukan</b> & tombol <b>Ambil Semua</b>. Dan karena lahan makin dibutuhkan: <b>kavling kini bisa diperbesar lagi sampai 40×40</b> (26→30→35→40) — semua bangunan & tata letakmu tetap di tempatnya."
+];
+PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST126; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST126);
+try{ SYS_GUIDE.push({icon:"🏢",title:"Gedung Bisnis Penghasilan Pasif (PATCH 126)",where:"Panel 🏠 Kavling → 🏢 Panel Bisnis (bangun, ambil & tingkatkan di sana) · ketuk gedungnya di kavling · mode 🔨 Tata Kavling untuk menggesernya.",how:"BANGUN: 8 gedung usaha (Akademi Konfusius, Penginapan Tepi Danau, Dermaga Perahu Sewa, Balai Pengobatan Tabib, Menara Kos Agung, Stasiun Kereta Kuda, Panggung Opera & Kedai, Kompleks Rumah Sewaan) — biaya koin+kayu/batu tertulis di panel, petak bebas dicarikan otomatis di dalam kavlingmu. PEMASUKAN: tiap gedung menghasilkan koin per jam game (1 jam game = 15 menit asli) yang menumpuk sampai batas tampungnya; sesudah penuh berhenti menumpuk, tidak hilang. AMBIL: ketuk gedungnya, tombol aksi di dekatnya, tombol Ambil per gedung, atau Ambil Semua di baris Total pemasukan. TINGKATKAN sampai Lv.5: laju naik 35% per level dan tampung ikut membesar. Gedung ikut Tata Kavling (geser/lepas/pasang, pemasukan tetap jalan) dan terlihat pengunjung. Menara Kos Agung & Kompleks Rumah Sewaan adalah usaha pasif terpisah — Rumah Kos lamamu tetap berjalan seperti biasa. KAVLING: tangga perbesar kini sampai 40×40 (30/35/40 sesudah 26); perluasan membersihkan petak hutan di tanah barunya, tapi tetap ditolak bila terhalang air/jalan/bangunan/kavling orang.",req:"Kavling milik sendiri. Tanpa syarat tahap rumah — biayanya yang jadi gerbangnya.",goto:"kavling"}); }catch(e){}
+try{ var bv126=document.getElementById("bootVer122"); if(bv126&&typeof labelVersi122==="function")bv126.textContent=labelVersi122(); }catch(e){}
+
+/* ---------- (5) tangga perluasan kavling diperpanjang: 30 / 35 / 40 ---------- */
+try{
+  if(typeof EXPAND117!=="undefined"&&!EXPAND117.some(function(e){ return e.to===40; })){
+    EXPAND117.push({to:30,coins:9000,kayu:160,batu:110});
+    EXPAND117.push({to:35,coins:14000,kayu:230,batu:160});
+    EXPAND117.push({to:40,coins:22000,kayu:320,batu:230});
+  }
+}catch(e){}
+/* Perluasan membersihkan petak HUTAN di tanah barunya: rumpun hutan alami
+   tersebar di seluruh negeri, jadi tanpa ini tangga 30/35/40 praktis
+   mustahil dicapai di mana pun. Aturan lain TIDAK berubah — air, jalan,
+   bangunan, ibu kota & kavling orang tetap menolak perluasan, dan
+   klaim/pindah (tanpa ring) tetap seketat semula. */
+try{
+  var _prc126=plotRectCheck117;
+  plotRectCheck117=function(ax,ay,w,h,opts){
+    var r=_prc126.apply(null,arguments);
+    if(r.ok||!opts||!opts.ring)return r;
+    if(ax<2||ay<2||ax+w>=TW-2||ay+h>=TH-2)return r;
+    if(capital117At(ax,ay,w,h))return r;
+    var ps=(typeof allPlots==="function")?allPlots():[];
+    for(var i=0;i<ps.length;i++){ var q=ps[i]; if(!q)continue;
+      if(typeof PID!=="undefined"&&q.ownerId===PID)continue;
+      if(rectsOverlap(ax,ay,w,h,q.x,q.y,q.w,q.h))return r; }
+    for(var y=ay;y<ay+h;y++)for(var x=ax;x<ax+w;x++){
+      if(x>=opts.ring.x&&x<opts.ring.x+opts.ring.w&&y>=opts.ring.y&&y<opts.ring.y+opts.ring.h)continue;
+      var k=tileKind(x,y);
+      if(k!=="grass"&&k!=="forest")return r; /* alasan asli dipertahankan */
+    }
+    return {ok:true};
+  };
+}catch(e){}
+
+/* ---------- katalog 8 gedung bisnis ---------- */
+var BIZ126_MAXLV=5, BIZ126_CAP_HOURS=24; /* tampung = 24 jam game laju (±6 jam asli) */
+var BIZ126=[
+ {id:"akademi",   icon:"🏫",name:"Akademi Konfusius",     short:"AKADEMI",  rate:36,cost:{coins:1500,kayu:45,batu:30},def:[0,0],  wall:"#f3ead2",roof:"#33549e",desc:"Para pelajar membayar uang sekolah untuk belajar kitab & kaligrafi."},
+ {id:"penginapan",icon:"🌅",name:"Penginapan Tepi Danau", short:"PENGINAPAN",rate:42,cost:{coins:1800,kayu:55,batu:35},def:[12,2],wall:"#f7e3c2",roof:"#b3541e",desc:"Musafir menyewa kamar menghadap matahari terbit di tepi danau."},
+ {id:"dermaga",   icon:"⛵",name:"Dermaga Perahu Sewa",   short:"DERMAGA",  rate:48,cost:{coins:2100,kayu:70,batu:30},def:[0,2],  wall:"#c9a06a",roof:"#2e6da8",desc:"Perahu layar disewakan ke nelayan & penyeberang sungai."},
+ {id:"balai",     icon:"🏥",name:"Balai Pengobatan Tabib",short:"BALAI TABIB",rate:54,cost:{coins:2400,kayu:45,batu:60},def:[12,4],wall:"#eef3e4",roof:"#2e7d6b",desc:"Tabib keliling menyewa balai untuk meracik obat & mengobati warga."},
+ {id:"menara",    icon:"🏙️",name:"Menara Kos Agung",      short:"MENARA KOS",rate:84,cost:{coins:4200,kayu:90,batu:80},def:[0,10],wall:"#e8d9b8",roof:"#7a2d20",desc:"Menara hunian bertingkat — puluhan kamar disewa para perantau."},
+ {id:"stasiun",   icon:"🐴",name:"Stasiun Kereta Kuda",   short:"STASIUN KUDA",rate:60,cost:{coins:2700,kayu:65,batu:45},def:[3,11],wall:"#e2c491",roof:"#6e4423",desc:"Kereta kuda antar-desa berangkat & tiba, ongkosnya masuk kasmu."},
+ {id:"opera",     icon:"🎭",name:"Panggung Opera & Kedai",short:"OPERA",    rate:30,cost:{coins:1200,kayu:40,batu:25},def:[5,11], wall:"#f0d7c8",roof:"#b3372a",desc:"Pertunjukan opera & kedai camilan — tiket dan teh terjual tiap jam."},
+ {id:"sewaan",    icon:"🏘️",name:"Kompleks Rumah Sewaan", short:"RUMAH SEWA",rate:72,cost:{coins:3400,kayu:80,batu:60},def:[12,6],wall:"#efe0c0",roof:"#4e7d33",desc:"Deretan rumah kecil disewakan ke keluarga muda & pedagang."}
+];
+function biz126Def(id){ for(var i=0;i<BIZ126.length;i++)if(BIZ126[i].id===id)return BIZ126[i]; return null; }
+function biz126ElId(id){ return "biz_"+id; }
+function biz126Fmt(n){ return String(Math.max(0,Math.floor(n||0))).replace(/\B(?=(\d{3})+(?!\d))/g,"."); }
+function biz126Rate(def,lv){ if(!def||!(lv>=1))return 0; return Math.round(def.rate*(1+0.35*(Math.min(BIZ126_MAXLV,lv)-1))); }
+function biz126Cap(def,lv){ return biz126Rate(def,lv)*BIZ126_CAP_HOURS; }
+function biz126UpgradeCost(def,lv){ /* biaya naik DARI level lv ke lv+1 */
+  return {coins:Math.round(def.cost.coins*0.75*lv),kayu:Math.round(def.cost.kayu*0.6*lv),batu:Math.round(def.cost.batu*0.6*lv)};
+}
+function biz126CostText(c){ return "🪵 "+biz126Fmt(c.kayu)+" · 🪨 "+biz126Fmt(c.batu)+" · 🪙 "+biz126Fmt(c.coins); }
+
+/* ---------- state S.biz126 {per gedung: level, stored, lastTick} ---------- */
+function biz126St(){
+  if(typeof S==="undefined"||!S)return null;
+  if(!S.biz126||typeof S.biz126!=="object"||Array.isArray(S.biz126))S.biz126={};
+  BIZ126.forEach(function(d){
+    var e=S.biz126[d.id];
+    if(!e||typeof e!=="object")e=S.biz126[d.id]={level:0,stored:0,lastTick:0};
+    e.level=Math.max(0,Math.min(BIZ126_MAXLV,Math.floor(+e.level||0)));
+    e.stored=(isFinite(+e.stored)&&+e.stored>0)?+e.stored:0;
+    e.lastTick=(isFinite(+e.lastTick)&&+e.lastTick>0)?+e.lastTick:0;
+    if(e.level<1)e.stored=0;
+    var cap=biz126Cap(d,e.level); if(e.stored>cap)e.stored=cap;
+  });
+  return S.biz126;
+}
+function biz126Entry(id){ var st=biz126St(); return st?st[id]:null; }
+function biz126GameHours(ms){ return ms*4/3600000; } /* jam game berjalan 4× waktu nyata */
+/* pemasukan tertampung (lantai) TANPA mengubah state — untuk gambar penanda */
+function biz126Pending(id,now){
+  var d=biz126Def(id), e=biz126Entry(id);
+  if(!d||!e||e.level<1)return 0;
+  now=now||Date.now();
+  var dt=e.lastTick?Math.max(0,now-e.lastTick):0;
+  return Math.floor(Math.min(biz126Cap(d,e.level),e.stored+biz126Rate(d,e.level)*biz126GameHours(dt)));
+}
+function biz126IsFull(id,now){
+  var d=biz126Def(id), e=biz126Entry(id);
+  if(!d||!e||e.level<1)return false;
+  return biz126Pending(id,now)>=biz126Cap(d,e.level);
+}
+/* akrual sungguhan: stored += laju × jam game berlalu, berhenti di tampung */
+function biz126Accrue(id,now){
+  var d=biz126Def(id), e=biz126Entry(id);
+  if(!d||!e||e.level<1)return 0;
+  now=now||Date.now();
+  if(!e.lastTick){ e.lastTick=now; return e.stored; }
+  var dt=now-e.lastTick;
+  if(dt<=0)return e.stored; /* jam mundur: jangan kurangi, jangan geser lastTick */
+  e.stored=Math.min(biz126Cap(d,e.level),e.stored+biz126Rate(d,e.level)*biz126GameHours(dt));
+  e.lastTick=now;
+  return e.stored;
+}
+function biz126AccrueAll(now){ BIZ126.forEach(function(d){ biz126Accrue(d.id,now); }); }
+function biz126Totals(now){
+  biz126AccrueAll(now);
+  var st=biz126St(), stored=0, rate=0, count=0;
+  if(st)BIZ126.forEach(function(d){
+    var e=st[d.id]; if(e.level>=1){ count++; stored+=Math.floor(e.stored); rate+=biz126Rate(d,e.level); }
+  });
+  return {stored:stored,rate:rate,count:count};
+}
+
+/* ---------- cermin ke record kavling (terlihat pengunjung) ---------- */
+function biz126SyncPlot(){
+  try{
+    if(typeof myPlot==="undefined"||!myPlot||typeof myPlotId==="undefined"||!myPlotId)return;
+    var st=biz126St(); if(!st)return;
+    var m={}; BIZ126.forEach(function(d){ if(st[d.id].level>=1)m[d.id]=st[d.id].level; });
+    if(JSON.stringify(myPlot.biz126||null)===JSON.stringify(m))return;
+    plotSave({biz126:m,pos90:myPlot.pos90||{},off90:myPlot.off90||{}});
+  }catch(e){}
+}
+
+/* ---------- penempatan: petak pilihan dulu, lalu pindai kavling ---------- */
+function biz126FindSpot(def,plot){
+  var p=plot||((typeof myPlot!=="undefined")?myPlot:null);
+  if(!def||!p||typeof elCanPlace90!=="function")return null;
+  var el=biz126ElId(def.id);
+  if(def.def&&elCanPlace90(p,el,def.def[0],def.def[1]).ok)return [def.def[0],def.def[1]];
+  for(var dy=0;dy+2<=p.h;dy++)for(var dx=0;dx+2<=p.w;dx++)
+    if(elCanPlace90(p,el,dx,dy).ok)return [dx,dy];
+  return null;
+}
+
+/* ---------- aksi: bangun / ambil / ambil semua / tingkatkan ---------- */
+function biz126Build(id){
+  var d=biz126Def(id), e=biz126Entry(id);
+  if(!d||!e||e.level>=1)return false;
+  if(typeof myPlot==="undefined"||!myPlot){ try{ toast(d.icon+" "+d.name+" dibangun di kavlingmu — klaim kavling dulu lewat panel 🏠 Kavling."); sfx("error"); }catch(e2){} return false; }
+  if((S.bag.kayu||0)<d.cost.kayu||(S.bag.batu||0)<d.cost.batu||S.coins<d.cost.coins){
+    try{ toast("Bahan/koin kurang untuk "+d.icon+" "+d.name+" ("+biz126CostText(d.cost)+")."); sfx("error"); }catch(e2){} return false;
+  }
+  var spot=biz126FindSpot(d,myPlot);
+  if(!spot){
+    try{ toast("🚫 Tidak ada petak bebas 2×2 untuk "+d.icon+" "+d.name+" di kavlingmu — geser/lepas elemen lewat 🔨 Tata Kavling, atau perbesar kavlingmu (kini sampai 40×40!)."); sfx("error"); }catch(e2){} return false;
+  }
+  addBag("kayu",-d.cost.kayu); addBag("batu",-d.cost.batu); S.coins-=d.cost.coins;
+  e.level=1; e.stored=0; e.lastTick=Date.now();
+  if(!myPlot.pos90)myPlot.pos90={};
+  myPlot.pos90[biz126ElId(id)]=spot;
+  if(myPlot.off90)delete myPlot.off90[biz126ElId(id)];
+  biz126SyncPlot();
+  try{ sfx("forge"); burst(S.x,S.y-16,14,"#ffd94d",0.05); gainXp(25); }catch(e2){}
+  try{ toast(d.icon+" "+d.name+" berdiri di kavlingmu! Pemasukan "+biz126Rate(d,1)+" 🪙/jam game mulai menumpuk di gedungnya — ambil kapan pun, tampungnya "+biz126Fmt(biz126Cap(d,1))+" 🪙."); }catch(e2){}
+  try{ queueSave(); }catch(e2){}
+  biz126Refresh();
+  return true;
+}
+function biz126Collect(id,quiet){
+  var d=biz126Def(id), e=biz126Entry(id);
+  if(!d||!e||e.level<1)return 0;
+  biz126Accrue(id);
+  var amt=Math.floor(e.stored);
+  if(amt<1){ if(!quiet){ try{ toast(d.icon+" "+d.name+": belum ada pemasukan yang bisa diambil — lajunya "+biz126Rate(d,e.level)+" 🪙/jam game."); sfx("click"); }catch(e2){} } return 0; }
+  e.stored-=amt; /* sisa pecahan tetap menumpuk, tidak hilang */
+  S.coins+=amt; if(S.stats)S.stats.earned=(S.stats.earned||0)+amt;
+  if(!quiet){
+    try{ sfx("coin"); addFloat(S.x,S.y-54,"+"+biz126Fmt(amt)+" 🪙","#ffd94d"); }catch(e2){}
+    try{ toast(d.icon+" Pemasukan "+d.name+" diambil: +"+biz126Fmt(amt)+" 🪙. Kas gedung mulai menumpuk lagi."); }catch(e2){}
+  }
+  try{ queueSave(); }catch(e2){}
+  if(!quiet)biz126Refresh();
+  return amt;
+}
+function biz126CollectAll(){
+  var total=0;
+  BIZ126.forEach(function(d){ total+=biz126Collect(d.id,true); });
+  if(total>0){
+    try{ sfx("coin"); addFloat(S.x,S.y-54,"+"+biz126Fmt(total)+" 🪙","#ffd94d"); }catch(e){}
+    try{ toast("💰 Total pemasukan semua gedung bisnis diambil: +"+biz126Fmt(total)+" 🪙!"); }catch(e){}
+    try{ queueSave(); }catch(e){}
+  } else {
+    try{ toast("🏢 Belum ada pemasukan tertampung di gedung bisnismu — biarkan menumpuk dulu ya."); sfx("click"); }catch(e){}
+  }
+  biz126Refresh();
+  return total;
+}
+function biz126Upgrade(id){
+  var d=biz126Def(id), e=biz126Entry(id);
+  if(!d||!e||e.level<1)return false;
+  if(e.level>=BIZ126_MAXLV){ try{ toast(d.icon+" "+d.name+" sudah Lv."+BIZ126_MAXLV+" (maksimal)."); sfx("click"); }catch(e2){} return false; }
+  biz126Accrue(id); /* akrual pada laju lama dulu — tidak ada yang hilang */
+  var c=biz126UpgradeCost(d,e.level);
+  if((S.bag.kayu||0)<c.kayu||(S.bag.batu||0)<c.batu||S.coins<c.coins){
+    try{ toast("Bahan/koin kurang untuk menaikkan "+d.icon+" "+d.name+" ke Lv."+(e.level+1)+" ("+biz126CostText(c)+")."); sfx("error"); }catch(e2){} return false;
+  }
+  addBag("kayu",-c.kayu); addBag("batu",-c.batu); S.coins-=c.coins;
+  e.level++; e.lastTick=Date.now();
+  biz126SyncPlot();
+  try{ sfx("levelup"); burst(S.x,S.y-16,14,"#ffd94d",0.05); }catch(e2){}
+  try{ toast(d.icon+" "+d.name+" naik ke Lv."+e.level+"! Laju kini "+biz126Rate(d,e.level)+" 🪙/jam game, tampung "+biz126Fmt(biz126Cap(d,e.level))+" 🪙."); }catch(e2){}
+  try{ queueSave(); }catch(e2){}
+  biz126Refresh();
+  return true;
+}
+</script>
+<script>
+/* ================= PATCH 126 (lanjutan) — panel, gambar & kait ================= */
+
+/* ---------- PANEL BISNIS: rasa layar referensi (daftar + Total pemasukan) ---------- */
+function biz126Html(){
+  var h="<h2>🏢 Panel Bisnis — Gedung Penghasilan</h2>";
+  if(typeof myPlot==="undefined"||!myPlot){
+    h+='<p class="mut">Gedung bisnis dibangun di kavlingmu sendiri. Klaim kavling dulu lewat panel 🏠 Kavling, lalu kembali ke sini untuk mendirikan usaha pertamamu.</p>';
+    return h;
+  }
+  var st=biz126St(); if(!st){ h+='<p class="mut">Panel Bisnis belum tersedia.</p>'; return h; }
+  var tot=biz126Totals();
+  h+='<p class="mut" style="margin-top:0">Kavlingmu '+myPlot.w+"×"+myPlot.h+' · koinmu 🪙 <b>'+biz126Fmt(S.coins)+'</b>. Pemasukan menumpuk per <b>jam game</b> (1 jam game = 15 menit asli) sampai tampung gedungnya penuh — sesudah itu berhenti, tidak hilang.</p>';
+  h+="<h3>💰 Pemasukan Gedungmu</h3>";
+  if(!tot.count)h+='<p class="mut">Belum ada gedung bisnis. Bangun satu dari daftar di bawah — pemasukan pasifnya langsung mulai menumpuk.</p>';
+  BIZ126.forEach(function(d){
+    var e=st[d.id]; if(e.level<1)return;
+    var amt=Math.floor(e.stored), cap=biz126Cap(d,e.level), rate=biz126Rate(d,e.level);
+    var pct=cap>0?Math.max(0,Math.min(100,Math.round(e.stored/cap*100))):0;
+    var full=amt>=cap;
+    var up=e.level<BIZ126_MAXLV?biz126UpgradeCost(d,e.level):null;
+    var canUp=up&&(S.bag.kayu||0)>=up.kayu&&(S.bag.batu||0)>=up.batu&&S.coins>=up.coins;
+    h+='<div class="row"><div class="grow"><div class="t">'+d.icon+" "+d.name+' <span class="mut">Lv.'+e.level+(e.level>=BIZ126_MAXLV?" (maks)":"")+'</span></div>'
+      +'<div class="d">Laju <b>'+rate+' 🪙/jam game</b> · tampung '+biz126Fmt(amt)+" / "+biz126Fmt(cap)+' 🪙'+(full?' · <b style="color:#b3372a">PENUH — segera ambil!</b>':"")
+      +'<div style="height:6px;background:rgba(0,0,0,.18);border-radius:3px;overflow:hidden;margin-top:4px"><div style="height:100%;width:'+pct+'%;background:'+(full?"#e2543e":"#2e7d6b")+'"></div></div></div></div>'
+      +'<div style="text-align:right;flex:none"><div style="font-weight:900;font-size:16px;color:#1e7a5a">+'+biz126Fmt(amt)+' 🪙</div>'
+      +'<button class="btn jade" data-biz126collect="'+d.id+'"'+(amt>0?"":" disabled")+'>💰 Ambil</button></div></div>';
+    if(up)h+='<div class="row"><div class="grow"><div class="t">⬆️ Tingkatkan '+d.icon+" "+d.name+' ke Lv.'+(e.level+1)+'</div><div class="d">Laju '+rate+" → <b>"+biz126Rate(d,e.level+1)+' 🪙/jam game</b> · tampung '+biz126Fmt(cap)+" → "+biz126Fmt(biz126Cap(d,e.level+1))+' 🪙. Biaya: '+biz126CostText(up)+'.</div></div><button class="btn" data-biz126upgrade="'+d.id+'"'+(canUp?"":" disabled")+'>⬆️ Tingkatkan</button></div>';
+  });
+  /* baris TOTAL ala referensi */
+  h+='<div class="row" style="border-top:2.5px solid var(--line)"><div class="grow"><div class="t" style="font-size:16px">Total pemasukan</div>'
+    +'<div class="d">'+tot.count+' gedung berjalan · total laju gabungan <b>'+tot.rate+' 🪙/jam game</b></div></div>'
+    +'<div style="text-align:right;flex:none"><div style="font-weight:900;font-size:18px;color:#1e7a5a">+'+biz126Fmt(tot.stored)+' 🪙</div>'
+    +'<button class="btn jade" data-biz126collectall="1"'+(tot.stored>0?"":" disabled")+'>💰 Ambil Semua</button></div></div>';
+  /* seksi bangun */
+  var unbuilt=BIZ126.filter(function(d){ return st[d.id].level<1; });
+  if(unbuilt.length){
+    h+="<h3>🔨 Bangun Gedung Bisnis</h3>";
+    unbuilt.forEach(function(d){
+      var can=(S.bag.kayu||0)>=d.cost.kayu&&(S.bag.batu||0)>=d.cost.batu&&S.coins>=d.cost.coins;
+      var spot=biz126FindSpot(d,myPlot);
+      h+='<div class="row"><div class="grow"><div class="t">'+d.icon+" "+d.name+'</div><div class="d">'+d.desc+'<br>Laju awal <b>'+d.rate+' 🪙/jam game</b> · tampung '+biz126Fmt(biz126Cap(d,1))+' 🪙 · ukuran 2×2 petak. Bangun: '+biz126CostText(d.cost)+'.'
+        +(spot?"":"<br><b style=\"color:#b3372a\">🚫 Tidak ada petak bebas 2×2 saat ini</b> — tata ulang lewat 🔨 Tata Kavling atau perbesar kavling (sampai 40×40).")
+        +'</div></div><button class="btn jade" data-biz126build="'+d.id+'"'+((can&&spot)?"":" disabled")+'>🔨 Bangun</button></div>';
+    });
+  } else {
+    h+='<p class="mut">🏆 Kedelapan gedung bisnis sudah berdiri di kavlingmu — tinggal tingkatkan levelnya & rajin mengambil pemasukannya!</p>';
+  }
+  h+='<p class="mut">🔨 Gedung bisnis ikut <b>Tata Kavling</b>: geser, lepas ke penyimpanan & pasang lagi seperti bangunan lain — pemasukan tetap menumpuk selama tersimpan. 🏘️ Menara Kos Agung & Kompleks Rumah Sewaan adalah usaha pasif terpisah dari Rumah Kos lamamu.</p>';
+  return h;
+}
+function biz126SheetRender(){
+  curSheet="bisnis126";
+  var B=$("sheetBody"); if(!B)return;
+  biz126SyncPlot();
+  B.innerHTML=biz126Html();
+  $("sheet").classList.add("open");
+}
+function biz126EntryHtml(){
+  var tot=(typeof S!=="undefined"&&S)?biz126Totals():{stored:0,rate:0,count:0};
+  return '<div class="grow"><div class="t">🏢 Panel Bisnis — Gedung Penghasilan</div><div class="d">'
+    +(tot.count?("Kamu punya <b>"+tot.count+" gedung bisnis</b> · total laju <b>"+tot.rate+" 🪙/jam game</b> · tertampung <b>+"+biz126Fmt(tot.stored)+" 🪙</b> siap diambil.")
+               :"Bangun 8 gedung usaha khas Tiga Kerajaan (Akademi, Penginapan, Dermaga, Balai Tabib, Menara Kos Agung, Stasiun Kereta Kuda, Opera, Rumah Sewaan) — koin pasif menumpuk per jam game.")
+    +'</div></div><button class="btn jade" data-biz126open="1">🏢 Bisnis</button>';
+}
+function biz126Refresh(){
+  try{
+    if(typeof curSheet==="undefined")return;
+    if(curSheet==="bisnis126"){
+      var B=$("sheetBody"); if(!B)return;
+      var sc=B.scrollTop; B.innerHTML=biz126Html(); B.scrollTop=sc;
+    } else if(curSheet==="kavling"){
+      var d=document.getElementById("biz126Entry");
+      if(d){ d.innerHTML=biz126EntryHtml(); }
+    }
+  }catch(e){}
+}
+try{
+  var _os126=openSheet;
+  openSheet=function(kind){
+    if(kind==="bisnis126"){ biz126SheetRender(); return; }
+    var r=_os126.apply(null,arguments);
+    try{
+      if(kind==="kavling"){
+        biz126SyncPlot();
+        var B=$("sheetBody");
+        if(B&&!document.getElementById("biz126Entry")){
+          var row=document.createElement("div");
+          row.className="row"; row.id="biz126Entry";
+          row.innerHTML=biz126EntryHtml();
+          B.appendChild(row);
+        }
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+document.addEventListener("click",function(e){
+  var t=e.target&&e.target.closest?e.target:null; if(!t||!t.closest)return;
+  var op=t.closest("[data-biz126open]"); if(op){ e.preventDefault(); openSheet("bisnis126"); return; }
+  var bd=t.closest("[data-biz126build]"); if(bd){ e.preventDefault(); biz126Build(bd.getAttribute("data-biz126build")); return; }
+  var cl=t.closest("[data-biz126collect]"); if(cl){ e.preventDefault(); biz126Collect(cl.getAttribute("data-biz126collect")); return; }
+  var ca=t.closest("[data-biz126collectall]"); if(ca){ e.preventDefault(); biz126CollectAll(); return; }
+  var up=t.closest("[data-biz126upgrade]"); if(up){ e.preventDefault(); biz126Upgrade(up.getAttribute("data-biz126upgrade")); return; }
+},false);
+/* panel terbuka: angka tertampung menyegar berkala tanpa menggeser gulungan */
+try{ setInterval(function(){ try{ if(typeof curSheet!=="undefined"&&curSheet==="bisnis126")biz126Refresh(); }catch(e){} },15000); }catch(e){}
+
+/* ---------- Tata Kavling PATCH 90: 8 gedung jadi elemen kavling ---------- */
+try{
+  if(typeof EL90!=="undefined"&&typeof elDef90==="function"){
+    BIZ126.forEach(function(d){
+      if(!elDef90(biz126ElId(d.id)))
+        EL90.push({id:biz126ElId(d.id),name:d.name,icon:d.icon,w:2,h:2,
+          def:(function(dd){ return function(p){ return [Math.min(dd.def[0],Math.max(0,p.w-2)),Math.min(dd.def[1],Math.max(0,p.h-2))]; }; })(d),
+          buildHint:"Bangun dari 🏢 Panel Bisnis (panel 🏠 Kavling)."});
+    });
+  }
+}catch(e){}
+try{
+  var _elBuilt126=elBuilt90;
+  elBuilt90=function(p,id){
+    if(id&&id.indexOf("biz_")===0){
+      if(!p)return false;
+      var key=id.slice(4);
+      var own=false; try{ own=(typeof PID!=="undefined"&&p.ownerId===PID); }catch(e){}
+      if(own){ var e=biz126Entry(key); if(e)return e.level>=1; }
+      return !!(p.biz126&&p.biz126[key]>=1);
+    }
+    return _elBuilt126.apply(null,arguments);
+  };
+}catch(e){}
+
+/* ---------- save: S.biz126 ikut snapshot (akrual dulu, tahan muat ulang) ---------- */
+try{
+  var _snap126=snapshot;
+  snapshot=function(){
+    var s=_snap126.apply(null,arguments);
+    try{ if(s&&typeof S!=="undefined"&&S){ biz126AccrueAll(Date.now()); s.biz126=biz126St(); } }catch(e){}
+    return s;
+  };
+}catch(e){}
+
+/* ---------- gambar dunia: tiap gedung khas + penanda pemasukan ---------- */
+function biz126Roof126(sx,sy,w,col,peak){
+  /* atap limas sederhana: trapesium + bubungan */
+  ctx.fillStyle=col; ctx.beginPath();
+  ctx.moveTo(sx-3,sy+peak); ctx.lineTo(sx+w*0.22,sy); ctx.lineTo(sx+w*0.78,sy); ctx.lineTo(sx+w+3,sy+peak); ctx.closePath(); ctx.fill();
+  px(sx+w*0.22,sy-2.4,w*0.56,3,"rgba(0,0,0,.22)");
+  px(sx-3,sy+peak-2,w+6,2.6,"rgba(0,0,0,.28)");
+}
+function drawBiz126One(d,lv,sx,sy,own){
+  var tm=nowMs(), night=false; try{ night=isNight(); }catch(e){}
+  /* bayangan + fondasi */
+  ctx.fillStyle="rgba(50,40,10,.20)"; ctx.beginPath(); ctx.ellipse(sx+40,sy+76,40,5.5,0,0,7); ctx.fill();
+  px(sx+3,sy+66,74,9,"#9a958c"); px(sx+3,sy+66,74,2.4,"#b5b0a6");
+  var wallTop=sy+30, wallH=38;
+  if(d.id==="menara"){ wallTop=sy+8; wallH=60; }
+  if(d.id==="dermaga"){ wallTop=sy+38; wallH=30; }
+  /* badan gedung */
+  px(sx+8,wallTop,64,wallH,d.wall);
+  px(sx+8,wallTop,64,3,"rgba(255,255,255,.35)");
+  px(sx+8,wallTop+wallH-5,64,5,"rgba(90,58,25,.30)");
+  px(sx+8,wallTop,4,wallH,"rgba(90,58,25,.35)"); px(sx+68,wallTop,4,wallH,"rgba(90,58,25,.35)");
+  /* atap */
+  if(d.id!=="dermaga")biz126Roof126(sx+5,wallTop-13,70,d.roof,13);
+  /* pintu + jendela menyala malam */
+  var winCol=night?"#ffca66":"#7fb2e0";
+  px(sx+34,sy+48,12,20,"#54331a"); px(sx+36,sy+50,8,18,"#6e4423"); px(sx+42.6,sy+59,2.2,2.2,"#e9b949");
+  if(d.id!=="menara"&&d.id!=="sewaan"){
+    px(sx+14,sy+40,11,10,"#54331a"); px(sx+15.6,sy+41.6,7.8,6.8,winCol);
+    px(sx+55,sy+40,11,10,"#54331a"); px(sx+56.6,sy+41.6,7.8,6.8,winCol);
+  }
+  /* ciri khas tiap gedung */
+  if(d.id==="akademi"){
+    px(sx+13,sy+30,4,38,"#b3372a"); px(sx+63,sy+30,4,38,"#b3372a"); /* pilar merah */
+    px(sx+24,sy+32,32,11,"#33549e"); px(sx+24,sy+32,32,2,"#e9b949");
+    ctx.fillStyle="#ffeec2"; ctx.font="900 8px Trebuchet MS"; ctx.textAlign="center"; ctx.fillText("AKADEMI",sx+40,sy+40.5);
+    px(sx+17,sy+56,9,7,"#fffdf4"); px(sx+21.2,sy+56,1.2,7,"#33549e"); /* kitab terbuka */
+  } else if(d.id==="penginapan"){
+    ctx.fillStyle="#f4a940"; ctx.beginPath(); ctx.arc(sx+40,sy+24,8,0,7); ctx.fill(); /* matahari terbit */
+    ctx.fillStyle="#e8762d"; ctx.beginPath(); ctx.arc(sx+40,sy+24,5.4,0,7); ctx.fill();
+    px(sx+12,sy+52,5,8,"#e2543e"); px(sx+63,sy+52,5,8,"#e2543e"); /* lentera */
+    px(sx+12,sy+52,5,2,"#e9b949"); px(sx+63,sy+52,5,2,"#e9b949");
+    if(night){ var lg=ctx.createRadialGradient(sx+40,sy+56,2,sx+40,sy+56,30); lg.addColorStop(0,"rgba(255,190,80,.4)"); lg.addColorStop(1,"rgba(255,190,80,0)"); ctx.fillStyle=lg; ctx.beginPath(); ctx.arc(sx+40,sy+56,30,0,7); ctx.fill(); }
+  } else if(d.id==="dermaga"){
+    /* dermaga kayu + perahu layar di depan */
+    for(var pi=0;pi<6;pi++)px(sx+4+pi*12.4,sy+62,11,5,pi%2?"#a8743c":"#8a5a2b");
+    px(sx+8,sy+67,4,8,"#6e4423"); px(sx+68,sy+67,4,8,"#6e4423");
+    ctx.fillStyle="#7c4f27"; ctx.beginPath(); ctx.moveTo(sx+18,sy+58); ctx.lineTo(sx+62,sy+58); ctx.lineTo(sx+54,sy+68); ctx.lineTo(sx+26,sy+68); ctx.closePath(); ctx.fill(); /* lambung */
+    px(sx+39,sy+26,2.4,32,"#54331a"); /* tiang layar */
+    ctx.fillStyle="#fff6e0"; ctx.beginPath(); ctx.moveTo(sx+42,sy+27); ctx.lineTo(sx+42,sy+54); ctx.lineTo(sx+60,sy+54); ctx.closePath(); ctx.fill();
+    ctx.fillStyle="#e8dcc0"; ctx.beginPath(); ctx.moveTo(sx+38,sy+30); ctx.lineTo(sx+38,sy+54); ctx.lineTo(sx+24,sy+54); ctx.closePath(); ctx.fill();
+    px(sx+41.4,sy+24,9,4.4,"#b3372a"); /* bendera */
+    px(sx+14,sy+42,10,8,"#8a5a2b"); px(sx+56,sy+42,10,8,"#8a5a2b"); /* peti kargo */
+  } else if(d.id==="balai"){
+    px(sx+31,sy+31,18,18,"#fffdf4"); px(sx+31,sy+31,18,2,"#2e7d6b");
+    px(sx+37.4,sy+34,5.2,12,"#c0392b"); px(sx+34,sy+37.4,12,5.2,"#c0392b"); /* palang merah */
+    px(sx+15,sy+56,8,10,"#2e7d6b"); px(sx+57,sy+56,8,10,"#2e7d6b"); /* guci obat */
+    px(sx+15,sy+56,8,2.4,"#57ab84"); px(sx+57,sy+56,8,2.4,"#57ab84");
+  } else if(d.id==="menara"){
+    /* deretan jendela bertingkat */
+    for(var fl=0;fl<4;fl++)for(var wn=0;wn<3;wn++){
+      var wx=sx+15+wn*19, wy=sy+15+fl*13;
+      px(wx,wy,11,9,"#54331a"); px(wx+1.6,wy+1.6,7.8,5.8,(night&&((fl+wn)%2===0))?"#ffca66":winCol);
+    }
+    px(sx+24,sy+2,32,10,"#7a2d20"); px(sx+24,sy+2,32,2,"#e9b949");
+    ctx.fillStyle="#ffeec2"; ctx.font="900 7.5px Trebuchet MS"; ctx.textAlign="center"; ctx.fillText("MENARA KOS",sx+40,sy+9.8);
+  } else if(d.id==="stasiun"){
+    px(sx+22,sy+32,36,12,"#54331a"); px(sx+22,sy+32,36,2,"#e9b949");
+    ctx.fillStyle="#ffeec2"; ctx.font="900 8px Trebuchet MS"; ctx.textAlign="center"; ctx.fillText("STASIUN KUDA",sx+40,sy+40.5);
+    /* kuda sederhana di samping pintu */
+    px(sx+52,sy+52,15,7,"#7c4f27"); px(sx+63,sy+46,6,8,"#7c4f27"); px(sx+66,sy+44,4,4,"#5d3a1e");
+    px(sx+53,sy+59,2.6,8,"#5d3a1e"); px(sx+62,sy+59,2.6,8,"#5d3a1e");
+    px(sx+49,sy+50,4,9,"#3a2a18"); /* ekor */
+    /* roda kereta */
+    ctx.strokeStyle="#54331a"; ctx.lineWidth=2.4; ctx.beginPath(); ctx.arc(sx+18,sy+62,6,0,7); ctx.stroke();
+    px(sx+17.2,sy+56.6,1.6,10.8,"#54331a"); px(sx+12.6,sy+61.2,10.8,1.6,"#54331a");
+  } else if(d.id==="opera"){
+    /* tirai panggung merah */
+    px(sx+12,sy+32,12,32,"#b3372a"); px(sx+56,sy+32,12,32,"#b3372a");
+    for(var ci=0;ci<3;ci++){ px(sx+14+ci*4,sy+32,1.8,32,"rgba(0,0,0,.22)"); px(sx+58+ci*4,sy+32,1.8,32,"rgba(0,0,0,.22)"); }
+    px(sx+12,sy+30,56,5,"#8f1d1d"); px(sx+12,sy+30,56,1.8,"#e9b949");
+    /* topeng opera */
+    ctx.fillStyle="#fff6e0"; ctx.beginPath(); ctx.ellipse(sx+33,sy+44,6,7.4,0,0,7); ctx.fill();
+    ctx.fillStyle="#33549e"; ctx.beginPath(); ctx.ellipse(sx+47,sy+44,6,7.4,0,0,7); ctx.fill();
+    px(sx+30.4,sy+42,2.2,2.2,"#2b1d12"); px(sx+33.4,sy+42,2.2,2.2,"#2b1d12");
+    px(sx+44.4,sy+42,2.2,2.2,"#fff6e0"); px(sx+47.4,sy+42,2.2,2.2,"#fff6e0");
+    px(sx+30,sy+48,6,1.8,"#b3372a"); px(sx+44,sy+48,6,1.8,"#e9b949");
+  } else if(d.id==="sewaan"){
+    /* tiga rumah kecil berderet */
+    for(var hi=0;hi<3;hi++){
+      var hx=sx+9+hi*21;
+      px(hx,sy+44,19,24,hi===1?"#f7e3c2":"#efe0c0");
+      biz126Roof126(hx-1,sy+35,21,hi===1?"#b3541e":"#4e7d33",9);
+      px(hx+6.5,sy+54,6,14,"#54331a");
+      px(hx+2,sy+47,5,5,winCol); px(hx+12,sy+47,5,5,winCol);
+    }
+  }
+  /* papan nama kecil + bintang level */
+  if(d.id!=="akademi"&&d.id!=="menara"&&d.id!=="stasiun"){
+    px(sx+22,sy+wallTop+2,36,10,"#5d3a1e"); px(sx+22,sy+wallTop+2,36,1.8,"#e9b949");
+    ctx.fillStyle="#ffeec2"; ctx.font="900 7px Trebuchet MS"; ctx.textAlign="center"; ctx.fillText(d.short,sx+40,sy+wallTop+9.6);
+  }
+  if(lv>1){
+    ctx.font="900 8px sans-serif"; ctx.textAlign="center";
+    var stars=""; for(var si=0;si<lv;si++)stars+="★";
+    ctx.lineWidth=2.6; ctx.strokeStyle="rgba(30,20,8,.65)"; ctx.strokeText(stars,sx+40,sy+80);
+    ctx.fillStyle="#ffd94d"; ctx.fillText(stars,sx+40,sy+80);
+  }
+  /* penanda pemasukan (gedung sendiri saja) */
+  if(own){
+    var amt=biz126Pending(d.id), full=biz126IsFull(d.id);
+    if(amt>0||full){
+      var bobY=Math.sin(tm/380)*1.6;
+      var label=full?("PENUH · Ambil +"+biz126Fmt(amt)) : ("🪙 +"+biz126Fmt(amt));
+      ctx.font="900 9.5px Trebuchet MS"; ctx.textAlign="center";
+      var tw=ctx.measureText(label).width+14;
+      ctx.fillStyle=full?"#b3372a":"rgba(58,42,18,.92)";
+      ctx.strokeStyle="#ffd94d"; ctx.lineWidth=1.8;
+      ctx.beginPath(); ctx.roundRect(sx+40-tw/2,sy-16+bobY,tw,16,8); ctx.fill(); ctx.stroke();
+      ctx.fillStyle="#ffeec2"; ctx.fillText(label,sx+40,sy-4.4+bobY);
+    }
+  }
+}
+function drawBiz126(p,camX,camY){
+  if(!p||typeof ctx==="undefined")return;
+  var sx0=p.x*TS-camX, sy0=p.y*TS-camY;
+  if(sx0+p.w*TS<-90||sx0>VWv+90||sy0+p.h*TS<-90||sy0>VHv+90)return;
+  var own=false; try{ own=(typeof PID!=="undefined"&&p.ownerId===PID); }catch(e){}
+  BIZ126.forEach(function(d){
+    var lv=0;
+    if(own){ var e=biz126Entry(d.id); lv=e?e.level:0; }
+    else lv=(p.biz126&&p.biz126[d.id])||0;
+    if(!(lv>=1))return;
+    if(typeof elOff90==="function"&&elOff90(p,biz126ElId(d.id)))return;
+    var r=(typeof elRect90==="function")?elRect90(p,biz126ElId(d.id)):null; if(!r)return;
+    drawBiz126One(d,lv,r.x*TS-camX,r.y*TS-camY,own);
+  });
+}
+try{
+  var _dp126=drawPlot;
+  drawPlot=function(p,camX,camY){
+    _dp126.apply(null,arguments);
+    try{ drawBiz126(p,camX,camY); }catch(e){}
+  };
+}catch(e){}
+
+/* ---------- tombol aksi di dekat gedung: Ambil / buka panel ---------- */
+function biz126NearBuilding(){
+  if(typeof S==="undefined"||!S||typeof myPlot==="undefined"||!myPlot)return null;
+  var tx=Math.floor(S.x/TS), ty=Math.floor((S.y+6)/TS), best=null;
+  BIZ126.forEach(function(d){
+    var e=biz126Entry(d.id); if(!e||e.level<1)return;
+    if(typeof elOff90==="function"&&elOff90(myPlot,biz126ElId(d.id)))return;
+    var r=(typeof elRect90==="function")?elRect90(myPlot,biz126ElId(d.id)):null; if(!r)return;
+    if(tx>=r.x-2&&tx<r.x+r.w+2&&ty>=r.y-2&&ty<r.y+r.h+2)best={def:d,rect:r,amt:biz126Pending(d.id)};
+  });
+  return best;
+}
+try{
+  var _ca126=currentAction;
+  currentAction=function(){
+    var a=_ca126.apply(null,arguments);
+    try{
+      if(typeof S==="undefined"||!S||S.inHome||S.inAula||S.inScene||S.inDun||S.sleeping||S.meditating||S.flying)return a;
+      if(typeof FF60!=="undefined"&&FF60.tata)return a;
+      if(typeof TK90!=="undefined"&&TK90.on)return a;
+      var nb=biz126NearBuilding(); if(!nb)return a;
+      if(nb.amt>0&&(!a||a.id==="build")){
+        PROX_MARK={x:nb.rect.x,y:nb.rect.y};
+        return {id:"bizambil126",label:"💰 Ambil +"+biz126Fmt(nb.amt)+" 🪙",
+          hint:nb.def.icon+" "+nb.def.name+" Lv."+biz126Entry(nb.def.id).level+" — pemasukan tertampung "+biz126Fmt(nb.amt)+" 🪙"+(biz126IsFull(nb.def.id)?" (PENUH!)":"")+", laju "+biz126Rate(nb.def,biz126Entry(nb.def.id).level)+" 🪙/jam game",
+          fn:(function(id){ return function(){ biz126Collect(id); }; })(nb.def.id)};
+      }
+      if(!a){
+        PROX_MARK={x:nb.rect.x,y:nb.rect.y};
+        return {id:"bizpanel126",label:"🏢 "+nb.def.icon+" Bisnis",
+          hint:nb.def.name+" Lv."+biz126Entry(nb.def.id).level+" — laju "+biz126Rate(nb.def,biz126Entry(nb.def.id).level)+" 🪙/jam game. Buka Panel Bisnis untuk ambil pemasukan & tingkatkan.",
+          fn:function(){ openSheet("bisnis126"); }};
+      }
+    }catch(e){}
+    return a;
+  };
+}catch(e){}
+
+/* ---------- ketuk gedungnya langsung di dunia ---------- */
+function biz126TapAt(wx,wy){
+  if(typeof S==="undefined"||!S||typeof myPlot==="undefined"||!myPlot)return false;
+  if(S.inHome||S.inAula||S.inScene||S.inDun||S.sleeping)return false;
+  var tx=Math.floor(wx/TS), ty=Math.floor(wy/TS), hit=null;
+  BIZ126.forEach(function(d){
+    var e=biz126Entry(d.id); if(!e||e.level<1)return;
+    if(typeof elOff90==="function"&&elOff90(myPlot,biz126ElId(d.id)))return;
+    var r=(typeof elRect90==="function")?elRect90(myPlot,biz126ElId(d.id)):null; if(!r)return;
+    if(tx>=r.x&&tx<r.x+r.w&&ty>=r.y&&ty<r.y+r.h)hit=d;
+  });
+  if(!hit)return false;
+  var px2=Math.floor(S.x/TS), py2=Math.floor((S.y+6)/TS);
+  if(px2<myPlot.x-3||px2>=myPlot.x+myPlot.w+3||py2<myPlot.y-3||py2>=myPlot.y+myPlot.h+3){
+    try{ toast(hit.icon+" "+hit.name+" — mendekatlah ke kavlingmu untuk mengambil pemasukannya, atau buka 🏢 Panel Bisnis dari panel Kavling."); }catch(e){}
+    return true;
+  }
+  if(biz126Pending(hit.id)>0)biz126Collect(hit.id);
+  else openSheet("bisnis126");
+  return true;
+}
+try{
+  var _cvTap126=null;
+  cv.addEventListener("pointerdown",function(e){ _cvTap126={x:e.clientX,y:e.clientY,t:nowMs()}; });
+  cv.addEventListener("pointerup",function(e){
+    if(!_cvTap126)return; var was=_cvTap126; _cvTap126=null;
+    if(nowMs()-was.t>400||Math.hypot(e.clientX-was.x,e.clientY-was.y)>14)return;
+    if(typeof started==="undefined"||!started||typeof S==="undefined"||!S||S.inDun||S.sleeping)return;
+    try{ if($("sheet").classList.contains("open"))return; }catch(e2){}
+    var r=cv.getBoundingClientRect();
+    var wx=(e.clientX-r.left)/ZOOM+lastCam.x, wy=(e.clientY-r.top)/ZOOM+lastCam.y;
+    biz126TapAt(wx,wy);
+  });
+}catch(e){}
+
+/* Bukti di dalam build: PATCH 126 terpasang. */
+window.__p126Proof={
+  ver:PATCH_VER,
+  catalog:BIZ126.length===8&&!!biz126Def("akademi")&&!!biz126Def("menara")&&!!biz126Def("sewaan"),
+  els:BIZ126.every(function(d){ return typeof elDef90==="function"&&!!elDef90(biz126ElId(d.id)); }),
+  expand:typeof EXPAND117!=="undefined"&&EXPAND117.length===6&&EXPAND117[5].to===40,
+  state:typeof biz126St==="function"&&typeof biz126Build==="function"&&typeof biz126Collect==="function"&&typeof biz126CollectAll==="function"&&typeof biz126Upgrade==="function",
+  snap:String(snapshot).indexOf("biz126")>=0,
+  draw:String(drawPlot).indexOf("drawBiz126")>=0,
+  panel:typeof biz126Html==="function"&&typeof biz126Totals==="function",
+  notes:PATCH_NOTES_LATEST126.length<=2,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 126 — uji offline (gerbang ganda PATCH 52, fbOk dipaksa mati:
+   TIDAK menyentuh Firebase produksi): bangun menolak bahan kurang &
+   petak terhalang, akrual dari selisih waktu benar (jam game 4×) &
+   berhenti di batas tampung, ambil/ambil-semua memindahkan tepat
+   jumlahnya, naik level menaikkan laju & tampung, total panel =
+   jumlah bagian-bagiannya, Tata Kavling geser/simpan, tangga
+   perluasan 26→30→35→40 dengan elemen tak bergeser & gerbang
+   mengikuti batas, regresi 56–125 utuh. */
+window.__patch126TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed())return {pass:false,reason:"dev gate"};
+  var parts=[]; function ck(n,c){ parts.push({name:n,pass:!!c}); }
+  var fbBak=fbOk, stBak=started, sheetBak=curSheet, plotBak=myPlot, plotIdBak=myPlotId, sBak=null;
+  try{ sBak=S?JSON.stringify(S):null; }catch(e){}
+  fbOk=false;
+  try{
+    ck("versi-126",PATCH_VER===126);
+    ck("catatan-maks-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST126&&PATCH_NOTES_LATEST126.length>=1&&PATCH_NOTES_LATEST126.length<=2);
+    ck("label-versi-2-patch-126",typeof labelVersi122==="function"&&labelVersi122()==="Versi 2 · Patch 126");
+    ck("katalog-8-gedung",BIZ126.length===8&&["akademi","penginapan","dermaga","balai","menara","stasiun","opera","sewaan"].every(function(id){ return !!biz126Def(id); }));
+    ck("nama-ikon-sesuai-brief",biz126Def("akademi").name==="Akademi Konfusius"&&biz126Def("menara").name==="Menara Kos Agung"&&biz126Def("sewaan").name==="Kompleks Rumah Sewaan"&&biz126Def("opera").icon==="🎭");
+    ck("semua-elemen-tata-terdaftar",BIZ126.every(function(d){ return !!elDef90(biz126ElId(d.id))&&elDef90(biz126ElId(d.id)).w===2&&elDef90(biz126ElId(d.id)).h===2; }));
+    ck("biaya-di-atas-bangunan-biasa",BIZ126.every(function(d){ return d.cost.coins>800&&d.cost.kayu>=40&&d.cost.batu>=25; }));
+    var sumRate1=BIZ126.reduce(function(a,d){ return a+biz126Rate(d,1); },0);
+    var sumRate5=BIZ126.reduce(function(a,d){ return a+biz126Rate(d,5); },0);
+    ck("keseimbangan-laju",biz126Def("opera").rate>=28&&biz126Def("opera").rate<=56&&sumRate1===426&&sumRate5>sumRate1&&sumRate5<=1100);
+    ck("tangga-kavling-14-40",EXPAND117.map(function(e){ return e.to; }).join(",")==="18,22,26,30,35,40");
+    ck("biaya-perluasan-menanjak",EXPAND117.every(function(e,i){ return i===0||(e.coins>EXPAND117[i-1].coins&&e.kayu>EXPAND117[i-1].kayu&&e.batu>EXPAND117[i-1].batu); }));
+
+    started=true;
+    var OX=900, OY=200; /* tanah kosong terverifikasi (sama dengan uji PATCH 90/115) */
+    S=defaultState(); S.name="Petani Uji126"; S.faction="Shu"; S.coins=100000; S.energy=100; S.level=8; S._loaded=true;
+    S.x=(OX+7)*TS+20; S.y=(OY+12)*TS+14; S.dir="up"; S.inHome=false; S.inDun=false; S.sleeping=false;
+    S.bag={kayu:999,batu:999};
+    myPlot={ownerId:PID,ownerName:"Petani Uji126",x:OX,y:OY,w:14,h:14,stage:3,updatedAt:nowMs()};
+    myPlotId="uji126plot";
+    try{ plotsNear[myPlotId]=myPlot; }catch(e){}
+
+    /* (A) bangun menolak bahan kurang */
+    var opera=biz126Def("opera");
+    S.coins=10; S.bag={kayu:0,batu:0};
+    ck("bangun-bahan-kurang-ditolak",biz126Build("opera")===false&&biz126Entry("opera").level===0&&S.coins===10);
+    S.coins=100000; S.bag={kayu:999,batu:999};
+
+    /* (B) bangun berhasil: biaya tepat, elemen & cermin tercatat, tersimpan */
+    var koinA=S.coins, kayuA=S.bag.kayu, batuA=S.bag.batu;
+    ck("bangun-opera-berhasil",biz126Build("opera")===true&&biz126Entry("opera").level===1);
+    ck("biaya-bangun-tepat",S.coins===koinA-opera.cost.coins&&S.bag.kayu===kayuA-opera.cost.kayu&&S.bag.batu===batuA-opera.cost.batu);
+    var rOpera=elRect90(myPlot,"biz_opera");
+    ck("elemen-di-dalam-kavling",!!rOpera&&rOpera.x>=OX&&rOpera.y>=OY&&rOpera.x+rOpera.w<=OX+14&&rOpera.y+rOpera.h<=OY+14&&elBuilt90(myPlot,"biz_opera")===true);
+    ck("cermin-record-kavling",!!myPlot.biz126&&myPlot.biz126.opera===1);
+    ck("tersimpan-di-save",!!snapshot().biz126&&snapshot().biz126.opera.level===1);
+    ck("bangun-dobel-ditolak",biz126Build("opera")===false);
+
+    /* (C) petak terhalang: kavling 2×2 penuh opera → gedung lain ditolak tanpa biaya */
+    var plotAsli=myPlot, koinB=S.coins;
+    myPlot={ownerId:PID,ownerName:"Petani Uji126",x:OX,y:OY,w:2,h:2,stage:0,pos90:{},off90:{},updatedAt:nowMs()};
+    ck("petak-terhalang-tidak-ada-spot",biz126FindSpot(biz126Def("akademi"),myPlot)===null);
+    ck("bangun-petak-terhalang-ditolak",biz126Build("akademi")===false&&biz126Entry("akademi").level===0&&S.coins===koinB);
+    myPlot=plotAsli;
+
+    /* (D) akrual: 15 menit asli = 1 jam game → +laju tepat; berhenti di tampung */
+    var eOp=biz126Entry("opera"), nowD=Date.now();
+    eOp.stored=0; eOp.lastTick=nowD-900000;
+    biz126Accrue("opera",nowD);
+    ck("akrual-1-jam-game-tepat",Math.abs(eOp.stored-opera.rate)<0.001&&eOp.lastTick===nowD);
+    eOp.lastTick=nowD-100*900000; /* 100 jam game luring */
+    biz126Accrue("opera",nowD);
+    ck("akrual-berhenti-di-tampung",eOp.stored===biz126Cap(opera,1)&&biz126IsFull("opera",nowD)===true);
+    ck("pending-tanpa-mutasi",biz126Pending("opera",nowD+900000)===biz126Cap(opera,1));
+
+    /* (E) ambil: tepat jumlah tampung masuk saldo, kas kosong */
+    var koinC=S.coins, amtE=biz126Collect("opera");
+    ck("ambil-tepat-jumlahnya",amtE===biz126Cap(opera,1)&&S.coins===koinC+amtE&&Math.floor(eOp.stored)===0);
+    ck("ambil-kosong-nol",biz126Collect("opera")===0&&S.coins===koinC+amtE);
+
+    /* (F) dua gedung lagi + total panel = jumlah bagian + Ambil Semua tepat */
+    ck("bangun-akademi-penginapan",biz126Build("akademi")===true&&biz126Build("penginapan")===true);
+    var nowF=Date.now();
+    biz126Entry("akademi").stored=100.7; biz126Entry("akademi").lastTick=nowF;
+    biz126Entry("penginapan").stored=50.2; biz126Entry("penginapan").lastTick=nowF;
+    biz126Entry("opera").stored=0; biz126Entry("opera").lastTick=nowF;
+    var tot=biz126Totals(nowF);
+    ck("total-sama-jumlah-bagian",tot.stored===150&&tot.count===3&&tot.rate===biz126Rate(opera,1)+biz126Rate(biz126Def("akademi"),1)+biz126Rate(biz126Def("penginapan"),1));
+    var html=biz126Html();
+    ck("panel-total-pemasukan",html.indexOf("Total pemasukan")>=0&&html.indexOf("+150 🪙")>=0&&html.indexOf("Akademi Konfusius")>=0&&html.indexOf("Ambil Semua")>=0);
+    ck("panel-bangun-sisa-gedung",html.indexOf("Menara Kos Agung")>=0&&html.indexOf("Kompleks Rumah Sewaan")>=0&&html.indexOf("Dermaga Perahu Sewa")>=0);
+    var koinD=S.coins, amtF=biz126CollectAll();
+    ck("ambil-semua-tepat",amtF===150&&S.coins===koinD+150);
+    ck("sisa-pecahan-tidak-hilang",Math.abs(biz126Entry("akademi").stored-0.7)<0.01&&Math.abs(biz126Entry("penginapan").stored-0.2)<0.01);
+
+    /* (G) naik level: laju & tampung naik, biaya tepat, akrual lama tidak hilang */
+    var rateG=biz126Rate(opera,1), capG=biz126Cap(opera,1), upG=biz126UpgradeCost(opera,1);
+    biz126Entry("opera").stored=10; biz126Entry("opera").lastTick=Date.now();
+    var koinE=S.coins, kayuE=S.bag.kayu, batuE=S.bag.batu;
+    ck("naik-level-berhasil",biz126Upgrade("opera")===true&&biz126Entry("opera").level===2);
+    ck("laju-tampung-naik",biz126Rate(opera,2)>rateG&&biz126Cap(opera,2)>capG);
+    ck("biaya-naik-level-tepat",S.coins===koinE-upG.coins&&S.bag.kayu===kayuE-upG.kayu&&S.bag.batu===batuE-upG.batu);
+    ck("stored-utuh-sesudah-naik",biz126Entry("opera").stored>=10&&myPlot.biz126.opera===2);
+    ck("biaya-level-berikutnya-lebih-mahal",biz126UpgradeCost(opera,2).coins>upG.coins);
+
+    /* (H) Tata Kavling: geser, simpan, pasang lagi */
+    ck("geser-gedung-bisnis",tk90PlaceAt("biz_opera",0,5).ok===true&&elRect90(myPlot,"biz_opera").x===OX&&elRect90(myPlot,"biz_opera").y===OY+5);
+    ck("simpan-gedung-bisnis",tk90Store("biz_opera")===true&&elOff90(myPlot,"biz_opera")===true&&elRect90(myPlot,"biz_opera")===null);
+    ck("pasang-lagi-gedung-bisnis",tk90PlaceAt("biz_opera",5,11).ok===true&&elOff90(myPlot,"biz_opera")===false);
+
+    /* (I) ketuk gedung & tombol aksi */
+    biz126Entry("opera").stored=25; biz126Entry("opera").lastTick=Date.now();
+    var rOp2=elRect90(myPlot,"biz_opera"), koinF=S.coins;
+    S.x=(OX+7)*TS+20; S.y=(OY+12)*TS+14;
+    ck("ketuk-gedung-mengambil",biz126TapAt((rOp2.x+1)*TS,(rOp2.y+1)*TS)===true&&S.coins===koinF+25);
+    biz126Entry("opera").stored=30; biz126Entry("opera").lastTick=Date.now();
+    S.x=(OX+3)*TS+20; S.y=(OY+12)*TS+14; /* di samping opera, bukan di pintu rumah */
+    var act=currentAction();
+    ck("tombol-aksi-ambil",!!act&&act.id==="bizambil126");
+
+    /* (J) panel Bisnis & pintu masuk di panel Kavling */
+    var panelOk=false, entryOk=false;
+    try{ openSheet("bisnis126"); var B=document.getElementById("sheetBody");
+      panelOk=curSheet==="bisnis126"&&!!B&&B.innerHTML.indexOf("Panel Bisnis")>=0&&B.innerHTML.indexOf("Total pemasukan")>=0; }catch(e){}
+    ck("panel-bisnis-terbuka",panelOk);
+    try{ openSheet("kavling");
+      var entryEl=document.getElementById("biz126Entry");
+      entryOk=!!(entryEl&&entryEl.innerHTML.indexOf("Panel Bisnis")>=0); }catch(e){}
+    ck("pintu-di-panel-kavling",entryOk);
+
+    /* (K) gambar dunia tanpa error (sendiri + pengunjung) */
+    var drawErr=null;
+    try{ drawPlot(myPlot,OX*TS-80,OY*TS-80);
+      var recLain=JSON.parse(JSON.stringify(myPlot)); recLain.ownerId="pemain-lain-126";
+      drawPlot(recLain,OX*TS-80,OY*TS-80);
+    }catch(e){ drawErr=e; }
+    ck("gambar-gedung-nol-error",!drawErr);
+
+    /* (L) muat ulang: state dari snapshot utuh */
+    var snap=JSON.parse(JSON.stringify(snapshot()));
+    ck("muat-ulang-state-utuh",!!snap.biz126&&snap.biz126.opera.level===2&&snap.biz126.akademi.level===1&&typeof snap.biz126.opera.lastTick==="number");
+
+    /* (M) perluasan melewati 26: 26→30→35→40, elemen tak bergeser, gerbang ikut */
+    /* titik terverifikasi: 40×40 di (2000,5000) hanya rumput+hutan —
+       perluasan membersihkan hutannya (pindai buta 40×40 terlalu berat
+       & petak rumput murni sebesar itu nyaris tidak ada di negeri ini) */
+    var spot={x:2000,y:5000};
+    ck("tanah-40x40-sah-untuk-perluasan",plotRectCheck117(spot.x,spot.y,40,40,{ring:{x:spot.x,y:spot.y,w:26,h:26}}).ok===true);
+    ck("klaim-tanpa-ring-tetap-ketat",plotRectCheck117(spot.x,spot.y,40,40,{}).ok===false);
+    if(spot){
+      myPlot={ownerId:PID,ownerName:"Petani Uji126",x:spot.x,y:spot.y,w:26,h:26,stage:5,
+        pos90:{biz_opera:[5,11]},off90:{},biz126:{opera:2,akademi:1,penginapan:1},updatedAt:nowMs()};
+      myPlotId="uji126plot"; plotsNear[myPlotId]=myPlot;
+      S.coins=1000000; S.bag={kayu:9999,batu:9999};
+      var absBefore=elRect90(myPlot,"biz_opera"), koinG=S.coins;
+      ck("perluasan-26-ke-30",expand117()===true&&myPlot.w===30&&myPlot.h===30);
+      ck("perluasan-30-ke-35",expand117()===true&&myPlot.w===35&&myPlot.h===35);
+      ck("perluasan-35-ke-40",expand117()===true&&myPlot.w===40&&myPlot.h===40&&expand117Next()===null);
+      var absAfter=elRect90(myPlot,"biz_opera");
+      ck("gedung-tidak-bergeser-saat-perluas",!!absBefore&&!!absAfter&&absBefore.x===absAfter.x&&absBefore.y===absAfter.y);
+      ck("gerbang-ikut-batas-40",plotGateTile(myPlot).x===spot.x+20&&plotGateTile(myPlot).y===spot.y+39);
+      ck("biaya-perluasan-terpotong",S.coins===koinG-(9000+14000+22000));
+      ck("panel-bisnis-di-kavling-40",biz126Html().indexOf("40×40")>=0);
+      var drawErr2=null;
+      try{ drawPlot(myPlot,spot.x*TS-80,spot.y*TS-80); }catch(e){ drawErr2=e; }
+      ck("gambar-kavling-40-nol-error",!drawErr2);
+    }
+
+    ck("bukti-126-rampung",!!window.__p126Proof&&window.__p126Proof.ver===126&&window.__p126Proof.catalog===true&&window.__p126Proof.els===true&&window.__p126Proof.expand===true&&window.__p126Proof.state===true&&window.__p126Proof.snap===true&&window.__p126Proof.draw===true&&window.__p126Proof.panel===true);
+    try{ window.__regresiChain(ck); }catch(e){ ck("rantai-regresi-error",false); }
+    try{ var P=window.__p125Proof||{}; ck("bukti-125-utuh",P.ver===125&&P.banner===true&&P.buffs===true&&P.rain===true); }catch(e){ ck("bukti-125-utuh",false); }
+    try{ var P2=window.__p124Proof||{}; ck("bukti-124-utuh",P2.ver===124&&P2.frame===true); }catch(e){ ck("bukti-124-utuh",false); }
+    try{ var P3=window.__p117Proof||{}; ck("bukti-117-utuh",P3.ver===117&&P3.capital===true&&P3.move===true); }catch(e){ ck("bukti-117-utuh",false); }
+    try{ var P4=window.__p115Proof||{}; ck("bukti-115-utuh",P4.ver===115&&P4.el===true); }catch(e){ ck("bukti-115-utuh",false); }
+    try{ var P5=window.__p90Proof||{}; ck("bukti-90-utuh",P5.ver===90&&P5.fns===true); }catch(e){ ck("bukti-90-utuh",false); }
+  }catch(e){ parts.push({name:"exception: "+((e&&e.message)||e),pass:false}); }
+  try{ if(sBak){ var v=JSON.parse(sBak); S=Object.assign(defaultState(),v); } }catch(e){}
+  fbOk=fbBak; started=stBak; curSheet=sheetBak; myPlot=plotBak; myPlotId=plotIdBak;
+  try{ closeSheet(); }catch(e){}
   var pass=parts.every(function(x){ return x.pass; });
   return {pass:pass,parts:parts};
 };
