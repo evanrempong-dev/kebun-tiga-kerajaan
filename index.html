@@ -52613,6 +52613,383 @@ window.__patch101TestRun=function(){
 };
 </script>
 
+<script>
+/* ================= PATCH 102 — BAGIKAN KARTU PAMER LANGSUNG KE IG/THREADS/DLL =================
+   Permintaan pemilik 5 Des 07:14 WIB: tombol Kartu Pamer harus LANGSUNG
+   memunculkan pilihan bagikan ke Instagram, Threads, WhatsApp, dll
+   (lembar bagikan sistem) — bukan cuma simpan manual seperti PATCH 101.
+   Tombol Bagikan Kartu Pamer kini mencoba BERURUTAN:
+   (a) JEMBATAN APP — bila window.KebunShare.shareImage tersedia (dipasang
+       APK v1.4), kirim PNG kartu (base64) + nama berkas + teks keterangan
+       lewat jembatan itu; selesai, jalur lain tidak dijalankan.
+   (b) WEB SHARE BERKAS — bila navigator.canShare({files}) mendukung,
+       navigator.share({files,title,text}) membuka lembar bagikan sistem
+       Android/browser dengan pilihan IG/Threads/WA/dll.
+   (c) WEB SHARE TEKS/TAUTAN — bila hanya share teks yang didukung,
+       bagikan teks keterangan + tautan resmi game.
+   (d) JATUH TERAKHIR — perilaku PATCH 101 persis: di app kartu tampil
+       layar-penuh untuk ditekan-&-tahan; di browser PNG terunduh.
+   Pembatalan pemain di lembar bagikan (AbortError) BUKAN kegagalan:
+   rantai berhenti di situ, TIDAK ada overlay/unduhan yang menyusul.
+   Urutan yang sama diterapkan ke Jepret Mode Foto (yang disentuh PATCH
+   101) supaya konsisten. Desain & isi kartu tidak berubah. */
+PATCH_VER=102;
+var PATCH_SUBTITLE="Bagikan Kartu Pamer Langsung ke IG, Threads & WhatsApp";
+var PATCH_NOTES_LATEST102=[
+  "📤 <b>Bagikan Kartu Pamer LANGSUNG ke Instagram, Threads, WhatsApp & aplikasi lain!</b> Tekan tombol Bagikan, pilih aplikasinya di lembar bagikan HP-mu — kartu langsung terkirim lengkap dengan keterangannya. Nggak perlu simpan manual dulu.",
+  "📸 <b>Jepret Mode Foto ikut cara yang sama:</b> jepret, pilih aplikasi tujuan, terkirim. Batal di tengah jalan? Tenang — tidak akan ada unduhan/overlay yang maksa muncul sesudahnya.",
+  "📱 Di aplikasi/browser yang belum mendukung bagikan langsung, cara lama tetap jalan persis seperti kemarin: kartu tampil layar-penuh untuk ditekan-&-tahan (di aplikasi) atau terunduh sebagai PNG (di browser)."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST102; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST102); }catch(e){}
+try{
+  SYS_GUIDE.push({icon:"📤",title:"Bagikan Langsung ke IG/Threads/dll (PATCH 102)",where:"📸 Kartu Pamer → tombol 📤 Bagikan Kartu Ini; 📷 Mode Foto → tombol Jepret.",how:"Tombol Bagikan kini mencoba berurutan: (1) jembatan bagikan bawaan aplikasi bila ada; (2) lembar bagikan sistem dengan gambar kartunya — di sana kamu bisa memilih Instagram, Threads, WhatsApp, dan aplikasi lain yang terpasang di HP-mu; (3) bila gambar tak didukung, teks + tautan game yang dibagikan; (4) bila semuanya tak tersedia, cara lama PATCH 101 (tekan-&-tahan gambar di aplikasi / unduh PNG di browser). Kalau kamu membatalkan di lembar bagikan, tidak ada apa-apa lagi yang muncul — itu bukan kegagalan. Keterangan yang ikut terkirim memuat namamu, level, faksi, dan tautan resmi thedynastyadventure.web.id.",req:"Tanpa syarat — gambar digambar dari perangkatmu sendiri.",goto:"profil"});
+}catch(e){}
+
+var SHARE102={bridge:0,fileShare:0,textShare:0,aborts:0,fallbacks:0,lastPath:""};
+window.__share102=SHARE102;
+var SHARE102_URL="https://www.thedynastyadventure.web.id/";
+var SHARE102_TITLE="Kartu Pamer — Kebun Tiga Kerajaan";
+var SHARE102_FILE="kartu-pamer-kebun-tiga-kerajaan.png";
+/* Teks keterangan bagikan: singkat & siap sebar — nama, level, faksi, tautan resmi. */
+function share102Caption(d){
+  d=d||((typeof share50Data==="function")?share50Data():{name:"Petani",level:1,faction:"Shu"});
+  return "🌾 Kartu Pamerku di Kebun Tiga Kerajaan — "+d.name+" · Faksi "+d.faction+" · Lv."+d.level+". Main bareng di "+SHARE102_URL;
+}
+function share102B64(cvv){
+  try{ var u=cvv.toDataURL("image/png"); var i=u.indexOf(","); return i>=0?u.slice(i+1):u; }catch(e){ return null; }
+}
+/* Rantai bagikan PATCH 102 untuk satu kanvas gambar.
+   Mengembalikan Promise yang selesai dengan jalur terpakai:
+   "bridge" | "share-file" | "share-text" | "aborted" | "fallback".
+   "fallback" berarti pemanggil menjalankan perilaku PATCH 101. */
+function share102Chain(cvv,filename,caption){
+  return new Promise(function(res){
+    if(!cvv){ res("fallback"); return; }
+    /* (a) JEMBATAN APP */
+    var br=null;
+    try{ br=(typeof window!=="undefined")?window.KebunShare:null; }catch(e){}
+    if(br&&typeof br.shareImage==="function"){
+      var b64=share102B64(cvv);
+      if(b64){
+        var settled=false;
+        try{
+          var r=br.shareImage(b64,filename,caption);
+          if(r&&typeof r.then==="function"){
+            r.then(function(){ if(!settled){ settled=true; SHARE102.bridge++; SHARE102.lastPath="bridge"; res("bridge"); } },
+                   function(){ if(!settled){ settled=true; stepB(); } });
+            return;
+          }
+          SHARE102.bridge++; SHARE102.lastPath="bridge"; res("bridge"); return;
+        }catch(e){ /* jembatan rusak — lanjut ke (b) */ }
+      }
+    }
+    stepB();
+    /* (b) WEB SHARE BERKAS */
+    function stepB(){
+      if(cvv.toBlob&&typeof navigator!=="undefined"&&navigator.share&&navigator.canShare){
+        try{
+          cvv.toBlob(function(blob){
+            if(!blob){ stepC(); return; }
+            var file=null;
+            try{ file=new File([blob],filename,{type:"image/png"}); }catch(e){}
+            if(!file){ stepC(); return; }
+            var data={files:[file],title:SHARE102_TITLE,text:caption};
+            var can=false; try{ can=!!navigator.canShare(data); }catch(e){}
+            if(!can){ stepC(); return; }
+            navigator.share(data).then(function(){
+              SHARE102.fileShare++; SHARE102.lastPath="share-file"; res("share-file");
+            }).catch(function(err){
+              if(err&&err.name==="AbortError"){ SHARE102.aborts++; SHARE102.lastPath="aborted"; res("aborted"); return; }
+              stepC();
+            });
+          },"image/png");
+        }catch(e){ stepC(); }
+      } else stepC();
+    }
+    /* (c) WEB SHARE TEKS/TAUTAN */
+    function stepC(){
+      if(typeof navigator!=="undefined"&&navigator.share){
+        var data={title:SHARE102_TITLE,text:caption,url:SHARE102_URL};
+        var p=null;
+        try{ p=navigator.share(data); }catch(e){ res("fallback"); return; }
+        Promise.resolve(p).then(function(){
+          SHARE102.textShare++; SHARE102.lastPath="share-text"; res("share-text");
+        }).catch(function(err){
+          if(err&&err.name==="AbortError"){ SHARE102.aborts++; SHARE102.lastPath="aborted"; res("aborted"); return; }
+          res("fallback");
+        });
+      } else res("fallback");
+    }
+  });
+}
+
+/* ---------- Kartu Pamer: bungkus lagi share50DoShare (di atas PATCH 101) ---------- */
+var _share50DoShare102=null;
+try{
+  _share50DoShare102=share50DoShare; /* versi terbungkus PATCH 101 */
+  share50DoShare=function(){
+    var cvv=(typeof SHARE50!=="undefined")?SHARE50.canvas:null;
+    if(!cvv) return _share50DoShare102.apply(null,arguments);
+    var caption=share102Caption();
+    try{ SHARE50.lastText=caption; }catch(e){}
+    return share102Chain(cvv,SHARE102_FILE,caption).then(function(path){
+      if(path==="fallback"){
+        SHARE102.fallbacks++;
+        return _share50DoShare102.apply(null,arguments); /* perilaku PATCH 101 persis */
+      }
+      if(path==="bridge"){ try{ toast("📸 Kartu terkirim lewat aplikasi — makasih sudah pamer 😄"); }catch(e){} }
+      else if(path==="share-file"){ try{ SHARE50.shares++; }catch(e){} try{ toast("📸 Terkirim! Makasih sudah pamer 😄"); }catch(e){} }
+      else if(path==="share-text"){ try{ toast("📤 Teks & tautan game terkirim — makasih sudah pamer 😄"); }catch(e){} }
+      /* "aborted": pemain membatalkan sendiri — diam, jangan tampilkan apa pun lagi */
+      return path;
+    });
+  };
+}catch(e){}
+
+/* ---------- Tombol Bagikan di overlay PATCH 101: rantai yang sama ---------- */
+var _share101TryShare102=null;
+try{
+  if(typeof share101TryShare==="function"){
+    _share101TryShare102=share101TryShare;
+    share101TryShare=function(){
+      var cvv=(typeof SHARE50!=="undefined")?SHARE50.canvas:null;
+      if(!cvv) return _share101TryShare102();
+      return share102Chain(cvv,SHARE102_FILE,share102Caption()).then(function(path){
+        if(path==="fallback"){ SHARE102.fallbacks++; return _share101TryShare102(); }
+        if(path!=="aborted"){ try{ share101Hide(); }catch(e){} }
+        return path;
+      });
+    };
+  }
+}catch(e){}
+
+/* ---------- Jepret Mode Foto: urutan yang sama ----------
+   Pendengar capture ini terdaftar SESUDAH milik PATCH 101. Di mode app,
+   pendengar 101 sudah menghentikan propagasi & menampilkan overlay;
+   overlay itu disembunyikan lagi di bingkai yang sama selagi rantai 102
+   berjalan, dan hanya tampil lagi bila rantai jatuh ke fallback. Di
+   browser, klik dicegat sebelum penangan unduh fotoBar; fallback-nya
+   unduhan PNG persis perilaku lama. Pendengar Album Foto (PATCH 41)
+   terdaftar lebih dulu & tidak disentuh — album tetap terisi. */
+try{
+  document.addEventListener("click",function(e){
+    var b=e.target&&e.target.closest?e.target.closest("[data-fotoshot]"):null;
+    if(!b)return;
+    var inApp=false; try{ inApp=share101InApp(); }catch(err){}
+    var fname="kebun-tiga-kerajaan-"+Date.now()+".png";
+    var caption=share102Caption();
+    if(inApp){
+      try{ share101Hide(); }catch(err){}
+      e.preventDefault();
+      share102Chain(cv,fname,caption).then(function(path){
+        if(path==="fallback"){
+          SHARE102.fallbacks++;
+          var url=null; try{ url=cv.toDataURL("image/png"); }catch(e2){}
+          if(url&&share101ShowImage(url,"foto")){
+            try{ toast("📸 Foto tampil layar-penuh — tekan & tahan gambarnya untuk menyimpan ke galeri."); }catch(e2){}
+          } else {
+            try{ toast("📸 Foto gagal dibuat di perangkat ini 😢"); }catch(e2){}
+          }
+        } else if(path!=="aborted"){
+          try{ toast("📸 Foto terkirim!"); }catch(e2){}
+        }
+      });
+    } else {
+      e.preventDefault(); e.stopPropagation();
+      share102Chain(cv,fname,caption).then(function(path){
+        if(path==="fallback"){
+          SHARE102.fallbacks++;
+          try{
+            var a=document.createElement("a"); a.download=fname; a.href=cv.toDataURL("image/png");
+            document.body.appendChild(a); a.click(); document.body.removeChild(a);
+            toast("📸 Foto tersimpan sebagai unduhan!");
+          }catch(e2){}
+        } else if(path!=="aborted"){
+          try{ toast("📸 Foto terkirim!"); }catch(e2){}
+        }
+      });
+    }
+  },true);
+}catch(e){}
+
+/* Bukti di dalam build: PATCH 102 terpasang. */
+window.__p102Proof={
+  ver:PATCH_VER,
+  chainFn:typeof share102Chain==="function"&&typeof share102Caption==="function"&&typeof share102B64==="function",
+  doShareWrapped:(_share50DoShare102!==null&&typeof share50DoShare==="function"&&share50DoShare!==_share50DoShare102),
+  tryShareWrapped:(_share101TryShare102!==null&&typeof share101TryShare==="function"&&share101TryShare!==_share101TryShare102),
+  captionOk:(function(){ try{ var c=share102Caption(); return c.indexOf(SHARE102_URL)>=0&&c.indexOf("Faksi ")>=0&&c.indexOf("Lv.")>=0; }catch(e){ return false; } })(),
+  ts:Date.now()
+};
+</script>
+
+<script>
+/* ================= UJI PATCH 102 — BAGIKAN LANGSUNG KE IG/THREADS/DLL (offline, gerbang PATCH 52) =================
+   Simulasi jalur rantai: (A) versi & catatan rilis (maks 3 poin, poin
+   pertama = bagikan langsung); (B) keterangan memuat nama, level, faksi &
+   tautan resmi; (C) jembatan app ada → terpanggil (base64+nama berkas+
+   keterangan) & jalur lain diam; (D) canShare berkas → share berkas
+   terpanggil; (E) AbortError → TIDAK ada fallback yang menyusul (tanpa
+   unduhan, tanpa overlay); (F) hanya teks → share teks+tautan; (G) tanpa
+   share sama sekali → fallback PATCH 101 (browser: unduh; app: overlay);
+   (H) regresi 56–101 utuh. Semua stub & status dipulihkan; fbOk=false. */
+window.__patch102TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch102Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return Promise.resolve({skipped:true});
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  function regresi102(){
+    ck("regresi-101-kartu-app",!!window.__p101Proof&&window.__p101Proof.ver>=101&&window.__p101Proof.overlayFn===true&&window.__p101Proof.doShareWrapped===true&&typeof share101ShowCard==="function");
+    ck("regresi-100-landscape",!!window.__p100Proof&&window.__p100Proof.ver>=100&&window.__p100Proof.styleInstalled===true&&typeof land100Active==="function"&&typeof land100PortraitPhone==="function");
+    ck("regresi-99-penjaga-teleport",!!window.__p99Proof&&window.__p99Proof.ver>=99&&window.__p99Proof.guard===true&&window.__p99Proof.doTeleportWrapped===true);
+    ck("regresi-98h-hotfix-simpan",!!window.__p98hProof&&window.__p98hProof.ver>=98&&window.__p98hProof.guard===true&&window.__p98hProof.snapshotWrapped===true);
+    ck("regresi-98-gelombang10",!!window.__p98Proof&&window.__p98Proof.ver>=98&&typeof tmapDig98==="function"&&typeof record98==="function"&&typeof calNext98==="function");
+    ck("regresi-97-gelombang9",!!window.__p97Proof&&window.__p97Proof.ver>=97&&typeof festSubmit97==="function"&&typeof floor2Build97==="function"&&typeof utangBorrow97==="function");
+    ck("regresi-96-visual-stardew",!!window.__p96Proof&&window.__p96Proof.ver>=96&&typeof decor96Build==="function");
+    ck("regresi-95-otomatis",!!window.__p95Proof&&window.__p95Proof.ver>=95&&typeof auto95Decision==="function");
+    ck("regresi-94-kostum-cewek",!!window.__p94Proof&&window.__p94Proof.ver>=94&&typeof costume94Pass==="function");
+    ck("regresi-93-layar-hijau",!!window.__p93Proof&&window.__p93Proof.ver>=93&&typeof disp93Log==="function");
+    ck("regresi-92-pagar-nyambung",!!window.__p92Proof&&window.__p92Proof.ver>=92&&typeof ff92Neighbors==="function");
+    ck("regresi-91-panel-kostum",!!window.__p91Proof&&window.__p91Proof.ver>=91&&typeof refreshLook91==="function");
+    ck("regresi-90-tata-kavling",!!window.__p90Proof&&window.__p90Proof.ver>=90&&typeof tk90SetMode==="function");
+    ck("regresi-89-eksterior",!!window.__p89Proof&&window.__p89Proof.ver>=89&&typeof drawHouseExt89==="function");
+    ck("regresi-88-app-premium-web-lite",!!window.__p88Proof&&window.__p88Proof.ver>=88&&typeof inAppShell88==="function"&&typeof setDisp88==="function");
+    ck("regresi-87-desain-cowok",!!window.__p87Proof&&window.__p87Proof.ver>=87&&typeof robe87Pass==="function");
+    ck("regresi-86-loncat",!!window.__p86Proof&&window.__p86Proof.ver>=86&&typeof jump86==="function");
+    ck("regresi-85-teleport-faksi",!!window.__p85Proof&&window.__p85Proof.ver>=85&&typeof tpGatePoi85==="function"&&typeof gateLanding85==="function");
+    ck("regresi-84-gelombang8-hotfix",!!window.__p84Proof&&window.__p84Proof.ver>=84&&typeof drawOreNode72==="function");
+    ck("regresi-83-gelombang7",!!window.__p83Proof&&window.__p83Proof.ver>=83&&typeof potPlant83==="function");
+    ck("regresi-82-gelombang6",!!window.__p82Proof&&window.__p82Proof.ver>=82&&typeof horseFeed82==="function");
+    ck("regresi-81-bangunan-kota",!!window.__p81Proof&&window.__p81Proof.ver>=81&&typeof kb81Plaque==="function"&&typeof kb81Teleport==="function");
+    ck("regresi-80-penataan-ui",!!window.__p80Proof&&window.__p80Proof.ver>=80&&typeof tidy80==="function");
+    ck("regresi-79-kustomisasi",!!window.__p79Proof&&typeof applyLook79==="function"&&LOOKCOST74===0);
+    ck("regresi-78-gelombang5",!!window.__p78Proof&&window.__p78Proof.ver>=78&&typeof rackPlant78==="function");
+    ck("regresi-77-kelas-komunitas",!!window.__p77Proof&&window.__p77Proof.ver>=77&&typeof setClass77==="function");
+    ck("regresi-76-penyembuhan-profil",!!window.__p76Proof&&window.__p76Proof.ver>=76&&typeof profileHeal76==="function");
+    ck("regresi-75-animasi",!!window.__p75Proof&&window.__p75Proof.ver>=75&&typeof runF75==="function");
+    ck("regresi-74-variasi-karakter",!!window.__p74Proof&&window.__p74Proof.ver>=74&&typeof applyLook74==="function");
+    ck("regresi-73-gelombang4-taman",!!window.__p73Proof&&window.__p73Proof.ver>=73&&typeof gd73CanPlace==="function");
+    ck("regresi-72-visual",!!window.__p72Proof&&window.__p72Proof.ver>=72&&typeof drawOreNode72==="function");
+    ck("regresi-71-gelombang3",!!window.__p71Proof&&window.__p71Proof.ver>=71&&typeof crossbreed71==="function");
+    ck("regresi-70-alignment3",!!window.__p70Proof&&window.__p70Proof.ver>=70&&typeof doExtort70==="function");
+    ck("regresi-69-skill-alignment",!!window.__p69Proof&&window.__p69Proof.ver>=69&&typeof learnSkill69==="function");
+    ck("regresi-68-bengkel-bijih",!!window.__p68Proof&&window.__p68Proof.ver>=68&&typeof forgeMatCount68==="function");
+    ck("regresi-67-kos-empang",!!window.__p67Proof&&window.__p67Proof.ver>=67&&typeof kosEmpangAction67==="function");
+    ck("regresi-66-interaksi",!!window.__p66Proof&&window.__p66Proof.ver>=66&&typeof tgt66Scan==="function");
+    ck("regresi-65-stabilisasi2",!!window.__p65Proof&&window.__p65Proof.ver>=65&&typeof chunk65==="function");
+    ck("regresi-64-stabilisasi",!!window.__p64Proof&&typeof bootDefer64==="function");
+    ck("regresi-63-tungku",typeof tungkuNear63==="function"&&!!window.__p63Proof);
+    ck("regresi-62-alignment",typeof alignTier62==="function"&&!!window.__p62Proof);
+    ck("regresi-61-pohon-kompos",typeof g61==="function"&&typeof doCraft61==="function"&&!!window.__p61Proof);
+    ck("regresi-60-crafting-pagar",typeof doCraft60==="function"&&typeof ff60CanPlace==="function"&&typeof ff60PlaceAt==="function");
+    ck("regresi-59-gerbang",typeof plotGateAt==="function"&&typeof plotGateTile==="function");
+    ck("regresi-58-watchdog",typeof trace58==="function"&&typeof wd58Tick==="function");
+    ck("regresi-57-penyembuh-lama",typeof plotHeal57==="function"&&typeof nameCheck57==="function");
+    ck("regresi-56-fondasi",typeof isSolid==="function"&&typeof currentAction==="function"&&typeof openSheet==="function"&&typeof drawChar==="function");
+    ck("bukti-p102-terpasang",!!window.__p102Proof&&window.__p102Proof.ver>=102&&window.__p102Proof.chainFn===true&&window.__p102Proof.doShareWrapped===true&&window.__p102Proof.captionOk===true);
+  }
+  function setNav(k,v){
+    try{ Object.defineProperty(navigator,k,{value:v,configurable:true,writable:true}); }catch(e){ try{ navigator[k]=v; }catch(e2){} }
+  }
+  function delNav(k){ try{ delete navigator[k]; }catch(e){} }
+  return (async function(){
+    var prevS, prevFbOk, prevInApp, prevShare, prevCanShare, prevAClick, prevCanvas, prevToast, prevBridge, hadBridge;
+    try{ prevS=S; prevFbOk=fbOk; prevInApp=INAPP88; prevCanvas=SHARE50.canvas; prevToast=toast; }catch(e){}
+    prevShare=("share" in navigator)?navigator.share:undefined;
+    prevCanShare=("canShare" in navigator)?navigator.canShare:undefined;
+    prevAClick=HTMLAnchorElement.prototype.click;
+    hadBridge=("KebunShare" in window); prevBridge=window.KebunShare;
+    var dlClicks=0, shareCalls=[], bridgeCalls=[];
+    function finish102(){
+      try{ S=prevS; fbOk=prevFbOk; INAPP88=prevInApp; SHARE50.canvas=prevCanvas; toast=prevToast; }catch(e){}
+      if(prevShare===undefined)delNav("share"); else setNav("share",prevShare);
+      if(prevCanShare===undefined)delNav("canShare"); else setNav("canShare",prevCanShare);
+      HTMLAnchorElement.prototype.click=prevAClick;
+      if(hadBridge)window.KebunShare=prevBridge; else { try{ delete window.KebunShare; }catch(e){} }
+      try{ share101Hide(); }catch(e){}
+      window.__patch102Test={ok:ok,parts:parts,ts:Date.now()};
+      if(window.console)console.log("[Kebun] Uji PATCH 102 Bagikan Langsung: "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+      return ok;
+    }
+    try{
+      /* (A) versi & catatan rilis */
+      ck("versi-102",PATCH_VER===102);
+      ck("catatan-rilis-maks-3-poin-bagikan",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST102&&PATCH_NOTES_LATEST102.length>=1&&PATCH_NOTES_LATEST102.length<=3&&PATCH_NOTES_LATEST102[0].indexOf("Instagram")>=0&&PATCH_NOTES_LATEST102[0].indexOf("Threads")>=0);
+
+      /* fixture: kanvas kartu kecil + penahan unduhan */
+      try{ fbOk=false; }catch(e){}
+      toast=function(){};
+      var tcv=document.createElement("canvas"); tcv.width=80; tcv.height=100;
+      var tg=tcv.getContext("2d"); tg.fillStyle="#7cb657"; tg.fillRect(0,0,80,100);
+      SHARE50.canvas=tcv; SHARE50.lastText="teks uji 102";
+      HTMLAnchorElement.prototype.click=function(){ dlClicks++; };
+      INAPP88=false;
+
+      /* (B) keterangan: nama, level, faksi, tautan resmi */
+      var cap=share102Caption({name:"Uji102",level:7,faction:"Wu"});
+      ck("keterangan-lengkap",cap.indexOf("Uji102")>=0&&cap.indexOf("Lv.7")>=0&&cap.indexOf("Faksi Wu")>=0&&cap.indexOf("https://www.thedynastyadventure.web.id/")>=0);
+
+      /* (C) jembatan app ada → terpanggil, jalur lain diam */
+      window.KebunShare={shareImage:function(b64,fn,cp){ bridgeCalls.push({b64:b64,fn:fn,cp:cp}); return true; }};
+      setNav("canShare",function(){ return true; });
+      setNav("share",function(d){ shareCalls.push(d); return Promise.resolve(); });
+      var rBridge=await share50DoShare();
+      var bc=bridgeCalls[0]||{};
+      ck("jembatan-terpanggil-jalur-lain-diam",rBridge==="bridge"&&bridgeCalls.length===1&&shareCalls.length===0&&dlClicks===0);
+      ck("jembatan-argumen-benar",typeof bc.b64==="string"&&bc.b64.length>20&&bc.b64.indexOf("data:")!==0&&bc.fn===SHARE102_FILE&&typeof bc.cp==="string"&&bc.cp.indexOf(SHARE102_URL)>=0);
+      try{ delete window.KebunShare; }catch(e){}
+
+      /* (D) canShare berkas → share berkas */
+      shareCalls=[];
+      var rFile=await share50DoShare();
+      var fd=shareCalls[0]||{};
+      ck("webshare-berkas-terpanggil",rFile==="share-file"&&shareCalls.length===1&&!!fd.files&&fd.files.length===1&&dlClicks===0);
+
+      /* (E) AbortError → tidak ada fallback yang menyusul */
+      setNav("share",function(d){ shareCalls.push(d); var er=new Error("batal"); er.name="AbortError"; return Promise.reject(er); });
+      shareCalls=[]; dlClicks=0;
+      var rAbort=await share50DoShare();
+      var ovE=document.getElementById("share101Ov");
+      ck("abort-tanpa-fallback",rAbort==="aborted"&&shareCalls.length===1&&dlClicks===0&&(!ovE||ovE.style.display!=="flex"));
+
+      /* (F) hanya teks → share teks + tautan */
+      setNav("canShare",function(){ return false; });
+      setNav("share",function(d){ shareCalls.push(d); return Promise.resolve(); });
+      shareCalls=[];
+      var rText=await share50DoShare();
+      var td=shareCalls[0]||{};
+      ck("webshare-teks-tautan",rText==="share-text"&&shareCalls.length===1&&!td.files&&typeof td.text==="string"&&td.text.indexOf(SHARE102_URL)>=0&&td.url===SHARE102_URL);
+
+      /* (G) tanpa share sama sekali → fallback PATCH 101 */
+      delNav("share"); delNav("canShare");
+      dlClicks=0; INAPP88=false;
+      var rDl=await share50DoShare();
+      ck("fallback-browser-unduh-101",rDl==="download"&&dlClicks===1);
+      INAPP88=true;
+      var rOv=await share50DoShare();
+      var ovG=document.getElementById("share101Ov");
+      ck("fallback-app-overlay-101",rOv==="overlay101"&&!!ovG&&ovG.style.display==="flex");
+      share101Hide();
+
+      /* (H) rantai foto memakai urutan yang sama (uji fungsi rantai langsung) */
+      window.KebunShare={shareImage:function(){ bridgeCalls.push({foto:true}); return true; }};
+      bridgeCalls=[];
+      var rFoto=await share102Chain(tcv,"foto-uji.png",cap);
+      ck("rantai-foto-jembatan-sama",rFoto==="bridge"&&bridgeCalls.length===1);
+      try{ delete window.KebunShare; }catch(e){}
+
+      regresi102();
+      return finish102();
+    }catch(e){
+      parts.push("error:"+(e&&e.message)); ok=false; regresi102(); return finish102();
+    }
+  })();
+};
+</script>
+
 
 </body>
 </html>
