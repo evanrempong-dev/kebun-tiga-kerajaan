@@ -41,6 +41,64 @@ const post = (p, d) => req('POST', p, d);
 const del = (p) => req('DELETE', p);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ===== v11: PENGAWAS AKSI (hasil dikabarin proaktif, tahan restart) =====
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const FILE_WATCH = path.join(path.dirname(fileURLToPath(import.meta.url)), 'kebun-wa-watch.json');
+let SOCK_WA = null;
+const WATCH = new Map(); // `${playerId}/${key}` -> {playerId, key, jid, label, status, ts}
+function simpanWatch() {
+  try { fs.writeFileSync(FILE_WATCH, JSON.stringify([...WATCH.values()])); } catch (_) {}
+}
+function muatWatch() {
+  try {
+    const arr = JSON.parse(fs.readFileSync(FILE_WATCH, 'utf8'));
+    for (const w of arr || []) if (w && w.playerId && w.key) WATCH.set(`${w.playerId}/${w.key}`, w);
+  } catch (_) {}
+}
+muatWatch();
+async function kabariAksi(w, entri) {
+  const hasil = entri.result || (entri.status === 'done' ? 'Berhasil! ✅' : 'Gagal dilakukan. ❌');
+  const teks = entri.status === 'done' ? `✅ *${w.label}* selesai: ${hasil}` : `❌ *${w.label}* gagal: ${hasil}`;
+  if (SOCK_WA && w.jid) { try { await SOCK_WA.sendMessage(w.jid, { text: teks }); } catch (_) {} }
+  await del(`waActions/${w.playerId}/${w.key}`).catch(() => {});
+  WATCH.delete(`${w.playerId}/${w.key}`);
+  simpanWatch();
+}
+let pengawasJalan = false;
+function mulaiPengawas() {
+  if (pengawasJalan) return;
+  pengawasJalan = true;
+  setInterval(async () => {
+    try {
+      // adopsi antrean pemain terhubung yang belum diawasi (termasuk sisa lama)
+      const links = await get('waLinks').catch(() => null);
+      if (links) {
+        for (const [nomorWa, link] of Object.entries(links)) {
+          if (!link || !link.playerId) continue;
+          const semua = await get(`waActions/${link.playerId}`).catch(() => null);
+          if (!semua) continue;
+          for (const [key, entri] of Object.entries(semua)) {
+            const idw = `${link.playerId}/${key}`;
+            if (!WATCH.has(idw) && entri && entri.ts && Date.now() - entri.ts < 24 * 3600000) {
+              WATCH.set(idw, { playerId: link.playerId, key, jid: `${nomorWa}@s.whatsapp.net`, label: entri.type || 'Aksi', status: entri.status || 'pending', ts: entri.ts });
+              simpanWatch();
+            }
+          }
+        }
+      }
+      // periksa yang diawasi
+      for (const w of [...WATCH.values()]) {
+        if (Date.now() - w.ts > 24 * 3600000) { WATCH.delete(`${w.playerId}/${w.key}`); simpanWatch(); continue; }
+        const entri = await get(`waActions/${w.playerId}/${w.key}`).catch(() => null);
+        if (!entri) { WATCH.delete(`${w.playerId}/${w.key}`); simpanWatch(); continue; }
+        if (entri.status === 'done' || entri.status === 'fail') await kabariAksi(w, entri);
+      }
+    } catch (_) {}
+  }, 25000);
+}
 const acak = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
 const fmt = (n) => {
   const v = Number(n);
@@ -141,23 +199,11 @@ async function antreAksi(kirim, playerId, type, args, label) {
   const res = await post(`waActions/${playerId}`, { type, args: args || {}, ts: Date.now(), status: 'pending' });
   const key = res && res.name;
   if (!key) throw new Error('Gagal membuat antrean aksi.');
-  await kirim(`⏳ *${label}* lagi antre, diterapkan game sebentar...`);
-  (async () => {
-    const batas = Date.now() + 90000;
-    while (Date.now() < batas) {
-      await sleep(5000);
-      let entri = null;
-      try { entri = await get(`waActions/${playerId}/${key}`); } catch (_) {}
-      if (!entri) return;
-      if (entri.status === 'done' || entri.status === 'fail') {
-        const hasil = entri.result || (entri.status === 'done' ? 'Berhasil! ✅' : 'Gagal dilakukan. ❌');
-        await kirim(entri.status === 'done' ? `✅ *${label}* selesai: ${hasil}` : `❌ *${label}* gagal: ${hasil}`).catch(() => {});
-        await del(`waActions/${playerId}/${key}`).catch(() => {});
-        return;
-      }
-    }
-    await kirim(`⌛ *${label}* masih antre. Game akan menerapkannya — buka versi web sebentar buat memicunya.`).catch(() => {});
-  })().catch(() => {});
+  if (kirim.jid) {
+    WATCH.set(`${playerId}/${key}`, { playerId, key, jid: kirim.jid, label, status: 'pending', ts: Date.now() });
+    simpanWatch();
+  }
+  await kirim(`⏳ *${label}* udah masuk antrean!\nBuka game-nya bentar (pastikan login akunmu) biar diterapkan — hasilnya gw kabarin di sini, nggak usah ditungguin.`);
 }
 
 function bersihkanSesiMancing(nomor) {
@@ -730,6 +776,9 @@ export async function handleKebunMessage(sock, msg) {
     const kirim = async (teks) => {
       try { await sock.sendMessage(jid, { text: teks }); } catch (_) {}
     };
+    kirim.jid = jid;
+    SOCK_WA = sock;
+    mulaiPengawas();
     const hasil = await prosesKebun(kirim, nomor, rawText);
     return hasil !== false;
   } catch (err) {
