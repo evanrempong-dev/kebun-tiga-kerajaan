@@ -66380,5 +66380,968 @@ window.__patch133TestRun=function(){
   }
 };
 </script>
+<script>
+/* ================= PATCH 134 — WARUNG KELONTONG+ =================
+   Permintaan pemilik 5 Des 11:09 (tangkapan layar Warung Life
+   Simulator: "warungnya yg di kos bagus dibuat gni") + 11:12
+   ("raknya bisa dibuat di tempat jual mebel itu, terus bisa
+   diatur semaunya player") + 11:14 ("stoknya player bisa beli
+   di toko, cari, dari quest, dll"). Yang diambil SISTEM
+   dagangnya — stok berkategori, pesanan pelanggan spesifik,
+   reputasi bintang, level warung — barang modern (token
+   listrik/pulsa) diterjemahkan ke setara tema Tiga Kerajaan
+   (titipan warga, jasa antar, surat kilat antar desa).
+   (1) ETALASE BERKATEGORI & STOK di atas Warung 115 (masak 8
+       menu, antrean, tip, rating, XP & level tetap jalan):
+       Sembako / Minuman & Camilan / Titipan & Jasa. Stok
+       menipis saat terjual; diisi dari panel warung lewat
+       kulakan grosir (koin) ATAU memindahkan barang dari TAS
+       pemain (hasil kebun/petik/pancing/tambang, hadiah
+       quest, beli Pasar Pemain — semua barang tas yang
+       terpetakan bisa masuk rak) dan bisa ditarik kembali
+       rak→tas; pindah tepat sejumlah, anti-duplikasi.
+   (2) RAK = MEBEL TOKO MEBEL (aturan 119: fungsi tertulis di
+       katalog): Rak Bambu Ringan (kapasitas 12), Rak Kayu
+       Warung (24), Etalase Kaca Besar (48). Dibeli di Toko
+       Mebel (atau dibuat di Bengkel), dipasang BEBAS di area
+       kavling dari panel Warung — digeser per petak, diputar,
+       diganti kategorinya (saat kosong), disimpan kembali ke
+       tas mebel. Stok menempel PER RAK: kapasitas kategori =
+       jumlah kapasitas rak terpasang berkategori itu;
+       memindah rak tidak mengubah stok; menyimpan rak berisi
+       memindahkan stoknya ke rak lain yang muat, atau DITOLAK
+       dengan pesan jujur (stok tak pernah hilang diam-diam).
+       Tanpa rak, menu masakan 115 tetap berjualan seperti
+       biasa; etalase aktif begitu rak pertama terpasang.
+       Rak di dunia terlihat penuh/kosong mengikuti stoknya
+       (juga untuk pengunjung lewat cermin record kavling).
+   (3) PESANAN PELANGGAN: pelanggan bergantian datang memesan
+       menu masakan / PESANAN SPESIFIK (daftar barang+jumlah,
+       gelembung di dunia + panel pesanan). Melayani lengkap
+       dari stok = bayaran + tip + reputasi + XP warung;
+       pesanan tak terpenuhi boleh DITOLAK tanpa hukuman —
+       reputasi hanya turun bila pelanggan menunggu terlalu
+       lama lalu pergi (kesabaran 115).
+   (4) REPUTASI KELONTONG bintang 1–5 (mulai 3): naik dari
+       pesanan tuntas & pelanggan puas, turun dari pelanggan
+       kecewa pergi. Memengaruhi keramaian pelanggan (jeda
+       kedatangan + antrean ekstra di reputasi tinggi),
+       peluang pesanan besar, dan kelonggaran harga. Tingkat
+       harga dipilih pemilik: Murah (−15%, sabar & ramai) /
+       Normal / Premium (+25%, kesabaran turun & reputasi
+       kena ekstra bila stok kosong).
+   (5) Semua tercatat di S.warung115.kel134 (ikut snapshot
+       yang sama): warung lama bermigrasi dengan 1 Rak Kayu
+       dasar terpasang + stok awal kecil + reputasi 3, tanpa
+       mengubah level/XP/rating/stok menu/statistik lama.
+       Lapak Pasar Malam 133 menjual dari stok yang sama
+       (bergantian menu masakan & barang etalase). */
+PATCH_VER=134;
+PATCH_SUBTITLE="Warung Kelontong+ — etalase berkategori, rak mebel bebas diatur, pesanan pelanggan & reputasi bintang";
+var PATCH_NOTES_LATEST134=[
+ "🧺 <b>Warungmu kini warung kelontong beneran!</b> Selain menu masakan, jual barang etalase 3 kategori — <b>Sembako, Minuman & Camilan, Titipan & Jasa</b> (surat kilat antar desa!). Stoknya bisa dari kulakan grosir, hasil kebun & cari sendiri, hadiah quest, atau beli di Pasar Pemain — masukkan dari tas ke rak, tarik kembali kapan saja. Pelanggan datang dengan <b>pesanan spesifik</b>: layani lengkap untuk bayaran + tip + reputasi bintang, atau tolak tanpa hukuman.",
+ "🪑 <b>Raknya mebel beneran dari Toko Mebel</b> — Rak Bambu, Rak Kayu & Etalase Kaca Besar, kapasitas berbeda. Pasang bebas di kavlingmu, geser, putar & atur kategorinya semaumu; rak terlihat penuh/kosong mengikuti stok. Atur juga <b>tingkat harga</b> (Murah/Normal/Premium) dan jaga <b>reputasi warung</b> — makin tinggi bintangnya, makin ramai pelanggan & makin besar pesanannya. Warung lama dapat 1 rak kayu + stok awal gratis!"
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST134; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST134); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🧺",title:"Warung Kelontong+ (PATCH 134)",where:"Panel 🏠 Kavling → seksi 🍜 Warung → 🧺 Etalase Kelontong · rak dibeli di Toko Mebel · lapak Pasar Malam ikut menjual stok yang sama.",how:"RAK: beli Rak Bambu Ringan (kapasitas 12), Rak Kayu Warung (24) atau Etalase Kaca Besar (48) di Toko Mebel (atau buat di Bengkel), lalu pasang bebas di kavling dari panel Warung — geser per petak, putar, pilih kategori tiap rak (Sembako / Minuman & Camilan / Titipan & Jasa), simpan kembali ke tas mebel bila tak dipakai (stoknya pindah ke rak lain atau penolakan jujur, tak pernah hilang). STOK: kulakan grosir pakai koin, atau masukkan barang dari tasmu (hasil kebun, petik, pancing, tambang, hadiah quest, beli Pasar Pemain) ke rak — dan tarik kembali rak→tas tepat sejumlahnya. PESANAN: pelanggan bergantian memesan menu masakan & pesanan barang spesifik; layani lengkap dari stok untuk bayaran+tip+reputasi, tolak bebas tanpa hukuman, tapi jangan biarkan menunggu sampai pergi. REPUTASI 1–5 bintang memengaruhi keramaian & pesanan besar; tingkat harga Murah/Normal/Premium bisa dipilih — Premium untung besar tapi pelanggan kurang sabar & reputasi kena bila stok kosong. Tanpa rak pun menu masakan tetap berjualan.",req:"Warung sudah dibangun (rumah tahap 2+). Warung lama otomatis dapat 1 Rak Kayu + stok awal.",goto:"kavling"}); }catch(e){}
+try{ var bv134=document.getElementById("bootVer122"); if(bv134&&typeof labelVersi122==="function")bv134.textContent=labelVersi122(); }catch(e){}
+
+/* ---------- katalog etalase ---------- */
+var KEL134_CATS=[
+  {id:"sembako",name:"Sembako",icon:"🧺",col:"#b3372a"},
+  {id:"camilan",name:"Minuman & Camilan",icon:"🍵",col:"#2e7d6b"},
+  {id:"jasa",name:"Titipan & Jasa",icon:"📦",col:"#33549e"}
+];
+/* bag = barang tas yang bisa dimasukkan ke rak untuk barang ini
+   (hasil kebun/cari sendiri/quest/Pasar Pemain); tarik kembali
+   rak→tas mengembalikan barang tas yang sama, tepat sejumlah.
+   sell = harga jual dasar, cost = harga kulakan grosir (< sell). */
+var KEL134_GOODS=[
+  {id:"beras",cat:"sembako",icon:"🍚",name:"Beras",sell:18,cost:10,bag:"padi"},
+  {id:"telurW",cat:"sembako",icon:"🥚",name:"Telur",sell:14,cost:7,bag:"telur"},
+  {id:"gulaAren",cat:"sembako",icon:"🍯",name:"Gula Aren",sell:22,cost:12,bag:"madu"},
+  {id:"minyak",cat:"sembako",icon:"🫙",name:"Minyak Goreng",sell:26,cost:15,bag:"minyak134"},
+  {id:"tehW",cat:"sembako",icon:"🍃",name:"Teh Kering",sell:30,cost:16,bag:"teh"},
+  {id:"garam",cat:"sembako",icon:"🧂",name:"Garam",sell:12,cost:6,bag:"garam134"},
+  {id:"tehHerbalW",cat:"camilan",icon:"🍵",name:"Teh Herbal",sell:24,cost:12,bag:"herba"},
+  {id:"arakPersik",cat:"camilan",icon:"🍶",name:"Arak Persik",sell:180,cost:90,bag:"persik"},
+  {id:"kueBeras",cat:"camilan",icon:"🍘",name:"Kue Beras",sell:20,cost:10,bag:"padi"},
+  {id:"manisan",cat:"camilan",icon:"🍬",name:"Manisan Buah",sell:18,cost:9,bag:"beri"},
+  {id:"susuKedelai",cat:"camilan",icon:"🥛",name:"Susu Kedelai",sell:16,cost:8,bag:"susu"},
+  {id:"paketTitipan",cat:"jasa",icon:"📦",name:"Paket Titipan Warga",sell:25,cost:10,bag:"paket134"},
+  {id:"jasaAntar",cat:"jasa",icon:"🛵",name:"Jasa Antar Barang",sell:30,cost:12,bag:"antar134"},
+  {id:"suratKilat",cat:"jasa",icon:"✉️",name:"Surat Kilat Antar Desa",sell:40,cost:16,bag:"surat134"}
+];
+function kel134Good(id){ for(var i=0;i<KEL134_GOODS.length;i++)if(KEL134_GOODS[i].id===id)return KEL134_GOODS[i]; return null; }
+function kel134Cat(id){ for(var i=0;i<KEL134_CATS.length;i++)if(KEL134_CATS[i].id===id)return KEL134_CATS[i]; return KEL134_CATS[0]; }
+/* barang tas khusus etalase (kulakan/quest/Pasar Pemain) tampil
+   bernama & berharga di tas/pasar seperti barang lain */
+var KEL134_BAGITEMS={minyak134:["🫙 Minyak Goreng",15],garam134:["🧂 Garam",6],paket134:["📦 Paket Titipan Warga",10],antar134:["🛵 Kupon Jasa Antar",12],surat134:["✉️ Blanko Surat Kilat",16]};
+try{
+  var _itemName134=itemName;
+  itemName=function(id){ if(KEL134_BAGITEMS[id])return KEL134_BAGITEMS[id][0]; return _itemName134.apply(null,arguments); };
+  var _priceOf134=priceOf;
+  priceOf=function(id){ if(KEL134_BAGITEMS[id])return KEL134_BAGITEMS[id][1]; return _priceOf134.apply(null,arguments); };
+}catch(e){}
+
+/* ---------- rak = mebel Toko Mebel (fungsi 119 tertulis) ---------- */
+var KEL134_RACKS={
+  rakBambu134:{cap:12,w:1,h:1,price:180},
+  rakKayu134:{cap:24,w:2,h:1,price:320},
+  etalaseKaca134:{cap:48,w:3,h:1,price:750}
+};
+try{
+  if(typeof FURN!=="undefined"){
+    if(!FURN.rakBambu134)FURN.rakBambu134={name:"Rak Bambu Ringan",icon:"🎋",w:1,h:1,solid:true,price:180,desc:"Rak dagangan warung dari bambu ringan — menyimpan stok etalase warung per kategori (kapasitas 12). Pasang bebas di area warung kavlingmu dari panel Warung."};
+    if(!FURN.rakKayu134)FURN.rakKayu134={name:"Rak Kayu Warung",icon:"🪑",w:2,h:1,solid:true,price:320,desc:"Rak dagangan warung kayu bertingkat — menyimpan stok etalase warung per kategori (kapasitas 24). Pasang bebas di area warung kavlingmu dari panel Warung."};
+    if(!FURN.etalaseKaca134)FURN.etalaseKaca134={name:"Etalase Kaca Besar",icon:"🪟",w:3,h:1,solid:true,price:750,desc:"Etalase kaca besar warung kelontong — menyimpan stok etalase warung per kategori (kapasitas 48), dagangan terlihat mengkilap di balik kaca. Pasang bebas di area warung kavlingmu dari panel Warung."};
+  }
+  if(typeof FURN_CRAFTS!=="undefined"){
+    if(!FURN_CRAFTS.some(function(c){return c.out==="rakBambu134";}))FURN_CRAFTS.push({out:"rakBambu134",need:{kayu:2}});
+    if(!FURN_CRAFTS.some(function(c){return c.out==="rakKayu134";}))FURN_CRAFTS.push({out:"rakKayu134",need:{kayu:4}});
+    if(!FURN_CRAFTS.some(function(c){return c.out==="etalaseKaca134";}))FURN_CRAFTS.push({out:"etalaseKaca134",need:{kayu:3,batu:2}});
+  }
+  if(typeof FURN_FN119!=="undefined"){
+    ["rakBambu134","rakKayu134","etalaseKaca134"].forEach(function(id){
+      if(!FURN_FN119[id])FURN_FN119[id]={label:"Menyimpan stok dagangan warung per kategori — pasang & atur bebas di area warung (panel Kavling)",fn:function(f){ try{ openSheet("kavling"); toast("🧺 Rak etalase dipasang di area warung kavlingmu — atur rak, stok & kategori dari panel Warung di sini."); }catch(e){} }};
+    });
+  }
+}catch(e){}
+function kel134IsRack(id){ return !!KEL134_RACKS[id]; }
+
+/* ---------- state kelontong di S.warung115.kel134 ---------- */
+var KEL134_MIGRATE_BEFORE=1796443928314; /* warung dibangun sebelum Patch 134 = warung lama */
+function kel134Ensure(w){
+  if(!w)return null;
+  if(!w.kel134||typeof w.kel134!=="object"){
+    var old=!!w.built&&(w.built===true||(typeof w.built==="number"&&w.built<KEL134_MIGRATE_BEFORE));
+    w.kel134={v:1,rep:3,tier:"normal",racks:[],ordersDone:0,ordersRejected:0,goodsEarned:0,nextRack:1,migrated:old?1:0};
+    if(old){
+      w.kel134.racks.push({uid:"r1",type:"rakKayu134",cat:"sembako",dx:null,dy:null,r:0,stock:{beras:3,telurW:3,gulaAren:2,tehW:2}});
+      w.kel134.nextRack=2;
+    }
+  }
+  var k=w.kel134;
+  if(!(k.rep>=1))k.rep=3; if(k.rep>5)k.rep=5;
+  if(k.tier!=="murah"&&k.tier!=="premium")k.tier="normal";
+  if(!Array.isArray(k.racks))k.racks=[];
+  k.racks=k.racks.filter(function(r){ return r&&KEL134_RACKS[r.type]; });
+  k.racks.forEach(function(r){
+    if(!kel134Cat(r.cat)||!KEL134_CATS.some(function(c){return c.id===r.cat;}))r.cat="sembako";
+    if(!r.stock||typeof r.stock!=="object")r.stock={};
+    for(var gid in r.stock){ if(!kel134Good(gid)||!(r.stock[gid]>0))delete r.stock[gid]; else r.stock[gid]=Math.floor(r.stock[gid]); }
+    if(!r.uid)r.uid="r"+(k.nextRack=(k.nextRack||1)+1);
+  });
+  if(!(k.ordersDone>=0))k.ordersDone=0;
+  if(!(k.ordersRejected>=0))k.ordersRejected=0;
+  if(!(k.goodsEarned>=0))k.goodsEarned=0;
+  if(!(k.nextRack>=1))k.nextRack=k.racks.length+1;
+  return k;
+}
+try{
+  var _wst134=warung115St;
+  warung115St=function(){ var w=_wst134.apply(null,arguments); try{ kel134Ensure(w); }catch(e){} return w; };
+}catch(e){}
+function kel134St(){ var w=(typeof warung115St==="function")?warung115St():null; return w?kel134Ensure(w):null; }
+function kel134RepAdd(d){ var k=kel134St(); if(!k)return; k.rep=Math.max(1,Math.min(5,Math.round((k.rep+d)*100)/100)); }
+function kel134TierMult(tier){ return tier==="premium"?1.25:(tier==="murah"?0.85:1); }
+function kel134Price(g){ var k=kel134St(); return Math.max(1,Math.round(g.sell*kel134TierMult(k?k.tier:"normal"))); }
+function kel134PatFactor(){ var k=kel134St(); if(!k)return 1; var f=k.tier==="premium"?0.8:(k.tier==="murah"?1.15:1); if(k.rep>=4)f*=1.1; else if(k.rep<2)f*=0.9; return f; }
+try{
+  var _wprice134=warung115Price;
+  warung115Price=function(m){ var k=kel134St(); return Math.max(1,Math.round(_wprice134.apply(null,arguments)*kel134TierMult(k?k.tier:"normal"))); };
+  var _wcap134=warung115Cap;
+  warung115Cap=function(){ var base=_wcap134.apply(null,arguments); try{ var k=kel134St(); if(k&&k.rep>=4.5)base+=1; }catch(e){} return base; };
+}catch(e){}
+
+/* ---------- stok per rak & kapasitas kategori ---------- */
+function kel134RackCap(r){ return KEL134_RACKS[r.type].cap; }
+function kel134RackUsed(r){ var n=0; for(var gid in r.stock)n+=r.stock[gid]||0; return n; }
+function kel134CatCap(cat){ var k=kel134St(),n=0; if(k)k.racks.forEach(function(r){ if(r.cat===cat)n+=kel134RackCap(r); }); return n; }
+function kel134CatUsed(cat){ var k=kel134St(),n=0; if(k)k.racks.forEach(function(r){ if(r.cat===cat)n+=kel134RackUsed(r); }); return n; }
+function kel134StockOf(gid){ var k=kel134St(),n=0; if(k)k.racks.forEach(function(r){ n+=r.stock[gid]||0; }); return n; }
+function kel134TotalStock(){ var k=kel134St(),n=0; if(k)k.racks.forEach(function(r){ n+=kel134RackUsed(r); }); return n; }
+function kel134SpaceFor(gid,excludeUid){ var g=kel134Good(gid); if(!g)return 0; var k=kel134St(),cap=0,used=0;
+  if(k)k.racks.forEach(function(r){ if(r.cat===g.cat&&r.uid!==excludeUid){ cap+=kel134RackCap(r); used+=kel134RackUsed(r); } });
+  return Math.max(0,cap-used); }
+/* jalur masuk rak yang SAMA untuk kulakan & barang tas */
+function kel134AddStock(gid,n,excludeUid){
+  var g=kel134Good(gid), k=kel134St(); if(!g||!k||n<=0)return false;
+  if(kel134SpaceFor(gid,excludeUid)<n)return false;
+  var left=n;
+  for(var i=0;i<k.racks.length&&left>0;i++){ var r=k.racks[i];
+    if(r.cat!==g.cat||r.uid===excludeUid)continue;
+    var room=kel134RackCap(r)-kel134RackUsed(r); if(room<=0)continue;
+    var put=Math.min(room,left); r.stock[gid]=(r.stock[gid]||0)+put; left-=put;
+  }
+  return left===0;
+}
+function kel134DeductStock(gid,n){
+  if(kel134StockOf(gid)<n)return false;
+  var k=kel134St(), left=n;
+  for(var i=0;i<k.racks.length&&left>0;i++){ var r=k.racks[i], have=r.stock[gid]||0; if(have<=0)continue;
+    var take=Math.min(have,left); r.stock[gid]-=take; if(r.stock[gid]<=0)delete r.stock[gid]; left-=take; }
+  return left===0;
+}
+function kel134CanFulfill(items){ return items.every(function(it){ return kel134StockOf(it.id)>=it.qty; }); }
+function kel134MissingText(items){
+  return items.filter(function(it){ return kel134StockOf(it.id)<it.qty; })
+    .map(function(it){ var g=kel134Good(it.id); return g.icon+" "+g.name+" (stok "+kel134StockOf(it.id)+"/"+it.qty+")"; }).join(", ");
+}
+function kel134AfterChange(){ try{ kel134SyncPlot(); }catch(e){} try{ queueSave(); }catch(e){} try{ W115DIRTY=true; warung115Refresh(); }catch(e){} }
+
+/* kulakan grosir: koin -> rak (harga kulakan < harga jual) */
+function kel134Kulakan(gid,qty){
+  qty=qty||5;
+  var w=warung115St(), g=kel134Good(gid); if(!w||!w.built||!g)return false;
+  if(kel134CatCap(g.cat)<=0){ try{ toast("🧺 Belum ada rak kategori "+kel134Cat(g.cat).name+" terpasang — pasang rak dulu (beli di Toko Mebel)."); sfx("error"); }catch(e){} return false; }
+  if(kel134SpaceFor(gid)<qty){ try{ toast("🧺 Rak "+kel134Cat(g.cat).name+" tidak muat "+qty+" lagi (sisa ruang "+kel134SpaceFor(gid)+") — tambah rak atau tarik stok kembali ke tas."); sfx("error"); }catch(e){} return false; }
+  var cost=g.cost*qty;
+  if(S.coins<cost){ try{ toast("Koin kurang untuk kulakan "+g.name+" ×"+qty+" (butuh "+cost+" 🪙)."); sfx("error"); }catch(e){} return false; }
+  S.coins-=cost;
+  if(!kel134AddStock(gid,qty)){ S.coins+=cost; return false; }
+  try{ sfx("coin"); toast("🧺 Kulakan "+g.icon+" "+g.name+" ×"+qty+" masuk rak (−"+cost+" 🪙). Stok: "+kel134StockOf(gid)+"."); }catch(e){}
+  kel134AfterChange(); return true;
+}
+/* barang tas -> rak: tas berkurang tepat sejumlah yang dipindah */
+function kel134BagToRack(gid,qty){
+  qty=qty||1;
+  var w=warung115St(), g=kel134Good(gid); if(!w||!w.built||!g)return false;
+  if((S.bag[g.bag]||0)<qty){ try{ toast("🎒 "+itemName(g.bag)+" di tas kurang (punya "+(S.bag[g.bag]||0)+", perlu "+qty+") — cari sendiri, hadiah quest, atau beli di Pasar Pemain."); sfx("error"); }catch(e){} return false; }
+  if(kel134SpaceFor(gid)<qty){ try{ toast("🧺 Rak "+kel134Cat(g.cat).name+" tidak muat "+qty+" lagi (sisa ruang "+kel134SpaceFor(gid)+")."); sfx("error"); }catch(e){} return false; }
+  addBag(g.bag,-qty);
+  if(!kel134AddStock(gid,qty)){ addBag(g.bag,qty); return false; }
+  try{ sfx("pop"); toast("🎒→🧺 "+g.icon+" "+g.name+" ×"+qty+" dari tas masuk rak. Stok rak: "+kel134StockOf(gid)+" · sisa di tas: "+(S.bag[g.bag]||0)+"."); }catch(e){}
+  kel134AfterChange(); return true;
+}
+/* rak -> tas: rak berkurang tepat sejumlah yang ditarik */
+function kel134RackToBag(gid,qty){
+  qty=qty||1;
+  var w=warung115St(), g=kel134Good(gid); if(!w||!w.built||!g)return false;
+  if(kel134StockOf(gid)<qty){ try{ toast("🧺 Stok "+g.name+" di rak hanya "+kel134StockOf(gid)+" — tidak bisa menarik "+qty+"."); sfx("error"); }catch(e){} return false; }
+  if(!S.bag[g.bag]&&typeof bagCount==="function"&&bagCount()>=12){ try{ toast("🎒 Tas penuh (12 slot) — kosongkan slot dulu sebelum menarik stok dari rak."); sfx("error"); }catch(e){} return false; }
+  if(!kel134DeductStock(gid,qty))return false;
+  addBag(g.bag,qty);
+  try{ sfx("pop"); toast("🧺→🎒 "+g.icon+" "+g.name+" ×"+qty+" ditarik ke tas sebagai "+itemName(g.bag)+". Sisa stok rak: "+kel134StockOf(gid)+"."); }catch(e){}
+  kel134AfterChange(); return true;
+}
+
+/* ---------- posisi rak bebas di kavling ---------- */
+function kel134RackFoot(r){ var d=KEL134_RACKS[r.type]; return r.r?{w:d.h,h:d.w}:{w:d.w,h:d.h}; }
+function kel134PosValid(r,dx,dy,rot){
+  if(typeof myPlot==="undefined"||!myPlot)return true;
+  var d=KEL134_RACKS[r.type], fw=rot?d.h:d.w, fh=rot?d.w:d.h;
+  if(dx<0||dy<0||dx+fw>myPlot.w||dy+fh>myPlot.h)return false;
+  var k=kel134St();
+  if(k)for(var i=0;i<k.racks.length;i++){ var o=k.racks[i];
+    if(o.uid===r.uid||o.dx===null||o.dx===undefined)continue;
+    var of=kel134RackFoot(o);
+    if(dx<o.dx+of.w&&dx+fw>o.dx&&dy<o.dy+of.h&&dy+fh>o.dy)return false; }
+  try{ var wr=(typeof elRect90==="function")?elRect90(myPlot,"warung"):null;
+    if(wr){ var rx=wr.x-myPlot.x, ry=wr.y-myPlot.y;
+      if(dx<rx+wr.w&&dx+fw>rx&&dy<ry+wr.h&&dy+fh>ry)return false; } }catch(e){}
+  try{ var hr=(typeof plotHouseRect==="function")?plotHouseRect(myPlot):null;
+    if(hr){ var hx=hr.x-myPlot.x, hy=hr.y-myPlot.y;
+      if(dx<hx+hr.w&&dx+fw>hx&&dy<hy+hr.h&&dy+fh>hy)return false; } }catch(e){}
+  return true;
+}
+function kel134AutoPos(r){
+  if(typeof myPlot==="undefined"||!myPlot)return false;
+  var cands=[];
+  for(var dy=0;dy<myPlot.h;dy++)for(var dx=0;dx<myPlot.w;dx++)cands.push([dx,dy]);
+  var wr=null; try{ wr=(typeof elRect90==="function")?elRect90(myPlot,"warung"):null; }catch(e){}
+  if(wr){ var cx=wr.x-myPlot.x+1, cy=wr.y-myPlot.y+1;
+    cands.sort(function(a,b){ return (Math.abs(a[0]-cx)+Math.abs(a[1]-cy))-(Math.abs(b[0]-cx)+Math.abs(b[1]-cy)); }); }
+  for(var i=0;i<cands.length;i++){ if(kel134PosValid(r,cands[i][0],cands[i][1],r.r||0)){ r.dx=cands[i][0]; r.dy=cands[i][1]; return true; } }
+  return false;
+}
+function kel134EnsurePositions(){ var k=kel134St(); if(!k)return;
+  k.racks.forEach(function(r){ if(r.dx===null||r.dx===undefined||!kel134PosValid(r,r.dx,r.dy,r.r||0))kel134AutoPos(r); }); }
+function kel134FindRack(uid){ var k=kel134St(); if(!k)return null;
+  for(var i=0;i<k.racks.length;i++)if(k.racks[i].uid===uid)return k.racks[i]; return null; }
+function kel134InstallRack(type,cat){
+  var w=warung115St(), k=kel134St();
+  if(!w||!w.built||!k||!KEL134_RACKS[type])return false;
+  if(!KEL134_CATS.some(function(c){return c.id===cat;}))cat="sembako";
+  try{ ensureHome(); }catch(e){}
+  if(!S.home||(S.home.owned[type]||0)<=0){ try{ toast("🪑 "+FURN[type].name+" belum ada di tas mebelmu — beli dulu di Toko Mebel."); sfx("error"); }catch(e){} return false; }
+  var r={uid:"r"+(k.nextRack++),type:type,cat:cat,dx:null,dy:null,r:0,stock:{}};
+  if(typeof myPlot!=="undefined"&&myPlot&&!kel134AutoPos(r)){ try{ toast("🧺 Kavlingmu penuh — tidak ada petak bebas untuk rak ini. Geser/simpan rak lain dulu."); sfx("error"); }catch(e){} return false; }
+  S.home.owned[type]--; if(S.home.owned[type]<=0)delete S.home.owned[type];
+  k.racks.push(r);
+  try{ sfx("forge"); toast("🧺 "+FURN[type].icon+" "+FURN[type].name+" terpasang di kavling untuk kategori "+kel134Cat(cat).icon+" "+kel134Cat(cat).name+" (kapasitas "+kel134RackCap(r)+"). Geser/putar dari panel Warung."); }catch(e){}
+  kel134AfterChange(); return true;
+}
+function kel134MoveRack(uid,ddx,ddy){
+  var r=kel134FindRack(uid); if(!r)return false;
+  kel134EnsurePositions();
+  var nx=(r.dx||0)+ddx, ny=(r.dy||0)+ddy;
+  if(!kel134PosValid(r,nx,ny,r.r||0)){ try{ toast("🧺 Rak tidak bisa digeser ke sana — petak terhalang/di luar kavling."); sfx("error"); }catch(e){} return false; }
+  r.dx=nx; r.dy=ny;
+  try{ sfx("click"); }catch(e){}
+  kel134AfterChange(); return true;
+}
+function kel134RotateRack(uid){
+  var r=kel134FindRack(uid); if(!r)return false;
+  kel134EnsurePositions();
+  var nr=r.r?0:1;
+  if(!kel134PosValid(r,r.dx||0,r.dy||0,nr)){ try{ toast("🧺 Tidak cukup ruang untuk memutar rak ini di sini — geser dulu ke tempat lapang."); sfx("error"); }catch(e){} return false; }
+  r.r=nr; try{ sfx("click"); }catch(e){}
+  kel134AfterChange(); return true;
+}
+function kel134SetRackCat(uid,cat){
+  var r=kel134FindRack(uid); if(!r)return false;
+  if(!KEL134_CATS.some(function(c){return c.id===cat;}))return false;
+  if(kel134RackUsed(r)>0){ try{ toast("🧺 Rak ini masih berisi stok "+kel134Cat(r.cat).name+" — kosongkan dulu (jual/tarik ke tas) sebelum ganti kategori."); sfx("error"); }catch(e){} return false; }
+  r.cat=cat; try{ sfx("click"); toast("🧺 Kategori rak diganti: "+kel134Cat(cat).icon+" "+kel134Cat(cat).name+"."); }catch(e){}
+  kel134AfterChange(); return true;
+}
+/* simpan rak ke tas mebel: stok pindah ke rak lain yang muat,
+   atau ditolak jujur — stok tidak pernah hilang diam-diam */
+function kel134StoreRack(uid){
+  var k=kel134St(), r=kel134FindRack(uid); if(!k||!r)return false;
+  var used=kel134RackUsed(r);
+  if(used>0){
+    var space=0;
+    k.racks.forEach(function(o){ if(o.uid!==uid&&o.cat===r.cat)space+=kel134RackCap(o)-kel134RackUsed(o); });
+    if(space<used){ try{ toast("🧺 Rak ini berisi "+used+" stok "+kel134Cat(r.cat).name+", tapi rak lain kategori itu hanya muat "+space+" lagi. Tambah rak, jual, atau tarik stok ke tas dulu — stokmu tidak akan hilang diam-diam."); sfx("error"); }catch(e){} return false; }
+    var items=Object.keys(r.stock).map(function(gid){ return {id:gid,qty:r.stock[gid]}; });
+    r.stock={};
+    items.forEach(function(it){ kel134AddStock(it.id,it.qty,uid); });
+  }
+  k.racks=k.racks.filter(function(o){ return o.uid!==uid; });
+  try{ ensureHome(); S.home.owned[r.type]=(S.home.owned[r.type]||0)+1; }catch(e){}
+  try{ sfx("pop"); toast("🎒 "+FURN[r.type].name+" disimpan ke tas mebel"+(used>0?(" — "+used+" stoknya dipindahkan ke rak "+kel134Cat(r.cat).name+" lain"):"")+"."); }catch(e){}
+  kel134AfterChange(); return true;
+}
+function kel134SetTier(tier){
+  var k=kel134St(); if(!k||["murah","normal","premium"].indexOf(tier)<0)return false;
+  k.tier=tier;
+  try{ sfx("click"); toast(tier==="premium"?"💎 Harga PREMIUM (+25%): untung besar, tapi pelanggan kurang sabar & reputasi kena ekstra bila stok kosong.":(tier==="murah"?"🏷️ Harga MURAH (−15%): pelanggan lebih sabar & warung lebih ramai.":"🏷️ Harga NORMAL.")); }catch(e){}
+  kel134AfterChange(); return true;
+}
+
+/* ---------- pesanan pelanggan spesifik ---------- */
+function kel134MakeOrderItems(){
+  var k=kel134St(), rep=k?k.rep:3;
+  var big=Math.random()<(rep>=4?0.35:(rep>=3.5?0.2:0.08));
+  var count=big?3+Math.floor(Math.random()*2):1+Math.floor(Math.random()*2);
+  var stocked=KEL134_GOODS.filter(function(g){ return kel134StockOf(g.id)>0; });
+  var picked={}, items=[], guard=0;
+  while(items.length<count&&guard++<60){
+    var pool=(stocked.length&&Math.random()<0.75)?stocked:KEL134_GOODS;
+    var g=pool[Math.floor(Math.random()*pool.length)];
+    if(picked[g.id])continue;
+    picked[g.id]=1;
+    items.push({id:g.id,qty:big?2+Math.floor(Math.random()*4):1+Math.floor(Math.random()*3)});
+  }
+  return items;
+}
+function kel134OrderTotal(items){ return items.reduce(function(s,it){ var g=kel134Good(it.id); return s+(g?kel134Price(g)*it.qty:0); },0); }
+function kel134OrderText(items){ return items.map(function(it){ var g=kel134Good(it.id); return g.icon+" "+g.name+" ×"+it.qty; }).join(" · "); }
+function kel134SpawnOrder(forceItems){
+  var w=warung115St(), k=kel134St();
+  if(!w||!w.built||!w.open||!k||!k.racks.length)return false;
+  try{ if(typeof elOff90==="function"&&typeof myPlot!=="undefined"&&myPlot&&elOff90(myPlot,"warung"))return false; }catch(e){}
+  if(W115Q.length>=warung115Cap())return false;
+  var items=(forceItems&&forceItems.length)?forceItems.map(function(it){ return {id:it.id,qty:it.qty}; }):kel134MakeOrderItems();
+  if(!items.length)return false;
+  var pat=Math.round(WARUNG115.patienceMs*kel134PatFactor());
+  var c={name:W115NAMES[Math.floor(Math.random()*W115NAMES.length)],menu:null,order134:items,t0:Date.now(),pat:pat,left:pat};
+  W115Q.push(c);
+  try{ if(typeof snapWalk120==="function"&&typeof myPlot!=="undefined"&&myPlot){
+    var sp=snapWalk120(myPlot.x+Math.floor(myPlot.w/2),myPlot.y+myPlot.h+7);
+    c.walk120="datang"; c.px120=sp.x*TS+20; c.py120=sp.y*TS+20; } }catch(e){}
+  W115DIRTY=true; try{ warung115Refresh(); }catch(e){}
+  return true;
+}
+var W134_SPAWN_N=0;
+try{
+  var _spawn134=warung115Spawn;
+  warung115Spawn=function(){
+    var w=warung115St(), k=w?kel134Ensure(w):null;
+    var hasRack=!!(k&&k.racks.length);
+    var menuAvail=(typeof warung115StockedMenus==="function")&&warung115StockedMenus().length>0;
+    var wantOrder=hasRack&&(!menuAvail||W134_SPAWN_N%2===1);
+    if(wantOrder&&kel134SpawnOrder()){ W134_SPAWN_N++; return true; }
+    var before=W115Q.length;
+    var r=_spawn134.apply(null,arguments);
+    if(r){
+      W134_SPAWN_N++;
+      var c=W115Q[W115Q.length-1];
+      if(c&&W115Q.length>before){ c.pat=Math.round(c.pat*kel134PatFactor()); c.left=c.pat; }
+      return true;
+    }
+    if(hasRack&&kel134SpawnOrder()){ W134_SPAWN_N++; return true; }
+    return false;
+  };
+  var _toggle134=warung115Toggle;
+  warung115Toggle=function(){
+    var r=_toggle134.apply(null,arguments);
+    try{ var w=warung115St(); if(w&&w.open)W134_SPAWN_N=0; }catch(e){}
+    return r;
+  };
+}catch(e){}
+function kel134LevelUpCheck(w){
+  var leveled=false;
+  while(w.lv<10&&w.xp>=warung115XpNext()){ w.xp-=warung115XpNext(); w.lv++; leveled=true; }
+  return leveled;
+}
+function kel134Leaver(c,bubble){
+  try{
+    if(typeof leaver120==="function"&&typeof myPlot!=="undefined"&&myPlot){
+      var px0=c.px120, py0=c.py120;
+      if(px0===undefined&&typeof elRect90==="function"){ var wr=elRect90(myPlot,"warung"); if(wr){ px0=wr.x*TS+17; py0=wr.y*TS+92; } }
+      if(px0!==undefined)leaver120(px0,py0,bubble||"🙏",0);
+    }
+  }catch(e){}
+}
+function kel134ServeOrder(idx){
+  var w=warung115St(), k=kel134St(), c=W115Q[idx];
+  if(!w||!w.built||!k||!c||!c.order134)return false;
+  if(!kel134CanFulfill(c.order134)){
+    try{ toast("🧺 Stok belum cukup untuk pesanan "+c.name+": kurang "+kel134MissingText(c.order134)+". Kulakan / masukkan dari tas, atau tolak pesanan tanpa hukuman."); sfx("error"); }catch(e){}
+    return false;
+  }
+  c.order134.forEach(function(it){ kel134DeductStock(it.id,it.qty); });
+  var total=kel134OrderTotal(c.order134);
+  var frac=Math.max(0,Math.min(1,c.left/c.pat));
+  var tip=Math.round(total*(0.05+0.25*frac))+((k.rep>=4.5)?3:0);
+  var pay=total+tip;
+  S.coins+=pay; if(S.stats)S.stats.earned=(S.stats.earned||0)+pay;
+  w.served=(w.served||0)+1; w.earned=(w.earned||0)+pay;
+  k.ordersDone++; k.goodsEarned+=pay;
+  kel134RepAdd(0.08+(c.order134.length>=3?0.04:0));
+  w.xp=(w.xp||0)+10+c.order134.length*4;
+  var leveled=kel134LevelUpCheck(w);
+  W115Q.splice(idx,1);
+  kel134Leaver(c,"🙏");
+  try{ sfx("coin"); addFloat(S.x,S.y-54,"+"+pay+" 🪙","#ffd94d"); }catch(e){}
+  try{ toast("🧺 Pesanan "+c.name+" tuntas ("+kel134OrderText(c.order134)+"): +"+pay+" 🪙 (tip "+tip+") · reputasi "+warung115Stars(k.rep)+"."+(leveled?" 🎉 WARUNG NAIK KE LEVEL "+w.lv+"!":"")); }catch(e){}
+  try{ warung115SyncPlot(); }catch(e){}
+  kel134AfterChange(); return true;
+}
+function kel134RejectOrder(idx){
+  var k=kel134St(), c=W115Q[idx];
+  if(!k||!c||!c.order134)return false;
+  W115Q.splice(idx,1);
+  k.ordersRejected++;
+  kel134Leaver(c,"👋");
+  try{ sfx("click"); toast("👋 Pesanan "+c.name+" ditolak baik-baik — tanpa hukuman reputasi."); }catch(e){}
+  kel134AfterChange(); return true;
+}
+try{
+  var _serve134=warung115Serve;
+  warung115Serve=function(idx){
+    var c=W115Q[idx||0];
+    if(c&&c.order134)return kel134ServeOrder(idx||0);
+    var r=_serve134.apply(null,arguments);
+    if(r)kel134RepAdd(0.02);
+    return r;
+  };
+  var _tick134=warung115Tick, W134_LASTNEXT=0;
+  warung115Tick=function(){
+    var before=W115Q.slice();
+    var r=_tick134.apply(null,arguments);
+    try{
+      var k=kel134St();
+      if(k)before.forEach(function(c){
+        if(W115Q.indexOf(c)>=0)return;
+        /* satu-satunya jalur keluar di tick = kesabaran habis */
+        if(c.order134){
+          var pen=0.10;
+          if(k.tier==="premium"){ pen+=0.05; if(!kel134CanFulfill(c.order134))pen+=0.08; }
+          kel134RepAdd(-pen);
+        } else kel134RepAdd(-0.05);
+      });
+      /* reputasi & tingkat harga memengaruhi keramaian */
+      if(typeof W115NEXT!=="undefined"&&W115NEXT&&W115NEXT!==W134_LASTNEXT&&W115NEXT>Date.now()&&k){
+        var remain=W115NEXT-Date.now();
+        var f=1.18-k.rep*0.07;
+        if(k.tier==="premium")f*=1.15; else if(k.tier==="murah")f*=0.9;
+        W115NEXT=Date.now()+Math.max(1500,Math.round(remain*f));
+        W134_LASTNEXT=W115NEXT;
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+
+/* ---------- cermin rak ke record kavling (pengunjung melihat) ---------- */
+function kel134SyncPlot(){
+  try{
+    if(typeof myPlot==="undefined"||!myPlot||typeof myPlotId==="undefined"||!myPlotId)return;
+    var k=kel134St(); if(!k)return;
+    kel134EnsurePositions();
+    var mirror={rep:Math.round(k.rep*10)/10,tier:k.tier,racks:k.racks.map(function(r){
+      return {type:r.type,cat:r.cat,dx:r.dx,dy:r.dy,r:r.r||0,fill:kel134RackCap(r)?Math.round(kel134RackUsed(r)/kel134RackCap(r)*100)/100:0};
+    })};
+    var cur=(myPlot.warung115&&myPlot.warung115.kel134)||null;
+    if(JSON.stringify(cur)===JSON.stringify(mirror))return;
+    var merged=myPlot.warung115||{};
+    merged.kel134=mirror;
+    plotSave({warung115:merged});
+  }catch(e){}
+}
+try{
+  var _sync134=warung115SyncPlot;
+  warung115SyncPlot=function(){ var r=_sync134.apply(null,arguments); try{ kel134SyncPlot(); }catch(e){} return r; };
+}catch(e){}
+
+/* ---------- panel Etalase Kelontong ---------- */
+var W134_CATSEL="sembako";
+function kel134Html(){
+  var w=warung115St(); if(!w||!w.built)return "";
+  var k=kel134Ensure(w);
+  kel134EnsurePositions();
+  var h="<h3>🧺 Etalase Kelontong — Stok, Rak & Pesanan</h3>";
+  h+='<div class="row"><div class="grow"><div class="t">⭐ Reputasi Kelontong: '+warung115Stars(k.rep)+'</div><div class="d">Pesanan tuntas: <b>'+k.ordersDone+'</b> · ditolak baik-baik: '+k.ordersRejected+' · pendapatan etalase: <b>'+k.goodsEarned+' 🪙</b><br>Reputasi tinggi = pelanggan lebih ramai, pesanan lebih besar, antrean ekstra. Turun hanya bila pelanggan menunggu terlalu lama lalu pergi.</div></div></div>';
+  h+='<div class="row"><div class="grow"><div class="t">🏷️ Tingkat Harga</div><div class="d">Murah −15% (sabar & ramai) · Normal · Premium +25% (kurang sabar, reputasi kena ekstra bila stok kosong). Berlaku menu masakan & etalase.</div></div>'
+    +'<div style="display:flex;gap:4px;flex-wrap:wrap">'
+    +[["murah","🏷️ Murah"],["normal","Normal"],["premium","💎 Premium"]].map(function(t){
+      return '<button class="chip'+(k.tier===t[0]?" sel":"")+'" data-w134="tier:'+t[0]+'">'+t[1]+"</button>"; }).join("")
+    +"</div></div>";
+  /* pesanan yang sedang mengantre */
+  var orders=W115Q.map(function(c,i){ return {c:c,i:i}; }).filter(function(o){ return o.c.order134; });
+  if(orders.length){
+    h+="<h3>🗒️ Pesanan Pelanggan</h3>";
+    orders.forEach(function(o){
+      var c=o.c, pct=Math.max(0,Math.min(100,Math.round(c.left/c.pat*100)));
+      var can=kel134CanFulfill(c.order134);
+      h+='<div class="row"><div class="grow"><div class="t">'+esc(c.name)+' — 🗒️ Pesanan</div><div class="d">'+esc(kel134OrderText(c.order134))+'<br>Total '+kel134OrderTotal(c.order134)+' 🪙 + tip · kesabaran '+pct+'%'
+        +(can?"":'<br>⚠️ Kurang: '+esc(kel134MissingText(c.order134)))
+        +'</div></div><button class="btn jade" data-w134="serveorder:'+o.i+'"'+(can?"":" disabled")+'>🧺 Layani Pesanan</button><button class="btn" data-w134="rejectorder:'+o.i+'">Tolak</button></div>';
+    });
+  }
+  /* rak terpasang */
+  h+="<h3>🪑 Rak Etalase Terpasang ("+k.racks.length+")</h3>";
+  if(!k.racks.length)
+    h+='<p class="mut">Belum ada rak — menu masakan tetap berjualan seperti biasa. Beli <b>Rak Bambu Ringan</b> (180 🪙, kapasitas 12), <b>Rak Kayu Warung</b> (320 🪙, 24) atau <b>Etalase Kaca Besar</b> (750 🪙, 48) di <b>Toko Mebel</b> (atau buat di Bengkel), lalu pasang bebas di kavlingmu dari sini. Etalase aktif begitu rak pertama terpasang.</p>';
+  k.racks.forEach(function(r){
+    var d=FURN[r.type], cat=kel134Cat(r.cat), used=kel134RackUsed(r), cap=kel134RackCap(r);
+    var isi=Object.keys(r.stock).map(function(gid){ var g=kel134Good(gid); return g.icon+" "+g.name+" ×"+r.stock[gid]; }).join(" · ")||"kosong";
+    h+='<div class="row"><div class="grow"><div class="t">'+d.icon+" "+d.name+" — "+cat.icon+" "+cat.name+'</div><div class="d">Isi <b>'+used+" / "+cap+'</b> · petak ('+(r.dx===null?"-":r.dx)+", "+(r.dy===null?"-":r.dy)+")"+(r.r?" · terputar":"")+"<br>"+esc(isi)+"</div></div>"
+      +'<div style="display:flex;gap:3px;flex-wrap:wrap;max-width:190px">'
+      +'<button class="chip" data-w134="rackmove:'+r.uid+':0:-1">⬆️</button>'
+      +'<button class="chip" data-w134="rackmove:'+r.uid+':0:1">⬇️</button>'
+      +'<button class="chip" data-w134="rackmove:'+r.uid+':-1:0">⬅️</button>'
+      +'<button class="chip" data-w134="rackmove:'+r.uid+':1:0">➡️</button>'
+      +'<button class="chip" data-w134="rackrot:'+r.uid+'">🔄 Putar</button>'
+      +'<button class="chip" data-w134="rackcat:'+r.uid+'">🏷️ Kategori</button>'
+      +'<button class="chip" data-w134="rackstore:'+r.uid+'">🎒 Simpan</button>'
+      +"</div></div>";
+  });
+  /* pasang rak dari tas mebel */
+  try{ ensureHome(); }catch(e){}
+  var ownedRacks=Object.keys(KEL134_RACKS).filter(function(id){ return S.home&&S.home.owned&&S.home.owned[id]>0; });
+  if(ownedRacks.length){
+    h+='<div class="row"><div class="grow"><div class="t">🪑 Pasang Rak dari Tas Mebel</div><div class="d">Pilih kategori rak baru, lalu pasang — posisinya bisa digeser & diputar bebas sesudahnya.</div></div>'
+      +'<div style="display:flex;gap:4px;flex-wrap:wrap">'
+      +KEL134_CATS.map(function(c){ return '<button class="chip'+(W134_CATSEL===c.id?" sel":"")+'" data-w134="catsel:'+c.id+'">'+c.icon+" "+c.name+"</button>"; }).join("")
+      +"</div></div>";
+    ownedRacks.forEach(function(id){
+      h+='<div class="row"><div class="grow"><div class="t">'+FURN[id].icon+" "+FURN[id].name+" ×"+S.home.owned[id]+'</div><div class="d">Kapasitas '+KEL134_RACKS[id].cap+" · kategori: "+kel134Cat(W134_CATSEL).icon+" "+kel134Cat(W134_CATSEL).name+'</div></div><button class="btn jade" data-w134="install:'+id+'">Pasang di Kavling</button></div>';
+    });
+  }
+  /* katalog stok per kategori */
+  h+='<p class="mut">Sumber stok: <b>kulakan</b> grosir pakai koin, atau <b>masukkan dari tas</b> (hasil kebun, cari sendiri, hadiah quest, beli Pasar Pemain) — dan tarik kembali rak→tas kapan saja, tepat sejumlahnya.</p>';
+  KEL134_CATS.forEach(function(cat){
+    h+="<h3>"+cat.icon+" "+cat.name+" — rak "+kel134CatUsed(cat.id)+" / "+kel134CatCap(cat.id)+"</h3>";
+    KEL134_GOODS.filter(function(g){ return g.cat===cat.id; }).forEach(function(g){
+      var stok=kel134StockOf(g.id), tas=S.bag[g.bag]||0, space=kel134SpaceFor(g.id);
+      h+='<div class="row"><div class="grow"><div class="t">'+g.icon+" "+g.name+' — stok rak: <b>'+stok+'</b></div><div class="d">Jual '+kel134Price(g)+' 🪙 · kulakan '+g.cost+' 🪙/pcs · di tas: '+esc(itemName(g.bag))+" ×"+tas+"</div></div>"
+        +'<div style="display:flex;gap:3px;flex-wrap:wrap;max-width:220px">'
+        +'<button class="chip" data-w134="kulakan:'+g.id+'"'+((space>=5&&S.coins>=g.cost*5)?"":" disabled")+'>Kulakan ×5 ('+(g.cost*5)+' 🪙)</button>'
+        +'<button class="chip" data-w134="bagtorack:'+g.id+'"'+((tas>=1&&space>=1)?"":" disabled")+'>🎒→Rak ×1</button>'
+        +'<button class="chip" data-w134="racktobag:'+g.id+'"'+(stok>=1?"":" disabled")+'>Rak→🎒 ×1</button>'
+        +"</div></div>";
+    });
+  });
+  return h;
+}
+try{
+  var _whtml134=warung115Html;
+  warung115Html=function(){ var h=_whtml134.apply(null,arguments); try{ h+=kel134Html(); }catch(e){} return h; };
+}catch(e){}
+document.addEventListener("click",function(e){
+  var t=e.target&&e.target.closest?e.target:null; if(!t||!t.closest)return;
+  var b=t.closest("[data-w134]"); if(!b)return;
+  e.preventDefault();
+  var p=String(b.getAttribute("data-w134")).split(":"), act=p[0];
+  if(act==="tier")kel134SetTier(p[1]);
+  else if(act==="catsel"){ W134_CATSEL=p[1]; warung115Refresh(); }
+  else if(act==="install")kel134InstallRack(p[1],W134_CATSEL);
+  else if(act==="kulakan")kel134Kulakan(p[1],5);
+  else if(act==="bagtorack")kel134BagToRack(p[1],1);
+  else if(act==="racktobag")kel134RackToBag(p[1],1);
+  else if(act==="serveorder")kel134ServeOrder(parseInt(p[1],10)||0);
+  else if(act==="rejectorder")kel134RejectOrder(parseInt(p[1],10)||0);
+  else if(act==="rackmove")kel134MoveRack(p[1],parseInt(p[2],10)||0,parseInt(p[3],10)||0);
+  else if(act==="rackrot")kel134RotateRack(p[1]);
+  else if(act==="rackstore")kel134StoreRack(p[1]);
+  else if(act==="rackcat"){ var r=kel134FindRack(p[1]);
+    if(r){ var idx=KEL134_CATS.map(function(c){return c.id;}).indexOf(r.cat);
+      kel134SetRackCat(p[1],KEL134_CATS[(idx+1)%KEL134_CATS.length].id); } }
+},false);
+
+/* rak tidak dipasang di interior rumah — tempatnya area warung */
+try{
+  var _startPlace134=startPlace;
+  startPlace=function(id){
+    if(kel134IsRack(id)){ try{ toast("🧺 "+FURN[id].name+" adalah rak dagangan warung — pasang bebas di area warung kavlingmu dari panel 🏠 Kavling → Warung, bukan di interior rumah."); sfx("error"); }catch(e){} return; }
+    return _startPlace134.apply(null,arguments);
+  };
+  var _buyFurn134=buyFurn;
+  buyFurn=function(id){
+    if(kel134IsRack(id)){
+      var d=FURN[id]; if(!d)return;
+      if(S.coins<d.price){ toast("Koin kurang!"); return; }
+      S.coins-=d.price; ensureHome();
+      S.home.owned[id]=(S.home.owned[id]||0)+1;
+      sfx("coin");
+      toast("🧺 Beli "+d.name+" — masuk tas mebel. Pasang bebas di area warung kavlingmu dari panel 🏠 Kavling → Warung.");
+      queueSave(); openSheet("mebel"); return;
+    }
+    return _buyFurn134.apply(null,arguments);
+  };
+}catch(e){}
+
+/* ---------- gambar dunia: rak penuh/kosong + gelembung pesanan ---------- */
+function kel134DrawRack(sx,sy,fw,fh,type,catId,fill){
+  var cat=kel134Cat(catId), wpx=fw*TS, hpx=fh*TS;
+  var frame=type==="rakBambu134"?"#b89a4a":(type==="etalaseKaca134"?"#4a5a66":"#6e4423");
+  var shelf=type==="rakBambu134"?"#d8bd76":(type==="etalaseKaca134"?"#7d95a5":"#8a5a2b");
+  ctx.fillStyle="rgba(50,40,10,.20)"; ctx.beginPath(); ctx.ellipse(sx+wpx/2,sy+hpx-3,wpx/2-2,4.5,0,0,7); ctx.fill();
+  px(sx+3,sy+8,wpx-6,hpx-12,frame);
+  px(sx+5,sy+10,wpx-10,hpx-16,"#3d2c18");
+  var rows=2, cols=Math.max(3,fw*4), total=rows*cols, filled=Math.round(Math.max(0,Math.min(1,fill))*total);
+  var colsPal=["#e8c96a","#c9553e","#7fae5a","#e8e0cc","#d98a4a","#8ab6d9"];
+  for(var row=0;row<rows;row++){
+    var ry=sy+13+row*((hpx-18)/rows);
+    px(sx+5,ry+(hpx-18)/rows-3,wpx-10,2.4,shelf);
+    for(var col=0;col<cols;col++){
+      var idx=row*cols+col, bw=(wpx-14)/cols;
+      var bx=sx+7+col*bw;
+      if(idx<filled)px(bx,ry+1,bw-2,(hpx-18)/rows-5,colsPal[(idx+row*2)%colsPal.length]);
+      else px(bx,ry+1,bw-2,(hpx-18)/rows-5,"rgba(255,250,235,.13)");
+    }
+  }
+  px(sx+3,sy+4,wpx-6,5,cat.col);
+  if(type==="etalaseKaca134"){ ctx.fillStyle="rgba(190,225,245,.28)"; ctx.fillRect(sx+5,sy+10,wpx-10,hpx-16);
+    ctx.strokeStyle="rgba(230,248,255,.65)"; ctx.lineWidth=1.4; ctx.beginPath(); ctx.moveTo(sx+9,sy+hpx-10); ctx.lineTo(sx+wpx*0.45,sy+11); ctx.stroke(); }
+  ctx.font="9px sans-serif"; ctx.textAlign="center"; ctx.fillText(cat.icon,sx+wpx/2,sy+13);
+}
+function kel134Draw(p,camX,camY){
+  if(!p||typeof ctx==="undefined")return;
+  var own=false; try{ own=(typeof PID!=="undefined"&&p.ownerId===PID); }catch(e){}
+  var racks=null;
+  if(own){ var k=kel134St(); if(!k)return; kel134EnsurePositions();
+    racks=k.racks.map(function(r){ return {type:r.type,cat:r.cat,dx:r.dx,dy:r.dy,r:r.r||0,fill:kel134RackCap(r)?kel134RackUsed(r)/kel134RackCap(r):0}; }); }
+  else if(p.warung115&&p.warung115.kel134&&Array.isArray(p.warung115.kel134.racks))racks=p.warung115.kel134.racks;
+  if(racks)racks.forEach(function(r){
+    if(r.dx===null||r.dx===undefined||!KEL134_RACKS[r.type])return;
+    var d=KEL134_RACKS[r.type], fw=r.r?d.h:d.w, fh=r.r?d.w:d.h;
+    kel134DrawRack((p.x+r.dx)*TS-camX,(p.y+r.dy)*TS-camY,fw,fh,r.type,r.cat,r.fill||0);
+  });
+  if(!own)return;
+  /* pelanggan pesanan (yang menu digambar jalur 115) */
+  var wr=(typeof elRect90==="function")?elRect90(p,"warung"):null; if(!wr)return;
+  var sx=wr.x*TS-camX, sy=wr.y*TS-camY, tm=nowMs();
+  var shirts=["#33549e","#b3372a","#2e7d6b","#e08b2d","#555f6e","#7a4a9e"];
+  for(var i=0;i<W115Q.length;i++){
+    var c=W115Q[i]; if(!c.order134)continue;
+    var col=i%3, row=Math.floor(i/3);
+    var cx=(c.px120!==undefined)?c.px120-camX:sx+12+col*24, cy=(c.py120!==undefined)?c.py120-camY:sy+84+row*24;
+    var bob=Math.sin(tm/300+i*2.1)*0.7; cy+=Math.abs(bob)*0.6;
+    ctx.fillStyle="rgba(50,40,10,.25)"; ctx.beginPath(); ctx.ellipse(cx+5,cy+17,7,2.2,0,0,7); ctx.fill();
+    px(cx+2,cy+11,2.6,5+bob*0.8,"#3c3c46"); px(cx+5.4,cy+11,2.6,5-bob*0.8,"#3c3c46");
+    px(cx+1,cy+2,8,9,shirts[i%shirts.length]);
+    px(cx+2,cy-4,6,6,"#f2c79b"); px(cx+2,cy-4,6,2,"#3a2a18");
+    var g0=kel134Good(c.order134[0].id);
+    px(cx-6,cy-21,22,13,"#fffdf4"); px(cx-6,cy-21,22,1.6,"#d8c9a3"); px(cx-6,cy-9.6,22,1.2,"#d8c9a3");
+    ctx.font="9px sans-serif"; ctx.textAlign="center";
+    ctx.fillText((g0?g0.icon:"🧺")+(c.order134.length>1?"+"+(c.order134.length-1):"×"+c.order134[0].qty),cx+5,cy-11);
+    var frac=Math.max(0,Math.min(1,c.left/c.pat));
+    px(cx-6,cy-26.5,22,2.6,"rgba(20,14,6,.55)");
+    px(cx-5.4,cy-25.9,20.8*frac,1.5,frac>0.5?"#7ed492":(frac>0.25?"#f4c542":"#e2543e"));
+  }
+}
+try{
+  var _dp134=drawPlot;
+  drawPlot=function(p,camX,camY){
+    var r=_dp134.apply(null,arguments);
+    try{ kel134Draw(p,camX,camY); }catch(e){}
+    return r;
+  };
+}catch(e){}
+
+/* tombol aksi: layani pesanan terdepan di dekat warung */
+try{
+  var _ca134=currentAction;
+  currentAction=function(){
+    var a=_ca134.apply(null,arguments);
+    try{
+      if(typeof S==="undefined"||!S||S.inHome||S.inAula||S.inScene||S.inDun||S.sleeping||S.meditating||S.flying)return a;
+      if(typeof FF60!=="undefined"&&FF60.tata)return a;
+      if(typeof myPlot==="undefined"||!myPlot)return a;
+      var w=warung115St(); if(!w||!w.built||!w.open||!W115Q.length)return a;
+      var c0=W115Q[0]; if(!c0.order134)return a;
+      if(typeof elOff90==="function"&&elOff90(myPlot,"warung"))return a;
+      var r=(typeof elRect90==="function")?elRect90(myPlot,"warung"):null; if(!r)return a;
+      var tx=Math.floor(S.x/TS), ty=Math.floor((S.y+6)/TS);
+      if(tx<r.x-2||tx>=r.x+r.w+2||ty<r.y-2||ty>=r.y+r.h+2)return a;
+      if(a&&a.id!=="build"&&a.id!=="warungpanel115")return a;
+      PROX_MARK={x:r.x,y:r.y};
+      var can=kel134CanFulfill(c0.order134);
+      return {id:"warungpesanan134",label:"🧺 Layani "+c0.name,
+        hint:c0.name+" memesan "+kel134OrderText(c0.order134)+" ("+kel134OrderTotal(c0.order134)+" 🪙 + tip) — kesabaran "+Math.max(0,Math.round(c0.left/c0.pat*100))+"%"+(can?"":" · stok kurang: "+kel134MissingText(c0.order134)),
+        fn:function(){ if(can)kel134ServeOrder(0); else openSheet("kavling"); }};
+    }catch(e){}
+    return a;
+  };
+}catch(e){}
+
+/* ---------- Pasar Malam 133: lapak menjual stok etalase yang sama ---------- */
+var W134_PM_N=0;
+try{
+  var _pmToggle134=pm133WarungToggle;
+  pm133WarungToggle=function(){
+    var r=_pmToggle134.apply(null,arguments);
+    try{ if(PM133_WARUNG.open)W134_PM_N=0; }catch(e){}
+    return r;
+  };
+  var _pmSale134=pm133WarungSale;
+  pm133WarungSale=function(force){
+    try{
+      var k=kel134St();
+      var goods=KEL134_GOODS.filter(function(g){ return kel134StockOf(g.id)>0; });
+      var menuAvail=(typeof warung115StockedMenus==="function")&&warung115StockedMenus().length>0;
+      var wantGoods=goods.length&&(!menuAvail||W134_PM_N%2===1);
+      if(wantGoods&&typeof PM133_WARUNG!=="undefined"&&PM133_WARUNG.open){
+        if(!force&&typeof pm133Phase==="function"&&pm133Phase()!=="open")return false;
+        if(!force&&typeof pm133NearField==="function"&&!pm133NearField(4))return false;
+        var w=warung115St(); if(!w||!w.built)return false;
+        var g=goods[Math.floor(Math.random()*goods.length)];
+        if(!kel134DeductStock(g.id,1))return false;
+        var price=kel134Price(g);
+        var tip=Math.round(price*0.15)+((k.rep>=4.5)?3:0);
+        var pay=price+tip;
+        S.coins+=pay; if(S.stats)S.stats.earned=(S.stats.earned||0)+pay;
+        w.served=(w.served||0)+1; w.earned=(w.earned||0)+pay;
+        k.goodsEarned+=pay; kel134RepAdd(0.03);
+        w.xp=(w.xp||0)+12;
+        var leveled=kel134LevelUpCheck(w);
+        PM133_WARUNG.sold++; W134_PM_N++;
+        try{ sfx("coin"); addFloat(S.x,S.y-54,"+"+pay+" 🪙","#ffd94d");
+          toast("🧺 Pengunjung pasar membeli "+g.icon+" "+g.name+" dari etalase lapakmu: +"+pay+" 🪙 (termasuk tip "+tip+"). Sisa stok: "+kel134StockOf(g.id)+"."+(leveled?" 🎉 WARUNG NAIK KE LEVEL "+w.lv+"!":""),4200);
+          warung115SyncPlot(); }catch(e){}
+        kel134AfterChange();
+        return true;
+      }
+    }catch(e){}
+    var r2=_pmSale134.apply(null,arguments);
+    if(r2)W134_PM_N++;
+    return r2;
+  };
+  var _pmHtml134=pm133WarungHtml;
+  pm133WarungHtml=function(){
+    var h=_pmHtml134.apply(null,arguments);
+    try{
+      var k=kel134St();
+      if(k&&k.racks.length){
+        var stocked=KEL134_GOODS.filter(function(g){ return kel134StockOf(g.id)>0; });
+        h+='<p class="mut">🧺 Etalase kelontong ikut dijual di lapak ini (stok yang sama dengan warung kavling): '
+          +(stocked.length?esc(stocked.map(function(g){ return g.icon+" "+g.name+" ×"+kel134StockOf(g.id); }).join(" · ")):"stok etalase kosong")
+          +" · reputasi "+warung115Stars(k.rep)+".</p>";
+      }
+    }catch(e){}
+    return h;
+  };
+}catch(e){}
+
+window.__p134Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST134.length,
+  cats:KEL134_CATS.length===3&&KEL134_GOODS.length===14&&KEL134_GOODS.every(function(g){ return g.cost<g.sell&&!!g.bag; }),
+  racks:Object.keys(KEL134_RACKS).length===3&&["rakBambu134","rakKayu134","etalaseKaca134"].every(function(id){ return !!FURN[id]&&FURN[id].price>0&&!!FURN_FN119[id]; }),
+  state:typeof kel134Ensure==="function"&&typeof kel134Kulakan==="function"&&typeof kel134BagToRack==="function"&&typeof kel134RackToBag==="function"&&typeof kel134ServeOrder==="function"&&typeof kel134RejectOrder==="function",
+  draw:String(drawPlot).indexOf("kel134Draw")>=0,
+  pm:typeof pm133WarungSale==="function",
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 134 — uji offline (gerbang ganda PATCH 52, fbOk mati):
+   migrasi warung lama utuh (rak dasar + stok awal + reputasi 3,
+   level/XP/rating/menu lama tidak berubah); kulakan memotong
+   koin tepat & stok masuk rak; tas→rak dan rak→tas tepat
+   sejumlah (anti-duplikasi) & penolakan berlebih tak mengubah
+   apa pun; kapasitas kategori = jumlah rak; pesanan tuntas
+   membayar+tip+reputasi & stok berkurang tepat, pesanan
+   melebihi stok ditolak, tolak pesanan aman; harga Premium/
+   Murah berpengaruh; simpan rak berisi memindahkan stok atau
+   ditolak jujur; tanpa rak menu 115 tetap jalan; lapak Pasar
+   Malam menjual stok etalase yang sama; regresi 56–133 utuh. */
+window.__patch134TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch134Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevStarted, prevSheet, prevPlot, prevPlotId, prevPmOpen, prevPmSold;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevSheet=curSheet; prevPlot=myPlot; prevPlotId=myPlotId;
+       prevPmOpen=PM133_WARUNG.open; prevPmSold=PM133_WARUNG.sold; }catch(e){}
+  function finish134(){
+    try{ W115Q.length=0; W134_SPAWN_N=0; W134_PM_N=0;
+         S=prevS; fbOk=prevFbOk; started=prevStarted; curSheet=prevSheet; myPlot=prevPlot; myPlotId=prevPlotId;
+         PM133_WARUNG.open=prevPmOpen; PM133_WARUNG.sold=prevPmSold; closeSheet(); }catch(e){}
+    window.__patch134Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 134 (Warung Kelontong+): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    ck("versi-134",PATCH_VER===134);
+    ck("catatan-maks-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST134&&PATCH_NOTES_LATEST134.length>=1&&PATCH_NOTES_LATEST134.length<=2);
+    ck("katalog-3-kategori-14-barang",KEL134_CATS.length===3&&KEL134_GOODS.length===14&&KEL134_GOODS.every(function(g){ return g.cost<g.sell; }));
+    ck("rak-mebel-toko-mebel-fungsional",["rakBambu134","rakKayu134","etalaseKaca134"].every(function(id){ return !!FURN[id]&&FURN[id].price>0&&!!FURN_FN119[id]&&typeof FURN_FN119[id].fn==="function"; }));
+    ck("kapasitas-rak-berbeda",KEL134_RACKS.rakBambu134.cap===12&&KEL134_RACKS.rakKayu134.cap===24&&KEL134_RACKS.etalaseKaca134.cap===48);
+
+    try{ fbOk=false; }catch(e){}
+    started=true;
+    var OX=900, OY=200;
+    S=defaultState(); S.name="Petani Uji134"; S.faction="Shu"; S.coins=100000; S.energy=100; S.level=6; S._loaded=true;
+    S.x=(OX+2)*TS+20; S.y=(OY+11)*TS+14; S.dir="down"; S.inHome=false; S.inDun=false; S.sleeping=false;
+    S.bag={kayu:99,batu:99,padi:10,telur:10,herba:5,beri:5,susu:5};
+    myPlot={ownerId:PID,ownerName:"Petani Uji134",x:OX,y:OY,w:14,h:14,stage:3,updatedAt:nowMs()};
+    myPlotId="uji134plot";
+    try{ plotsNear[myPlotId]=myPlot; }catch(e){}
+    ensureHome(); S.home.owned={};
+
+    /* (A) migrasi warung lama: rak dasar + stok awal + reputasi 3, data lama utuh */
+    S.warung115={built:1700000000000,open:false,lv:2,xp:40,rating:4.2,stock:{nasiayam:2},served:7,earned:500,lost:1};
+    var w=warung115St(), k=kel134St();
+    ck("migrasi-rak-kayu-dasar",k.racks.length===1&&k.racks[0].type==="rakKayu134"&&k.racks[0].cat==="sembako");
+    ck("migrasi-stok-awal-kecil",kel134StockOf("beras")===3&&kel134StockOf("telurW")===3&&kel134TotalStock()===10);
+    ck("migrasi-reputasi-3-bintang",k.rep===3&&k.tier==="normal");
+    ck("migrasi-data-lama-utuh",w.lv===2&&w.xp===40&&w.rating===4.2&&w.stock.nasiayam===2&&w.served===7&&w.earned===500&&w.lost===1);
+    ck("kapasitas-kategori-dari-rak",kel134CatCap("sembako")===24&&kel134CatCap("camilan")===0&&kel134CatCap("jasa")===0);
+    var snap134=JSON.parse(JSON.stringify(snapshot()));
+    ck("kelontong-ikut-save",!!snap134.warung115.kel134&&snap134.warung115.kel134.racks.length===1&&snap134.warung115.kel134.rep===3);
+
+    /* (B) kulakan: koin terpotong tepat, stok masuk rak; kapasitas & koin dijaga */
+    var koinA=S.coins;
+    ck("kulakan-berhasil",kel134Kulakan("garam",5)===true&&kel134StockOf("garam")===5);
+    ck("kulakan-koin-tepat",S.coins===koinA-kel134Good("garam").cost*5);
+    ck("kulakan-tanpa-rak-kategori-ditolak",kel134Kulakan("manisan",5)===false&&S.coins===koinA-kel134Good("garam").cost*5);
+    var koinB=S.coins;
+    ck("kulakan-melebihi-kapasitas-ditolak",kel134Kulakan("beras",20)===false&&S.coins===koinB&&kel134StockOf("beras")===3);
+
+    /* (C) tas<->rak tepat sejumlah (anti-duplikasi) */
+    var padiA=S.bag.padi, berasA=kel134StockOf("beras");
+    ck("tas-ke-rak-berhasil",kel134BagToRack("beras",4)===true);
+    ck("tas-berkurang-tepat",S.bag.padi===padiA-4&&kel134StockOf("beras")===berasA+4);
+    ck("rak-ke-tas-berhasil",kel134RackToBag("beras",3)===true);
+    ck("rak-berkurang-tepat",S.bag.padi===padiA-1&&kel134StockOf("beras")===berasA+1);
+    var padiB=S.bag.padi, berasB=kel134StockOf("beras");
+    ck("tarik-melebihi-stok-ditolak-utuh",kel134RackToBag("beras",999)===false&&S.bag.padi===padiB&&kel134StockOf("beras")===berasB);
+    ck("masuk-melebihi-tas-ditolak-utuh",kel134BagToRack("telurW",999)===false&&(S.bag.telur||0)===10&&kel134StockOf("telurW")===3);
+
+    /* (D) rak kedua dari tas mebel: pasang bebas, kategori, geser, putar */
+    S.home.owned.rakBambu134=1;
+    ck("pasang-rak-bambu-camilan",kel134InstallRack("rakBambu134","camilan")===true&&kel134CatCap("camilan")===12&&!S.home.owned.rakBambu134);
+    var rackBambu=k.racks.filter(function(r){ return r.type==="rakBambu134"; })[0];
+    ck("rak-terpasang-di-kavling",rackBambu.dx!==null&&rackBambu.dx>=0&&rackBambu.dx<14&&rackBambu.dy>=0&&rackBambu.dy<14);
+    ck("kulakan-camilan-sekarang-bisa",kel134Kulakan("manisan",5)===true&&kel134StockOf("manisan")===5);
+    var stokSebelumGeser=kel134TotalStock();
+    var dxA=rackBambu.dx, dyA=rackBambu.dy;
+    var geserOk=kel134MoveRack(rackBambu.uid,1,0)||kel134MoveRack(rackBambu.uid,-1,0)||kel134MoveRack(rackBambu.uid,0,1)||kel134MoveRack(rackBambu.uid,0,-1);
+    ck("geser-rak-stok-tidak-berubah",geserOk===true&&kel134TotalStock()===stokSebelumGeser&&(rackBambu.dx!==dxA||rackBambu.dy!==dyA));
+    ck("ganti-kategori-rak-berisi-ditolak",kel134SetRackCat(rackBambu.uid,"jasa")===false&&rackBambu.cat==="camilan");
+
+    /* (E) pesanan tuntas: bayaran+tip+reputasi, stok berkurang tepat */
+    w.open=true; W115Q.length=0;
+    ck("pesanan-spesifik-datang",kel134SpawnOrder([{id:"beras",qty:2},{id:"manisan",qty:2}])===true&&W115Q.length===1&&!!W115Q[0].order134);
+    var koinC=S.coins, repC=k.rep, berasC=kel134StockOf("beras"), manisanC=kel134StockOf("manisan");
+    var totalC=kel134OrderTotal(W115Q[0].order134);
+    ck("layani-pesanan-berhasil",kel134ServeOrder(0)===true&&W115Q.length===0);
+    ck("pesanan-membayar-plus-tip",S.coins-koinC>totalC);
+    ck("stok-pesanan-berkurang-tepat",kel134StockOf("beras")===berasC-2&&kel134StockOf("manisan")===manisanC-2);
+    ck("reputasi-naik-pesanan-tuntas",k.rep>repC&&k.ordersDone===1);
+
+    /* (F) pesanan melebihi stok ditolak layani; tolak pesanan aman */
+    ck("pesanan-besar-datang",kel134SpawnOrder([{id:"beras",qty:999}])===true&&W115Q.length===1);
+    var koinD=S.coins, repD=k.rep, berasD=kel134StockOf("beras");
+    ck("layani-melebihi-stok-ditolak",kel134ServeOrder(0)===false&&W115Q.length===1&&S.coins===koinD&&kel134StockOf("beras")===berasD);
+    ck("tolak-pesanan-aman",kel134RejectOrder(0)===true&&W115Q.length===0&&k.rep===repD&&S.coins===koinD);
+
+    /* (G) tingkat harga berpengaruh sesuai aturan */
+    var gBeras=kel134Good("beras");
+    kel134SetTier("normal"); var hargaNormal=kel134Price(gBeras), patNormal=kel134PatFactor();
+    kel134SetTier("premium");
+    ck("premium-harga-naik-25",kel134Price(gBeras)===Math.round(gBeras.sell*1.25)&&kel134Price(gBeras)>hargaNormal);
+    ck("premium-kesabaran-turun",kel134PatFactor()<patNormal);
+    kel134SetTier("murah");
+    ck("murah-harga-turun-kesabaran-naik",kel134Price(gBeras)<hargaNormal&&kel134PatFactor()>patNormal);
+    kel134SetTier("normal");
+
+    /* (H) simpan rak berisi: pindah ke rak lain / ditolak jujur */
+    S.home.owned.rakKayu134=1;
+    ck("pasang-rak-kayu-kedua",kel134InstallRack("rakKayu134","sembako")===true&&kel134CatCap("sembako")===48);
+    var rakSembako=k.racks.filter(function(r){ return r.cat==="sembako"; });
+    var stokSembako=kel134CatUsed("sembako");
+    ck("simpan-rak-berisi-stok-pindah",kel134StoreRack(rakSembako[0].uid)===true&&kel134CatUsed("sembako")===stokSembako&&kel134CatCap("sembako")===24&&S.home.owned.rakKayu134===1);
+    var rakTerakhir=k.racks.filter(function(r){ return r.cat==="sembako"; })[0];
+    var stokTerakhir=kel134CatUsed("sembako");
+    ck("simpan-rak-terakhir-berisi-ditolak-jujur",stokTerakhir>0&&kel134StoreRack(rakTerakhir.uid)===false&&kel134CatUsed("sembako")===stokTerakhir);
+
+    /* (I) tanpa rak menu masakan 115 tetap jalan */
+    var racksBak=k.racks; k.racks=[];
+    W115Q.length=0; w.open=true; w.stock={nasiayam:2};
+    ck("tanpa-rak-menu-tetap-jalan",warung115Spawn()===true&&W115Q.length===1&&W115Q[0].menu==="nasiayam");
+    var koinE=S.coins;
+    ck("tanpa-rak-layani-menu-tetap-bayar",warung115Serve(0)===true&&S.coins>koinE);
+    k.racks=racksBak;
+
+    /* (J) Pasar Malam menjual stok etalase yang sama */
+    W115Q.length=0; w.stock={nasiayam:1};
+    PM133_WARUNG.open=false;
+    ck("lapak-pasar-malam-buka",pm133WarungToggle("open")===true&&PM133_WARUNG.open===true);
+    var koinF=S.coins;
+    ck("pasar-malam-jual-menu-dulu",pm133WarungSale(true)===true&&S.coins>koinF&&(w.stock.nasiayam||0)===0);
+    var stokEtalase=kel134TotalStock(), koinG=S.coins;
+    ck("pasar-malam-jual-stok-etalase-sama",pm133WarungSale(true)===true&&S.coins>koinG&&kel134TotalStock()===stokEtalase-1);
+    pm133WarungToggle("open");
+
+    /* (K) panel & gambar dunia */
+    var panelOk=false;
+    try{ openSheet("kavling"); if(typeof window.__sheet124Flush==="function")window.__sheet124Flush(); var B=document.getElementById("sheetBody");
+      panelOk=!!(B&&B.innerHTML.indexOf("Etalase Kelontong")>=0&&B.innerHTML.indexOf("Sembako")>=0&&B.innerHTML.indexOf("Titipan")>=0&&B.innerHTML.indexOf("Minuman")>=0&&B.innerHTML.indexOf("Reputasi Kelontong")>=0);
+    }catch(e){}
+    ck("panel-etalase-tampil",panelOk);
+    var drawErr=null;
+    try{ kel134EnsurePositions(); drawPlot(myPlot,OX*TS-80,OY*TS-80);
+      var recLain=JSON.parse(JSON.stringify(myPlot)); recLain.ownerId="pemain-lain-134";
+      if(!recLain.warung115)recLain.warung115={built:1,open:1,lv:2,rating:4};
+      recLain.warung115.kel134={rep:3,tier:"normal",racks:[{type:"etalaseKaca134",cat:"jasa",dx:2,dy:2,r:0,fill:0.5}]};
+      drawPlot(recLain,OX*TS-80,OY*TS-80);
+    }catch(e){ drawErr=e; }
+    ck("gambar-rak-nol-error",!drawErr);
+
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    ck("regresi-133-pasar-malam",!!window.__p133Proof&&window.__p133Proof.ver===133&&window.__p133Proof.warung===true);
+    ck("regresi-119-mebel-fungsional",!!window.__p119Proof&&window.__p119Proof.ver===119&&window.__p119Proof.allFunctional===true);
+    ck("regresi-115-warung",!!window.__p115Proof&&window.__p115Proof.ver===115&&window.__p115Proof.menu===true);
+    ck("bukti-134-rampung",!!window.__p134Proof&&window.__p134Proof.ver===134&&window.__p134Proof.cats===true&&window.__p134Proof.racks===true&&window.__p134Proof.state===true);
+    return finish134();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false;
+    try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
+    return finish134();
+  }
+};
+</script>
 </body>
 </html>
