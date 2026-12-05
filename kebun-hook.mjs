@@ -637,13 +637,21 @@ async function tarikMancing(kirim, nomor, playerId) {
     return;
   }
   bersihkanSesiMancing(nomor);
-  const ikan = IKAN[acak(0, IKAN.length - 1)];
-  const berat = Math.round((ikan.min + Math.random() * (ikan.max - ikan.min)) * 100) / 100;
-  const nilai = Math.max(5, Math.round(berat * ikan.hargaKg));
-  await setorInbox(playerId, { kind: 'coin', amount: nilai });
+  // v13: tangkapan = IKAN ASLI game (ikan0..ikan4) & masuk TAS sebagai barang
+  // lewat waInbox — bukan lagi ditukar koin otomatis.
+  const FISH_WA = [
+    { id: 'ikan0', nama: 'Ikan Mas Kecil', bobot: 40 },
+    { id: 'ikan1', nama: 'Lele Sungai', bobot: 30 },
+    { id: 'ikan2', nama: 'Ikan Gurame', bobot: 18 },
+    { id: 'ikan3', nama: 'Ikan Pike Yangtze', bobot: 9 },
+    { id: 'ikan4', nama: 'Koi Emas Kekaisaran', bobot: 3 },
+  ];
+  let gulung = Math.random() * 100, ikan = FISH_WA[0];
+  for (const f of FISH_WA) { if (gulung < f.bobot) { ikan = f; break; } gulung -= f.bobot; }
+  await setorInbox(playerId, { kind: 'item', itemId: ikan.id, qty: 1 });
   await kirim(
-    `🎉 *DAPAT!* Kamu menangkap *${ikan.nama}* seberat *${berat} kg*!\n` +
-    `💰 Nilai jualnya *${fmt(nilai)} koin* — sudah disetor, otomatis masuk pas kamu buka game.`
+    `🎉 *DAPAT!* Kamu menangkap *${ikan.nama}*!\n` +
+    `🎒 Ikannya masuk kotak hadiah WA — otomatis masuk *tas* pas kamu buka game. Bisa dijual, dimasak, atau disetor ke empang dari dalam game.`
   );
 }
 
