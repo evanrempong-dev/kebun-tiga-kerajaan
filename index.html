@@ -63725,5 +63725,670 @@ window.__patch130TestRun=function(){
   }
 };
 </script>
+<script>
+/* ============================================================
+   PATCH 131 — RADIO YOUTUBE: MODE AUDIO + PLAYLIST
+   Permintaan pemilik 5 Des 09:27: "ga bisa yah yg lagu youtube
+   itu dibuat tanpa video, jadi cuma audio aja, truss playlist
+   nya juga gada".
+   Akar masalah yang ditemukan:
+   (1) Playlist sebenarnya sudah ada (items/idx/shuffle/repeat di
+       S.g100.ytpl, dinormalkan PATCH 124) TAPI hanya bisa diisi
+       dari hasil pencarian (+ Playlist), tidak ada urut naik/turun,
+       dan lagu berikutnya TIDAK PERNAH otomatis: poller lama
+       mensyaratkan YTD.playing===true padahal tidak ada satu pun
+       kode yang menyalakannya, dan pemutar tidak punya penangan
+       onStateChange. Jadi playlist terasa tidak ada.
+   (2) Mode minimize lama menyembunyikan #ytWrap (display:none)
+       selagi video bunyi — melanggar aturan penyematan YouTube
+       (pemutar tak boleh disembunyikan / dimainkan dari elemen
+       tak terlihat) dan video penuh tetap sebesar panel 324px.
+   Perbaikan:
+   (1) PLAYLIST BENERAN di panel Radio: tempel BANYAK tautan
+       sekaligus (satu per baris / dipisah spasi; baris judul
+       polos dicarikan via API bila kunci siap), antrean tampil
+       dengan putar-ini / naik / turun / hapus, lagu selesai ->
+       berikutnya OTOMATIS (onStateChange + poller cadangan,
+       terjaga anti-dobel), acak (tak mengulang lagu yang sama)
+       & ulangi mati/daftar/satu lagu, sebelumnya/berikutnya.
+       Daftar lama bermigrasi apa adanya; satu-satunya tambahan
+       save = ytPl.showVideo (pilihan mode).
+   (2) MODE AUDIO (bawaan): pemutar diperkecil ke ukuran minimum
+       resmi YouTube 200x200 dan diselipkan di slot dalam panel
+       Radio; pengalih "Tampilkan video" membesarkannya DI DALAM
+       panel (lebar panel, tinggi minimum 200), bukan menutupi
+       dunia. Pemutar tidak pernah disembunyikan selagi bunyi:
+       panel ditutup -> kartu audio ringkas 224px di pojok
+       (tetap terlihat, kontrol dasar ada), panel dibuka ->
+       terpin persis di slotnya. Node iframe TIDAK pernah
+       dipindah-pindah (memindah iframe = memuat ulang video),
+       posisinya saja yang disinkronkan ke slot tiap frame.
+   (3) Judul lagu terisi dari data video (videos.list) untuk
+       tautan tempelan & item playlist berjudul generik, dan dari
+       getVideoData() saat lagu benar-benar jalan. Radio
+       prosedural Lapis 1 & Request Warga tidak disentuh.
+   ============================================================ */
+PATCH_VER=131;
+PATCH_SUBTITLE="Radio YouTube Mode Audio & Playlist";
+PATCH_NOTES_LATEST131=[
+ "🎧 <b>Radio YouTube kini mode audio!</b> Lagu diputar dari pemutar kecil di dalam panel Radio — layar permainan bersih, yang terasa hanya suaranya. Mau menonton? Tekan <b>Tampilkan video</b> dan videonya membesar di dalam panel.",
+ "🎵 <b>Playlist beneran sekarang:</b> tempel banyak link lagu sekaligus di panel Radio, atur urutannya dengan tombol naik/turun, lagu berikutnya <b>otomatis diputar</b> saat lagu selesai, ada mode <b>acak</b> & <b>ulangi</b> (mati/daftar/satu lagu) — semuanya tersimpan di simpananmu."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST131; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST131); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🎧",title:"Radio YouTube — Mode Audio & Playlist (PATCH 131)",where:"Panel 📻 Radio → bagian YouTube — Mode Audio & Playlist.",how:"MODE AUDIO (bawaan): lagu YouTube diputar dari pemutar kecil 200×200 di dalam panel — yang terasa hanya suaranya, dunia tidak tertutup video. Tekan 🎬 Tampilkan video untuk menonton di dalam panel, 🎧 Mode audio untuk kembali. Panel ditutup pun lagu tetap bunyi dari kartu ringkas di pojok layar. PLAYLIST: tempel banyak link sekaligus (satu per baris) lalu + Tambah ke Playlist; tiap lagu bisa diputar langsung, dinaikkan/diturunkan urutannya, atau dihapus. Lagu selesai = berikutnya otomatis; ada ⏮/⏭, 🔀 acak, dan 🔁 ulangi mati/daftar/satu lagu.",req:"Playlist & pilihan mode tersimpan di simpanan karaktermu. Pemutar tidak disembunyikan total — itu aturan YouTube — makanya ukuran minimum resminya dipertahankan."}); }catch(e){}
+try{ var bv131=document.getElementById("bootVer122"); if(bv131&&typeof labelVersi122==="function")bv131.textContent=labelVersi122(); }catch(e){}
+
+var YT_MIN131=200; /* ukuran minimum resmi pemutar tertanam YouTube (200x200) */
+
+/* ---------- state playlist: normalisasi lanjutan di atas PATCH 124 ----------
+   Daftar lama bermigrasi apa adanya (urutan, judul, idx, acak, ulangi);
+   tambahan satu-satunya: showVideo (0=mode audio bawaan, 1=tampilkan video). */
+var _ytPl131=ytPl;
+ytPl=function(){
+  var pl=null;
+  try{ pl=_ytPl131(); }catch(e){ pl=null; }
+  if(!pl||typeof pl!=="object")pl={items:[],idx:-1,shuffle:0,repeat:0};
+  if(!Array.isArray(pl.items))pl.items=[];
+  pl.items=pl.items.filter(function(x){ return x&&typeof x==="object"&&typeof x.id==="string"&&x.id; });
+  pl.items.forEach(function(x){ if(typeof x.title!=="string"||!x.title)x.title="Lagu YouTube"; });
+  if(typeof pl.showVideo!=="number")pl.showVideo=0;
+  pl.showVideo=pl.showVideo?1:0;
+  pl.shuffle=pl.shuffle?1:0;
+  pl.repeat=(pl.repeat===1||pl.repeat===2)?pl.repeat:0; /* 0 mati, 1 satu lagu, 2 daftar */
+  if(typeof pl.idx!=="number"||!isFinite(pl.idx))pl.idx=pl.items.length?0:-1;
+  pl.idx=Math.max(pl.items.length?-0:-1,Math.min(pl.idx,pl.items.length-1));
+  if(pl.items.length&&pl.idx<0)pl.idx=0;
+  return pl;
+};
+ytPl.__yt131=true;
+function ytMode131(){ try{ return ytPl().showVideo?1:0; }catch(e){ return 0; } }
+function ytRepeatLabel131(r){ return r===2?"daftar":(r===1?"satu lagu":"mati"); }
+
+/* ---------- tempel banyak tautan / judul ---------- */
+function ytIds131(text){
+  var out=[], seen={};
+  String(text||"").split(/[\s,;]+/).forEach(function(tok){
+    if(!tok)return;
+    var id=(typeof parseYtId==="function")?parseYtId(tok):null;
+    if(id&&!seen[id]){ seen[id]=1; out.push(id); }
+  });
+  return out;
+}
+function ytTitleLines131(text){
+  /* baris tanpa tautan = judul lagu yang dicarikan via API */
+  return String(text||"").split(/\n+/).map(function(l){ return l.trim(); })
+    .filter(function(l){ return l.length>=2&&!(typeof parseYtId==="function"&&parseYtId(l))&&!/youtube\.com|youtu\.be/.test(l); })
+    .slice(0,10);
+}
+function ytPlAdd131(ids){
+  var pl=ytPl(), added=0;
+  (ids||[]).forEach(function(id){
+    if(!id||pl.items.some(function(x){ return x.id===id; }))return;
+    pl.items.push({id:id,title:"Lagu YouTube"}); added++;
+  });
+  if(added&&pl.idx<0)pl.idx=0;
+  if(added){ try{ queueSave(); }catch(e){} ytTitles131(ids); }
+  return added;
+}
+function ytPlMove131(i,dir){
+  var pl=ytPl(), j=i+dir;
+  if(i<0||j<0||i>=pl.items.length||j>=pl.items.length)return false;
+  var tmp=pl.items[i]; pl.items[i]=pl.items[j]; pl.items[j]=tmp;
+  if(pl.idx===i)pl.idx=j; else if(pl.idx===j)pl.idx=i;
+  try{ queueSave(); }catch(e){}
+  return true;
+}
+function ytPlDel131(i){
+  var pl=ytPl();
+  if(i<0||i>=pl.items.length)return false;
+  pl.items.splice(i,1);
+  if(i<pl.idx)pl.idx--;
+  if(pl.idx>=pl.items.length)pl.idx=pl.items.length-1;
+  try{ queueSave(); }catch(e){}
+  return true;
+}
+
+/* ---------- judul dari data video (jalur API yang sudah terpasang) ---------- */
+function ytTitles131(ids){
+  try{
+    if(typeof YTK==="undefined"||!YTK||YTK.state!=="ready"||!YTK.key)return;
+    var want=(ids||[]).filter(function(id){
+      var pl=ytPl(), it=pl.items.filter(function(x){ return x.id===id; })[0];
+      return !it||it.title==="Lagu YouTube"||it.title==="Video YouTube";
+    }).slice(0,50);
+    if(!want.length)return;
+    fetch("https://www.googleapis.com/youtube/v3/videos?part=snippet&id="+want.join(",")+"&key="+encodeURIComponent(YTK.key))
+      .then(function(r){ return r.json(); })
+      .then(function(data){
+        var pl=ytPl(), changed=false;
+        ((data&&data.items)||[]).forEach(function(it){
+          var t=it&&it.snippet&&it.snippet.title; if(!t||!it.id)return;
+          pl.items.forEach(function(x){ if(x.id===it.id&&(x.title==="Lagu YouTube"||x.title==="Video YouTube")){ x.title=t; changed=true; } });
+          if(typeof YTD!=="undefined"&&YTD&&YTD.id===it.id&&(YTD.title==="Video YouTube"||YTD.title==="Lagu YouTube"||!YTD.title)){
+            YTD.title=t; var te=document.getElementById("ytTitle"); if(te)te.textContent=t;
+          }
+          document.querySelectorAll("[data-yt131title-for]").forEach(function(el){
+            if(el.getAttribute("data-yt131title-for")===it.id)el.textContent=t;
+          });
+        });
+        if(changed){ try{ queueSave(); }catch(e){} }
+      }).catch(function(){});
+  }catch(e){}
+}
+function ytSearchTitle131(q,cb){
+  try{
+    if(typeof YTK==="undefined"||!YTK||YTK.state!=="ready"||!YTK.key)return cb(null);
+    fetch("https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=1&q="+encodeURIComponent(q)+"&key="+encodeURIComponent(YTK.key))
+      .then(function(r){ return r.json(); })
+      .then(function(data){
+        var it=data&&data.items&&data.items[0];
+        if(it&&it.id&&it.id.videoId)cb({id:it.id.videoId,title:(it.snippet&&it.snippet.title)||q});
+        else cb(null);
+      }).catch(function(){ cb(null); });
+  }catch(e){ cb(null); }
+}
+
+/* ---------- mesin antrean: berikutnya / sebelumnya / otomatis ---------- */
+function ytNextIdx131(pl,dir,auto,rand){
+  var n=pl.items.length;
+  if(!n)return {stop:true};
+  var i=(typeof pl.idx==="number"&&pl.idx>=0&&pl.idx<n)?pl.idx:(dir<0?n-1:0);
+  if(auto&&dir>0&&pl.repeat===1)return {idx:i,replay:true}; /* ulangi satu lagu */
+  if(pl.shuffle&&n>1){
+    var j=i, guard=0, r=(typeof rand==="function")?rand:Math.random;
+    while(j===i&&guard++<24)j=Math.floor(r()*n);
+    if(j===i)j=(i+1)%n;
+    return {idx:j};
+  }
+  var k=i+dir;
+  if(k>=n){
+    if(auto&&pl.repeat!==2)return {stop:true}; /* ulangi mati: berhenti di ujung daftar */
+    k=0;
+  }
+  if(k<0)k=n-1;
+  return {idx:k};
+}
+var _ytAutoGuard131=0;
+function ytPlStep131(dir,auto){
+  var pl=ytPl();
+  if(!pl.items.length)return false;
+  if(auto){
+    var now=Date.now();
+    if(now-_ytAutoGuard131<2000)return false; /* event selesai + poller lama tak boleh maju dua kali */
+    _ytAutoGuard131=now;
+  }
+  var nx=ytNextIdx131(pl,dir,auto);
+  if(nx.stop){ try{ YTD.playing=false; }catch(e){} return false; }
+  pl.idx=nx.idx;
+  try{ queueSave(); }catch(e){}
+  ytPlay(pl.items[nx.idx].id,pl.items[nx.idx].title);
+  return true;
+}
+ytPlNext=function(auto){ return ytPlStep131(1,!!auto); };
+ytPlNext.__yt131=true;
+function ytPlPrev131(){ return ytPlStep131(-1,false); }
+
+/* ---------- pemutar: mode audio minimum resmi / video di dalam panel ---------- */
+function ytDockEnhance131(){
+  var d=document.getElementById("ytDock");
+  if(!d||d.__yt131)return d;
+  d.__yt131=true;
+  try{
+    var mn=d.querySelector("[data-yt='min']");
+    if(mn)mn.style.display="none"; /* minimize-penyembunyi lama pensiun */
+    var hd=d.firstElementChild, ctl=document.getElementById("ytCtl");
+    if(hd&&!hd.querySelector("[data-yt131='video']")){
+      var vb=document.createElement("button");
+      vb.className="btn"; vb.setAttribute("data-yt131","video");
+      vb.style.cssText="padding:2px 9px;font-size:11.5px;white-space:nowrap";
+      vb.textContent="🎬 Tampilkan video";
+      var closeB=hd.querySelector("[data-yt='close']");
+      if(closeB)hd.insertBefore(vb,closeB); else hd.appendChild(vb);
+    }
+    if(ctl&&!ctl.querySelector("[data-yt131='prev']")){
+      var pv=document.createElement("button");
+      pv.className="btn ghost"; pv.setAttribute("data-yt131","prev"); pv.textContent="⏮";
+      pv.title="Lagu sebelumnya"; pv.style.cssText="padding:4px 9px";
+      ctl.insertBefore(pv,ctl.firstChild);
+      var nx=document.createElement("button");
+      nx.className="btn ghost"; nx.setAttribute("data-yt131","next"); nx.textContent="⏭";
+      nx.title="Lagu berikutnya"; nx.style.cssText="padding:4px 9px";
+      var skip=d.querySelector("[data-ytplskip]");
+      if(skip)skip.style.display="none"; /* tombol ⏭ lama digantikan yang di baris kontrol */
+      var openB=document.getElementById("ytOpen");
+      if(openB)ctl.insertBefore(nx,openB); else ctl.appendChild(nx);
+    }
+  }catch(e){}
+  return d;
+}
+function ytLabels131(){
+  var pl=null; try{ pl=ytPl(); }catch(e){}
+  var video=ytMode131();
+  document.querySelectorAll("[data-yt131='video']").forEach(function(b){
+    b.textContent=video?"🎧 Mode audio":"🎬 Tampilkan video";
+  });
+  if(pl){
+    document.querySelectorAll("[data-yt131='shuffle']").forEach(function(b){ b.textContent="🔀 Acak: "+(pl.shuffle?"NYALA":"mati"); });
+    document.querySelectorAll("[data-yt131='repeat']").forEach(function(b){ b.textContent="🔁 Ulangi: "+ytRepeatLabel131(pl.repeat); });
+  }
+  var d=document.getElementById("ytDock");
+  if(d){
+    var tg=d.querySelector("#ytCtl [data-yt='toggle']");
+    if(tg)tg.textContent=(typeof YTD!=="undefined"&&YTD&&YTD.playing)?"⏸ Jeda":"▶ Putar";
+  }
+}
+function ytLayout131(){
+  var d=document.getElementById("ytDock");
+  if(!d||typeof YTD==="undefined"||!YTD||!YTD.id||YTD.__closed131)return;
+  ytDockEnhance131();
+  var wrap=document.getElementById("ytWrap"), ctl=document.getElementById("ytCtl");
+  var video=ytMode131();
+  d.style.display="block";
+  d.style.position="fixed";
+  d.style.zIndex="31";
+  d.style.borderRadius="14px";
+  d.style.overflow="hidden";
+  if(wrap){
+    wrap.style.display="block"; /* pemutar TIDAK PERNAH disembunyikan selagi ada lagu */
+    if(video){
+      wrap.style.width="100%"; wrap.style.height=""; wrap.style.aspectRatio="16/9";
+      wrap.style.minHeight=YT_MIN131+"px"; wrap.style.margin="0";
+    }else{
+      wrap.style.width=YT_MIN131+"px"; wrap.style.height=YT_MIN131+"px";
+      wrap.style.aspectRatio=""; wrap.style.minHeight=YT_MIN131+"px"; wrap.style.margin="0 auto";
+    }
+    var fr=wrap.querySelector("iframe");
+    if(fr){ fr.style.width="100%"; fr.style.height="100%"; fr.style.display="block"; fr.style.border="0"; }
+  }
+  if(ctl)ctl.style.display="flex";
+  var slot=document.getElementById("ytSlot131");
+  var sheet=document.getElementById("sheet");
+  var inPanel=!!(slot&&sheet&&sheet.classList.contains("open")&&typeof curSheet!=="undefined"&&curSheet==="radio");
+  if(!inPanel){
+    d.style.left=""; d.style.top=""; d.style.right="8px";
+    d.style.bottom="calc(70px + env(safe-area-inset-bottom))";
+    d.style.width=video?"min(324px,88vw)":"224px";
+    d.__yt131pin="";
+  }
+  ytLabels131();
+}
+/* minimize lama = menyembunyikan video selagi bunyi; kini tak ada lagi */
+ytApplyMin=function(){ try{ YTD.min=false; }catch(e){} ytLayout131(); };
+ytApplyMin.__yt131=true;
+
+/* pin pemutar persis di slot panel tanpa memindah node iframe
+   (memindah iframe memuat ulang video). Panel digeser -> pemutar
+   terpin di tepi kartu panel, tetap terlihat & bisa dikontrol. */
+function ytSync131(){
+  try{
+    var d=document.getElementById("ytDock");
+    var slot=document.getElementById("ytSlot131");
+    var sheet=document.getElementById("sheet");
+    var active=!!(d&&typeof YTD!=="undefined"&&YTD&&YTD.id&&!YTD.__closed131&&d.style.display!=="none");
+    if(slot){
+      var ph=slot.querySelector("[data-yt131ph]");
+      if(ph)ph.style.display=active?"none":"block";
+      if(!active&&slot.style.height)slot.style.height="";
+    }
+    if(active&&slot&&sheet&&sheet.classList.contains("open")&&typeof curSheet!=="undefined"&&curSheet==="radio"){
+      var r=slot.getBoundingClientRect();
+      var card=sheet.querySelector(".sheetCard");
+      var cr=card?card.getBoundingClientRect():{top:0,bottom:window.innerHeight};
+      var dh=d.offsetHeight||300;
+      var top=Math.max(cr.top+6,Math.min(r.top,Math.max(cr.top+6,cr.bottom-dh-6)));
+      var key=Math.round(r.left)+":"+Math.round(top)+":"+Math.round(r.width)+":"+dh;
+      if(d.__yt131pin!==key){
+        d.__yt131pin=key;
+        d.style.left=r.left+"px"; d.style.top=top+"px";
+        d.style.right=""; d.style.bottom=""; d.style.width=r.width+"px";
+        if(slot.style.height!==dh+"px")slot.style.height=dh+"px";
+      }
+    }else if(active&&d.__yt131pin){
+      ytLayout131();
+    }
+  }catch(e){}
+  if(typeof requestAnimationFrame==="function")requestAnimationFrame(ytSync131);
+}
+if(typeof requestAnimationFrame==="function")requestAnimationFrame(ytSync131);
+
+/* ---------- putar: tandai bunyi, pasang penangan selesai, isi judul ---------- */
+var _ytPlay131=ytPlay;
+ytPlay=function(id,title){
+  _ytPlay131(id,title);
+  try{
+    YTD.playing=true; YTD.min=false; YTD.__closed131=false;
+    ytDockEnhance131(); ytLayout131();
+    if(!title||title==="Video YouTube"||title==="Lagu YouTube")ytTitles131([id]);
+  }catch(e){}
+};
+ytPlay.__yt131=true;
+
+setInterval(function(){
+  try{
+    if(typeof YTD==="undefined"||!YTD||!YTD.id||YTD.__closed131)return;
+    var p=YTD.player;
+    if(p&&typeof p.addEventListener==="function"&&!p.__yt131){
+      p.__yt131=true;
+      p.addEventListener("onStateChange",function(e){
+        var st=e&&e.data;
+        if(st===0){ YTD.playing=false; ytPlNext(true); }
+        else if(st===1){
+          YTD.playing=true;
+          try{
+            var vd=p.getVideoData&&p.getVideoData();
+            if(vd&&vd.title&&(YTD.title==="Video YouTube"||YTD.title==="Lagu YouTube"||!YTD.title)){
+              YTD.title=vd.title;
+              var te=document.getElementById("ytTitle"); if(te)te.textContent=vd.title;
+              var pl=ytPl(), ch=false;
+              pl.items.forEach(function(x){ if(x.id===YTD.id&&(x.title==="Lagu YouTube"||x.title==="Video YouTube")){ x.title=vd.title; ch=true; } });
+              if(ch){ try{ queueSave(); }catch(e2){} }
+            }
+          }catch(e3){}
+          ytLabels131();
+        }
+        else if(st===2){ YTD.playing=false; ytLabels131(); }
+      });
+    }
+    if(p&&typeof p.getPlayerState==="function"){
+      var gs=p.getPlayerState();
+      if(gs===1)YTD.playing=true;
+      else if(gs===2)YTD.playing=false;
+      else if(gs===0&&YTD.playing){ YTD.playing=false; ytPlNext(true); }
+    }
+    ytLayout131();
+  }catch(e){}
+},700);
+
+/* ---------- blok panel Radio: slot pemutar + kontrol + antrean ---------- */
+function ytBlock131(){
+  var pl=ytPl(), video=ytMode131(), rows="";
+  pl.items.forEach(function(it,i){
+    var cur=(i===pl.idx);
+    rows+="<div class='row'"+(cur?" style='border-color:#2e7d6b;background:linear-gradient(180deg,#eef7ea,#e2f0da)'":"")+">"
+      +"<div class='grow'><div class='t' style='font-size:13px'>"+(cur?"▶ ":"♪ ")
+      +"<span data-yt131title-for='"+esc(it.id)+"'>"+esc(it.title)+"</span></div>"
+      +"<div class='d'>Playlist #"+(i+1)+(cur?" · sedang dipilih":"")+"</div></div>"
+      +"<button class='btn ghost' data-yt131='play:"+i+"' title='Putar lagu ini' style='padding:4px 9px'>▶</button>"
+      +"<button class='btn ghost' data-yt131='up:"+i+"' title='Naikkan urutan' style='padding:4px 8px'>↑</button>"
+      +"<button class='btn ghost' data-yt131='down:"+i+"' title='Turunkan urutan' style='padding:4px 8px'>↓</button>"
+      +"<button class='btn ghost' data-yt131='del:"+i+"' title='Hapus dari playlist' style='padding:4px 8px'>✖</button></div>";
+  });
+  if(!pl.items.length)rows="<p class='mut'>Playlist masih kosong — tempel link lagu di bawah, atau tekan <b>+ Playlist</b> di hasil pencarian.</p>";
+  return "<h3 style='margin:14px 0 4px'>🎧 YouTube — Mode Audio &amp; Playlist ("+pl.items.length+" lagu)</h3>"
+    +"<div id='ytSlot131'><div data-yt131ph='1' class='mut' style='border:1.5px dashed var(--line);border-radius:12px;padding:12px;text-align:center'>🎧 Belum ada lagu diputar — putar dari playlist, tempel link, atau cari judul di bawah. Lagu bunyi sebagai <b>audio</b> dari pemutar kecil di sini.</div></div>"
+    +"<div style='display:flex;gap:6px;flex-wrap:wrap;margin-top:8px'>"
+    +"<button class='btn ghost' data-yt131='prev'>⏮ Sebelumnya</button>"
+    +"<button class='btn jade' data-yt131='toggle'>⏯ Putar/Jeda</button>"
+    +"<button class='btn ghost' data-yt131='next'>⏭ Berikutnya</button>"
+    +"<button class='btn' data-yt131='video'>"+(video?"🎧 Mode audio":"🎬 Tampilkan video")+"</button>"
+    +"<button class='btn ghost' data-yt131='shuffle'>🔀 Acak: "+(pl.shuffle?"NYALA":"mati")+"</button>"
+    +"<button class='btn ghost' data-yt131='repeat'>🔁 Ulangi: "+ytRepeatLabel131(pl.repeat)+"</button></div>"
+    +"<p class='mut'>Mode audio: pemutar sekecil ukuran minimum resmi YouTube, diselipkan di panel ini — layar permainan bersih, yang terasa hanya suaranya. Lagu selesai, berikutnya otomatis diputar.</p>"
+    +"<textarea id='ytPlBulk131' rows='3' placeholder='Tempel banyak link lagu sekaligus — satu per baris (atau judul lagu per baris)…' style='width:100%;padding:9px;border:1.5px solid var(--line);border-radius:10px;margin-bottom:6px'></textarea>"
+    +"<button class='btn jade' data-yt131='bulkadd' style='width:100%'>＋ Tambah ke Playlist</button>"
+    +"<div>"+rows+"</div>";
+}
+var _radioHtml131=radioSheetHtml;
+radioSheetHtml=function(){
+  var h=_radioHtml131();
+  try{
+    var cut=h.indexOf("<h3>🎵 Playlist YouTube-ku");
+    if(cut>=0)h=h.slice(0,cut); /* seksi playlist lama digantikan blok 131 */
+    var block=ytBlock131();
+    var anchor=h.indexOf("🎬 YouTube — Tempel Link");
+    if(anchor>=0){
+      var h3=h.lastIndexOf("<h3",anchor);
+      h=h.slice(0,h3)+block+h.slice(h3);
+    }else h+=block;
+  }catch(e){}
+  return h;
+};
+radioSheetHtml.__yt131=true;
+
+function ytRerender131(){
+  try{
+    if(typeof curSheet==="undefined"||curSheet!=="radio")return;
+    var ta=document.getElementById("ytPlBulk131");
+    var val=ta?ta.value:"";
+    var card=document.querySelector("#sheet .sheetCard");
+    var st=card?card.scrollTop:0;
+    radioRender();
+    var ta2=document.getElementById("ytPlBulk131");
+    if(ta2&&val)ta2.value=val;
+    if(card)card.scrollTop=st;
+    ytLayout131();
+  }catch(e){}
+}
+var _radioOpen131=radioOpen;
+radioOpen=function(){ _radioOpen131(); try{ ytLayout131(); }catch(e){} };
+radioOpen.__yt131=true;
+var _openSheet131=openSheet;
+openSheet=function(kind){ var r=_openSheet131(kind); try{ ytLayout131(); }catch(e){} return r; };
+openSheet.__yt131=true;
+
+/* ---------- klik kontrol 131 ---------- */
+document.addEventListener("click",function(e){
+  try{
+    var t=e.target&&e.target.closest?e.target.closest("[data-yt131],[data-yt='close']"):null;
+    if(!t)return;
+    if(t.getAttribute("data-yt")==="close"&&!t.hasAttribute("data-yt131")){
+      try{ YTD.__closed131=true; YTD.playing=false; }catch(e2){}
+      setTimeout(function(){ try{ ytLayout131(); }catch(e3){} },30);
+      return;
+    }
+    var act=t.getAttribute("data-yt131")||"";
+    e.stopPropagation();
+    var pl=ytPl();
+    if(act==="prev"){ if(!ytPlPrev131())toast("🎵 Playlist kosong — tambahkan lagu dulu ya."); return; }
+    if(act==="next"){ if(!ytPlNext(false))toast("🎵 Playlist kosong — tambahkan lagu dulu ya."); return; }
+    if(act==="toggle"){
+      if(typeof YTD!=="undefined"&&YTD&&YTD.id&&!YTD.__closed131){ ytToggle(); setTimeout(ytLabels131,350); }
+      else if(pl.items.length){ var i=(pl.idx>=0&&pl.idx<pl.items.length)?pl.idx:0; pl.idx=i; ytPlay(pl.items[i].id,pl.items[i].title); }
+      else toast("🎵 Playlist kosong — tambahkan lagu dulu ya.");
+      return;
+    }
+    if(act==="video"){
+      pl.showVideo=pl.showVideo?0:1;
+      try{ queueSave(); }catch(e4){}
+      ytLayout131(); ytLabels131();
+      toast(pl.showVideo?"🎬 Video ditampilkan di dalam panel.":"🎧 Mode audio — pemutar kecil, yang terasa hanya suaranya.");
+      return;
+    }
+    if(act==="shuffle"){
+      pl.shuffle=pl.shuffle?0:1;
+      try{ queueSave(); }catch(e5){}
+      ytLabels131(); toast("🔀 Mode acak playlist: "+(pl.shuffle?"NYALA":"mati")); return;
+    }
+    if(act==="repeat"){
+      pl.repeat=(pl.repeat===0)?2:((pl.repeat===2)?1:0); /* mati -> daftar -> satu lagu */
+      try{ queueSave(); }catch(e6){}
+      ytLabels131(); toast("🔁 Ulangi playlist: "+ytRepeatLabel131(pl.repeat)); return;
+    }
+    if(act==="bulkadd"){
+      var ta=document.getElementById("ytPlBulk131");
+      var text=ta?ta.value:"";
+      var ids=ytIds131(text), titles=ytTitleLines131(text);
+      var added=ytPlAdd131(ids);
+      if(ta)ta.value="";
+      ytRerender131();
+      if(titles.length){
+        if(typeof YTK!=="undefined"&&YTK&&YTK.state==="ready"&&YTK.key){
+          var pending=titles.length, found=0;
+          titles.forEach(function(q){
+            ytSearchTitle131(q,function(hit){
+              if(hit){
+                var p2=ytPl();
+                if(!p2.items.some(function(x){ return x.id===hit.id; })){
+                  p2.items.push({id:hit.id,title:hit.title});
+                  if(p2.idx<0)p2.idx=0;
+                  found++; try{ queueSave(); }catch(e7){}
+                }
+              }
+              if(--pending===0){
+                ytRerender131();
+                toast("🎵 Playlist: "+(added+found)+" lagu ditambahkan"+(titles.length-found>0?" · "+(titles.length-found)+" judul tidak ketemu":"")+".");
+              }
+            });
+          });
+          if(added)toast("🎵 "+added+" link masuk playlist, judul lagu sedang dicarikan…");
+        }else{
+          toast(added?("🎵 "+added+" lagu masuk playlist. Judul polos butuh pencarian YouTube aktif — tempel link-nya saja ya.")
+                     :"🤔 Tidak ada link YouTube yang dikenali — tempel link video yang benar ya.");
+        }
+      }else{
+        toast(added?("🎵 "+added+" lagu ditambahkan ke playlist ("+pl.items.length+" total).")
+                   :"🤔 Tidak ada link baru — mungkin sudah ada di playlist, atau link-nya tidak dikenali.");
+      }
+      return;
+    }
+    var m=act.match(/^(play|up|down|del):(\d+)$/);
+    if(m){
+      var idx=parseInt(m[2],10);
+      if(m[1]==="play"){ if(pl.items[idx]){ pl.idx=idx; try{ queueSave(); }catch(e8){} ytPlay(pl.items[idx].id,pl.items[idx].title); ytRerender131(); } return; }
+      if(m[1]==="up"){ if(ytPlMove131(idx,-1))ytRerender131(); return; }
+      if(m[1]==="down"){ if(ytPlMove131(idx,1))ytRerender131(); return; }
+      if(m[1]==="del"){ if(ytPlDel131(idx))ytRerender131(); return; }
+    }
+  }catch(e9){}
+},true);
+
+/* Bukti di dalam build: PATCH 131 terpasang & mesin antrean berperilaku. */
+window.__p131Proof=(function(){
+  var ids=ytIds131("https://www.youtube.com/watch?v=dQw4w9WgXcQ https://youtu.be/abc123XYZ-_ https://www.youtube.com/shorts/dQw4w9WgXcQ sampah");
+  var base={items:[{id:"a",title:"A"},{id:"b",title:"B"},{id:"c",title:"C"}],idx:2,shuffle:0,repeat:0};
+  var stopEnd=ytNextIdx131(base,1,true).stop===true;
+  var wrapList=ytNextIdx131({items:base.items,idx:2,shuffle:0,repeat:2},1,true).idx===0;
+  var replayOne=ytNextIdx131({items:base.items,idx:1,shuffle:0,repeat:1},1,true).replay===true;
+  var shuf=ytNextIdx131({items:base.items,idx:0,shuffle:1,repeat:0},1,true,function(){ return 0; }).idx!==0;
+  var block="";
+  try{ block=ytBlock131(); }catch(e){}
+  return {
+    ver:PATCH_VER,
+    notes:PATCH_NOTES_LATEST131.length,
+    parse:ids.length===2&&ids[0]==="dQw4w9WgXcQ",
+    queue:stopEnd&&wrapList&&replayOne&&shuf,
+    audioMin:YT_MIN131===200&&typeof ytLayout131==="function",
+    block:block.indexOf("ytSlot131")>0&&block.indexOf("ytPlBulk131")>0&&block.indexOf("data-yt131='video'")>0,
+    wraps:ytPlay.__yt131===true&&ytPlNext.__yt131===true&&radioSheetHtml.__yt131===true&&ytApplyMin.__yt131===true,
+    ts:Date.now()
+  };
+})();
+</script>
+<script>
+"use strict";
+/* PATCH 131 — uji offline: migrasi playlist lama utuh, tempel banyak
+   link, tambah/hapus/urut, lagu selesai -> berikutnya otomatis,
+   acak/ulang benar, mode audio mempertahankan ukuran minimum
+   pemutar & pengalih video bekerja, regresi 56–130 utuh.
+   Gerbang ganda PATCH 52; fbOk dipaksa mati; ytPlay diganti perekam
+   selama uji antrean agar tak ada jaringan/API yang tersentuh. */
+window.__patch131TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch131Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevStarted, prevYtPlay, prevYtdId, prevYtdTitle, prevPlaying, prevClosed;
+  try{
+    prevS=S; prevFbOk=fbOk; prevStarted=started; prevYtPlay=ytPlay;
+    prevYtdId=YTD.id; prevYtdTitle=YTD.title; prevPlaying=YTD.playing; prevClosed=YTD.__closed131;
+  }catch(e){}
+  function finish131(){
+    try{
+      ytPlay=prevYtPlay; S=prevS; fbOk=prevFbOk; started=prevStarted;
+      YTD.id=prevYtdId; YTD.title=prevYtdTitle; YTD.playing=prevPlaying; YTD.__closed131=prevClosed;
+      var d=document.getElementById("ytDock"); if(d&&!prevYtdId)d.style.display="none";
+      closeSheet();
+    }catch(e){}
+    window.__patch131Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 131 (Radio Audio & Playlist): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    ck("versi-131",PATCH_VER===131);
+    ck("catatan-maks-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST131&&PATCH_NOTES_LATEST131.length>=1&&PATCH_NOTES_LATEST131.length<=2);
+    ck("label-versi-2-patch-131",typeof labelVersi122==="function"&&labelVersi122()==="Versi 2 · Patch 131");
+    try{ fbOk=false; }catch(e){}
+    S=defaultState(); S.name="Penguji Radio131"; S.faction="Shu"; S.coins=9000; S.bag={}; S.energy=100; S._loaded=true;
+    started=false; /* queueSave tak menyentuh server selama uji */
+
+    /* (A) migrasi save lama: daftar, urutan, judul, idx, acak, ulangi utuh */
+    S.g100={ytpl:{items:[{id:"laguA000001",title:"Lagu Lama A"},{id:"laguB000002",title:"Lagu Lama B"}],idx:1,shuffle:1,repeat:2}};
+    var pl=ytPl();
+    ck("migrasi-daftar-lama-utuh",pl.items.length===2&&pl.items[0].title==="Lagu Lama A"&&pl.items[1].id==="laguB000002"&&pl.idx===1&&pl.shuffle===1&&pl.repeat===2);
+    ck("migrasi-mode-audio-bawaan",pl.showVideo===0&&ytMode131()===0);
+    S.g100={ytpl:{items:{0:{id:"objA0000001",title:"Obj A"},1:{id:"objB0000002",title:"Obj B"}},idx:0}};
+    ck("migrasi-bentuk-objek-rtdb",ytPl().items.length===2&&ytPl().items[1].id==="objB0000002");
+
+    /* (B) tempel banyak link + tambah/hapus/urut */
+    S.g100={ytpl:{items:[],idx:-1,shuffle:0,repeat:0}};
+    var ids=ytIds131("https://www.youtube.com/watch?v=dQw4w9WgXcQ\nhttps://youtu.be/abc123XYZ-_\nhttps://www.youtube.com/shorts/dQw4w9WgXcQ\nbukan link");
+    ck("tempel-banyak-link-parse",ids.length===2&&ids[0]==="dQw4w9WgXcQ"&&ids[1]==="abc123XYZ-_");
+    ck("tambah-ke-playlist",ytPlAdd131(ids)===2&&ytPl().items.length===2&&ytPl().idx===0);
+    ck("tambah-dobel-ditolak",ytPlAdd131(ids)===0&&ytPl().items.length===2);
+    ytPlAdd131(["laguC000003"]);
+    ck("urut-turun",ytPlMove131(0,1)===true&&ytPl().items[0].id==="abc123XYZ-_"&&ytPl().idx===1);
+    ck("urut-naik",ytPlMove131(1,-1)===true&&ytPl().items[0].id==="dQw4w9WgXcQ"&&ytPl().idx===0);
+    ck("urut-tepi-ditolak",ytPlMove131(0,-1)===false&&ytPlMove131(2,1)===false);
+    ck("hapus-lagu",ytPlDel131(2)===true&&ytPl().items.length===2);
+
+    /* (C) lagu selesai -> berikutnya otomatis; acak/ulang benar */
+    var played=[];
+    ytPlay=function(id,title){ played.push(id); };
+    S.g100={ytpl:{items:[{id:"satu0000001",title:"Satu"},{id:"dua00000002",title:"Dua"},{id:"tiga0000003",title:"Tiga"}],idx:0,shuffle:0,repeat:0}};
+    _ytAutoGuard131=0;
+    ck("selesai-otomatis-berikutnya",ytPlNext(true)===true&&played[played.length-1]==="dua00000002"&&ytPl().idx===1);
+    ck("selesai-anti-dobel",ytPlNext(true)===false&&ytPl().idx===1);
+    _ytAutoGuard131=0; ytPlNext(true);
+    _ytAutoGuard131=0;
+    ck("ulang-mati-berhenti-di-ujung",ytPlNext(true)===false&&ytPl().idx===2);
+    ytPl().repeat=2; _ytAutoGuard131=0;
+    ck("ulang-daftar-melingkar",ytPlNext(true)===true&&ytPl().idx===0&&played[played.length-1]==="satu0000001");
+    ytPl().repeat=1; ytPl().idx=1; _ytAutoGuard131=0;
+    ck("ulang-satu-lagu",ytPlNext(true)===true&&ytPl().idx===1&&played[played.length-1]==="dua00000002");
+    ck("manual-berikutnya-lewati-ulang-satu",ytPlNext(false)===true&&ytPl().idx===2);
+    ck("manual-sebelumnya",ytPlPrev131()===true&&ytPl().idx===1);
+    ytPl().shuffle=1; ytPl().repeat=0; ytPl().idx=0;
+    var prevRand=Math.random; Math.random=function(){ return 0; };
+    _ytAutoGuard131=0;
+    var shufOk=ytPlNext(true)===true&&ytPl().idx!==0;
+    Math.random=prevRand;
+    ck("acak-tak-mengulang-yang-sama",shufOk);
+    ytPlay=prevYtPlay;
+
+    /* (D) mode audio: ukuran minimum resmi & pengalih video */
+    S.g100={ytpl:{items:[{id:"satu0000001",title:"Satu"}],idx:0,shuffle:0,repeat:0,showVideo:0}};
+    var dock=ytDockEl();
+    YTD.id="satu0000001"; YTD.title="Satu"; YTD.__closed131=false;
+    ytLayout131();
+    var wrap=document.getElementById("ytWrap");
+    ck("mode-audio-ukuran-minimum",!!wrap&&wrap.style.width==="200px"&&wrap.style.height==="200px"&&wrap.style.display==="block"&&dock.style.display==="block");
+    ytPl().showVideo=1; ytLayout131();
+    ck("pengalih-video-membesar-di-panel",wrap.style.width==="100%"&&wrap.style.minHeight==="200px"&&wrap.style.display==="block");
+    ytPl().showVideo=0; ytLayout131();
+    ck("kembali-mode-audio",wrap.style.width==="200px"&&wrap.style.height==="200px");
+    var block=ytBlock131();
+    ck("blok-panel-lengkap",block.indexOf("ytSlot131")>0&&block.indexOf("ytPlBulk131")>0&&block.indexOf("Tampilkan video")>0&&block.indexOf("data-yt131='up:0'")>0&&block.indexOf("data-yt131='del:0'")>0);
+
+    /* (E) regresi */
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    ck("regresi-130-luwes",!!window.__p130Proof&&window.__p130Proof.ver===130&&window.__p130Proof.spring===true&&window.__p130Proof.camera===true);
+    ck("regresi-129-bangunan",!!window.__p129Proof&&window.__p129Proof.ver===129&&window.__p129Proof.audit===true);
+    ck("regresi-128-laut",!!window.__p128Proof&&window.__p128Proof.ver===128&&window.__p128Proof.world===true);
+    ck("regresi-127-mebel",!!window.__p127Proof&&window.__p127Proof.ver===127&&window.__p127Proof.gate===true);
+    ck("regresi-126-bisnis",!!window.__p126Proof&&window.__p126Proof.ver===126&&window.__p126Proof.catalog===true);
+    ck("regresi-125-acara",!!window.__p125Proof&&window.__p125Proof.ver===125&&window.__p125Proof.banner===true);
+    ck("regresi-124-lag",!!window.__p124Proof&&window.__p124Proof.ver===124&&window.__p124Proof.frame===true);
+    ck("bukti-131-rampung",!!window.__p131Proof&&window.__p131Proof.ver===131&&window.__p131Proof.parse===true&&window.__p131Proof.queue===true&&window.__p131Proof.audioMin===true&&window.__p131Proof.block===true&&window.__p131Proof.wraps===true);
+    return finish131();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false;
+    try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
+    return finish131();
+  }
+};
+</script>
 </body>
 </html>
