@@ -68046,5 +68046,943 @@ window.__patch135TestRun=function(){
   }
 };
 </script>
+<script>
+"use strict";
+/* ================= PATCH 136 — PERANG SERIKAT TERJADWAL =================
+   Terinspirasi Clash of Clans & Lords Mobile (daftar inspirasi resmi
+   pemilik 5 Des): perang antar SERIKAT yang sudah ada, terjadwal &
+   sportif — BUKAN perang bebas.
+   (1) JADWAL TETAP dari epoch jam game bersama (GAME_ANCHOR, 4x waktu
+       nyata — sama untuk semua pemain): tiap pekan game 7 hari
+       (= 42 jam nyata) — Hari 1-3 PENDAFTARAN (ketua mendaftarkan
+       serikatnya), Hari 4 PERSIAPAN (pasangan lawan diumumkan),
+       Hari 5-6 PERANG, Hari 7 PENGUMUMAN HASIL. Di luar jendela
+       perang tidak ada serangan apa pun.
+   (2) MEKANIK: serikat terdaftar dipasangkan deterministik (poin
+       serikat tertinggi vs berikutnya, dst; ganjil = lolos bye).
+       Anggota menyerang PANJI/BENTENG lawan di ARENA khusus panel
+       Serikat — bukan kavling/desa pemain; tidak ada jalur merusak
+       harta pemain. Benteng punya HP bersama (dari jumlah anggota
+       saat pendaftaran), serangan memakai atkDmg() & energi yang
+       sudah ada (10 energi/aksi), jatah 6 aksi per anggota per
+       perang (serang benteng ATAU duel penjaga panji). Poin =
+       kerusakan benteng (dibatasi HP maks lawan) + 60 per duel
+       menang.
+   (3) HASIL & HADIAH: menang = koin ke KAS SERIKAT + panji
+       kemenangan (terpajang di panel serikat & mebel Panji
+       Kemenangan untuk peserta) + gelar; peserta kedua pihak dapat
+       hadiah partisipasi, yang kalah tetap dapat hadiah kecil.
+       Tanpa hukuman, tanpa harta hilang. Klaim sekali saja per
+       pemain (penanda lokal di save + node klaim server) dan kas
+       sekali per serikat oleh ketua.
+   Data perang di node RTDB guildWar136/{pekan}/{regs,hits,claimed,
+   claimedP,announced} pola node sosial yang sudah ada; serangan
+   dicatat append-only per aksi (kunci pid_indeks, indeks 0-5)
+   sehingga jatah & HP diturunkan dari catatan — HP tidak pernah
+   negatif dan serangan di luar jatah/fase tidak terhitung.
+   Hasil diumumkan di papan pengumuman perang (panel Serikat) &
+   chat serikat (node chatGuild/{gid}, baru) + baris sistem chat
+   global, sekali saja per pertandingan (transaksi announced). */
+PATCH_VER=136;
+PATCH_SUBTITLE="Perang Serikat Terjadwal — rebut panji tiap pekan, sportif tanpa merusak harta";
+var PATCH_NOTES_LATEST136=[
+ "⚔️ <b>Perang Serikat Terjadwal tiba!</b> Tiap pekan game: <b>Hari 1–3 pendaftaran</b> (ketua mendaftarkan serikatnya di panel 🌾 Serikat), <b>Hari 4 persiapan</b> (lawan diumumkan), <b>Hari 5–6 perang</b>, <b>Hari 7 pengumuman hasil</b>. Saat perang, tiap anggota punya <b>6 jatah aksi</b> (10 ⚡ energi) untuk menyerang <b>benteng/panji lawan di arena khusus</b> atau <b>duel penjaga panji</b> — poin dari kerusakan benteng + kemenangan duel.",
+ "🏆 Serikat menang dapat <b>koin ke kas serikat + panji kemenangan</b> terpajang dan gelar juara; peserta kedua pihak tetap dapat hadiah partisipasi. <b>Tidak ada perusakan kavling atau harta pemain, tidak ada hukuman</b> — murni adu sportif antar serikat. Hasil diumumkan di papan perang & chat serikat baru di panel Serikat."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST136; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST136); }catch(e){}
+try{ SYS_GUIDE.push({icon:"⚔️",title:"Perang Serikat Terjadwal (PATCH 136)",where:"Panel 🌾 Serikat Tani → seksi ⚔️ Perang Serikat Terjadwal (jadwal, arena & papan hasil) + 💬 Chat Serikat di bawahnya.",how:"JADWAL tiap pekan game (7 hari game = 42 jam nyata, sama untuk semua): Hari 1–3 PENDAFTARAN — hanya KETUA yang mendaftarkan serikatnya (bisa dibatalkan selama fase daftar); Hari 4 PERSIAPAN — pasangan lawan diumumkan (poin serikat berdekatan dipasangkan; jumlah ganjil = satu serikat lolos bye); Hari 5–6 PERANG; Hari 7 PENGUMUMAN HASIL & klaim hadiah (klaim peserta juga masih bisa di fase daftar pekan berikutnya). ARENA: serangan hanya ke BENTENG/PANJI lawan di arena panel — kavling, rumah & harta pemain tidak pernah bisa dirusak. Tiap anggota yang terdaftar saat pendaftaran punya 6 JATAH AKSI per perang, tiap aksi 10 ⚡ energi: SERANG BENTENG memakai serangan senjatamu (atkDmg), atau DUEL PENJAGA PANJI lawan (menang = +60 poin & benteng lawan ikut retak; kalah/mundur tetap memakai jatah). HP benteng bersama = 600 + 250 per anggota terdaftar. POIN = kerusakan benteng lawan (maks HP-nya) + 60 per duel menang; poin tertinggi menang, sama = seri. HADIAH: menang = 1.000 🪙 ke KAS SERIKAT (diklaim ketua) + panji kemenangan terpajang di panel + peserta 300 🪙, gelar 🏆 Juara Perang Serikat & mebel Panji Kemenangan untuk dipajang di rumah; seri = kas 400 & peserta 200; kalah = peserta tetap 120; bye = kas 400 & anggota 150. Semua klaim SEKALI saja. Hasil diumumkan di papan perang, chat serikat & chat global. Di luar fase perang tidak ada serangan.",req:"Anggota serikat (buat/gabung di panel Serikat). Pendaftaran oleh ketua. Senjata & energi membantu, tapi semua anggota bisa ikut.",goto:"serikat"}); }catch(e){}
+try{ var bv136=document.getElementById("bootVer122"); if(bv136&&typeof labelVersi122==="function")bv136.textContent=labelVersi122(); }catch(e){}
+try{
+  if(typeof RTDB_RULES==="string"&&RTDB_RULES.indexOf('"guildWar136"')<0)
+    RTDB_RULES=RTDB_RULES.replace('    "dmSeen":','    "guilds": { ".read": true, "$gid": { ".write": true } },\n    "guildWar136": { ".read": true, "$pekan": { ".write": true } },\n    "chatGuild": { ".read": true, "$gid": { ".write": true } },\n    "dmSeen":');
+}catch(e){}
+
+/* ---------- konstanta & jadwal murni dari epoch jam game ---------- */
+var PERANG136={jatah:6,energi:10,duelPts:60,dmgCap:400,duelDmg:30,
+  kasMenang:1000,kasSeri:400,kasBye:400,
+  hadiahMenang:300,hadiahSeri:200,hadiahKalah:120,hadiahBye:150};
+var PERANG136_FASE={daftar:"📝 Pendaftaran",persiapan:"🛡️ Persiapan",perang:"⚔️ Perang Berlangsung",hasil:"🏆 Pengumuman Hasil"};
+function perang136PhaseAt(ms){
+  var day=Math.floor(((ms-GAME_ANCHOR)*4)/86400000);
+  var cycle=Math.floor(day/7), dow=((day%7)+7)%7;
+  var phase=dow<=2?"daftar":(dow===3?"persiapan":(dow<=5?"perang":"hasil"));
+  return {cycle:cycle,day:day,dow:dow,phase:phase};
+}
+function perang136PhaseEndsAt(ms){
+  var p=perang136PhaseAt(ms);
+  var endDow=p.phase==="daftar"?3:(p.phase==="persiapan"?4:(p.phase==="perang"?6:7));
+  return GAME_ANCHOR+((p.cycle*7+endDow)*86400000)/4;
+}
+function perang136MaxHp(memberCount){ return 600+250*Math.max(1,memberCount||1); }
+function perang136Guardian(oppMembers){
+  var n=Math.max(1,oppMembers||1);
+  return {name:"🛡️ Penjaga Panji",hp:50+15*n,dmg:6+n};
+}
+/* pasangan deterministik: urut poin desc lalu gid, pasangkan berurutan */
+function perang136Pairing(regs){
+  var gids=Object.keys(regs||{}).filter(function(g){ return regs[g]&&typeof regs[g]==="object"; });
+  gids.sort(function(a,b){
+    var pa=(regs[a].points||0), pb=(regs[b].points||0);
+    if(pb!==pa)return pb-pa;
+    return a<b?-1:(a>b?1:0);
+  });
+  var pairs=[], bye=null;
+  for(var i=0;i+1<gids.length;i+=2)pairs.push([gids[i],gids[i+1]]);
+  if(gids.length%2===1)bye=gids[gids.length-1];
+  return {pairs:pairs,bye:bye,order:gids};
+}
+function perang136MatchId(a,b){ return [a,b].sort().join("__vs__"); }
+function perang136MemberCount(reg){ return reg&&reg.members?Object.keys(reg.members).length:0; }
+/* skor diturunkan dari catatan serangan append-only:
+   kunci pid_indeks (indeks 0..jatah-1), hanya anggota terdaftar,
+   kerusakan per aksi dibatasi, HP tidak pernah negatif. */
+function perang136Score(regs,hits){
+  regs=regs||{}; hits=hits||{};
+  var pr=perang136Pairing(regs), matches=[];
+  pr.pairs.forEach(function(pair){
+    var a=pair[0], b=pair[1], mid=perang136MatchId(a,b);
+    var maxA=perang136MaxHp(perang136MemberCount(regs[a]));
+    var maxB=perang136MaxHp(perang136MemberCount(regs[b]));
+    var dmg={}, duel={}; dmg[a]=0; dmg[b]=0; duel[a]=0; duel[b]=0;
+    var mh=hits[mid]||{};
+    Object.keys(mh).forEach(function(k){
+      var m=/^(.+)_([0-9]+)$/.exec(k); if(!m)return;
+      var pid=m[1], idx=+m[2]; if(idx>=PERANG136.jatah)return;
+      var h=mh[k]; if(!h||(h.gid!==a&&h.gid!==b))return;
+      var reg=regs[h.gid];
+      if(!reg||!reg.members||!reg.members[pid])return; /* hanya anggota saat pendaftaran */
+      var d=Math.max(0,Math.min(PERANG136.dmgCap,Math.floor(h.dmg||0)));
+      dmg[h.gid]+=d;
+      if(h.duel===1)duel[h.gid]++;
+    });
+    var ptsA=Math.min(dmg[a],maxB)+duel[a]*PERANG136.duelPts;
+    var ptsB=Math.min(dmg[b],maxA)+duel[b]*PERANG136.duelPts;
+    matches.push({mid:mid,a:a,b:b,maxA:maxA,maxB:maxB,
+      hpA:Math.max(0,maxA-dmg[b]),hpB:Math.max(0,maxB-dmg[a]),
+      dmgA:dmg[a],dmgB:dmg[b],duelA:duel[a],duelB:duel[b],
+      ptsA:ptsA,ptsB:ptsB,
+      winner:ptsA>ptsB?a:(ptsB>ptsA?b:null)});
+  });
+  return {matches:matches,bye:pr.bye,order:pr.order};
+}
+function perang136MyMatch(score,gid){
+  if(!score||!gid)return null;
+  for(var i=0;i<score.matches.length;i++){
+    var m=score.matches[i];
+    if(m.a===gid||m.b===gid)return m;
+  }
+  return null;
+}
+function perang136MyHits(hits,mid,pid){
+  var mh=(hits||{})[mid]||{}, n=0;
+  for(var i=0;i<PERANG136.jatah;i++)if(mh[pid+"_"+i])n++;
+  return n;
+}
+function perang136CanRegister(phase,guild,pid){
+  return phase==="daftar"&&!!guild&&guild.leader===pid;
+}
+function perang136CanAttack(phase,regs,match,gid,pid,used){
+  if(phase!=="perang"||!match||!gid)return false;
+  if(match.a!==gid&&match.b!==gid)return false;
+  var reg=(regs||{})[gid];
+  if(!reg||!reg.members||!reg.members[pid])return false;
+  return used<PERANG136.jatah;
+}
+/* jenis hasil untuk satu serikat: menang/seri/kalah/bye/null */
+function perang136KindOf(score,gid){
+  if(!score||!gid)return null;
+  if(score.bye===gid)return "bye";
+  var m=perang136MyMatch(score,gid);
+  if(!m)return null;
+  if(!m.winner)return "seri";
+  return m.winner===gid?"menang":"kalah";
+}
+function perang136ClaimInfo(regs,hits,gid,pid){
+  var score=perang136Score(regs,hits);
+  var kind=perang136KindOf(score,gid);
+  if(!kind)return {kind:null,coins:0,participated:false,score:score};
+  var participated=false;
+  if(kind==="bye")participated=!!(regs[gid]&&regs[gid].members&&regs[gid].members[pid]);
+  else{
+    var m=perang136MyMatch(score,gid);
+    participated=perang136MyHits(hits,m.mid,pid)>0;
+  }
+  var coins=!participated?0:(kind==="menang"?PERANG136.hadiahMenang:
+    kind==="seri"?PERANG136.hadiahSeri:
+    kind==="bye"?PERANG136.hadiahBye:PERANG136.hadiahKalah);
+  return {kind:kind,coins:coins,participated:participated,score:score};
+}
+function perang136KasInfo(regs,hits,gid){
+  var score=perang136Score(regs,hits);
+  var kind=perang136KindOf(score,gid);
+  if(!kind)return {kind:null,kas:0,panji:0};
+  if(kind==="menang")return {kind:kind,kas:PERANG136.kasMenang,panji:1};
+  if(kind==="seri")return {kind:kind,kas:PERANG136.kasSeri,panji:0};
+  if(kind==="bye")return {kind:kind,kas:PERANG136.kasBye,panji:0};
+  return {kind:kind,kas:0,panji:0};
+}
+/* klaim sekali saja (penanda lokal di save) */
+function perang136LocalClaimOnce(g,cycle){
+  if(!g)return false;
+  if(!g.perang136)g.perang136={};
+  if(!g.perang136.claimed)g.perang136.claimed={};
+  if(g.perang136.claimed[cycle])return false;
+  g.perang136.claimed[cycle]=1;
+  return true;
+}
+
+/* ---------- mebel Panji Kemenangan (hadiah peserta juara) ---------- */
+try{
+  if(typeof FURN!=="undefined"&&!FURN.panji136)
+    FURN.panji136={name:"Panji Kemenangan Serikat",icon:"🏆",w:2,h:1,wall:true,solid:false,price:999999999,
+      desc:"Panji kemenangan Perang Serikat Terjadwal — hanya dari juara perang, tidak dijual. Pajang di dinding rumahmu!"};
+  if(typeof FURN_FN119!=="undefined"&&!FURN_FN119.panji136)
+    FURN_FN119.panji136={label:"Panji kemenangan Perang Serikat — kenang-kenangan juara",fn:function(f){
+      var g=gNorm(); var w=(g&&g.perang136&&g.perang136.wins)||0;
+      toast("🏆 Panji Kemenangan Serikat"+(w?(" — kamu sudah "+w+"× juara Perang Serikat!"):" — lambang juara Perang Serikat Terjadwal."));
+    }};
+  /* panji tidak dijual di Toko Mebel: barisnya disembunyikan */
+  if(typeof homeSheet==="function"){
+    var _homeSheet136=homeSheet;
+    homeSheet=function(kind){
+      _homeSheet136(kind);
+      if(kind==="mebel"){
+        try{
+          var btn=document.querySelector('[data-fbuy="panji136"]');
+          if(btn){ var row=btn.closest?btn.closest(".row"):null; if(row)row.remove(); }
+        }catch(e){}
+      }
+    };
+  }
+}catch(e){}
+
+/* gelar permanen juara perang */
+try{
+  if(typeof checkTitles==="function"){
+    var _checkTitles136=checkTitles;
+    checkTitles=function(){
+      var prevTitle=S?S.title:null;
+      _checkTitles136();
+      if(!S||!S._unlocked)return;
+      var g=gNorm();
+      if(g&&g.perang136&&(g.perang136.wins||0)>0){
+        if(S._unlocked.indexOf("Pemenang Perang Serikat")<0)S._unlocked.push("Pemenang Perang Serikat");
+        if(prevTitle==="Pemenang Perang Serikat")S.title=prevTitle;
+      }
+    };
+  }
+}catch(e){}
+
+/* ---------- cache & langganan node perang ---------- */
+var WAR136={cur:null,prev:null,attachedCycle:null,prevFetchTs:0,chat:[],chatGid:null,chatKeys:{},duel:null,busy:false};
+function perang136Blank(cycle){ return {cycle:cycle,regs:{},hits:{},claimed:{},claimedP:{},announced:{},loaded:false}; }
+function perang136Apply(dst,v){
+  v=v||{};
+  dst.regs=v.regs||{}; dst.hits=v.hits||{}; dst.claimed=v.claimed||{};
+  dst.claimedP=v.claimedP||{}; dst.announced=v.announced||{}; dst.loaded=true;
+}
+function perang136ChatInputBusy(){
+  try{
+    var el=document.getElementById("war136ChatIn");
+    return !!(el&&document.activeElement===el&&el.value);
+  }catch(e){ return false; }
+}
+function perang136Rerender(){
+  try{
+    if(typeof curSheet!=="undefined"&&curSheet==="serikat"&&!perang136ChatInputBusy())openSheet("serikat");
+  }catch(e){}
+}
+function perang136Ensure(){
+  var p=perang136PhaseAt(nowMs());
+  if(!WAR136.cur||WAR136.cur.cycle!==p.cycle)WAR136.cur=perang136Blank(p.cycle);
+  if(!fbOk||typeof db==="undefined"||!db)return p;
+  if(WAR136.attachedCycle!==p.cycle){
+    WAR136.attachedCycle=p.cycle;
+    try{
+      db.ref("guildWar136/"+p.cycle).on("value",function(s){
+        if(WAR136.cur&&WAR136.cur.cycle===p.cycle){ perang136Apply(WAR136.cur,s.val()); perang136Rerender(); }
+      });
+    }catch(e){ WAR136.attachedCycle=null; }
+  }
+  /* pekan lalu untuk klaim susulan (di luar fase perang) */
+  if(p.phase!=="perang"&&nowMs()-WAR136.prevFetchTs>15000){
+    WAR136.prevFetchTs=nowMs();
+    if(!WAR136.prev||WAR136.prev.cycle!==p.cycle-1)WAR136.prev=perang136Blank(p.cycle-1);
+    (function(prevCycle){
+      try{
+        db.ref("guildWar136/"+prevCycle).once("value").then(function(s){
+          if(WAR136.prev&&WAR136.prev.cycle===prevCycle){ perang136Apply(WAR136.prev,s.val()); perang136Rerender(); }
+        }).catch(function(){});
+      }catch(e){}
+    })(p.cycle-1);
+  }
+  /* chat serikatku */
+  var g=(typeof gNorm==="function")?gNorm():null;
+  var gid=g?g.guild:null;
+  if(gid&&WAR136.chatGid!==gid){
+    WAR136.chatGid=gid; WAR136.chat=[]; WAR136.chatKeys={};
+    try{
+      db.ref("chatGuild/"+gid).limitToLast(30).on("child_added",function(s){
+        if(WAR136.chatGid!==gid)return;
+        var k=s.key; if(WAR136.chatKeys[k])return; WAR136.chatKeys[k]=1;
+        var m=s.val()||{};
+        WAR136.chat.push({name:m.name||"Anggota",text:m.text||"",ts:m.ts||0,sys:m.from==="sistem"});
+        if(WAR136.chat.length>30)WAR136.chat.splice(0,WAR136.chat.length-30);
+        perang136RenderChatList();
+      });
+    }catch(e){}
+  }
+  if(!gid){ WAR136.chatGid=null; WAR136.chat=[]; WAR136.chatKeys={}; }
+  return p;
+}
+function perang136RenderChatList(){
+  try{
+    var el=document.getElementById("war136ChatList");
+    if(el){ el.innerHTML=perang136ChatLinesHtml(); el.scrollTop=el.scrollHeight; }
+  }catch(e){}
+}
+function perang136ChatLinesHtml(){
+  if(!WAR136.chat.length)return "<p class='mut' style='margin:4px 0'>Belum ada pesan — sapa serikatmu!</p>";
+  return WAR136.chat.map(function(m){
+    var nm=typeof chatSafeText==="function"?chatSafeText(m.name):m.name;
+    var tx=typeof chatSafeText==="function"?chatSafeText(m.text):m.text;
+    return "<div style='padding:2px 0;font-size:13px'><b>"+esc(nm)+"</b>: "+esc(tx)+"</div>";
+  }).join("");
+}
+
+/* ---------- transaksi klaim/umumkan sekali saja ---------- */
+function perang136OnceNode(path,value,cb){
+  if(!fbOk||typeof db==="undefined"||!db){ cb(false); return; }
+  try{
+    var ref=db.ref(path);
+    if(ref&&typeof ref.transaction==="function"){
+      ref.transaction(function(cur){ return cur?undefined:value; },function(err,committed){
+        cb(!err&&!!committed);
+      });
+      return;
+    }
+  }catch(e){}
+  try{
+    db.ref(path).once("value").then(function(s){
+      if(s.val()){ cb(false); return; }
+      db.ref(path).set(value).then(function(){ cb(true); }).catch(function(){ cb(false); });
+    }).catch(function(){ cb(false); });
+  }catch(e){ cb(false); }
+}
+function perang136AnnounceText(regs,m){
+  var na=(regs[m.a]||{}).name||"Serikat", nb=(regs[m.b]||{}).name||"Serikat";
+  if(!m.winner)return "⚔️ Perang Serikat: "+na+" vs "+nb+" berakhir SERI "+m.ptsA+"–"+m.ptsB+" poin. Kedua serikat dapat hadiah — klaim di panel Serikat!";
+  var nw=(regs[m.winner]||{}).name||"Serikat";
+  return "🏆 Perang Serikat: "+nw+" MENANG atas "+(m.winner===m.a?nb:na)+" ("+m.ptsA+"–"+m.ptsB+" poin)! Hadiah peserta & kas serikat bisa diklaim di panel Serikat.";
+}
+function perang136MaybeAnnounce(){
+  try{
+    var p=perang136PhaseAt(nowMs());
+    if(p.phase!=="hasil"||!fbOk||!WAR136.cur||!WAR136.cur.loaded)return;
+    var g=gNorm(); if(!g||!g.guild)return;
+    var regs=WAR136.cur.regs, score=perang136Score(regs,WAR136.cur.hits);
+    var m=perang136MyMatch(score,g.guild);
+    var mid=m?m.mid:(score.bye===g.guild?"bye_"+g.guild:null);
+    if(!mid||WAR136.cur.announced[mid])return;
+    var text=m?perang136AnnounceText(regs,m):
+      "🏆 Perang Serikat: "+((regs[g.guild]||{}).name||"Serikatmu")+" lolos tanpa lawan pekan ini — hadiah bye bisa diklaim di panel Serikat!";
+    perang136OnceNode("guildWar136/"+p.cycle+"/announced/"+mid,{by:PID,ts:nowMs()},function(ok){
+      if(!ok)return;
+      WAR136.cur.announced[mid]={by:PID,ts:nowMs()};
+      var targets=m?[m.a,m.b]:[g.guild];
+      targets.forEach(function(tgid){
+        try{ db.ref("chatGuild/"+tgid).push({from:"sistem",name:"📣 Panitia Perang",text:text,ts:nowMs()}); }catch(e){}
+      });
+      try{ db.ref("chat").push({name:"📣 Desa",text:(typeof chatSafeText==="function"?chatSafeText(text):text),ts:nowMs()}); }catch(e){}
+    });
+  }catch(e){}
+}
+
+/* ---------- aksi: daftar / batal ---------- */
+function perang136Register(){
+  var p=perang136Ensure(), g=gNorm();
+  if(!g||!g.guild){ toast("Gabung atau buat serikat dulu ya."); return; }
+  var GU=guildCache&&guildCache[g.guild];
+  if(!GU){ toast("⏳ Data serikat belum termuat — coba lagi sebentar."); try{ guildFetch32(true); }catch(e){} return; }
+  if(p.phase!=="daftar"){ toast("📝 Pendaftaran hanya di Hari 1–3 pekan game. Sekarang fase "+PERANG136_FASE[p.phase]+"."); return; }
+  if(GU.leader!==PID){ toast("👑 Hanya ketua serikat yang bisa mendaftarkan serikat untuk perang."); return; }
+  if(!fbOk){ toast("📴 Sedang luring — pendaftaran perang butuh koneksi server."); return; }
+  var reg={name:GU.name,leader:PID,members:GU.members||{},points:GU.points||0,ts:nowMs()};
+  db.ref("guildWar136/"+p.cycle+"/regs/"+g.guild).set(reg).then(function(){
+    WAR136.cur.regs[g.guild]=reg;
+    toast("⚔️ Serikat “"+GU.name+"” terdaftar Perang Serikat pekan ini! Lawan diumumkan di fase Persiapan (Hari 4).");
+    perang136Rerender();
+  }).catch(function(){ toast("⚠️ Gagal mendaftar di server — coba lagi ya."); });
+}
+function perang136Unregister(){
+  var p=perang136Ensure(), g=gNorm();
+  if(!g||!g.guild)return;
+  var GU=guildCache&&guildCache[g.guild];
+  if(p.phase!=="daftar"){ toast("Pendaftaran hanya bisa dibatalkan di fase Pendaftaran."); return; }
+  if(!GU||GU.leader!==PID){ toast("👑 Hanya ketua yang bisa membatalkan pendaftaran."); return; }
+  if(!fbOk){ toast("📴 Sedang luring — butuh koneksi server."); return; }
+  db.ref("guildWar136/"+p.cycle+"/regs/"+g.guild).remove().then(function(){
+    delete WAR136.cur.regs[g.guild];
+    toast("Pendaftaran perang dibatalkan.");
+    perang136Rerender();
+  }).catch(function(){ toast("⚠️ Gagal membatalkan — coba lagi ya."); });
+}
+
+/* ---------- aksi: serang benteng & duel (arena khusus) ---------- */
+function perang136MyContext(){
+  var p=perang136Ensure(), g=gNorm();
+  var gid=g?g.guild:null;
+  var score=WAR136.cur?perang136Score(WAR136.cur.regs,WAR136.cur.hits):{matches:[],bye:null};
+  var match=perang136MyMatch(score,gid);
+  var used=match?perang136MyHits(WAR136.cur.hits,match.mid,PID):0;
+  return {p:p,g:g,gid:gid,score:score,match:match,used:used};
+}
+function perang136RecordHit(ctx,dmg,duel,cb){
+  var key=PID+"_"+ctx.used;
+  var rec={gid:ctx.gid,dmg:dmg,duel:duel?1:0,ts:nowMs(),name:S.name};
+  if(!WAR136.cur.hits[ctx.match.mid])WAR136.cur.hits[ctx.match.mid]={};
+  WAR136.cur.hits[ctx.match.mid][key]=rec;
+  db.ref("guildWar136/"+ctx.p.cycle+"/hits/"+ctx.match.mid+"/"+key).set(rec)
+    .then(function(){ cb(true); })
+    .catch(function(){
+      try{ delete WAR136.cur.hits[ctx.match.mid][key]; }catch(e){}
+      cb(false);
+    });
+}
+function perang136CheckAction(ctx){
+  if(ctx.p.phase!=="perang"){ toast("⚔️ Serangan hanya di fase Perang (Hari 5–6). Sekarang: "+PERANG136_FASE[ctx.p.phase]+"."); return false; }
+  if(!ctx.gid){ toast("Kamu belum berserikat."); return false; }
+  if(ctx.score.bye===ctx.gid){ toast("🏆 Serikatmu lolos bye pekan ini — tidak ada lawan, hadiah diklaim di fase Hasil."); return false; }
+  if(!ctx.match){ toast("Serikatmu tidak terdaftar perang pekan ini (ketua mendaftarkan di Hari 1–3)."); return false; }
+  if(!perang136CanAttack(ctx.p.phase,WAR136.cur.regs,ctx.match,ctx.gid,PID,ctx.used)){
+    var reg=WAR136.cur.regs[ctx.gid];
+    if(!reg||!reg.members||!reg.members[PID])toast("Kamu bergabung setelah pendaftaran — baru bisa ikut perang pekan berikutnya.");
+    else toast("Jatah aksimu habis ("+PERANG136.jatah+"/"+PERANG136.jatah+") untuk perang ini.");
+    return false;
+  }
+  if(!fbOk){ toast("📴 Sedang luring — perang butuh koneksi server."); return false; }
+  if(S.energy<PERANG136.energi){ toast("⚡ Energi kurang — butuh "+PERANG136.energi+" energi per aksi. Makan/istirahat dulu ya."); return false; }
+  return true;
+}
+function perang136Attack(){
+  if(WAR136.busy||WAR136.duel)return;
+  var ctx=perang136MyContext();
+  if(!perang136CheckAction(ctx))return;
+  var crit=Math.random()<0.2;
+  var dmg=Math.max(1,Math.min(PERANG136.dmgCap,Math.round(atkDmg()*rnd(0.85,1.2)*3*(crit?1.6:1))));
+  S.energy-=PERANG136.energi; refreshHud();
+  WAR136.busy=true;
+  perang136RecordHit(ctx,dmg,0,function(ok){
+    WAR136.busy=false;
+    if(!ok){ S.energy=Math.min(maxEnergy(),S.energy+PERANG136.energi); refreshHud(); toast("⚠️ Serangan gagal tercatat di server — energi dikembalikan, coba lagi."); perang136Rerender(); return; }
+    var oppGid=ctx.match.a===ctx.gid?ctx.match.b:ctx.match.a;
+    var oppName=(WAR136.cur.regs[oppGid]||{}).name||"lawan";
+    toast("⚔️ Benteng "+oppName+" kena −"+dmg+" HP"+(crit?" 💥 KRITIKAL!":"")+" · jatah tersisa "+(PERANG136.jatah-ctx.used-1)+"/"+PERANG136.jatah);
+    try{ sfx("chop"); }catch(e){}
+    queueSave(); perang136Rerender();
+  });
+}
+function perang136DuelSave(){
+  var g=gNorm(); if(!g)return;
+  if(!g.perang136)g.perang136={};
+  g.perang136.duel=WAR136.duel||null;
+}
+function perang136DuelRestore(){
+  if(WAR136.duel)return;
+  var g=gNorm();
+  var d=g&&g.perang136?g.perang136.duel:null;
+  if(!d)return;
+  var p=perang136PhaseAt(nowMs());
+  if(d.cycle!==p.cycle||p.phase!=="perang"){
+    g.perang136.duel=null; queueSave();
+    return;
+  }
+  WAR136.duel=d;
+}
+function perang136DuelStart(){
+  if(WAR136.busy||WAR136.duel)return;
+  var ctx=perang136MyContext();
+  if(!perang136CheckAction(ctx))return;
+  var oppGid=ctx.match.a===ctx.gid?ctx.match.b:ctx.match.a;
+  var gd=perang136Guardian(perang136MemberCount(WAR136.cur.regs[oppGid]));
+  S.energy-=PERANG136.energi; refreshHud();
+  WAR136.duel={cycle:ctx.p.cycle,mid:ctx.match.mid,gid:ctx.gid,opp:oppGid,
+    ename:gd.name+" "+((WAR136.cur.regs[oppGid]||{}).name||""),
+    ehp:gd.hp,emax:gd.hp,edmg:gd.dmg,php:maxHP(),pmax:maxHP(),
+    log:"Penjaga panji lawan menghadang di arena! Menang = +"+PERANG136.duelPts+" poin. Selesaikan sebelum fase Perang berakhir."};
+  perang136DuelSave(); queueSave(); perang136Rerender();
+}
+function perang136DuelResolve(won,logMsg){
+  var d=WAR136.duel; if(!d)return;
+  var ctx=perang136MyContext();
+  WAR136.duel=null; perang136DuelSave();
+  if(!ctx.match||ctx.match.mid!==d.mid||ctx.p.phase!=="perang"){
+    toast(logMsg+" (fase perang sudah berganti — aksi tidak tercatat)");
+    queueSave(); perang136Rerender(); return;
+  }
+  WAR136.busy=true;
+  perang136RecordHit(ctx,won?PERANG136.duelDmg:0,won?1:0,function(ok){
+    WAR136.busy=false;
+    if(!ok)toast("⚠️ Hasil duel gagal tercatat di server — jatahmu tidak terpakai.");
+    else toast(logMsg+(won?(" +"+PERANG136.duelPts+" poin untuk serikatmu!"):""));
+    try{ sfx(won?"coin":"chop"); }catch(e){}
+    queueSave(); perang136Rerender();
+  });
+}
+function perang136DuelAttack(){
+  var d=WAR136.duel; if(!d||WAR136.busy)return;
+  var dmg=Math.max(1,Math.round(atkDmg()*rnd(0.85,1.2)));
+  var crit=Math.random()<0.2; if(crit)dmg=Math.round(dmg*1.6);
+  d.ehp-=dmg;
+  d.log="Kamu menyerang penjaga: −"+dmg+(crit?" 💥 KRITIKAL!":"");
+  if(d.ehp<=0){ perang136DuelResolve(true,"🏆 Duel dimenangkan! Penjaga panji lawan tumbang."); return; }
+  if(Math.random()<0.15){ d.log+=" · Penjaga membalas — 💨 kamu MENGHINDAR!"; }
+  else{
+    var ed=Math.max(1,Math.round(d.edmg*rnd(0.8,1.2)));
+    d.php-=ed; d.log+=" · Penjaga membalas: −"+ed+".";
+  }
+  if(d.php<=0){ perang136DuelResolve(false,"💀 Kamu tumbang di duel arena — tanpa hukuman, jatah aksi terpakai."); return; }
+  perang136DuelSave(); queueSave(); perang136Rerender();
+}
+function perang136DuelHeal(){
+  var d=WAR136.duel; if(!d)return;
+  if((S.bag.ramuanMerah||0)<=0){ toast("Ramuan Merah habis di tasmu."); return; }
+  addBag("ramuanMerah",-1);
+  d.php=Math.min(d.pmax,d.php+40);
+  d.log="🧪 Ramuan Merah: nyawa pulih +40.";
+  perang136DuelSave(); queueSave(); perang136Rerender();
+}
+function perang136DuelQuit(){
+  if(!WAR136.duel)return;
+  perang136DuelResolve(false,"🏳️ Kamu mundur dari duel — jatah aksi terpakai, tanpa poin.");
+}
+
+/* ---------- klaim hadiah peserta & kas serikat (sekali saja) ---------- */
+function perang136ClaimSource(){
+  var p=perang136PhaseAt(nowMs());
+  if(p.phase==="hasil"&&WAR136.cur&&WAR136.cur.loaded)return WAR136.cur;
+  if((p.phase==="daftar"||p.phase==="persiapan")&&WAR136.prev&&WAR136.prev.loaded)return WAR136.prev;
+  return null;
+}
+function perang136ClaimPersonal(){
+  var src=perang136ClaimSource(), g=gNorm();
+  if(!src){ toast("⏳ Data hasil perang belum termuat — coba lagi sebentar."); perang136Ensure(); return; }
+  if(!g||!g.guild){ toast("Kamu belum berserikat."); return; }
+  if(!fbOk){ toast("📴 Sedang luring — klaim butuh koneksi server."); return; }
+  if(g.perang136&&g.perang136.claimed&&g.perang136.claimed[src.cycle]){
+    toast("Hadiah perang pekan itu sudah kamu klaim."); return;
+  }
+  var info=perang136ClaimInfo(src.regs,src.hits,g.guild,PID);
+  if(!info.kind){ toast("Serikatmu tidak ikut perang pekan itu."); return; }
+  if(!info.participated){ toast("Kamu tidak ikut beraksi di perang itu — hadiah peserta untuk yang menyerang/duel."); return; }
+  perang136OnceNode("guildWar136/"+src.cycle+"/claimedP/"+PID,{gid:g.guild,kind:info.kind,coins:info.coins,ts:nowMs()},function(ok){
+    if(!ok){
+      perang136LocalClaimOnce(g,src.cycle); queueSave();
+      toast("Hadiah perang pekan itu sudah pernah diklaim untuk akunmu.");
+      perang136Rerender(); return;
+    }
+    perang136LocalClaimOnce(g,src.cycle);
+    S.coins+=info.coins; if(S.stats)S.stats.earned=(S.stats.earned||0)+info.coins;
+    var extra="";
+    if(info.kind==="menang"){
+      if(!g.perang136)g.perang136={};
+      g.perang136.wins=(g.perang136.wins||0)+1;
+      S.tempTitle="🏆 Juara Perang Serikat"; S.tempTitleUntil=nowMs()+7*24*3600000; S.title=S.tempTitle;
+      try{ ensureHome(); if(!S.home.owned)S.home.owned={}; S.home.owned.panji136=(S.home.owned.panji136||0)+1; }catch(e){}
+      extra=" Gelar 🏆 Juara Perang Serikat + mebel Panji Kemenangan masuk tas mebelmu!";
+      try{ checkTitles(); }catch(e){}
+    }
+    toast("🎁 Hadiah Perang Serikat ("+info.kind+"): +"+info.coins+" 🪙."+extra,5200);
+    try{ sfx("coin"); }catch(e){}
+    refreshHud(); queueSave(); perang136Rerender();
+  });
+}
+function perang136ClaimKas(){
+  var src=perang136ClaimSource(), g=gNorm();
+  if(!src){ toast("⏳ Data hasil perang belum termuat — coba lagi sebentar."); perang136Ensure(); return; }
+  if(!g||!g.guild){ toast("Kamu belum berserikat."); return; }
+  var GU=guildCache&&guildCache[g.guild];
+  if(!GU||GU.leader!==PID){ toast("👑 Hanya ketua yang mengklaim hadiah kas serikat."); return; }
+  if(!fbOk){ toast("📴 Sedang luring — klaim butuh koneksi server."); return; }
+  var info=perang136KasInfo(src.regs,src.hits,g.guild);
+  if(!info.kind||info.kas<=0){ toast("Tidak ada hadiah kas untuk serikatmu pekan itu."); return; }
+  var gid=g.guild;
+  perang136OnceNode("guildWar136/"+src.cycle+"/claimed/"+gid,{by:PID,kas:info.kas,panji:info.panji,ts:nowMs()},function(ok){
+    if(!ok){ toast("Hadiah kas pekan itu sudah diklaim."); perang136Rerender(); return; }
+    var newKas=(GU.kas||0)+info.kas, newPanji=(GU.panji||0)+info.panji;
+    var upd={kas:newKas,panji:newPanji};
+    if(info.panji)upd.lastWarWin=src.cycle;
+    db.ref("guilds/"+gid).update(upd).then(function(){
+      GU.kas=newKas; GU.panji=newPanji; if(info.panji)GU.lastWarWin=src.cycle;
+      src.claimed[gid]={by:PID,kas:info.kas,panji:info.panji,ts:nowMs()};
+      toast("🏦 Kas serikat +"+info.kas+" 🪙"+(info.panji?" · 🏆 Panji Kemenangan baru terpajang di panel serikat!":""),5200);
+      try{ sfx("coin"); }catch(e){}
+      perang136Rerender();
+    }).catch(function(){ toast("⚠️ Klaim tercatat tapi kas gagal diperbarui — hubungi pemilik bila kas tidak bertambah."); });
+  });
+}
+
+/* ---------- chat serikat ---------- */
+function perang136ChatSend(){
+  var g=gNorm(); if(!g||!g.guild)return;
+  var el=document.getElementById("war136ChatIn");
+  var txt=el?String(el.value||"").trim():"";
+  if(!txt)return;
+  if(txt.length>200)txt=txt.slice(0,200);
+  if(!fbOk){ toast("📴 Sedang luring — chat serikat butuh koneksi."); return; }
+  try{
+    db.ref("chatGuild/"+g.guild).push({from:PID,name:S.name,text:txt,ts:nowMs()});
+    if(el)el.value="";
+  }catch(e){ toast("⚠️ Pesan gagal terkirim — coba lagi."); }
+}
+
+/* ---------- tampilan seksi perang + chat di panel Serikat ---------- */
+function perang136HpBar(hp,max,col){
+  var pct=max>0?Math.max(0,Math.min(100,Math.round(hp/max*100))):0;
+  return "<div style='background:#e5dcc3;border-radius:6px;height:10px;margin-top:3px'><div style='background:"+col+";height:10px;border-radius:6px;width:"+pct+"%'></div></div>";
+}
+function perang136MatchHtml(regs,m,myGid,showResult){
+  var na=(regs[m.a]||{}).name||"Serikat", nb=(regs[m.b]||{}).name||"Serikat";
+  var mine=myGid&&(m.a===myGid||m.b===myGid);
+  var h="<div class='row'><div class='grow'>";
+  h+="<div class='t'>⚔️ "+esc(na)+" vs "+esc(nb)+(mine?" <span class='mut'>(pertandinganmu)</span>":"")+"</div>";
+  h+="<div class='d'>🏰 Benteng "+esc(na)+": <b>"+m.hpA+"/"+m.maxA+" HP</b> · Poin <b>"+m.ptsA+"</b> (duel menang "+m.duelA+")</div>"+perang136HpBar(m.hpA,m.maxA,"#3f7a3a");
+  h+="<div class='d' style='margin-top:4px'>🏰 Benteng "+esc(nb)+": <b>"+m.hpB+"/"+m.maxB+" HP</b> · Poin <b>"+m.ptsB+"</b> (duel menang "+m.duelB+")</div>"+perang136HpBar(m.hpB,m.maxB,"#c0392b");
+  if(showResult){
+    h+="<div class='d' style='margin-top:4px'>"+(m.winner?("🏆 Pemenang: <b>"+esc((regs[m.winner]||{}).name||"")+"</b>"):"🤝 Hasil: <b>Seri</b>")+"</div>";
+  }
+  h+="</div></div>";
+  return h;
+}
+function perang136SectionHtml(){
+  var p=perang136Ensure();
+  perang136DuelRestore();
+  perang136MaybeAnnounce();
+  var g=gNorm(), gid=g?g.guild:null;
+  var GU=gid&&guildCache?guildCache[gid]:null;
+  var cur=WAR136.cur, regs=cur.regs||{};
+  var score=perang136Score(regs,cur.hits);
+  var myMatch=perang136MyMatch(score,gid);
+  var sisa=fmtDur(perang136PhaseEndsAt(nowMs())-nowMs());
+  var h="<h3>⚔️ Perang Serikat Terjadwal</h3>";
+  h+="<p class='mut' style='margin-top:0'>Jadwal tiap pekan game (7 hari game = 42 jam nyata): <b>Hari 1–3 Pendaftaran · Hari 4 Persiapan · Hari 5–6 Perang · Hari 7 Pengumuman Hasil</b>. Sekarang <b>"+PERANG136_FASE[p.phase]+"</b> (Hari "+(p.dow+1)+") · fase berganti dalam ±"+sisa+" nyata. Arena khusus — kavling & harta pemain tidak pernah dirusak.</p>";
+  if(GU){
+    h+="<div class='row'><div class='grow'><div class='t'>🌾 "+esc(GU.name)+"</div><div class='d'>🏦 Kas Serikat: <b>"+(GU.kas||0)+" 🪙</b> · 🏆 Panji Kemenangan terpajang: <b>×"+(GU.panji||0)+"</b></div></div></div>";
+  }
+  if(!cur.loaded&&fbOk)h+="<p class='mut'>⏳ Memuat data perang dari server…</p>";
+  if(!fbOk)h+="<p class='mut'>📴 Luring — perang serikat butuh koneksi server.</p>";
+
+  /* daftar serikat terdaftar */
+  var regGids=score.order;
+  if(p.phase==="daftar"||p.phase==="persiapan"){
+    h+="<h3>📋 Serikat Terdaftar ("+regGids.length+")</h3>";
+    if(!regGids.length)h+="<p class='mut'>Belum ada serikat terdaftar pekan ini.</p>";
+    regGids.forEach(function(rgid){
+      var r=regs[rgid];
+      var panji=(guildCache&&guildCache[rgid]&&guildCache[rgid].panji)||0;
+      h+="<div class='row'><div class='grow'><div class='t'>🌾 "+esc(r.name||"Serikat")+(panji?" 🏆×"+panji:"")+(rgid===gid?" <span class='mut'>(serikatmu)</span>":"")+"</div><div class='d'>Poin Serikat "+(r.points||0)+" · Anggota terdaftar "+perang136MemberCount(r)+"</div></div></div>";
+    });
+  }
+
+  if(p.phase==="daftar"){
+    if(!gid)h+="<p class='mut'>Gabung atau buat serikat dulu, lalu ketua mendaftarkannya di fase ini.</p>";
+    else if(regs[gid]){
+      h+="<p class='mut'>✅ Serikatmu <b>sudah terdaftar</b> pekan ini. Lawan diumumkan Hari 4 (Persiapan), perang Hari 5–6.</p>";
+      if(GU&&GU.leader===PID)h+="<button class='btn red' data-war136unreg='1' style='width:100%;padding:10px'>Batalkan Pendaftaran</button>";
+    }else if(GU&&GU.leader===PID){
+      h+="<button class='btn jade' data-war136reg='1' style='width:100%;padding:12px;font-size:15px'>⚔️ Daftarkan Serikatku untuk Perang Pekan Ini</button>";
+    }else{
+      h+="<p class='mut'>👑 Pendaftaran dilakukan <b>ketua serikat</b> di fase ini — ingatkan ketuamu ya!</p>";
+    }
+  }
+
+  if(p.phase==="persiapan"){
+    h+="<h3>🛡️ Pasangan Lawan</h3>";
+    if(!score.matches.length&&!score.bye)h+="<p class='mut'>Tidak ada serikat terdaftar pekan ini.</p>";
+    score.matches.forEach(function(m){ h+=perang136MatchHtml(regs,m,gid,false); });
+    if(score.bye)h+="<p class='mut'>🏆 <b>"+esc((regs[score.bye]||{}).name||"")+"</b> lolos bye (jumlah ganjil) — hadiah diklaim di fase Hasil.</p>";
+    h+="<p class='mut'>Perang dimulai Hari 5. Siapkan senjata & energi — tiap anggota terdaftar punya "+PERANG136.jatah+" jatah aksi.</p>";
+  }
+
+  if(p.phase==="perang"){
+    h+="<h3>⚔️ Arena Perang</h3>";
+    if(!gid)h+="<p class='mut'>Kamu belum berserikat — perang pekan ini hanya untuk serikat terdaftar.</p>";
+    else if(score.bye===gid)h+="<p class='mut'>🏆 Serikatmu lolos bye — tidak ada lawan. Hadiah bye diklaim di fase Hasil (Hari 7).</p>";
+    else if(!myMatch)h+="<p class='mut'>Serikatmu tidak terdaftar pekan ini. Pendaftaran berikutnya Hari 1–3 pekan depan oleh ketua.</p>";
+    else{
+      h+=perang136MatchHtml(regs,myMatch,gid,false);
+      var used=perang136MyHits(cur.hits,myMatch.mid,PID);
+      var reg=regs[gid];
+      var isMember=!!(reg&&reg.members&&reg.members[PID]);
+      if(WAR136.duel){
+        var d=WAR136.duel;
+        var epct=Math.max(0,Math.round(d.ehp/d.emax*100)), ppct=Math.max(0,Math.round(d.php/d.pmax*100));
+        h+="<div class='row'><div class='grow'><div class='t'>"+esc(d.ename)+"</div><div class='d'>❤️ Penjaga "+Math.max(0,Math.round(d.ehp))+"/"+d.emax+"</div>"+perang136HpBar(d.ehp,d.emax,"#c0392b")+"</div></div>";
+        h+="<div class='row'><div class='grow'><div class='t'>❤️ Nyawamu "+Math.max(0,Math.round(d.php))+"/"+d.pmax+"</div>"+perang136HpBar(d.php,d.pmax,"#3f7a3a")+"<div class='d'>Seranganmu ±"+atkDmg()+" · Ramuan Merah: "+(S.bag.ramuanMerah||0)+"</div></div></div>";
+        h+="<p class='mut'>"+esc(d.log||"")+"</p>";
+        h+="<div style='display:flex;gap:6px;flex-wrap:wrap'><button class='btn jade' data-war136duelatk='1' style='flex:1;padding:12px'>⚔️ Serang Penjaga</button><button class='btn' data-war136duelheal='1' style='flex:1;padding:12px'>🧪 Ramuan ("+(S.bag.ramuanMerah||0)+")</button><button class='btn red' data-war136duelquit='1' style='flex:1;padding:12px'>🏳️ Mundur</button></div>";
+      }else if(!isMember){
+        h+="<p class='mut'>Kamu bergabung setelah pendaftaran, jadi belum bisa beraksi pekan ini — pekan berikutnya kamu ikut terdaftar.</p>";
+      }else{
+        h+="<p class='mut'>Jatah aksimu: <b>"+(PERANG136.jatah-used)+"/"+PERANG136.jatah+"</b> · tiap aksi "+PERANG136.energi+" ⚡ energi (kamu: "+Math.floor(S.energy)+") · seranganmu ±"+atkDmg()+"</p>";
+        var dis=used>=PERANG136.jatah?" disabled":"";
+        h+="<div style='display:flex;gap:6px;flex-wrap:wrap'><button class='btn jade' data-war136atk='1' style='flex:1;padding:12px'"+dis+">🏰 Serang Benteng Lawan</button><button class='btn' data-war136duel='1' style='flex:1;padding:12px'"+dis+">🛡️ Duel Penjaga Panji</button></div>";
+        h+="<p class='mut'>Serang benteng = kerusakan langsung. Duel menang = +"+PERANG136.duelPts+" poin & benteng lawan retak "+PERANG136.duelDmg+" HP; kalah/mundur tetap memakai jatah. Tanpa hukuman apa pun.</p>";
+      }
+    }
+    var others=score.matches.filter(function(m){ return !myMatch||m.mid!==myMatch.mid; });
+    if(others.length){
+      h+="<h3>⚔️ Pertandingan Lain</h3>";
+      others.forEach(function(m){ h+=perang136MatchHtml(regs,m,gid,false); });
+    }
+  }
+
+  /* papan pengumuman hasil + klaim */
+  var src=perang136ClaimSource();
+  if(p.phase==="hasil"){
+    h+="<h3>📣 Papan Pengumuman Hasil Perang</h3>";
+    if(!score.matches.length&&!score.bye)h+="<p class='mut'>Tidak ada perang pekan ini (tidak ada serikat terdaftar).</p>";
+    score.matches.forEach(function(m){ h+=perang136MatchHtml(regs,m,gid,true); });
+    if(score.bye)h+="<p class='mut'>🏆 <b>"+esc((regs[score.bye]||{}).name||"")+"</b> lolos bye pekan ini.</p>";
+  }
+  if(src&&gid){
+    var info=perang136ClaimInfo(src.regs,src.hits,gid,PID);
+    var kas=perang136KasInfo(src.regs,src.hits,gid);
+    var claimedLocal=!!(g.perang136&&g.perang136.claimed&&g.perang136.claimed[src.cycle]);
+    if(info.kind&&info.participated&&!claimedLocal&&!(src.claimedP&&src.claimedP[PID])){
+      h+="<button class='btn jade' data-war136claim='1' style='width:100%;padding:12px;margin-top:6px'>🎁 Klaim Hadiah Peserta Perang ("+info.kind+"): +"+info.coins+" 🪙</button>";
+    }else if(info.kind&&info.participated&&(claimedLocal||(src.claimedP&&src.claimedP[PID]))){
+      h+="<p class='mut'>🎁 Hadiah peserta perang pekan itu sudah kamu klaim.</p>";
+    }
+    if(kas.kind&&kas.kas>0&&GU&&GU.leader===PID&&!(src.claimed&&src.claimed[gid])){
+      h+="<button class='btn jade' data-war136claimkas='1' style='width:100%;padding:12px;margin-top:6px'>🏦 Klaim Hadiah Kas Serikat: +"+kas.kas+" 🪙"+(kas.panji?" + 🏆 Panji":"")+"</button>";
+    }else if(kas.kind&&kas.kas>0&&src.claimed&&src.claimed[gid]){
+      h+="<p class='mut'>🏦 Hadiah kas serikat pekan itu sudah diklaim ketua.</p>";
+    }
+  }
+
+  /* chat serikat */
+  if(gid){
+    h+="<h3>💬 Chat Serikat</h3>";
+    h+="<div id='war136ChatList' style='max-height:180px;overflow-y:auto;border:2px solid var(--wood);border-radius:9px;padding:6px 8px;background:#fffdf4;color:#3a2a12'>"+perang136ChatLinesHtml()+"</div>";
+    h+="<div style='display:flex;gap:6px;margin-top:6px'><input id='war136ChatIn' maxlength='200' placeholder='Pesan untuk serikatmu…' style='flex:1;min-width:0;border-radius:9px;border:2px solid var(--wood);padding:8px;background:#fffdf4;color:#3a2a12'><button class='btn jade' data-war136chatsend='1'>Kirim</button></div>";
+  }
+  return h;
+}
+try{
+  if(typeof serikatSheetHtml==="function"){
+    var _serikatHtml136=serikatSheetHtml;
+    serikatSheetHtml=function(){
+      var h=_serikatHtml136();
+      try{ h+=perang136SectionHtml(); }catch(e){}
+      return h;
+    };
+  }
+}catch(e){}
+try{
+  var _sb136=document.getElementById("sheetBody");
+  if(_sb136){
+    _sb136.addEventListener("click",function(e){
+      var t=e.target&&e.target.closest?e.target.closest("[data-war136reg],[data-war136unreg],[data-war136atk],[data-war136duel],[data-war136duelatk],[data-war136duelheal],[data-war136duelquit],[data-war136claim],[data-war136claimkas],[data-war136chatsend]"):null;
+      if(!t)return;
+      var d=t.dataset;
+      if(d.war136reg!==undefined)perang136Register();
+      else if(d.war136unreg!==undefined)perang136Unregister();
+      else if(d.war136atk!==undefined)perang136Attack();
+      else if(d.war136duel!==undefined)perang136DuelStart();
+      else if(d.war136duelatk!==undefined)perang136DuelAttack();
+      else if(d.war136duelheal!==undefined)perang136DuelHeal();
+      else if(d.war136duelquit!==undefined)perang136DuelQuit();
+      else if(d.war136claim!==undefined)perang136ClaimPersonal();
+      else if(d.war136claimkas!==undefined)perang136ClaimKas();
+      else if(d.war136chatsend!==undefined)perang136ChatSend();
+    });
+    _sb136.addEventListener("keydown",function(e){
+      if(e.target&&e.target.id==="war136ChatIn"&&e.key==="Enter"){ e.preventDefault(); perang136ChatSend(); }
+    });
+  }
+}catch(e){}
+
+window.__p136Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST136.length,
+  schedule:typeof perang136PhaseAt==="function"&&typeof perang136PhaseEndsAt==="function",
+  score:typeof perang136Score==="function"&&typeof perang136Pairing==="function",
+  claim:typeof perang136ClaimInfo==="function"&&typeof perang136KasInfo==="function",
+  rules:typeof RTDB_RULES==="string"&&RTDB_RULES.indexOf('"guildWar136"')>0&&RTDB_RULES.indexOf('"chatGuild"')>0,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 136 — uji offline (gerbang ganda PATCH 52, fbOk mati):
+   jadwal fase benar dari epoch jam game (daftar/persiapan/perang/
+   hasil + batas fase), pendaftaran hanya ketua & hanya fase daftar,
+   pasangan deterministik & bye, jatah serangan terbatas (kunci di
+   luar jatah/anggota asing/serikat asing tidak terhitung), tidak
+   bisa menyerang di luar fase perang, HP benteng berkurang tepat &
+   tidak pernah negatif, poin & pemenang/seri dihitung benar,
+   hadiah peserta & kas tepat per hasil, klaim sekali saja per
+   pemain, tidak ada jalur merusak kavling/harta pemain, panel
+   perang+chat tampil, rules node baru, regresi 56–135 utuh. */
+window.__patch136TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch136Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevStarted, prevSheet, prevGuildCache, prevCur, prevPrev, prevChatGid;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevSheet=curSheet; prevGuildCache=guildCache;
+       prevCur=WAR136.cur; prevPrev=WAR136.prev; prevChatGid=WAR136.chatGid; }catch(e){}
+  function finish136(){
+    try{ S=prevS; fbOk=prevFbOk; started=prevStarted; curSheet=prevSheet; guildCache=prevGuildCache;
+         WAR136.cur=prevCur; WAR136.prev=prevPrev; WAR136.chatGid=prevChatGid; WAR136.duel=null; WAR136.busy=false;
+         closeSheet(); }catch(e){}
+    window.__patch136Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 136 (Perang Serikat Terjadwal): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    ck("versi-136",PATCH_VER===136);
+    ck("catatan-maks-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST136&&PATCH_NOTES_LATEST136.length>=1&&PATCH_NOTES_LATEST136.length<=2);
+    ck("rules-node-perang",typeof RTDB_RULES==="string"&&RTDB_RULES.indexOf('"guildWar136"')>0&&RTDB_RULES.indexOf('"chatGuild"')>0&&RTDB_RULES.indexOf('"guilds"')>0);
+
+    /* (A) jadwal fase dari epoch: hari game d dimulai pada
+       GAME_ANCHOR + d*86400000/4 ms nyata */
+    function msHari(d,frac){ return GAME_ANCHOR+((d+(frac===undefined?0.5:frac))*86400000)/4; }
+    ck("fase-daftar-hari1-3",perang136PhaseAt(msHari(700)).phase==="daftar"
+      &&perang136PhaseAt(msHari(701)).phase==="daftar"
+      &&perang136PhaseAt(msHari(702)).phase==="daftar");
+    ck("fase-persiapan-hari4",perang136PhaseAt(msHari(703)).phase==="persiapan");
+    ck("fase-perang-hari5-6",perang136PhaseAt(msHari(704)).phase==="perang"
+      &&perang136PhaseAt(msHari(705)).phase==="perang");
+    ck("fase-hasil-hari7",perang136PhaseAt(msHari(706)).phase==="hasil");
+    ck("pekan-berikutnya-daftar-lagi",perang136PhaseAt(msHari(707)).phase==="daftar"
+      &&perang136PhaseAt(msHari(707)).cycle===perang136PhaseAt(msHari(700)).cycle+1);
+    ck("batas-fase-tepat",Math.abs(perang136PhaseEndsAt(msHari(702))-msHari(703,0))<1
+      &&Math.abs(perang136PhaseEndsAt(msHari(705))-msHari(706,0))<1
+      &&perang136PhaseAt(perang136PhaseEndsAt(msHari(705))).phase==="hasil");
+    ck("jadwal-sama-semua-pemain",perang136PhaseAt(msHari(704)).cycle===100&&perang136PhaseAt(msHari(704)).dow===4);
+
+    /* (B) pendaftaran hanya ketua & hanya fase daftar */
+    var guildA={name:"Serikat A",leader:"ketuaA",members:{ketuaA:"Ketua A",anggotaA:"Anggota A"},points:500};
+    ck("daftar-ketua-fase-daftar-boleh",perang136CanRegister("daftar",guildA,"ketuaA")===true);
+    ck("daftar-anggota-biasa-ditolak",perang136CanRegister("daftar",guildA,"anggotaA")===false);
+    ck("daftar-di-luar-fase-ditolak",perang136CanRegister("persiapan",guildA,"ketuaA")===false
+      &&perang136CanRegister("perang",guildA,"ketuaA")===false
+      &&perang136CanRegister("hasil",guildA,"ketuaA")===false);
+
+    /* (C) pasangan deterministik + bye */
+    var regs={
+      gu_b:{name:"B",leader:"ketuaB",members:{ketuaB:"KB",anggotaB:"AB",anggotaB2:"AB2"},points:900},
+      gu_a:{name:"A",leader:"ketuaA",members:{ketuaA:"KA",anggotaA:"AA"},points:500},
+      gu_c:{name:"C",leader:"ketuaC",members:{ketuaC:"KC"},points:100}
+    };
+    var pr=perang136Pairing(regs);
+    ck("pasangan-poin-berdekatan",pr.pairs.length===1&&pr.pairs[0][0]==="gu_b"&&pr.pairs[0][1]==="gu_a");
+    ck("ganjil-bye-terbawah",pr.bye==="gu_c");
+    ck("pasangan-deterministik",JSON.stringify(perang136Pairing(regs))===JSON.stringify(pr));
+
+    /* (D) skor: HP tepat, tidak negatif, jatah & anggota dijaga */
+    var mid=perang136MatchId("gu_a","gu_b");
+    var hits={}; hits[mid]={
+      "ketuaA_0":{gid:"gu_a",dmg:100,duel:0},
+      "ketuaA_1":{gid:"gu_a",dmg:50,duel:1},
+      "anggotaA_0":{gid:"gu_a",dmg:9999,duel:0},      /* dibatasi dmgCap 400 */
+      "ketuaA_6":{gid:"gu_a",dmg:400,duel:0},          /* di luar jatah: diabaikan */
+      "orangAsing_0":{gid:"gu_a",dmg:400,duel:0},      /* bukan anggota terdaftar: diabaikan */
+      "ketuaB_0":{gid:"gu_b",dmg:200,duel:0},
+      "anggotaB_0":{gid:"gu_b",dmg:10,duel:1},
+      "ketuaC_0":{gid:"gu_c",dmg:400,duel:0}           /* serikat asing di pertandingan ini: diabaikan */
+    };
+    var sc=perang136Score(regs,hits);
+    var m=sc.matches[0];
+    /* sisi a = gu_b (poin tertinggi), sisi b = gu_a */
+    ck("hp-benteng-tepat",m.a==="gu_b"&&m.b==="gu_a"&&m.maxA===1350&&m.maxB===1100&&m.hpA===1350-550&&m.hpB===1100-210);
+    ck("poin-dari-kerusakan-duel",m.ptsB===550+60&&m.ptsA===210+60);
+    ck("pemenang-benar",m.winner==="gu_a"&&perang136KindOf(sc,"gu_a")==="menang"&&perang136KindOf(sc,"gu_b")==="kalah"&&perang136KindOf(sc,"gu_c")==="bye");
+    var hitsRuntuh={}; hitsRuntuh[mid]={
+      "ketuaA_0":{gid:"gu_a",dmg:400},"ketuaA_1":{gid:"gu_a",dmg:400},
+      "ketuaA_2":{gid:"gu_a",dmg:400},"ketuaA_3":{gid:"gu_a",dmg:400},
+      "anggotaA_0":{gid:"gu_a",dmg:400}
+    };
+    var mR=perang136Score(regs,hitsRuntuh).matches[0];
+    ck("hp-tidak-pernah-negatif",mR.hpA===0&&mR.ptsB===mR.maxA);
+    var hitsSeri={}; hitsSeri[mid]={"ketuaA_0":{gid:"gu_a",dmg:100},"ketuaB_0":{gid:"gu_b",dmg:100}};
+    var scSeri=perang136Score(regs,hitsSeri);
+    ck("seri-dihitung-benar",scSeri.matches[0].winner===null&&perang136KindOf(scSeri,"gu_a")==="seri");
+
+    /* (E) jatah & fase serangan */
+    ck("serang-fase-perang-boleh",perang136CanAttack("perang",regs,m,"gu_a","ketuaA",0)===true);
+    ck("serang-di-luar-fase-perang-ditolak",
+      perang136CanAttack("daftar",regs,m,"gu_a","ketuaA",0)===false
+      &&perang136CanAttack("persiapan",regs,m,"gu_a","ketuaA",0)===false
+      &&perang136CanAttack("hasil",regs,m,"gu_a","ketuaA",0)===false);
+    ck("jatah-habis-ditolak",perang136CanAttack("perang",regs,m,"gu_a","ketuaA",PERANG136.jatah)===false);
+    ck("bukan-anggota-terdaftar-ditolak",perang136CanAttack("perang",regs,m,"gu_a","orangAsing",0)===false);
+    ck("hitung-jatah-terpakai",perang136MyHits(hits,mid,"ketuaA")===2&&perang136MyHits(hits,mid,"anggotaA")===1);
+
+    /* (F) hadiah peserta & kas per hasil */
+    ck("hadiah-menang",perang136ClaimInfo(regs,hits,"gu_a","ketuaA").coins===300);
+    ck("hadiah-kalah-tetap-dapat",perang136ClaimInfo(regs,hits,"gu_b","ketuaB").coins===120);
+    ck("hadiah-bye",perang136ClaimInfo(regs,hits,"gu_c","ketuaC").coins===150);
+    ck("hadiah-seri",perang136ClaimInfo(regs,hitsSeri,"gu_a","ketuaA").coins===200);
+    ck("bukan-peserta-tanpa-hadiah",perang136ClaimInfo(regs,hits,"gu_a","anggotaA").participated===true
+      &&perang136ClaimInfo(regs,{},"gu_a","ketuaA").coins===0);
+    ck("kas-menang-panji",perang136KasInfo(regs,hits,"gu_a").kas===1000&&perang136KasInfo(regs,hits,"gu_a").panji===1);
+    ck("kas-kalah-nol-tanpa-hukuman",perang136KasInfo(regs,hits,"gu_b").kas===0&&perang136KasInfo(regs,hits,"gu_b").panji===0);
+    ck("kas-seri-bye",perang136KasInfo(regs,hitsSeri,"gu_b").kas===400&&perang136KasInfo(regs,hits,"gu_c").kas===400);
+
+    /* (G) klaim sekali saja per pemain */
+    var gUji={};
+    ck("klaim-pertama-boleh",perang136LocalClaimOnce(gUji,100)===true);
+    ck("klaim-kedua-ditolak",perang136LocalClaimOnce(gUji,100)===false);
+    ck("klaim-pekan-lain-boleh",perang136LocalClaimOnce(gUji,101)===true);
+
+    /* (H) tidak ada jalur merusak kavling/harta pemain */
+    var srcAksi=String(perang136Attack)+String(perang136DuelResolve)+String(perang136RecordHit);
+    ck("tanpa-jalur-rusak-kavling",srcAksi.indexOf("myPlot")<0&&srcAksi.indexOf("plots/")<0
+      &&srcAksi.indexOf("S.coins-")<0&&srcAksi.indexOf("addBag")<0);
+
+    /* (I) panel perang + chat tampil; serangan luring ditolak tanpa potong energi */
+    try{ fbOk=false; }catch(e){}
+    started=true;
+    S=defaultState(); S.name="Petani Uji136"; S.faction="Shu"; S.coins=5000; S.energy=100; S.level=6; S._loaded=true;
+    var g=gNorm(); g.guild="gu_a";
+    guildCache={
+      gu_a:{name:"Serikat A",leader:PID,members:{},points:500,kas:250,panji:2},
+      gu_b:{name:"Serikat B",leader:"ketuaB",members:{ketuaB:"KB"},points:900}
+    };
+    guildCache.gu_a.members[PID]="Petani Uji136";
+    var pNow=perang136PhaseAt(nowMs());
+    WAR136.cur=perang136Blank(pNow.cycle); WAR136.cur.loaded=true;
+    WAR136.cur.regs={gu_a:{name:"Serikat A",leader:PID,members:{},points:500},
+                     gu_b:{name:"Serikat B",leader:"ketuaB",members:{ketuaB:"KB"},points:900}};
+    WAR136.cur.regs.gu_a.members[PID]="Petani Uji136";
+    WAR136.prev=null; WAR136.chatGid=null; WAR136.chat=[];
+    var html136=serikatSheetHtml();
+    ck("panel-perang-tampil",html136.indexOf("Perang Serikat Terjadwal")>=0
+      &&html136.indexOf("Kas Serikat")>=0&&html136.indexOf("Panji Kemenangan")>=0);
+    ck("panel-chat-serikat-tampil",html136.indexOf("Chat Serikat")>=0&&html136.indexOf("war136ChatIn")>=0);
+    var energiA=S.energy, koinA=S.coins;
+    perang136Attack();
+    ck("serang-luring-ditolak-energi-utuh",S.energy===energiA&&S.coins===koinA);
+    ck("mebel-panji-terdaftar",!!FURN.panji136&&!!FURN_FN119.panji136);
+
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    ck("regresi-135-denah",!!window.__p135Proof&&window.__p135Proof.ver===135&&window.__p135Proof.walls===true);
+    ck("regresi-134-warung-kelontong",!!window.__p134Proof&&window.__p134Proof.ver===134&&window.__p134Proof.cats===true);
+    ck("regresi-119-mebel-fungsional",!!window.__p119Proof&&window.__p119Proof.ver===119&&window.__p119Proof.allFunctional===true);
+    ck("bukti-136-rampung",!!window.__p136Proof&&window.__p136Proof.ver===136&&window.__p136Proof.schedule===true&&window.__p136Proof.score===true&&window.__p136Proof.rules===true);
+    return finish136();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false;
+    try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
+    return finish136();
+  }
+};
+</script>
 </body>
 </html>
