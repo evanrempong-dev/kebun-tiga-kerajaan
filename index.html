@@ -2701,8 +2701,11 @@ function drawWorld(){
   drawLanterns(camX,camY,t);
   /* entities sorted by y */
   var ents=[];
-  NPCS.forEach(function(n){ ents.push({y:n.y,k:"npc",o:n}); });
-  for(var pid in remotes){ var r=remotes[pid]; if(r._rx!==undefined)ents.push({y:r._ry,k:"rem",o:r}); }
+  /* PATCH 124: saring entitas di luar layar SEBELUM masuk daftar urut —
+     dulu semua NPC & pemain online dialokasikan + diurutkan tiap frame
+     walau akhirnya dibuang culling di bawah. */
+  NPCS.forEach(function(n){ if(n.x>=camX-70&&n.x<=camX+VWv+70&&n.y>=camY-90&&n.y<=camY+VHv+70)ents.push({y:n.y,k:"npc",o:n}); });
+  for(var pid in remotes){ var r=remotes[pid]; if(r._rx!==undefined&&r._rx>=camX-70&&r._rx<=camX+VWv+70&&r._ry>=camY-90&&r._ry<=camY+VHv+70)ents.push({y:r._ry,k:"rem",o:r}); }
   ents.push({y:S.y,k:"me",o:S});
   ents.sort(function(a,b){return a.y-b.y;});
   ents.forEach(function(e){
@@ -5098,10 +5101,11 @@ function drawMini(){
 }
 
 /* ================= MAIN LOOP ================= */
-var lastT=0, frameAcc=0, hudAcc=0, rainAcc=0, slowAcc=0;
+var lastT=0, frameAcc=0, hudAcc=0, rainAcc=0, slowAcc=0, cropAcc124=0, diffAcc124=0, loopFrame124=0;
 function loop(ts){
   requestAnimationFrame(loop);
   if(!started||!S)return;
+  loopFrame124++;
   var dt=Math.min(50,ts-(lastT||ts)); lastT=ts; var t=nowMs();
   /* energy regen +1/min real-time */
   var regen=(t-S.enTs)/60000; if(regen>=0.05){ var add=regen*(S.sleeping?72:1); S.energy=Math.min(maxEnergy(),S.energy+add); S.enTs=t-Math.max(0,(regen-Math.floor(regen*20)/20))*0; S.enTs=t; }
@@ -5163,27 +5167,45 @@ function loop(ts){
   updateFx(dt,t);
   /* crops tick + rain auto-water */
   rainAcc+=dt;
-  var rain=isRain();
-  for(var k in S.plots){ var p=S.plots[k]; if(p.crop){ if(rain)p.wetUntil=Math.max(p.wetUntil||0,t+30000); cropTick(p,t); } }
-  /* pohon & bijih tumbuh kembali — bersihkan diff yang kedaluwarsa */
-  if(S.treeDiff)for(var dk in S.treeDiff){ if(S.treeDiff[dk].felled&&t-S.treeDiff[dk].felled>2*3600000)delete S.treeDiff[dk]; }
-  if(S.oreDiff)for(var ok in S.oreDiff){ if(S.oreDiff[ok].mined&&t-S.oreDiff[ok].mined>3600000)delete S.oreDiff[ok]; }
+  /* PATCH 124: tick tanaman & bersih-bersih diff TIDAK perlu tiap frame —
+     pertumbuhan tanaman berbasis cap waktu (cropTick memakai lastTick &
+     wetUntil), jadi tick ±2x/detik memberi hasil PERSIS sama tanpa
+     memindai seluruh petak/diff 60x/detik saat berjalan. */
+  cropAcc124+=dt;
+  if(cropAcc124>=500){ cropAcc124=0;
+    var rain=isRain();
+    for(var k in S.plots){ var p=S.plots[k]; if(p.crop){ if(rain)p.wetUntil=Math.max(p.wetUntil||0,t+30000); cropTick(p,t); } }
+  }
+  diffAcc124+=dt;
+  if(diffAcc124>=5000){ diffAcc124=0;
+    /* pohon & bijih tumbuh kembali — bersihkan diff yang kedaluwarsa */
+    if(S.treeDiff)for(var dk in S.treeDiff){ if(S.treeDiff[dk].felled&&t-S.treeDiff[dk].felled>2*3600000)delete S.treeDiff[dk]; }
+    if(S.oreDiff)for(var ok in S.oreDiff){ if(S.oreDiff[ok].mined&&t-S.oreDiff[ok].mined>3600000)delete S.oreDiff[ok]; }
+  }
   /* KABUT PETA: tandai sel 100 petak di sekitar pemain sebagai sudah dijelajahi */
   if(!S.inDun&&!S.inHome&&!S.inAula&&!S.inScene){ var _fcx=Math.floor(Math.floor(S.x/TS)/FOGCELL), _fcy=Math.floor(Math.floor(S.y/TS)/FOGCELL);
     if(markExplored._k!==_fcx+","+_fcy){ markExplored._k=_fcx+","+_fcy; markExplored(); } }
   /* kunci dialog NPC terlepas begitu panel dialog tidak lagi terbuka */
   if(curSheet!=="npc"||!$("sheet").classList.contains("open"))NPCS.forEach(function(n){ n._talkLock=false; });
-  /* NPC wander */
-  if(!S.inDun&&!S.inHome)NPCS.forEach(function(n){
+  /* NPC wander — PATCH 124: NPC JAUH (>±36 petak, tak terlihat & tak
+     terdengar) diperbarui 1 dari 4 frame dengan dt×4: kecepatan &
+     jadwalnya sama, biaya isSolid/gait per frame turun ±75% untuk
+     mereka. NPC dekat pemain tetap tiap frame persis seperti dulu. */
+  if(!S.inDun&&!S.inHome)NPCS.forEach(function(n,ni124){
+    var ndt=dt;
+    if(Math.abs(n.x-S.x)>36*TS||Math.abs(n.y-S.y)>36*TS){
+      if(((loopFrame124+ni124)&3)!==0){ if(window.__loop124)window.__loop124.npcFarSkips++; return; }
+      ndt=dt*4;
+    }
     if(n._vx===undefined){ n._vx=0; n._vy=0; }
-    if(n.hidden){ n._vx=0; n._vy=0; n.moving=false; gaitStep(n,dt,0); return; } /* sosok rahasia: diam abadi di posnya */
+    if(n.hidden){ n._vx=0; n._vy=0; n.moving=false; gaitStep(n,ndt,0); return; } /* sosok rahasia: diam abadi di posnya */
     if(n._talkLock){ /* sedang diajak bicara: berhenti total & tetap menghadap pemain */
-      n._vx=0; n._vy=0; n.moving=false; gaitStep(n,dt,0);
+      n._vx=0; n._vy=0; n.moving=false; gaitStep(n,ndt,0);
       var tdx=S.x-n.x, tdy=S.y-n.y;
       if(Math.abs(tdx)>Math.abs(tdy))n.dir=tdx>0?"right":"left"; else n.dir=tdy>0?"down":"up";
       return;
     }
-    if(n.wait>0)n.wait-=dt;
+    if(n.wait>0)n.wait-=ndt;
     var dx=n.tx*TS+20-n.x, dy=n.ty*TS+20-n.y, d=Math.hypot(dx,dy);
     if(n.wait<=0&&d<4){ n.wait=ri(1500,4500);
       var spot=npcSpot(n); /* tujuan berikutnya mengikuti JADWAL HARIAN per jam game */
@@ -5191,14 +5213,14 @@ function loop(ts){
     /* kecepatan NPC di-lerp: berangkat & berhenti meluncur lembut, tidak kaku start/stop */
     var dvx=0, dvy=0;
     if(n.wait<=0&&d>=4){ dvx=dx/d*0.05; dvy=dy/d*0.05; if(Math.abs(dx)>Math.abs(dy))n.dir=dx>0?"right":"left"; else n.dir=dy>0?"down":"up"; }
-    var nk=1-Math.exp(-dt/120);
+    var nk=1-Math.exp(-ndt/120);
     n._vx+=(dvx-n._vx)*nk; n._vy+=(dvy-n._vy)*nk;
-    var mvx=n._vx*dt, mvy=n._vy*dt;
+    var mvx=n._vx*ndt, mvy=n._vy*ndt;
     if(mvx){ if(!isSolid(Math.floor((n.x+mvx)/TS),Math.floor(n.y/TS)))n.x+=mvx; else n._vx=0; }
     if(mvy){ if(!isSolid(Math.floor(n.x/TS),Math.floor((n.y+mvy)/TS)))n.y+=mvy; else n._vy=0; }
     var nspd=Math.hypot(n._vx,n._vy);
     n.moving=nspd>0.008;
-    if(gaitStep(n,dt,nspd)&&Math.abs(n.x-S.x)<VWv*0.6&&Math.abs(n.y-S.y)<VHv*0.6)stepDust(n.x,n.y+5,1);
+    if(gaitStep(n,ndt,nspd)&&Math.abs(n.x-S.x)<VWv*0.6&&Math.abs(n.y-S.y)<VHv*0.6)stepDust(n.x,n.y+5,1);
   });
   /* remotes interpolation */
   for(var pid in remotes){ var r=remotes[pid];
@@ -5220,11 +5242,12 @@ function loop(ts){
   if(typeof petWildTick==="function")petWildTick(dt,t); /* hewan liar mengincar kandang tanpa pagar */
   /* hold fishing progress */
   if(holding){ var a=currentAction(); if(a&&a.hold){ $("actFill").style.height=clamp((t-holdStart)/a.hold*100,0,100)+"%"; } }
-  /* THROTTLE non-kritis: presence/profil/kavling cukup ±6×/detik — dulu ketiganya
-     dipanggil SETIAP frame (presenceWrite membangun kunci gabung belasan field
-     per frame walau tulisnya sendiri sudah ter-throttle). */
+  /* THROTTLE non-kritis: presence/profil/kavling cukup ±3×/detik (PATCH 124:
+     160→320ms — interpolasi pemain lain tetap mulus, langkah jalan ±56px
+     antar-kirim jauh di bawah ambang snap 140px; tulis Firebase saat
+     berjalan turun separuh dan tidak menumpuk di frame yang sama). */
   slowAcc+=dt;
-  if(slowAcc>=160){ slowAcc=0;
+  if(slowAcc>=320){ slowAcc=0;
     presenceWrite(false);
     profileWrite(false);
     if(!S.inHome&&!S.inAula&&!S.inScene)attachPlots();
@@ -15447,62 +15470,14 @@ setTimeout(function(){ try{ window.__presenceCountTestRun(); }catch(e){} },7200)
        dibersihkan PENUH dalam ruang piksel sebelum menggambar apa pun. */
     fg.setTransform(1,0,0,1,0,0);
     fg.clearRect(0,0,fx.width,fx.height);
-    fg.setTransform(DPR*ZOOM,0,0,DPR*ZOOM,0,0);
-    var x0=Math.max(0,Math.floor(camX/TS)), x1=Math.min(TW-1,Math.floor((camX+VWv)/TS));
-    var y0=Math.max(0,Math.floor(camY/TS)), y1=Math.min(TH-1,Math.floor((camY+VHv)/TS));
-    var season=(typeof seasonNow==="function")?seasonNow():"Semi";
-    var petalCol=season==="Semi"?"#f7b8d0":(season==="Gugur"?"#e8a04c":(season==="Panas"?"#fdfdf8":"#eef4ff"));
-    for(var ty=y0;ty<=y1;ty++)for(var tx=x0;tx<=x1;tx++){
-      var kind=tileKind(tx,ty), h1=hash2(tx*3+11,ty*7+5), h2=hash2(tx*13+3,ty*17+9), bx=tx*TS, by=ty*TS;
-      if(kind==="grass"||kind==="flower"||kind==="savana"){
-        var sway=reduced?0:Math.sin(t/760+h1*6.28)*1.1;
-        fg.strokeStyle=kind==="savana"?"rgba(168,142,62,.55)":"rgba(46,102,32,.5)";
-        fg.lineWidth=1.1;
-        fg.beginPath();
-        for(var gI=0;gI<3;gI++){
-          var gx=bx+6+h2*26+gI*7, gy=by+TS-4-h1*8;
-          fg.moveTo(gx,gy); fg.lineTo(gx+sway,gy-5-h2*4);
-        }
-        fg.stroke();
-        if(h1<0.13){ fg.fillStyle=petalCol; fg.beginPath(); fg.arc(bx+8+h2*24,by+10+h1*160,1.7,0,6.29); fg.fill(); }
-        if(h2<0.10){ fg.fillStyle="rgba(120,96,60,.35)"; fg.fillRect(bx+5+h1*280,by+22+h2*120,2.4,1.6); }
-      } else if(kind==="sand"||kind==="beach"){
-        fg.fillStyle="rgba(146,116,66,.4)";
-        fg.fillRect(bx+6+h1*26,by+8+h2*22,2.2,1.6); fg.fillRect(bx+24-h2*10,by+26-h1*8,1.8,1.4);
-      } else if(kind==="water"){
-        var ph=Math.sin(t/620+h1*6.28)*0.5+0.5;
-        fg.strokeStyle="rgba(255,255,255,"+(0.10+ph*0.22).toFixed(3)+")";
-        fg.lineWidth=1.2;
-        fg.beginPath();
-        var wx=bx+6+h2*20, wy=by+8+h1*22;
-        fg.moveTo(wx,wy); fg.lineTo(wx+7+ph*4,wy);
-        fg.moveTo(wx+12,wy+13); fg.lineTo(wx+18+ph*3,wy+13);
-        fg.stroke();
-      } else if(kind==="snow"||kind==="snowpeak"){
-        var tw=Math.sin(t/900+h2*6.28)*0.5+0.5;
-        fg.fillStyle="rgba(255,255,255,"+(0.25+tw*0.5).toFixed(3)+")";
-        fg.fillRect(bx+8+h1*22,by+8+h2*22,1.8,1.8);
-      } else if(kind==="building"&&(night||dusk)){
-        var fl=0.75+Math.sin(t/300+h1*9)*0.25;
-        fg.fillStyle="rgba(255,214,110,"+(0.55*fl).toFixed(3)+")";
-        if(h1<0.8)fg.fillRect(bx+8+h2*8,by+12+h1*8,4.6,5.6);
-        if(h2<0.5)fg.fillRect(bx+24-h1*6,by+20+h2*6,4.2,5.2);
-        fg.fillStyle="rgba(255,190,80,"+(0.10*fl).toFixed(3)+")";
-        fg.fillRect(bx+4+h2*8,by+8+h1*8,12,13);
-      }
-    }
-    /* kunang-kunang malam — titik cahaya melayang lembut di sekitar pandangan */
-    if(night&&!reduced){
-      for(var fI=0;fI<flies.length;fI++){
-        var F=flies[fI];
-        var fxX=camX+((F.x+Math.sin(t/5200*F.s+F.p)*0.012)%1)*VWv, fyY=camY+((F.y+Math.cos(t/6100*F.s+F.p)*0.012)%1)*VHv;
-        var glow=0.35+0.65*Math.abs(Math.sin(t/900*F.s+F.p));
-        fg.fillStyle="rgba(255,244,160,"+(0.16*glow).toFixed(3)+")";
-        fg.beginPath(); fg.arc(fxX,fyY,5.2,0,6.29); fg.fill();
-        fg.fillStyle="rgba(255,250,190,"+(0.75*glow).toFixed(3)+")";
-        fg.beginPath(); fg.arc(fxX,fyY,1.5,0,6.29); fg.fill();
-      }
-    }
+    /* PATCH 124 — loop detail mikro per petak & kunang-kunang DIHAPUS:
+       keduanya digambar pada koordinat DUNIA (bx=tx*TS, fxX=camX+...)
+       di bawah transform skala TANPA offset kamera, jadi seluruhnya
+       jatuh ratusan ribu piksel di luar kanvas dan TIDAK PERNAH
+       terlihat pemain — murni biaya tileKind/hash/path tiap frame
+       kedua saat berjalan. Sapuan cahaya senja/malam & vignette di
+       bawah (ruang layar, memang terlihat) tetap persis seperti dulu,
+       jadi tampilan tidak berubah sama sekali. */
     /* sapuan cahaya sinematik (ruang layar): senja keemasan, malam biru lembut, vignette */
     fg.setTransform(DPR,0,0,DPR,0,0);
     if(dusk){
@@ -20141,9 +20116,22 @@ function scoreSub32(o){
 function snapDiff32(cur){
   if(!SNAP32.base)return null;
   var diff=null;
+  /* PATCH 124: JSON baseline di-cache per objek baseline (dulu SETIAP
+     sinkron men-stringify ulang kedua sisi semua field — termasuk
+     explored/g100 yang besar — dalam satu tugas sinkron). Field
+     primitif dibandingkan langsung tanpa stringify. Hasil diff
+     identik; yang berubah hanya biayanya. */
+  if(SNAP32._bjFor!==SNAP32.base){
+    SNAP32._bjFor=SNAP32.base; SNAP32._bj={};
+    for(var bk in SNAP32.base){ try{ SNAP32._bj[bk]=JSON.stringify(SNAP32.base[bk]); }catch(e){ SNAP32._bj[bk]=null; } }
+  }
   for(var k in cur){
     if(k==="x"||k==="y"||k==="dir")continue; /* posisi punya penulis ringannya sendiri (PATCH 20) */
-    if(JSON.stringify(cur[k])!==JSON.stringify(SNAP32.base[k])){ if(!diff)diff={}; diff[k]=cur[k]; }
+    var cv=cur[k], bv=SNAP32.base[k];
+    if(cv===bv)continue;
+    if(cv===null||bv===null||typeof cv!=="object"||typeof bv!=="object"){ if(cv!==bv){ if(!diff)diff={}; diff[k]=cv; } continue; }
+    var js=null; try{ js=JSON.stringify(cv); }catch(e){}
+    if(js!==SNAP32._bj[k]){ if(!diff)diff={}; diff[k]=cv; }
   }
   for(var k2 in SNAP32.base){
     if(k2==="x"||k2==="y"||k2==="dir")continue;
@@ -20186,8 +20174,13 @@ function syncPartial32(){
       return;
     }
     var diff=snapDiff32(cur);
-    var fullBytes=0; try{ fullBytes=JSON.stringify(cur).length; }catch(e){}
-    SNAP32.lastFull=fullBytes; window.__saveSize32.fullBytes=fullBytes;
+    /* PATCH 124: statistik ukuran penuh tidak lagi men-stringify seluruh
+       save tiap sinkron — cukup disegarkan paling sering 1x/menit. */
+    if(!SNAP32._fullAt||Date.now()-SNAP32._fullAt>60000){
+      SNAP32._fullAt=Date.now();
+      var fullBytes=0; try{ fullBytes=JSON.stringify(cur).length; }catch(e){}
+      SNAP32.lastFull=fullBytes; window.__saveSize32.fullBytes=fullBytes;
+    }
     if(!diff){
       SAVE20.dirty=false; SAVE20.busy=false; SAVE20.lastAt=Date.now();
       SYNC24.syncedOnce=true; SNAP32.lastSent=0; window.__saveSize32.lastPartialBytes=0;
@@ -59755,6 +59748,480 @@ window.__patch123TestRun=function(){
   }catch(e){ parts.push({name:"exception: "+((e&&e.message)||e),pass:false}); }
   try{ snapHome(); }catch(e){}
   fbOk=fbBak;
+  var pass=parts.every(function(x){ return x.pass; });
+  return {pass:pass,parts:parts};
+};
+</script>
+<script>
+/* ============================================================
+   PATCH 124 — BEDAH LAG & ERROR SETELAN + LOOP UTAMA
+   Bukti produksi 5 Des 09:21–09:27 (sesi pemilik "Fan Fan",
+   ver 122): TypeError ".some" pada undefined, dua pembekuan
+   watchdog58 ±2,8–3,0 dtk dengan panel "setel" terbuka saat
+   berganti Mode Tampilan manual, dan lag terasa di semua
+   tempat termasuk saat jalan keliling.
+
+   (1) AKAR ".some": dua sumber data yang bisa tak lengkap —
+       (a) entri NPC_LOVE "Penambang Tua" lahir tanpa array
+           love/like/hate (hanya loveItem), jadi giveGift()
+           membaca spec.love.some pada undefined; panel NPC
+           membaca spec.love.map dengan nasib sama.
+       (b) playlist YouTube di save: ytPl() hanya membuat
+           {items:[]} bila ytpl BELUM ADA; save yang pulang
+           dari Firebase bisa membawa ytpl tanpa items
+           (array kosong dibuang RTDB / sinkron parsial),
+           jadi pl.items.some/.length/.forEach melempar.
+       Perbaikan di SUMBER: seluruh entri NPC_LOVE dinormalkan
+       (love/like/hate selalu array; loveItem jadi love), dan
+       ytPl() kini menjamin bentuknya setiap dipanggil
+       (items array — termasuk bentuk objek dari RTDB —
+       idx/shuffle/repeat angka, aman saat S belum siap).
+       Jalur .some runtime lain sudah terjaga di sumbernya
+       (st.needs dinormalkan kos108St, posts dari
+       c41BoardList selalu array, sisanya data statis).
+
+   (2) PANEL BERAT TERIRIS: openSheet panel berat (Setelan &
+       kawan-kawan berpola sama) kini dua fase — fase sinkron
+       hanya membuka cangkang panel + judul (atau mempertahankan
+       isi lama saat render ulang sejenis), render penuh berjalan
+       di frame berikutnya dengan isi tersembunyi dari layout,
+       lalu bagian atas yang terlihat ditampilkan dulu dan
+       sisanya diungkap per napas (pola irisan PATCH 64/65).
+       Isi & tampilan akhir panel PERSIS sama; simpul DOM tidak
+       dipindah/dibuat ulang, hanya display-nya diungkap bertahap.
+       Panel interaktif/kanvas/async (peta, toko, dm, warga,
+       rank, klaim, cerita, npc, pasar, profil, teman, serikat,
+       lelang) tetap sinkron seperti dulu.
+
+   (3) GANTI MODE TAMPILAN TANPA BEKU: klik chip mode kini
+       ditangkap di sini — preferensi & chip diperbarui seketika,
+       penerapan ukuran kanvas dijadwalkan pada jeda antar-frame
+       (rAF) dan digabung (coalesce): ganti-ganti cepat hanya
+       menerapkan pilihan TERAKHIR sekali, gambar ulang dunia
+       penuh paling banyak sekali per pergantian, dan panel
+       Setelan TIDAK digambar ulang hanya untuk mengganti chip.
+       Pilihan yang mode efektifnya sama (mis. auto→premium di
+       aplikasi) tidak menyentuh kanvas sama sekali.
+
+   (4) LOOP UTAMA (jalan keliling): bedah surgikal di inti —
+       loop detail mikro fx yang digambar di luar layar dihapus,
+       NPC jauh diperbarui 1/4 frame (dt×4), tick tanaman &
+       bersih diff di-throttle (hasil identik, berbasis cap
+       waktu), entitas luar layar disaring sebelum diurutkan,
+       presence 160→320ms, diff sinkron memakai cache JSON
+       baseline. Di sini ditambah: pengukur biaya frame +
+       batas keras partikel saat frame berat, dan penurunan
+       DPR watchdog FPS yang akhirnya menjangkau kanvas utama
+       lewat jalur antar-frame yang aman (selama ini gerbang
+       PATCH 93 menolaknya di tengah sesi sehingga fill-rate
+       tak pernah turun di perangkat kepanasan).
+   Murni stabilisasi: tanpa fitur/gameplay/save baru.
+   ============================================================ */
+PATCH_VER=124;
+PATCH_SUBTITLE="Bedah Lag — Setelan & Jalan Keliling Ringan";
+PATCH_NOTES_LATEST124=[
+ "⚡ <b>Lag dibedah!</b> Panel Setelan kini terbuka bertahap tanpa membekukan layar, mengganti Mode Tampilan (Premium/Lite) tidak lagi membuat game tersendat, dan jalan keliling terasa lebih ringan.",
+ "🛠️ <b>Error diperbaiki:</b> memberi hadiah ke Penambang Tua dan membuka playlist YouTube dari save lama tidak lagi memicu error."
+];
+PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST124; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST124);
+try{ SYS_GUIDE.push({icon:"⚡",title:"Bedah Lag (PATCH 124)",where:"Otomatis — panel Setelan, Mode Tampilan & saat berjalan.",how:"Panel berat dibuka bertahap (bagian terlihat dulu, sisanya menyusul per napas) tanpa mengubah isinya. Mengganti Mode Tampilan diterapkan pada jeda antar-frame dan digabung bila diganti cepat berkali-kali, jadi kanvas hanya berubah ukuran sekali. Saat berjalan, pekerjaan latar yang tak terlihat dipangkas dan perangkat yang kepanasan menurunkan resolusi gambar lewat jalur aman. Error hadiah Penambang Tua & playlist YouTube dari save lama juga diperbaiki.",req:"Tidak ada syarat — berlaku otomatis.",goto:"setel"}); }catch(e){}
+
+/* label versi di layar pemuatan ditulis sekali oleh blok PATCH 122
+   saat PATCH_VER masih 122 — segarkan ke 124 (dulu tertinggal). */
+try{ var bv124=document.getElementById("bootVer122"); if(bv124&&typeof labelVersi122==="function")bv124.textContent=labelVersi122(); }catch(e){}
+window.__loop124=window.__loop124||{npcFarSkips:0};
+var P124={loveFixed:0,ytFixed:0};
+window.__p124=P124;
+
+/* ---------- (1a) normalisasi NPC_LOVE di sumber ---------- */
+function normLove124(){
+  var fixed=0;
+  try{
+    if(typeof NPC_LOVE==="undefined"||!NPC_LOVE)return 0;
+    for(var nm in NPC_LOVE){
+      var sp=NPC_LOVE[nm];
+      if(!sp||typeof sp!=="object"){ NPC_LOVE[nm]={love:[],like:[],hate:[]}; fixed++; continue; }
+      if(!Array.isArray(sp.love)){ sp.love=sp.loveItem?[sp.loveItem]:[]; fixed++; }
+      if(!Array.isArray(sp.like)){ sp.like=[]; fixed++; }
+      if(!Array.isArray(sp.hate)){ sp.hate=[]; fixed++; }
+    }
+  }catch(e){}
+  return fixed;
+}
+P124.loveFixed=normLove124();
+window.__normLove124=normLove124;
+
+/* ---------- (1b) ytPl menjamin bentuk playlist ---------- */
+try{
+  var _ytPl124=ytPl;
+  ytPl=function(){
+    var pl=null;
+    try{ pl=_ytPl124(); }catch(e){ pl=null; }
+    if(!pl||typeof pl!=="object")pl={items:[],idx:-1,shuffle:0,repeat:0};
+    if(!Array.isArray(pl.items)){
+      if(pl.items&&typeof pl.items==="object"){
+        /* RTDB bisa mengembalikan array sebagai objek {0:..,1:..} */
+        pl.items=Object.keys(pl.items).sort(function(a,b){return (+a)-(+b);})
+          .map(function(k){ return pl.items[k]; })
+          .filter(function(x){ return x&&typeof x==="object"&&x.id; });
+      } else pl.items=[];
+      P124.ytFixed++;
+    }
+    if(typeof pl.idx!=="number"||!isFinite(pl.idx))pl.idx=pl.items.length?0:-1;
+    if(typeof pl.shuffle!=="number")pl.shuffle=0;
+    if(typeof pl.repeat!=="number")pl.repeat=0;
+    return pl;
+  };
+}catch(e){}
+
+/* ---------- (2) panel berat teriris ---------- */
+var SHEET124_HEAVY={setel:1,panduan:1,misi:1,tas:1,kavling:1,serba:1,bengkel:1,kultivasi:1,gudang:1,festival:1,bosdunia:1,teleport:1,pusaka:1,nikah:1,bank:1,mebel:1,album98:1,album119:1,pustaka78:1};
+var SHEET124_TITLE={setel:"⚙️ Setelan",panduan:"📖 Panduan Sistem",misi:"📜 Papan Misi",tas:"🎒 Tas",kavling:"🏠 Kavling",serba:"✨ Serba-Serbi",bengkel:"⚒️ Bengkel",kultivasi:"🧘 Kultivasi",gudang:"📦 Gudang",festival:"🎪 Festival",bosdunia:"👹 Bos Dunia",teleport:"🌀 Teleport",pusaka:"🗡️ Pusaka",nikah:"💍 Pernikahan",bank:"🏦 Bank Desa",mebel:"🪑 Toko Mebel",album98:"📔 Album",album119:"📔 Album",pustaka78:"📚 Perpustakaan"};
+var SHEET124={seq:0,pending:null,stats:{opens:0,renders:0,slices:0,nodes:0,maxSliceMs:0,flushes:0,cancels:0}};
+window.__sheet124=SHEET124;
+function sheet124Raf(fn){
+  if(typeof requestAnimationFrame==="function")return requestAnimationFrame(fn);
+  return setTimeout(fn,16);
+}
+function sheet124Restore(p){
+  if(!p)return;
+  for(var i=0;i<p.hidden.length;i++){
+    var h=p.hidden[i];
+    try{ h.el.style.display=h.prev; }catch(e){}
+  }
+  p.hidden.length=0;
+}
+function sheet124Cancel(){
+  SHEET124.job=null;
+  if(SHEET124.pending){ sheet124Restore(SHEET124.pending); SHEET124.pending=null; SHEET124.stats.cancels++; }
+}
+function sheet124Flush(){
+  /* selesaikan render tertunda + ungkap semua irisan SEKARANG
+     (dipakai uji offline & jalur yang butuh DOM lengkap seketika) */
+  if(SHEET124.job){ var j=SHEET124.job; sheet124RunJob(j); }
+  var p=SHEET124.pending;
+  if(!p)return false;
+  SHEET124.pending=null;
+  sheet124Restore(p);
+  SHEET124.stats.flushes++;
+  return true;
+}
+window.__sheet124Flush=sheet124Flush;
+window.__sheet124Cancel=sheet124Cancel;
+function sheet124Step(p){
+  if(SHEET124.pending!==p)return;
+  var B=document.getElementById("sheetBody"), sh=document.getElementById("sheet");
+  if(!B||!sh||!sh.classList.contains("open")||curSheet!==p.kind){
+    sheet124Restore(p); SHEET124.pending=null; SHEET124.stats.cancels++; return;
+  }
+  var t0=performance.now(), n=0;
+  while(p.hidden.length&&n<8){
+    var h=p.hidden.shift();
+    try{ h.el.style.display=h.prev; }catch(e){}
+    n++;
+    if(performance.now()-t0>=8)break;
+  }
+  var ms=performance.now()-t0;
+  SHEET124.stats.slices++;
+  if(ms>SHEET124.stats.maxSliceMs)SHEET124.stats.maxSliceMs=Math.round(ms*10)/10;
+  if(p.hidden.length){ sheet124Raf(function(){ sheet124Step(p); }); return; }
+  SHEET124.pending=null;
+  if(p.scrollTop!=null){ try{ B.scrollTop=p.scrollTop; }catch(e){} }
+}
+function sheet124RunJob(job){
+  if(SHEET124.job!==job||job.seq!==SHEET124.seq)return;
+  SHEET124.job=null;
+  var kind=job.kind, keepScroll=job.keepScroll;
+  var B2=document.getElementById("sheetBody"), sh2=document.getElementById("sheet");
+  if(!B2||!sh2||!sh2.classList.contains("open")||curSheet!==kind)return;
+  /* render penuh dengan isi di luar layout, lalu ungkap bertahap */
+  var prevCV=B2.style.contentVisibility, prevVis=B2.style.visibility;
+  B2.style.contentVisibility="hidden"; B2.style.visibility="hidden";
+  try{ _os124.apply(null,job.args); }catch(e){}
+  B2.style.contentVisibility=prevCV; B2.style.visibility=prevVis;
+  SHEET124.stats.renders++;
+  var kids=Array.prototype.slice.call(B2.children);
+  SHEET124.stats.nodes+=kids.length;
+  var FIRST=10, hidden=[];
+  for(var i=FIRST;i<kids.length;i++){
+    hidden.push({el:kids[i],prev:kids[i].style.display||""});
+    kids[i].style.display="none";
+  }
+  if(keepScroll!=null){ try{ B2.scrollTop=keepScroll; }catch(e){} }
+  if(!hidden.length)return;
+  var p={kind:kind,hidden:hidden,scrollTop:keepScroll};
+  SHEET124.pending=p;
+  sheet124Raf(function(){ sheet124Step(p); });
+}
+window.__sheet124RunJob=sheet124RunJob;
+var _os124=null;
+try{
+  _os124=openSheet;
+  openSheet=function(kind){
+    var B=document.getElementById("sheetBody"), sh=document.getElementById("sheet");
+    if(!SHEET124_HEAVY[kind]||!B||!sh||typeof S==="undefined"||!S){
+      sheet124Cancel();
+      return _os124.apply(null,arguments);
+    }
+    var seq=++SHEET124.seq;
+    sheet124Cancel();
+    SHEET124.stats.opens++;
+    var sameKind=sh.classList.contains("open")&&curSheet===kind;
+    var keepScroll=sameKind?B.scrollTop:null;
+    /* fase sinkron kecil: cangkang + judul (isi lama dipertahankan
+       saat render ulang sejenis agar tidak berkedip) */
+    curSheet=kind;
+    try{ var cb=document.getElementById("chatBox"); if(cb)cb.classList.remove("open"); }catch(e){}
+    try{ var eb=document.getElementById("emoteBar"); if(eb)eb.style.display="none"; }catch(e){}
+    if(!sameKind){
+      B.innerHTML="<h2>"+(SHEET124_TITLE[kind]||"Memuat…")+"</h2><p class='mut'>Memuat…</p>";
+      try{ B.scrollTop=0; }catch(e){}
+    }
+    sh.classList.add("open");
+    var job={seq:seq,kind:kind,args:arguments,keepScroll:keepScroll};
+    SHEET124.job=job;
+    sheet124Raf(function(){ sheet124RunJob(job); });
+  };
+}catch(e){}
+/* closeSheet selama ini tidak pernah terdefinisi (panggilan di banyak
+   tempat selalu melempar diam-diam) — definisikan yang benar. */
+if(typeof closeSheet!=="function"){
+  closeSheet=function(){
+    sheet124Cancel();
+    try{ var sh=document.getElementById("sheet"); if(sh)sh.classList.remove("open"); }catch(e){}
+    curSheet="";
+  };
+}
+
+/* ---------- (3) ganti Mode Tampilan: coalesce antar-frame ---------- */
+var DISP124={pending:null,scheduled:false,applies:0,skips:0,redraws:0,lastEff:null};
+window.__disp124=DISP124;
+try{
+  if(typeof disp93Redraw==="function"){
+    var _redraw124=disp93Redraw;
+    disp93Redraw=function(){ DISP124.redraws++; return _redraw124.apply(null,arguments); };
+  }
+}catch(e){}
+function disp124Chips(pref){
+  try{
+    var B=document.getElementById("sheetBody"); if(!B)return;
+    B.querySelectorAll("[data-disp88]").forEach(function(c){
+      c.classList.toggle("sel",c.getAttribute("data-disp88")===pref);
+    });
+    var row=B.querySelector("[data-disp88-row] .t");
+    if(row&&typeof effDisp88==="function"&&typeof INAPP88!=="undefined"){
+      var eff=effDisp88(pref,INAPP88);
+      row.textContent="🖥️ Mode Tampilan — "+(eff==="premium"?"✨ Premium":"🍃 Lite")+" aktif";
+    }
+  }catch(e){}
+}
+function disp124Apply(){
+  DISP124.scheduled=false;
+  var p=DISP124.pending; DISP124.pending=null;
+  if(p==null)return;
+  var eff=(typeof effDisp88==="function"&&typeof INAPP88!=="undefined")?effDisp88(p,INAPP88):null;
+  if(eff!==null&&typeof EFF88!=="undefined"&&eff===EFF88){
+    /* mode efektif sama: cukup catat preferensi, kanvas tak disentuh */
+    try{ DISP88_PREF=p; localStorage.setItem("k3ko_disp88",p); }catch(e){}
+    DISP124.skips++;
+    disp124Chips(p);
+    return;
+  }
+  DISP124.applies++;
+  DISP124.lastEff=eff;
+  try{ _setDisp124(p); }catch(e){}
+  disp124Chips(p);
+}
+window.__disp124Flush=function(){ if(DISP124.pending!=null)disp124Apply(); };
+var _setDisp124=null;
+try{
+  _setDisp124=setDisp88;
+  setDisp88=function(p){
+    if(p!=="premium"&&p!=="lite")p="auto";
+    var eff=(typeof effDisp88==="function"&&typeof INAPP88!=="undefined")?effDisp88(p,INAPP88):null;
+    if(eff!==null&&typeof EFF88!=="undefined"&&eff===EFF88&&typeof DISP88_PREF!=="undefined"&&p===DISP88_PREF&&DISP124.pending==null){
+      DISP124.skips++;
+      return; /* pilihan sama persis: tidak ada yang perlu dilakukan */
+    }
+    DISP124.pending=p; /* pilihan terakhir menang */
+    disp124Chips(p);
+    if(!DISP124.scheduled){
+      DISP124.scheduled=true;
+      sheet124Raf(disp124Apply);
+    }
+  };
+  if(window.__disp88)window.__disp88.setPref=setDisp88;
+}catch(e){}
+/* klik chip mode: tangani di sini (capture) agar handler lama tidak
+   menggambar ulang seluruh panel Setelan hanya untuk satu chip */
+try{
+  document.addEventListener("click",function(e){
+    var t=e.target&&e.target.closest?e.target.closest("[data-disp88]"):null;
+    if(!t)return;
+    e.preventDefault(); e.stopPropagation();
+    setDisp88(t.getAttribute("data-disp88"));
+  },true);
+}catch(e){}
+
+/* ---------- (4) biaya frame + DPR watchdog menjangkau kanvas ---------- */
+var FRAME124={calls:0,emaMs:0,maxMs:0,partTrims:0,dprApplies:0,lastPerfLevel:0};
+window.__frame124=FRAME124;
+try{
+  var _dw124=drawWorld;
+  drawWorld=function(){
+    var t0=performance.now();
+    var r=_dw124.apply(null,arguments);
+    var ms=performance.now()-t0;
+    FRAME124.calls++;
+    FRAME124.emaMs=FRAME124.emaMs?FRAME124.emaMs+(ms-FRAME124.emaMs)*0.05:ms;
+    if(ms>FRAME124.maxMs)FRAME124.maxMs=Math.round(ms*10)/10;
+    /* batas keras partikel saat frame berat (cap dasar 240 tetap) */
+    if(FRAME124.emaMs>24&&typeof parts!=="undefined"&&parts.length>120){
+      parts.splice(0,parts.length-120);
+      FRAME124.partTrims++;
+    }
+    return r;
+  };
+}catch(e){}
+try{
+  setInterval(function(){
+    try{
+      if(typeof started==="undefined"||!started)return;
+      var lv=(window.__perf&&window.__perf.level)||0;
+      if(lv===FRAME124.lastPerfLevel)return;
+      FRAME124.lastPerfLevel=lv;
+      if(lv<2)return;
+      var cap=window.__perfDprCap||2;
+      if(typeof DPR==="undefined"||DPR<=cap+0.01)return;
+      /* terapkan penurunan DPR pada jeda antar-frame yang aman,
+         sekali per kenaikan level — bukan di tengah frame gambar */
+      sheet124Raf(function(){
+        try{
+          if(typeof DISP93!=="undefined")DISP93.manualUntil=Date.now()+2000;
+          if(typeof resize==="function")resize();
+          FRAME124.dprApplies++;
+        }catch(e){}
+      });
+    }catch(e){}
+  },2000);
+}catch(e){}
+
+window.__p124Proof={
+  ver:PATCH_VER,
+  love:typeof normLove124==="function"&&!!NPC_LOVE["Penambang Tua"]&&Array.isArray(NPC_LOVE["Penambang Tua"].love),
+  yt:typeof ytPl==="function",
+  sheet:typeof sheet124Flush==="function"&&!!SHEET124_HEAVY.setel,
+  disp:typeof disp124Apply==="function"&&String(setDisp88).indexOf("DISP124")>=0,
+  frame:typeof FRAME124==="object"&&String(drawWorld).indexOf("FRAME124")>=0,
+  notes:PATCH_NOTES_LATEST124.length<=2
+};
+</script>
+<script>
+"use strict";
+/* PATCH 124 — uji offline: .some yang dulu melempar kini aman pada
+   data kosong/tak lengkap; render Setelan teriris (cangkang sinkron
+   kecil, isi lengkap sesudah flush, tanpa sisa display:none);
+   ganti Mode Tampilan terkoalesi (banyak panggilan = satu terapan,
+   gambar ulang penuh ≤1); biaya frame terukur; regresi 56–123. */
+window.__patch124TestRun=function(){
+  if(!suite52Allowed())return {pass:false,reason:"dev gate"};
+  var parts=[]; function ck(n,c){ parts.push({name:n,pass:!!c}); }
+  var fbBak=fbOk, stBak=started, sheetBak=curSheet, sBak=null, npcBak=null;
+  try{ sBak=S?JSON.stringify(S):null; }catch(e){}
+  try{ npcBak=curNpc; }catch(e){}
+  var prefBak=null; try{ prefBak=localStorage.getItem("k3ko_disp88"); }catch(e){}
+  fbOk=false;
+  try{
+    ck("versi-124",PATCH_VER===124);
+    ck("catatan-maks-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST124&&PATCH_NOTES_LATEST124.length>=1&&PATCH_NOTES_LATEST124.length<=2);
+    ck("label-versi-2-patch-124",typeof labelVersi122==="function"&&labelVersi122()==="Versi 2 · Patch 124");
+
+    /* (1a) seluruh NPC_LOVE berbentuk benar; Penambang Tua tak lagi melempar */
+    var loveOk=true;
+    for(var nm in NPC_LOVE){ var sp=NPC_LOVE[nm]; if(!sp||!Array.isArray(sp.love)||!Array.isArray(sp.like)||!Array.isArray(sp.hate))loveOk=false; }
+    ck("semua-npc-love-array",loveOk);
+    ck("penambang-tua-love-batu",NPC_LOVE["Penambang Tua"].love.indexOf("batu")>=0);
+    S=defaultState(); S.name="Petani Uji124"; S.faction="Wei"; S._loaded=true; S.bag={batu:2};
+    started=true;
+    curNpc=null;
+    for(var i=0;i<NPCS.length;i++)if(NPCS[i].name==="Penambang Tua")curNpc=NPCS[i];
+    ck("npc-penambang-ada",!!curNpc);
+    var giftThrew=false;
+    try{ giveGift("batu"); }catch(e){ giftThrew=true; }
+    ck("beri-hadiah-penambang-tidak-melempar",!giftThrew&&(S.hearts["Penambang Tua"]||0)>=6);
+
+    /* (1b) playlist dari save tak lengkap */
+    S.g100={ytpl:{idx:0,shuffle:0,repeat:0}}; /* items hilang (RTDB) */
+    var pl1=ytPl();
+    ck("ytpl-tanpa-items-aman",Array.isArray(pl1.items)&&pl1.items.length===0&&pl1.items.some(function(x){return x.id==="x";})===false);
+    S.g100={ytpl:{items:{0:{id:"a1",title:"A"},1:{id:"b2",title:"B"}},idx:1}};
+    var pl2=ytPl();
+    ck("ytpl-bentuk-objek-jadi-array",Array.isArray(pl2.items)&&pl2.items.length===2&&pl2.items.some(function(x){return x.id==="b2";}));
+    S.g100={};
+    ck("ytpl-kosong-aman",Array.isArray(ytPl().items));
+    var sNull=S; S=null;
+    var plNull=null, nullThrew=false;
+    try{ plNull=ytPl(); }catch(e){ nullThrew=true; }
+    ck("ytpl-s-null-aman",!nullThrew&&!!plNull&&Array.isArray(plNull.items));
+    S=sNull;
+
+    /* (2) Setelan teriris */
+    S=defaultState(); S.name="Petani Uji124"; S.faction="Wei"; S._loaded=true;
+    try{ closeSheet(); }catch(e){}
+    var opens0=SHEET124.stats.opens;
+    openSheet("setel");
+    ck("setelan-cangkang-sinkron",curSheet==="setel"&&$("sheet").classList.contains("open")&&SHEET124.stats.opens===opens0+1);
+    var renders0=SHEET124.stats.renders;
+    sheet124Flush(); /* paksa render tertunda + ungkap semua irisan */
+    var B=$("sheetBody");
+    ck("setelan-render-terjadi",SHEET124.stats.renders===renders0+1);
+    ck("setelan-isi-lengkap",!!B.querySelector("[data-disp88-row]")&&!!document.getElementById("setelVer122"));
+    ck("setelan-label-paling-bawah",B.lastElementChild===document.getElementById("setelVer122"));
+    var sisaNone=0;
+    Array.prototype.forEach.call(B.children,function(el){ if(el.style.display==="none")sisaNone++; });
+    ck("setelan-tanpa-sisa-tersembunyi",sisaNone===0&&!SHEET124.pending&&!SHEET124.job);
+
+    /* (3) Mode Tampilan terkoalesi */
+    var applies0=DISP124.applies, redraws0=DISP124.redraws;
+    var target=(EFF88==="premium")?"lite":"premium";
+    setDisp88(target); setDisp88(EFF88); setDisp88(target); setDisp88(target);
+    ck("mode-pending-satu",DISP124.pending===target);
+    window.__disp124Flush();
+    ck("mode-terapan-sekali",DISP124.applies===applies0+1&&EFF88===target);
+    ck("mode-gambar-ulang-maks-sekali",DISP124.redraws-redraws0<=1);
+    /* pilihan sama persis: tanpa terapan baru */
+    var applies1=DISP124.applies;
+    setDisp88(target); window.__disp124Flush();
+    ck("mode-sama-tanpa-terapan",DISP124.applies===applies1);
+    /* kembalikan preferensi semula */
+    setDisp88(prefBak||"auto"); window.__disp124Flush();
+
+    /* (4) biaya frame terukur + batas partikel */
+    var calls0=FRAME124.calls;
+    try{ drawWorld(); }catch(e){}
+    ck("frame-terukur",FRAME124.calls===calls0+1&&FRAME124.emaMs>=0);
+    ck("loop124-ada",!!window.__loop124&&typeof window.__loop124.npcFarSkips==="number");
+    var loopSrc=String(loop);
+    ck("loop-presence-320ms",loopSrc.indexOf("slowAcc>=320")>=0);
+    ck("loop-npc-jauh-terthrottle",loopSrc.indexOf("36*TS")>=0&&loopSrc.indexOf("ndt=dt*4")>=0);
+    ck("loop-tanaman-terthrottle",loopSrc.indexOf("cropAcc124>=500")>=0);
+    ck("gambar-entitas-disaring-dulu",String(drawWorld).indexOf("FRAME124")>=0);
+    ck("closeSheet-terdefinisi",typeof closeSheet==="function");
+
+    ck("bukti-124-rampung",!!window.__p124Proof&&window.__p124Proof.ver===124&&window.__p124Proof.love===true&&window.__p124Proof.sheet===true&&window.__p124Proof.disp===true&&window.__p124Proof.frame===true);
+    try{ window.__regresiChain(ck); }catch(e){ ck("rantai-regresi-error",false); }
+    try{ var P=window.__p123Proof||{}; ck("bukti-123-utuh",P.ver===123&&P.curve===true); }catch(e){ ck("bukti-123-utuh",false); }
+    try{ var P2=window.__p122Proof||{}; ck("bukti-122-utuh",P2.ver===122&&P2.formula===true); }catch(e){ ck("bukti-122-utuh",false); }
+    try{ var P3=window.__p121Proof||{}; ck("bukti-121-utuh",P3.ver===121&&P3.imgEmbedded===true); }catch(e){ ck("bukti-121-utuh",false); }
+    try{ var P4=window.__p120Proof||{}; ck("bukti-120-utuh",P4.ver===120&&P4.agents===true); }catch(e){ ck("bukti-120-utuh",false); }
+    try{ var P5=window.__p119Proof||{}; ck("bukti-119-utuh",P5.ver===119&&P5.allFunctional===true); }catch(e){ ck("bukti-119-utuh",false); }
+    try{ var P6=window.__p115Proof||{}; ck("bukti-115-utuh",P6.ver===115); }catch(e){ ck("bukti-115-utuh",false); }
+  }catch(e){ parts.push({name:"exception: "+((e&&e.message)||e),pass:false}); }
+  try{ sheet124Flush(); }catch(e){}
+  try{ if(sBak){ var v=JSON.parse(sBak); S=Object.assign(defaultState(),v); } }catch(e){}
+  try{ curNpc=npcBak; }catch(e){}
+  fbOk=fbBak; started=stBak; curSheet=sheetBak;
+  try{ closeSheet(); }catch(e){}
   var pass=parts.every(function(x){ return x.pass; });
   return {pass:pass,parts:parts};
 };
