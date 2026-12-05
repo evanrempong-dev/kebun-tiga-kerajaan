@@ -333,15 +333,65 @@ async function prosesKebun(kirim, nomor, teksMentah) {
     }
     case 'tanam': {
       if (!sisa) { await kirim('🌱 Mau tanam apa? Contoh: *kebun tanam padi*'); return true; }
-      await antreAksi(kirim, playerId, 'tanam', { crop: sisa }, `Tanam ${sisa}`);
+      const { save: svT } = await bacaProfil(playerId);
+      const benihT = (svT.seeds && typeof svT.seeds === 'object') ? svT.seeds : {};
+      const namaBenih = String(sisa).toLowerCase().replace(/\s+/g, '');
+      const kunciBenih = Object.keys(benihT).find((k) => k.toLowerCase().replace(/\s+/g, '') === namaBenih);
+      if (!kunciBenih || !(Number(benihT[kunciBenih]) > 0)) {
+        const punya = Object.entries(benihT).filter(([, v]) => Number(v) > 0).map(([k, v]) => `${k} ×${v}`).join(', ');
+        await kirim(`🌰 Kamu nggak punya benih *${sisa}* buat ditanam.${punya ? `\nBenih yang kamu punya: ${punya}` : '\nBenihmu kosong — beli dulu di Toko Benih dalam game ya.'}`);
+        return true;
+      }
+      const plotsT = (svT.plots && typeof svT.plots === 'object') ? Object.values(svT.plots) : [];
+      if (!plotsT.some((p) => p && p.tilled && !p.crop)) {
+        await kirim('🟫 Nggak ada petak kosong yang sudah dicangkul buat ditanami. Cangkul & siapkan petak dulu di game ya.');
+        return true;
+      }
+      await antreAksi(kirim, playerId, 'tanam', { crop: kunciBenih }, `Tanam ${kunciBenih}`);
       return true;
     }
-    case 'siram': await antreAksi(kirim, playerId, 'siram', {}, 'Siram tanaman'); return true;
-    case 'panen': await antreAksi(kirim, playerId, 'panen', {}, 'Panen'); return true;
+    case 'siram': {
+      const { save: svS } = await bacaProfil(playerId);
+      const plotsS = (svS.plots && typeof svS.plots === 'object') ? Object.values(svS.plots) : [];
+      const tertanamS = plotsS.filter((p) => p && p.crop);
+      if (!tertanamS.length) { await kirim('🌱 Belum ada tanaman yang bisa disiram. Tanam dulu ya — *kebun tanam <nama>*'); return true; }
+      const keringS = tertanamS.filter((p) => !p.wetUntil || Number(p.wetUntil) < Date.now()).length;
+      if (!keringS) { await kirim('💧 Tanamanmu masih basah semua kok — belum perlu disiram. 👍'); return true; }
+      await antreAksi(kirim, playerId, 'siram', {}, 'Siram tanaman');
+      return true;
+    }
+    case 'panen': {
+      const { save: svP } = await bacaProfil(playerId);
+      const plotsP = (svP.plots && typeof svP.plots === 'object') ? Object.values(svP.plots) : [];
+      if (!plotsP.some((p) => p && p.crop)) { await kirim('🌾 Belum ada tanaman yang bisa dipanen — ladangmu masih kosong. Tanam dulu ya!'); return true; }
+      await antreAksi(kirim, playerId, 'panen', {}, 'Panen');
+      return true;
+    }
     case 'tambang': await antreAksi(kirim, playerId, 'tambang', {}, 'Menambang'); return true;
-    case 'pakan': await antreAksi(kirim, playerId, 'pakan', {}, 'Beri pakan'); return true;
-    case 'ambil': await antreAksi(kirim, playerId, 'ambil_bisnis', {}, 'Ambil hasil bisnis'); return true;
-    case 'empang': await antreAksi(kirim, playerId, 'panen_empang', {}, 'Panen empang'); return true;
+    case 'pakan': {
+      const { save: svH } = await bacaProfil(playerId);
+      const ternak = Array.isArray(svH.pets) ? svH.pets.filter(Boolean) : [];
+      if (!ternak.length) { await kirim('🐷 Kamu belum memiliki ternak. Beli hewan dulu di game ya — nanti pakannya bisa dari sini.'); return true; }
+      await antreAksi(kirim, playerId, 'pakan', {}, 'Beri pakan');
+      return true;
+    }
+    case 'ambil': {
+      const { save: svB } = await bacaProfil(playerId);
+      const biz = (svB.biz126 && typeof svB.biz126 === 'object') ? Object.values(svB.biz126) : [];
+      const gedung = biz.filter((b) => b && Number(b.level) > 0);
+      if (!gedung.length) { await kirim('🏢 Kamu belum memiliki gedung bisnis. Bangun gedung bisnis pertama di kavlingmu lewat game ya.'); return true; }
+      const totalHasil = gedung.reduce((a, b) => a + (Number(b.stored) || 0), 0);
+      if (!(totalHasil > 0)) { await kirim('🏢 Gedung bisnismu belum menghasilkan apa-apa — hasil usahanya masih kosong, tunggu dulu ya.'); return true; }
+      await antreAksi(kirim, playerId, 'ambil_bisnis', {}, 'Ambil hasil bisnis');
+      return true;
+    }
+    case 'empang': {
+      const { save: svE } = await bacaProfil(playerId);
+      const empang = svE.g100 && typeof svE.g100 === 'object' ? svE.g100.empang : null;
+      if (!empang) { await kirim('🐟 Kamu belum memiliki empang. Bangun empang dulu di kavlingmu lewat game ya — sesudah ada ikannya, panennya bisa dari sini.'); return true; }
+      await antreAksi(kirim, playerId, 'panen_empang', {}, 'Panen empang');
+      return true;
+    }
     case 'upeti': await antreAksi(kirim, playerId, 'upeti', {}, 'Klaim upeti'); return true;
     case 'mancing': await mulaiMancing(kirim, nomor, playerId); return true;
     case 'tarik': await tarikMancing(kirim, nomor, playerId); return true;
