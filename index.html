@@ -79546,6 +79546,318 @@ window.__patch151TestRun=function(){
   }
 };
 </script>
+<script>
+/* ============================================================
+   PATCH 152 — BANNER ACARA RAMPING & BISA DITUTUP
+   Keluhan pemilik 5 Des 16:38 (tangkapan layar app): banner
+   "Update Segera Dimulai" tampil sebagai kotak raksasa
+   menutupi ±18% atas layar. Banner yang sama dipakai
+   sepanjang acara Admin Abuse, jadi tampilannya diperbaiki:
+   (1) RAMPING — banner jadi pil tipis maks dua baris (judul +
+       teks, masing-masing satu baris dipotong elipsis, tinggi
+       dibatasi ≤58px, lebar menyesuaikan isi maks 94vw/540px).
+       Teks utuh tetap terbaca lewat tooltip (title) di desktop.
+       Bila chip buff tampil, pil bergeser ke bawah chip agar
+       tidak saling menutupi. Mode Lite sama rampingnya, plus
+       animasi kilau banner dimatikan (hemat cat layar).
+   (2) TOMBOL TUTUP ✕ — menutup menyembunyikan banner ITU
+       (berdasarkan id banner; banner tanpa id dikenali dari
+       isi+until-nya) selama sesi berjalan, hanya di memori.
+       Banner baru dengan id berbeda tetap muncul. Menutup
+       banner TIDAK menghalangi buff, hujan koin, undangan,
+       dekorasi, hadiah, maupun mini-game PATCH 151.
+   (3) Isi & fungsi node adminEvent125 TIDAK berubah: judul,
+       teks, until dibaca persis seperti PATCH 125; lapisan
+       ini hanya menata ulang elemen banner yang sudah ada
+       (membungkus ev125Els/ev125Render), tanpa atlas baru,
+       tanpa tulisan jaringan/save baru.
+   ============================================================ */
+PATCH_VER=152;
+PATCH_SUBTITLE="Banner Acara Ramping & Bisa Ditutup";
+var PATCH_NOTES_LATEST152=[
+  "📢 <b>Banner acara sekarang ramping!</b> Pengumuman acara tampil sebagai pil tipis di atas layar — tidak lagi menutupi area bermainmu, dan teks yang panjang dipotong rapi.",
+  "✕ <b>Ada tombol tutup di banner:</b> ketuk untuk menyembunyikannya selama sesi ini. Pengumuman baru tetap muncul, dan buff, hujan koin, serta undangan acara tetap berjalan seperti biasa."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST152; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST152); }catch(e){}
+try{ SYS_GUIDE.push({icon:"📢",title:"Banner Acara Ramping (PATCH 152)",where:"Bagian atas layar, hanya selama banner acara/pengumuman admin aktif.",how:"Banner acara kini tampil sebagai pil tipis maks dua baris (judul + teks dipotong elipsis bila panjang) dan tidak lagi menutupi area bermain. Ketuk tombol ✕ di kanan banner untuk menyembunyikan pengumuman itu selama sesi ini — pengumuman baru dengan id berbeda tetap muncul, dan buff, hujan koin, undangan ke plaza, dekorasi, hadiah acara, serta mini-game tetap berjalan walau banner ditutup.",req:"Tidak ada syarat — cukup sedang bermain saat pengumuman acara tampil."}); }catch(e){}
+try{ var bv152=document.getElementById("bootVer122"); if(bv152&&typeof labelVersi122==="function")bv152.textContent=labelVersi122(); }catch(e){}
+
+var EV152={dismissed:{},styled:false,_layoutKey:"",stats:{closes:0}};
+window.__ev152=EV152;
+function ev152Key(b){
+  if(!b)return "";
+  if(b.id)return "id:"+b.id;
+  return "isi:"+(b.title||"")+"|"+(b.text||"")+"|"+(b.until||0);
+}
+function ev152Dismissed(b){ return !!(b&&EV152.dismissed[ev152Key(b)]); }
+function ev152Lite(){ try{ return typeof lite150==="function"&&lite150(); }catch(e){ return false; } }
+function ev152Close(){
+  var b=(typeof EV125!=="undefined")?EV125.banner:null;
+  if(!b)return false;
+  EV152.dismissed[ev152Key(b)]=Date.now(); /* hanya memori sesi ini */
+  var keys=Object.keys(EV152.dismissed);
+  if(keys.length>60){
+    keys.sort(function(a,c){ return EV152.dismissed[a]-EV152.dismissed[c]; });
+    for(var i=0;i<keys.length-60;i++)delete EV152.dismissed[keys[i]];
+  }
+  EV152.stats.closes++;
+  EV125.renderKey=""; EV152._layoutKey="";
+  ev125Render();
+  return true;
+}
+/* tata ulang elemen banner PATCH 125 jadi pil tipis + tombol ✕
+   (sekali saja; idempoten) */
+function ev152Style(el){
+  if(!el||!el.banner||el.banner.__p152)return el;
+  el.banner.__p152=true;
+  var bn=el.banner;
+  bn.style.width="fit-content";
+  bn.style.maxWidth="min(94vw,540px)";
+  bn.style.padding="6px 42px 6px 16px";
+  bn.style.borderWidth="2px";
+  bn.style.borderRadius="26px";
+  bn.style.maxHeight="58px";
+  bn.style.overflow="hidden";
+  bn.style.textAlign="left";
+  bn.style.boxShadow="0 4px 16px rgba(0,0,0,.4)";
+  var childMax="min(calc(94vw - 62px),478px)";
+  if(el.bt){
+    el.bt.style.fontSize="clamp(13px,3.8vw,15px)";
+    el.bt.style.lineHeight="1.25";
+    el.bt.style.letterSpacing=".2px";
+    el.bt.style.whiteSpace="nowrap";
+    el.bt.style.overflow="hidden";
+    el.bt.style.textOverflow="ellipsis";
+    el.bt.style.maxWidth=childMax;
+  }
+  if(el.bx){
+    el.bx.style.fontSize="clamp(11.5px,3.2vw,12.5px)";
+    el.bx.style.lineHeight="1.3";
+    el.bx.style.marginTop="1px";
+    el.bx.style.whiteSpace="nowrap";
+    el.bx.style.overflow="hidden";
+    el.bx.style.textOverflow="ellipsis";
+    el.bx.style.maxWidth=childMax;
+  }
+  var btn=document.createElement("button");
+  btn.id="ev152Close"; btn.type="button"; btn.textContent="✕";
+  btn.setAttribute("aria-label","Tutup banner acara");
+  btn.title="Tutup banner acara";
+  btn.style.cssText="position:absolute;right:6px;top:50%;transform:translateY(-50%);width:28px;height:28px;padding:0;margin:0;"
+    +"display:flex;align-items:center;justify-content:center;border-radius:999px;"
+    +"border:1.5px solid rgba(255,217,77,.85);background:rgba(0,0,0,.28);color:#fff8e1;"
+    +"font:inherit;font-size:14px;font-weight:900;line-height:1;cursor:pointer;pointer-events:auto";
+  btn.addEventListener("click",function(e){
+    try{ e.preventDefault(); e.stopPropagation(); }catch(_e){}
+    ev152Close();
+  });
+  bn.appendChild(btn);
+  el.close152=btn;
+  EV152.styled=true;
+  return el;
+}
+/* sesudah render asli PATCH 125: hormati pilihan tutup, geser
+   pil ke bawah chip buff bila perlu, rapikan margin banner
+   pengumuman lama, matikan kilau di Mode Lite. Kerja tata
+   letak hanya saat kunci tata berubah (anti-lag). */
+function ev152AfterRender(){
+  var el=ev125Els(); if(!el||!el.banner)return;
+  var b=EV125.banner, now=ev125Now();
+  var inGame=(typeof started!=="undefined"&&started&&typeof S!=="undefined"&&S&&S.name);
+  var bOn=!!(inGame&&b&&(!b.until||b.until>now));
+  if(!bOn){ EV152._layoutKey=""; return; }
+  if(ev152Dismissed(b)){
+    if(el.banner.style.display!=="none")el.banner.style.display="none";
+    var ann0=document.getElementById("annBanner");
+    if(ann0&&ann0.style.marginTop)ann0.style.marginTop="";
+    EV152._layoutKey="";
+    return;
+  }
+  if(el.banner.style.display!=="block")el.banner.style.display="block";
+  var chipsOn=!!(el.buffs&&el.buffs.style.display==="flex");
+  var lite=ev152Lite();
+  var key=ev152Key(b)+"|"+b.title+"|"+b.text+"|"+(chipsOn?el.buffs.childNodes.length:0)
+    +"|"+(lite?1:0)+"|"+Math.round((window.innerWidth||0)/50);
+  if(key===EV152._layoutKey)return;
+  EV152._layoutKey=key;
+  var full=b.title+(b.text?" — "+b.text:"");
+  if(el.banner.title!==full)el.banner.title=full;
+  var top=(chipsOn&&el.buffs.offsetHeight>0)
+    ?("calc("+(14+el.buffs.offsetHeight)+"px + env(safe-area-inset-top))")
+    :"calc(8px + env(safe-area-inset-top))";
+  if(el.banner.style.top!==top)el.banner.style.top=top;
+  var animName=lite?"none":"ev125shine";
+  if(el.banner.style.animationName!==animName)
+    el.banner.style.animation=lite?"none":"ev125shine 5s ease infinite";
+  var ann=document.getElementById("annBanner");
+  if(ann){
+    var m=((el.banner.offsetTop||8)+(el.banner.offsetHeight||52)+2)+"px";
+    if(ann.style.marginTop!==m)ann.style.marginTop=m;
+  }
+}
+try{
+  var _ev125Els152=ev125Els;
+  ev125Els=function(){
+    var el=_ev125Els152.apply(null,arguments);
+    try{ if(el)ev152Style(el); }catch(e){}
+    return el;
+  };
+}catch(e){}
+try{
+  var _ev125Render152=ev125Render;
+  ev125Render=function(){
+    var r=_ev125Render152.apply(null,arguments);
+    try{ ev152AfterRender(); }catch(e){}
+    return r;
+  };
+}catch(e){}
+try{ ev125Els(); }catch(e){} /* tata sejak awal, sebelum banner pertama tampil */
+window.__patch152={state:EV152,key:ev152Key,dismissed:ev152Dismissed,
+  close:ev152Close,style:ev152Style,afterRender:ev152AfterRender};
+window.__p152Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST152.length,
+  slim:typeof ev152Style==="function"&&typeof ev152AfterRender==="function",
+  close:typeof ev152Close==="function"&&typeof ev152Dismissed==="function",
+  key:ev152Key({id:"x",title:"a",text:"b",until:1})==="id:x"
+    &&ev152Key({id:"",title:"a",text:"b",until:1}).indexOf("isi:")===0,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 152 — uji offline (gerbang ganda PATCH 52, fbOk dipaksa
+   mati: node fixture diterapkan langsung, TIDAK menyentuh
+   Firebase produksi): banner panjang tampil ramping terpotong
+   elipsis, tombol ✕ menyembunyikan id itu saja selama sesi
+   (banner id baru tetap muncul), buff/hujan koin/undangan
+   tetap jalan sesudah banner ditutup, Lite sama rampingnya
+   tanpa animasi, dekorasi & sistem acara 151 utuh, regresi
+   56–151 utuh. */
+window.__patch152TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch152Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={};
+  try{
+    prev.fbOk=fbOk; prev.started=started; prev.S=S; prev.eff=EFF88; prev.visq=VISQ;
+    prev.offset=EV125.offset; prev.dismissedInvite=EV125.dismissedInvite;
+    prev.dismissed=EV152.dismissed; prev.hinted=EV151.hintedKey;
+  }catch(e){}
+  function finish152(){
+    try{
+      ev125Apply(null);
+      EV152.dismissed=prev.dismissed; EV152._layoutKey="";
+      EV125.dismissedInvite=prev.dismissedInvite;
+      fbOk=prev.fbOk; started=prev.started; S=prev.S;
+      EFF88=prev.eff; VISQ=prev.visq; EV125.offset=prev.offset;
+      EV151.hintedKey=prev.hinted;
+      EV125.renderKey=""; ev125Render();
+    }catch(e){}
+    window.__patch152Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 152 (Banner Acara Ramping & Bisa Ditutup): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    fbOk=false;
+    ck("versi-152",PATCH_VER===152);
+    ck("catatan-maks-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST152&&PATCH_NOTES_LATEST152.length>=1&&PATCH_NOTES_LATEST152.length<=2);
+    ck("label-versi-2-patch-152",typeof labelVersi122!=="function"||labelVersi122()==="Versi 2 · Patch 152");
+    ck("bukti-152-rampung",!!window.__p152Proof&&window.__p152Proof.ver===152&&
+      window.__p152Proof.slim===true&&window.__p152Proof.close===true&&
+      window.__p152Proof.key===true&&window.__p152Proof.notes<=2);
+    EV152.dismissed={}; EV152._layoutKey=""; EV125.dismissedInvite="";
+    S=defaultState(); S.name="Petani Uji152"; S.faction="Shu"; S._loaded=true;
+    S.coins=1000; S.energy=100; S.bag={}; started=true;
+    S.x=(SX+60)*TS; S.y=(SY+30)*TS; /* di luar plaza */
+    S.inDun=false; S.inHome=false; S.inScene=false; S.inAula=false;
+    var now=Date.now();
+    var longTitle="📢 Update Segera Dimulai — mohon bersiap, sebentar lagi permainan dimuat ulang untuk semua pemain";
+    var longText="PATCH terbaru sedang dinaikkan ke server, sebentar lagi semua pemain akan dimuat ulang otomatis. Simpan progresmu, jangan keluar di tengah jalan, dan sesudah muat ulang silakan masuk lagi seperti biasa untuk melanjutkan permainan.";
+    /* (1) banner panjang + buff + hujan + undangan: pil ramping */
+    ev125Apply({id:"uji152acara",
+      banner:{id:"uji152a",title:longTitle,text:longText,until:now+600000},
+      buffs:{panen2x:{until:now+600000},jualMahal:{until:now+600000}},
+      rain:{id:"hujan152",amount:250,until:now+600000},
+      invite:{id:"kumpul152",text:"Semua kumpul di plaza!",until:now+600000}});
+    var el=ev125Els();
+    ck("banner-tampil",el.banner.style.display==="block"&&el.bt.textContent.indexOf("Update Segera")>=0);
+    ck("banner-ramping-tinggi",el.banner.offsetHeight>0&&el.banner.offsetHeight<=58);
+    ck("banner-ramping-lebar",el.banner.offsetWidth>0&&el.banner.offsetWidth<=Math.min(542,window.innerWidth*0.94+2));
+    ck("judul-terpotong-elipsis",el.bt.style.whiteSpace==="nowrap"&&el.bt.style.textOverflow==="ellipsis"&&el.bt.scrollWidth>el.bt.clientWidth);
+    ck("teks-terpotong-elipsis",el.bx.style.whiteSpace==="nowrap"&&el.bx.style.textOverflow==="ellipsis"&&el.bx.scrollWidth>el.bx.clientWidth);
+    ck("teks-utuh-di-tooltip",el.banner.title.indexOf("dimuat ulang otomatis")>0);
+    ck("tombol-tutup-ada",!!el.close152&&el.close152.textContent==="✕"&&el.close152.getAttribute("aria-label")==="Tutup banner acara");
+    ck("chip-buff-tampil",el.buffs.style.display==="flex"&&ev125BuffActive("panen2x")&&ev125BuffActive("jualMahal"));
+    ck("banner-di-bawah-chip",el.banner.offsetTop>=el.buffs.offsetTop+el.buffs.offsetHeight);
+    ck("undangan-tampil",el.invite.style.display==="block");
+    /* (2) tutup: banner hilang, buff/undangan/hujan tetap jalan */
+    var c0=S.coins;
+    el.close152.click();
+    ck("tutup-menyembunyikan-banner",el.banner.style.display==="none"&&ev152Dismissed(EV125.banner));
+    ck("tutup-buff-tetap-jalan",ev125BuffActive("panen2x")&&ev125BuffActive("jualMahal")&&el.buffs.style.display==="flex");
+    ck("tutup-undangan-tetap-jalan",el.invite.style.display==="block");
+    S.x=SX*TS+20; S.y=SY*TS+10; ev125Tick(); /* masuk plaza sesudah banner ditutup */
+    ck("tutup-hujan-koin-tetap-klaim",S.coins===c0+250);
+    ck("banner-tetap-tersembunyi-di-plaza",el.banner.style.display==="none");
+    /* id sama disiarkan ulang: tetap tersembunyi selama sesi */
+    ev125Apply({id:"uji152acara",
+      banner:{id:"uji152a",title:longTitle,text:longText,until:Date.now()+600000},
+      buffs:{panen2x:{until:Date.now()+600000}}});
+    ck("id-sama-tetap-tersembunyi",el.banner.style.display==="none");
+    /* (3) banner id baru tetap muncul */
+    ev125Apply({banner:{id:"uji152b",title:"🎉 Ronde Berikutnya",text:"Hujan koin lagi di plaza!",until:Date.now()+600000}});
+    ck("id-baru-muncul-lagi",el.banner.style.display==="block"&&el.bt.textContent.indexOf("Ronde Berikutnya")>=0&&el.banner.offsetHeight<=58);
+    el.close152.click();
+    ck("id-baru-bisa-ditutup",el.banner.style.display==="none");
+    /* banner tanpa id: dikenali dari isi+until */
+    var fixedUntil=Date.now()+600000;
+    ev125Apply({banner:{title:"Tanpa Id",text:"isi sama",until:fixedUntil}});
+    ck("tanpa-id-muncul",el.banner.style.display==="block");
+    el.close152.click();
+    ev125Apply({banner:{title:"Tanpa Id",text:"isi sama",until:fixedUntil}});
+    ck("tanpa-id-sama-tetap-tersembunyi",el.banner.style.display==="none");
+    ev125Apply({banner:{title:"Tanpa Id",text:"isi BEDA",until:fixedUntil}});
+    ck("tanpa-id-isi-baru-muncul",el.banner.style.display==="block");
+    /* (4) Mode Lite: sama rampingnya, tanpa animasi kilau */
+    EFF88="lite"; VISQ=0; EV125.renderKey=""; ev125Render();
+    ck("lite-ramping-tanpa-animasi",el.banner.style.display==="block"&&el.banner.offsetHeight<=58&&el.banner.style.animationName==="none");
+    EFF88=prev.eff; VISQ=prev.visq; EV125.renderKey=""; ev125Render();
+    /* (5) kedaluwarsa & node mati: banner hilang seperti biasa */
+    ev125Apply({banner:{id:"uji152c",title:"Sudah Lewat",text:"x",until:Date.now()-1000}});
+    ck("banner-kedaluwarsa-hilang",el.banner.style.display==="none");
+    ev125Apply({banner:{id:"uji152d",title:"Masih Hidup",text:"x",until:Date.now()+600000}});
+    ck("banner-hidup-tampil",el.banner.style.display==="block");
+    ev125Apply(null);
+    ck("node-mati-banner-hilang",el.banner.style.display==="none"&&!ev151Active());
+    /* (6) dekorasi & sistem acara 151 utuh di balik banner ramping */
+    S.x=(SX+2)*TS+20; S.y=(SY+4)*TS+10; /* di karpet panggung */
+    ev125Apply({id:"uji152e",banner:{id:"uji152e-b",title:"🎉 ADMIN ABUSE!",text:"Kumpul di plaza!",until:Date.now()+600000}});
+    ck("acara-151-aktif",ev151Active()&&EV151.key==="uji152e");
+    ck("dekorasi-151-utuh",ev151DrawDecor(S.x-400,S.y-300,Date.now())>20);
+    ck("banner-ramping-saat-acara",el.banner.style.display==="block"&&el.banner.offsetHeight<=58);
+    ev125Apply(null);
+    ck("node-mati-dekorasi-hilang",!ev151Active()&&ev151DrawDecor(S.x-400,S.y-300,Date.now())===0);
+    /* regresi 56–151 */
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    ck("regresi-151-panggung",!!window.__p151Proof&&window.__p151Proof.ver===151&&
+      window.__p151Proof.decor===true&&window.__p151Proof.gift===true&&window.__p151Proof.game===true);
+    ck("regresi-150-diet",!!window.__p150Proof&&window.__p150Proof.ver===150&&
+      window.__p150Proof.atlas===true&&window.__p150Proof.dpr===true);
+    ck("regresi-125-kit-acara",!!window.__p125Proof&&window.__p125Proof.ver===125&&
+      window.__p125Proof.banner===true&&window.__p125Proof.buffs===true&&window.__p125Proof.rain===true);
+    return finish152();
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
+    return finish152();
+  }
+};
+</script>
 </body>
 
 </html>
