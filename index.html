@@ -929,7 +929,7 @@ function addBuff(type,mins){ if(!S.buffs)S.buffs=[]; var t=nowMs(), f=false; for
    Ruang dunia 30000x20000 petak. Terrain TIDAK disimpan: dibangkitkan
    deterministik per chunk 16x16 dari seed koordinat (konsisten untuk
    semua pemain), hanya chunk di sekitar kamera yang dibuat & dirender. */
-var TW=100000, TH=200000, TS=40, MAPV=4, CHUNK=16; /* EKSPANSI RAKSASA: negeri 100000×200000 — wilayah lama 80000×70000 tetap IDENTIK (semua rumus terrain bersifat per-petak & klausul baru hanya menyentuh x>=80000 atau y>=70000; MAPV SENGAJA tidak berubah: save/kavling/tanaman pemain TIDAK reset) */
+var TW=200000, TH=400000, TS=40, MAPV=4, CHUNK=16; /* PATCH 128 PERLUASAN DUNIA: negeri 200000×400000 — wilayah lama 100000×200000 TIDAK BERGESER SAMA SEKALI (semua rumus terrain lama bersifat per-petak & klausul PATCH 128 hanya menyentuh x>=100000 atau y>=200000; MAPV SENGAJA tidak berubah: save/kavling/tanaman pemain TIDAK reset) */
 var SX=15000, SY=10000; /* pusat Desa Awal (penginapan) */
 var VILLAGES=[
   {x:15000,y:2900,name:"Luoyang",capital:"Wei"},
@@ -952,7 +952,9 @@ var VILLAGES=[
   {x:52000,y:104500,name:"Desa Danau Raksasa"},
   {x:30000,y:86000,name:"Desa Hutan Hujan"},
   {x:88000,y:150000,name:"Desa Pelabuhan Ujung"},
-  {x:18000,y:150800,name:"Desa Oasis Ujung"}
+  {x:18000,y:150800,name:"Desa Oasis Ujung"},
+  /* ===== PATCH 128: KOTA PELABUHAN SAMUDRA — gerbang ke laut di pantai perbatasan lama-baru ===== */
+  {x:101000,y:10000,name:"Kota Pelabuhan Samudra"}
 ];
 var FARMS=[
   {x0:SX-14,y0:SY+7,x1:SX-5,y1:SY+14,name:"Ladang Desa"},
@@ -973,7 +975,8 @@ var FARMS=[
   {x0:52012,y0:104488,x1:52021,y1:104495,name:"Ladang Danau Raksasa"},
   {x0:30012,y0:85988,x1:30021,y1:85995,name:"Ladang Hutan Hujan"},
   {x0:88012,y0:149988,x1:88021,y1:149995,name:"Ladang Pelabuhan Ujung"},
-  {x0:18012,y0:150788,x1:18021,y1:150795,name:"Ladang Oasis Ujung"}
+  {x0:18012,y0:150788,x1:18021,y1:150795,name:"Ladang Oasis Ujung"},
+  {x0:101012,y0:9988,x1:101021,y1:9995,name:"Ladang Pelabuhan Samudra"}
 ];
 /* TATA RUANG LEGA: bangunan permukiman kini berjauhan — ada halaman, jalan
    lingkungan & ruang napas antar rumah/toko, desa terasa seperti desa beneran.
@@ -1004,6 +1007,10 @@ VILLAGES.forEach(function(v){
 /* Dermaga penyeberangan Kepulauan Selatan: Pelabuhan Selatan ⇄ Dermaga Pulau Nelayan */
 BUILDINGS.push({x:41998,y:54428,w:3,h:1,kind:"dock",label:"Pelabuhan Selatan",door:{x:41999,y:54429},dest:{x:59999,y:61535,label:"Desa Pulau Nelayan"}});
 BUILDINGS.push({x:59997,y:61514,w:3,h:1,kind:"dock",label:"Dermaga Pulau Nelayan",door:{x:59998,y:61515},dest:{x:41999,y:54422,label:"Pelabuhan Selatan"}});
+/* PATCH 128: Dermaga Samudra (titik naik perahu ke laut lepas) + bangunan kota pelabuhan yang bisa dimasuki */
+BUILDINGS.push({x:104150,y:9999,w:3,h:1,kind:"dock",label:"Dermaga Samudra",door:{x:104151,y:10000}});
+BUILDINGS.push({x:100975,y:9993,w:3,h:3,kind:"toko",label:"Toko Pelabuhan Samudra",door:{x:100976,y:9996}});
+BUILDINGS.push({x:101020,y:9987,w:4,h:3,kind:"tavern",label:"Kedai Pelaut Samudra",door:{x:101021,y:9990}});
 var BUILD_SET={};
 BUILDINGS.forEach(function(b){ for(var bx=b.x;bx<b.x+b.w;bx++)for(var by=b.y;by<b.y+b.h;by++)BUILD_SET[bx+","+by]=1; });
 var PLAZAS=[{x0:SX-7,y0:SY-5,x1:SX+8,y1:SY+5}];
@@ -1072,6 +1079,7 @@ function isRoad(x,y){
   if(x>=17999&&x<=18001&&y>=100000&&y<=152000)return true;  /* jalan Oasis Ujung */
   if(y>=149999&&y<=150001&&x>=52000&&x<=88000)return true;  /* jalan pesisir ujung selatan */
   if(x>=87999&&x<=88001&&y>=100000&&y<=150000)return true;  /* jalan Pelabuhan Ujung */
+  if(y>=9999&&y<=10001&&x>=100000&&x<=104150)return true;   /* PATCH 128: jalan Kota Pelabuhan Samudra → Dermaga Samudra */
   return false;
 }
 function isMountain(x,y){
@@ -1093,7 +1101,88 @@ function inBambooSea(x,y){ return x>=32000&&x<=58000&&y>=21000&&y<=41000; }
 var ISLANDS_S=[{x:60000,y:63000,rx:2600,ry:1500},{x:45000,y:61000,rx:1500,ry:900},{x:70000,y:60000,rx:1800,ry:1000},{x:36000,y:64000,rx:1200,ry:800},{x:66000,y:66800,rx:1000,ry:650}];
 var OASES=[{x:12000,y:56900,rx:900,ry:520},{x:5200,y:52000,rx:520,ry:320},{x:21500,y:61500,rx:620,ry:380}];
 function ellipseD(x,y,e){ var dx=(x-e.x)/e.rx, dy=(y-e.y)/e.ry; return dx*dx+dy*dy; }
+/* ===== PATCH 128 — LAUT & KEPULAUAN (wilayah baru x>=100000 atau y>=200000) =====
+   Sebagian besar wilayah baru adalah LAUT lepas (kind "sea": air dalam, hanya
+   bisa dilayari perahu). Daratan baru: pesisir bergelombang di tepi timur &
+   selatan wilayah lama, semenanjung Kota Pelabuhan Samudra, 8 pulau bernama
+   berciri khas, dan pulau-pulau kecil prosedural deterministik per sel.
+   Semua rumus murni dari koordinat — tidak ada data raksasa yang disimpan,
+   dan wilayah lama 100000×200000 tidak disentuh sama sekali. */
+var PORT128={x:101000,y:10000,rx:3400,ry:2400};
+var ISLANDS128=[
+  {id:"palem",name:"Pulau Palem Tropis",icon:"🌴",x:107000,y:12400,rx:900,ry:600,theme:"palem"},
+  {id:"karang",name:"Pulau Karang",icon:"🪸",x:112000,y:19000,rx:950,ry:650,theme:"karang"},
+  {id:"bambu",name:"Pulau Bambu",icon:"🎋",x:124000,y:6000,rx:1100,ry:700,theme:"bambu"},
+  {id:"salju",name:"Pulau Salju Kecil",icon:"❄️",x:138000,y:42000,rx:850,ry:550,theme:"salju"},
+  {id:"vulkanik",name:"Pulau Vulkanik",icon:"🌋",x:152000,y:85000,rx:1200,ry:800,theme:"vulkanik"},
+  {id:"kabut",name:"Pulau Kabut Misterius",icon:"🌫️",x:168000,y:145000,rx:1000,ry:650,theme:"kabut"},
+  {id:"rempah",name:"Pulau Rempah Selatan",icon:"🌺",x:60000,y:208000,rx:1000,ry:650,theme:"palem"},
+  {id:"bintang",name:"Pulau Bintang Selatan",icon:"⭐",x:125000,y:300000,rx:1100,ry:750,theme:"flower"}
+];
+function coastEast128(y){ return 100000+1800+1400*Math.sin(y/9000)+900*Math.sin(y/3700+1.7); }
+function coastSouth128(x){ return 200000+1800+1400*Math.sin(x/9000+0.6)+900*Math.sin(x/4100+2.3); }
+function island128At(x,y,pad){
+  for(var i=0;i<ISLANDS128.length;i++){ var il=ISLANDS128[i];
+    if(Math.abs(x-il.x)>il.rx+(pad||0)||Math.abs(y-il.y)>il.ry+(pad||0))continue;
+    if(ellipseD(x,y,il)<1)return il; }
+  return null;
+}
+function island128Kind(x,y,il){
+  var r=Math.sqrt(ellipseD(x,y,il)), h=hash2(x*3+7,y*3+11);
+  if(Math.abs(x-il.x)<=30&&Math.abs(y-il.y)<=30)return "grass"; /* padang tengah pulau: tanah sah klaim kavling (aturan 117) */
+  if(r>0.985)return "bank";
+  if(r>0.93)return il.theme==="salju"?"snow":(il.theme==="vulkanik"?"redrock":"beach");
+  if(il.theme==="palem")return h>0.78?"forest":(h>0.68?"flower":"grass");
+  if(il.theme==="karang")return h>0.72?"flower":(h>0.45?"beach":"grass");
+  if(il.theme==="bambu")return h>0.12?"forest":"grass";
+  if(il.theme==="salju")return h>0.82?"pineforest":"snow";
+  if(il.theme==="vulkanik")return h<0.12?"redcliff":"redrock";
+  if(il.theme==="kabut")return h>0.62?"forest":(h>0.34?"swamp":"grass");
+  return h>0.55?"flower":(h>0.42?"forest":"grass");
+}
+function islet128Kind(x,y){
+  var CELL=5000, cx=Math.floor(x/CELL), cy=Math.floor(y/CELL);
+  for(var a=-1;a<=1;a++)for(var b=-1;b<=1;b++){
+    var gx=cx+a, gy=cy+b, h1=hash2(gx*17+128,gy*23+7);
+    if(h1>0.40)continue;
+    var ix=gx*CELL+900+hash2(gx*31+5,gy*13+3)*(CELL-1800);
+    var iy=gy*CELL+900+hash2(gx*7+11,gy*37+9)*(CELL-1800);
+    if(ix<103500&&iy<203500)continue; /* jangan menempel pesisir daratan utama */
+    var rx=380+hash2(gx*41+2,gy*19+6)*520, ry=rx*(0.55+hash2(gx*3+1,gy*43+4)*0.3);
+    var dx=(x-ix)/rx, dy=(y-iy)/ry, d=dx*dx+dy*dy;
+    if(d<1){
+      if(rx>=620&&Math.abs(x-ix)<=16&&Math.abs(y-iy)<=16)return "grass";
+      var r=Math.sqrt(d), h=hash2(x*3+7,y*3+11);
+      if(r>0.96)return "bank";
+      if(r>0.86)return "beach";
+      return h>0.74?"forest":"grass";
+    }
+  }
+  return null;
+}
+function sea128Kind(x,y){
+  if(isRoad(x,y))return "path";
+  var il=island128At(x,y,0);
+  if(il)return island128Kind(x,y,il);
+  var pd=ellipseD(x,y,PORT128);
+  if(pd<1){ var pr=Math.sqrt(pd), ph=hash2(x*3+7,y*3+11);
+    if(pr>0.985)return "bank";
+    if(pr>0.93)return "beach";
+    return ph>0.86?"forest":"grass"; }
+  var bx=coastEast128(y), by=coastSouth128(x);
+  var eastLand=x>=100000&&x<bx, southLand=y>=200000&&y<by;
+  if(eastLand||southLand){ /* pesisir daratan utama yang menjorok ke wilayah baru */
+    if(eastLand&&x>bx-55)return x>bx-14?"bank":"beach";
+    if(southLand&&y>by-55)return y>by-14?"bank":"beach";
+    var ch=hash2(Math.floor(x/6),Math.floor(y/6));
+    if(southLand&&!eastLand)return ch>0.62?"forest":"grass";
+    return ch>0.55?"savana":"grass"; }
+  var isk=islet128Kind(x,y);
+  if(isk)return isk;
+  return "sea";
+}
 function newRegionKind(x,y){
+  if(x>=100000||y>=200000)return sea128Kind(x,y); /* PATCH 128: laut & kepulauan */
   if(isRoad(x,y))return null;   /* jalan tetap jalan — ditangani alur normal */
   if(isWater(x,y))return null;  /* sungai & danau lama tetap mengalir ke wilayah baru */
   /* ===== EKSPANSI 100000×200000 — HANYA x>=80000 atau y>=70000; wilayah lama tak tersentuh ===== */
@@ -1165,6 +1254,7 @@ function tileKindRaw(x,y){
   if(inFarm(x,y))return "farm";
   if(inPlaza(x,y))return "plaza";
   if(fallPool(x,y))return "water";
+  if(x>=100000||y>=200000)return sea128Kind(x,y); /* PATCH 128: wilayah baru sepenuhnya laut/kepulauan/pesisir */
   if(x>=30000||y>=20000){ var nk=newRegionKind(x,y); if(nk)return nk; }
   if(x===FALL.ring.x&&y>=FALL.ring.y&&y<=FALL.ring.y+2)return "bank";
   if(fallNear(x,y))return "bank";
@@ -1341,7 +1431,7 @@ function isSolidPlayer(x,y){
 function isSolid(x,y){
   if(x===GATE.x&&y===GATE.y)return true;
   if(x>=FOUNTAIN.x&&x<FOUNTAIN.x+2&&y>=FOUNTAIN.y&&y<FOUNTAIN.y+2)return true; /* air mancur plaza */
-  var k=tileKind(x,y); if(k==="water"||k==="building"||k==="block"||k==="peak"||k==="snowpeak"||k==="redcliff")return true;
+  var k=tileKind(x,y); if(k==="water"||k==="sea"||k==="building"||k==="block"||k==="peak"||k==="snowpeak"||k==="redcliff")return true; /* PATCH 128: laut tidak bisa diinjak jalan kaki */
   var t=treeAt(x,y); if(t&&!t.felled)return true;
   var o=oreAt(x,y); if(o&&!o.mined)return true;
   for(var i=0;i<SCARECROWS.length;i++)if(SCARECROWS[i].x===x&&SCARECROWS[i].y===y)return true;
@@ -2798,7 +2888,7 @@ function facedTile(){
   return res;
 }
 function landmarkAct(lm){
-  if(lm.kind==="tugu"){ toast("🗿 "+lm.name+" — “Para pengelana menyeberangi sungai besar di sini sejak zaman para kaisar. Negeri membentang 80.000×70.000 petak; yang sabar pasti sampai, yang punya Batu Teleport… sampai lebih cepat.”",4600); return; }
+  if(lm.kind==="tugu"){ toast("🗿 "+lm.name+" — “Para pengelana menyeberangi sungai besar di sini sejak zaman para kaisar. Negeri membentang 200.000×400.000 petak, dan di timur serta selatan terbentang laut berkepulauan; yang sabar pasti sampai, yang punya Batu Teleport… sampai lebih cepat.”",4600); return; }
   if(lm.kind==="altar"){ toast("🗿 Altar Pasir Kuno — mangkuk persembahannya masih hangat oleh matahari gurun. Prasastinya terkikis, tersisa tiga kata: “…URAT… ROH… MENUNGGU…”",4600); return; }
   if(lm.kind==="temple"){ /* KUIL SUCI DI ATAS AWAN — jantung Bab 14 & 15 */
     var ch=(S.storyIdx||0)+1;
@@ -3848,7 +3938,7 @@ function secretFound(id){
   S.coins+=sc.coins; S.stats.earned=(S.stats.earned||0)+sc.coins;
   sfx("levelup"); vibrate(70); burst(S.x,S.y-20,18,"#ffd94d",0.05); addFloat(S.x,S.y-58,"🔮 "+sc.name,"#ffd94d");
   gainXp(sc.xp);
-  var sisa=8-secretCount();
+  var sisa=SECRETS.length-secretCount(); /* PATCH 128: total rahasia bertambah */
   toast("🔮 RAHASIA DITEMUKAN: "+sc.name+"! +"+sc.coins+" 🪙 · +"+sc.xp+" EXP · Gelar baru: “"+sc.title+"” (pilih di Setelan). "+(sisa>0?("Desa membisikkan: masih ada "+sisa+" rahasia tersembunyi…"):("Itu rahasia TERAKHIR — seluruh rahasia desa sudah kau ungkap! 🏆")),5600);
   if(typeof announceWorld==="function")announceWorld("🔮 "+S.name+" menemukan rahasia desa: "+sc.name+"!");
   queueSave();
@@ -4496,10 +4586,10 @@ function openSheet(kind){
     html+="<h3>❤️ Relasi Warga</h3><p class='mut'>";
     html+=NPCS.map(function(n){ var p=(S.hearts&&S.hearts[n.name])||0; return esc(n.name)+" ❤️"+heartLv(p)+" ("+p+")"; }).join(" · ");
     html+="</p><p class='mut'>Dekati warga & tekan Bicara untuk memberi hadiah: 💖 kesukaan +6 poin · 👍 +3 · ❌ tidak suka poin turun. Cuaca memengaruhi mood warga! Poin ≥18 membuka dialog akrab.</p>";
-    html+="<h3>🔮 Buku Rahasia Desa ("+secretCount()+"/8)</h3>";
+    html+="<h3>🔮 Buku Rahasia Desa ("+secretCount()+"/"+SECRETS.length+")</h3>";
     SECRETS.forEach(function(sc){ var fnd=S.secrets&&S.secrets[sc.id];
       html+='<div class="row"><div class="grow"><div class="t">'+(fnd?("✅ "+sc.name+" — gelar “"+sc.title+"”"):"🔒 Rahasia yang belum ditemukan")+'</div><div class="d">'+(fnd?("Hadiah sudah diklaim: +"+sc.coins+" 🪙 · +"+sc.xp+" EXP · Gelar uniknya bisa dipilih di Setelan."):"Petunjuk: "+sc.hint)+'</div></div></div>'; });
-    html+='<p class="mut">Setiap rahasia yang ditemukan, desa membisikkan sisanya: masih ada <b>'+(8-secretCount())+' rahasia</b> tersembunyi di negeri ini. Perhatikan percikan cahaya & getar halus saat kamu berada di jalur yang benar…</p>';
+    html+='<p class="mut">Setiap rahasia yang ditemukan, desa membisikkan sisanya: masih ada <b>'+(SECRETS.length-secretCount())+' rahasia</b> tersembunyi di negeri ini. Perhatikan percikan cahaya & getar halus saat kamu berada di jalur yang benar…</p>';
     html+="<h3>📖 Panduan Cari Uang (dari Wiki Desa)</h3>";
     html+='<div class="row"><div class="grow"><div class="t">🪵 Kayu & Batu → Kerajinan</div><div class="d">Keliling hutan & tambang, kumpulkan kayu dan batu, lalu OLAH di Bengkel Pandai Besi: kayu jadi Meja Kayu Kecil & Bangku Bambu, batu jadi Lesung Batu. Barang jadi jauh lebih mahal dari bahan mentah — jual ke Sun Shangxiang di Pasar.</div></div></div>';
     html+='<div class="row"><div class="grow"><div class="t">🌱 Hasil Panen → Dapur</div><div class="d">Tanam bibit, lalu olah panen jadi makanan di Dapur (Penginapan, atau rumahmu tahap 3+). Sup Sayur bahannya paling murah. Masakan memulihkan energi & memberi buff 10 menit — atau jual untuk koin.</div></div></div>';
@@ -4610,7 +4700,7 @@ function openSheet(kind){
     var myPus25=""; try{ if(typeof pusakaEquippedId==="function"&&pusakaEquippedId())myPus25=((typeof pusakaCustomName==="function")&&pusakaCustomName())||((typeof weaponById==="function"&&(weaponById(pusakaEquippedId())||{}).name)||""); }catch(e){}
     html+='<div class="row"><div class="grow"><div class="t">🎽 Perlengkapanmu saat ini</div><div class="d">'+(myHatD25?myHatD25.icon+" "+esc(myHatD25.name):"🚫 Tanpa Topi")+" · "+(myOutD25?myOutD25.icon+" "+esc(myOutD25.name):"👕 Baju Petani")+" · "+(myAccD25?myAccD25.icon+" "+esc(myAccD25.name):"🚫 Tanpa Aksesori")+"<br>"+(myPus25?("✨ Pusaka mengorbit: <b>"+esc(myPus25)+"</b> · "):"")+"⚔️ Senjata dungeon: "+(S.dun&&S.dun.weapon?esc(weaponName(S.dun.weapon)):"Tangan kosong")+" · 🐟 Rekor ikan terberatmu: <b>"+(st.heaviestFish?st.heaviestFish+" kg":"—")+"</b></div></div></div>";
     html+="<h3>📊 Statistik Seumur Akun</h3>";
-    var srows=[["💰","Total koin diperoleh",st.earned||0],["🛒","Barang terjual",st.sold||0],["🌾","Tanaman dipanen",st.harvest||0],["🎣","Ikan ditangkap",st.fish||0],["🐟","Ikan terberat ditangkap",st.heaviestFish?st.heaviestFish+" kg":"—"],["🌳","Pohon ditebang",st.trees||0],["🪨","Batu dipecah",st.stones||0],["⛏️","Bijih & permata dungeon ditambang",st.ores||0],["🔍","Temuan liar dipetik",st.forage||0],["👨‍🍳","Masakan dibuat",st.cookedN||0],["🎁","Hadiah diberikan ke warga",st.giftsN||0],["📜","Misi diselesaikan",st.missionsDone||0],["🌀","Lantai dungeon terdalam","L"+((S.dun&&S.dun.maxFloor)||1)],["👹","Boss dungeon dikalahkan",(S.dun&&S.dun.bossKills)||0],["💬","Chat terkirim",st.chats||0],["🔮","Rahasia desa ditemukan",secretCount()+"/8"],["📖","Resep ditemukan",recipeFoundCount()+"/"+RECIPES.length]];
+    var srows=[["💰","Total koin diperoleh",st.earned||0],["🛒","Barang terjual",st.sold||0],["🌾","Tanaman dipanen",st.harvest||0],["🎣","Ikan ditangkap",st.fish||0],["🐟","Ikan terberat ditangkap",st.heaviestFish?st.heaviestFish+" kg":"—"],["🌳","Pohon ditebang",st.trees||0],["🪨","Batu dipecah",st.stones||0],["⛏️","Bijih & permata dungeon ditambang",st.ores||0],["🔍","Temuan liar dipetik",st.forage||0],["👨‍🍳","Masakan dibuat",st.cookedN||0],["🎁","Hadiah diberikan ke warga",st.giftsN||0],["📜","Misi diselesaikan",st.missionsDone||0],["🌀","Lantai dungeon terdalam","L"+((S.dun&&S.dun.maxFloor)||1)],["👹","Boss dungeon dikalahkan",(S.dun&&S.dun.bossKills)||0],["💬","Chat terkirim",st.chats||0],["🔮","Rahasia desa ditemukan",secretCount()+"/"+SECRETS.length],["📖","Resep ditemukan",recipeFoundCount()+"/"+RECIPES.length]];
     srows.forEach(function(r){ html+='<div class="row"><div class="grow"><div class="t">'+r[0]+" "+r[1]+'</div></div><b>'+r[2]+"</b></div>"; });
     html+='<button class="btn jade" data-kultivasi="1" style="width:100%;padding:11px;margin:4px 0 8px">🧘 Jalur Kultivasi — '+(typeof REALMS!=="undefined"&&S.cult?REALMS[S.cult.realm||0].name:"Alam Fana")+'</button>';
     html+='<p class="mut">Statistik tersimpan otomatis bersama save desa online-mu — buka Buku Rahasia lewat menu Misi, dan Buku Resep lewat Dapur.</p>';
@@ -4735,7 +4825,7 @@ function mapSampleColor(tx,ty){
   if(tx>=30000||ty>=20000){ /* wilayah baru: warna per jenis petak asli — palet PETA dibuat CERAH:
      peta adalah UI, harus terbaca jelas di segala jam & cuaca (tidak ikut tint malam/hujan) */
     var nk=newRegionKind(tx,ty);
-    if(nk)return nk==="water"?"#4b90d8":(nk==="snow"?"#f4f9ff":(nk==="snowpeak"?"#d3dfef":(nk==="sand"?"#f2dca6":(nk==="forest"?"#5f9c46":(nk==="bank"?"#f6e7ba":(nk==="path"?"#eed9a4":(nk==="savana"?"#e3c98c":(nk==="swamp"?"#6d8560":(nk==="flower"?"#a8cc7d":(nk==="redrock"?"#cf9264":(nk==="redcliff"?"#b3763f":(nk==="beach"?"#faf0d4":(nk==="pineforest"?"#4e8a4a":"#8fbf66")))))))))))));
+    if(nk)return nk==="sea"?"#2f7fc4":(nk==="water"?"#4b90d8":(nk==="snow"?"#f4f9ff":(nk==="snowpeak"?"#d3dfef":(nk==="sand"?"#f2dca6":(nk==="forest"?"#5f9c46":(nk==="bank"?"#f6e7ba":(nk==="path"?"#eed9a4":(nk==="savana"?"#e3c98c":(nk==="swamp"?"#6d8560":(nk==="flower"?"#a8cc7d":(nk==="redrock"?"#cf9264":(nk==="redcliff"?"#b3763f":(nk==="beach"?"#faf0d4":(nk==="pineforest"?"#4e8a4a":"#8fbf66"))))))))))))));
     if(isWater(tx,ty))return "#4b90d8";
     if(isWater(tx+1,ty)||isWater(tx-1,ty)||isWater(tx,ty+1)||isWater(tx,ty-1))return "#f6e7ba"; /* tepian sungai/danau */
     if(isMountain(tx,ty))return hash2(tx,ty)>0.88?"#9aa1a9":"#bcb098"; /* perpanjangan pegunungan barat ke selatan */
@@ -4774,9 +4864,9 @@ function renderMapBase(){
   /* sungai besar digambar tegas (sampling kasar bisa melewatkannya) — biru cerah khas peta */
   g.strokeStyle="#4b90d8"; g.lineCap="round";
   g.lineWidth=53*sc; g.beginPath();
-  for(var rx=0;rx<=TW;rx+=200){ var yy1=yellowY(rx)*sc; if(rx===0)g.moveTo(0,yy1); else g.lineTo(rx*sc,yy1); }
+  for(var rx=0;rx<=100000;rx+=200) /* PATCH 128: sungai berhenti di tepi wilayah lama, selebihnya laut */{ var yy1=yellowY(rx)*sc; if(rx===0)g.moveTo(0,yy1); else g.lineTo(rx*sc,yy1); }
   g.stroke(); g.beginPath();
-  for(var rx2=0;rx2<=TW;rx2+=200){ var yy2=yangtzeY(rx2)*sc; if(rx2===0)g.moveTo(0,yy2); else g.lineTo(rx2*sc,yy2); }
+  for(var rx2=0;rx2<=100000;rx2+=200){ var yy2=yangtzeY(rx2)*sc; if(rx2===0)g.moveTo(0,yy2); else g.lineTo(rx2*sc,yy2); }
   g.stroke();
   LAKES.forEach(function(L){ g.fillStyle="#4b90d8"; g.beginPath(); g.ellipse(L.x*sc,L.y*sc,L.rx*sc,L.ry*sc,0,0,7); g.fill(); });
   /* jalan digambar tegas di atas sampling */
@@ -4799,6 +4889,9 @@ function renderMapBase(){
   OASES.forEach(function(o){ g.fillStyle="#4b90d8"; g.beginPath(); g.ellipse(o.x*sc,o.y*sc,Math.max(2,o.rx*sc),Math.max(1.6,o.ry*sc),0,0,7); g.fill(); });
   ISLANDS_S.forEach(function(il){ g.fillStyle="#4b90d8"; g.beginPath(); g.ellipse(il.x*sc,il.y*sc,il.rx*sc*1.25,il.ry*sc*1.25,0,0,7); g.fill();
     g.fillStyle="#a9d189"; g.beginPath(); g.ellipse(il.x*sc,il.y*sc,il.rx*sc*0.9,il.ry*sc*0.9,0,0,7); g.fill(); });
+  /* PATCH 128: pulau bernama digambar tegas di peta agar terlihat dari jauh */
+  ISLANDS128.forEach(function(il){ g.fillStyle="#2f7fc4"; g.beginPath(); g.ellipse(il.x*sc,il.y*sc,Math.max(3,il.rx*sc*1.3),Math.max(2.4,il.ry*sc*1.3),0,0,7); g.fill();
+    g.fillStyle=il.theme==="salju"?"#f4f9ff":(il.theme==="vulkanik"?"#cf9264":"#a9d189"); g.beginPath(); g.ellipse(il.x*sc,il.y*sc,Math.max(2.2,il.rx*sc*0.95),Math.max(1.8,il.ry*sc*0.95),0,0,7); g.fill(); });
   /* kavling: milikku emas, pemain lain merah */
   allPlots().forEach(function(p){ g.fillStyle=p.ownerId===PID?"#ffd94d":"rgba(226,84,62,.9)"; g.fillRect(p.x*sc-1,p.y*sc-1,Math.max(3,p.w*sc),Math.max(3,p.h*sc)); });
   /* KABUT PERANG menutupi sel yang belum dijelajahi — digambar sebagai celah antar
@@ -10142,7 +10235,7 @@ setTimeout(function(){
   function ok(name,cond){ R.log.push((cond?"✔":"✘")+" "+name); if(cond)R.pass++; else R.fail++; }
   try{
     /* 1) PETA: ukuran baru + wilayah lama identik + wilayah baru terisi */
-    ok("peta 100000x200000",TW===100000&&TH===200000&&MAPV===4);
+    ok("peta 200000x400000",TW===200000&&TH===400000&&MAPV===4); /* PATCH 128 */
     ok("petak lama: plaza Desa Awal",tileKind(SX,SY)==="plaza");
     ok("petak lama: Sungai Kuning",isWater(SX,yellowY(SX)));
     ok("petak lama: balai building (posisi lega baru)",tileKind(SX+13,SY-13)==="building"&&tileKind(SX-15,SY-12)==="building");
@@ -14370,7 +14463,7 @@ refreshAction=function(){
 function tileWalkable(tx,ty){
   if(tx<0||ty<0||tx>=TW||ty>=TH)return false;
   var k=tileKind(tx,ty);
-  if(k==="water"||k==="building"||k==="block")return false;
+  if(k==="water"||k==="sea"||k==="building"||k==="block")return false; /* PATCH 128 */
   return !isSolid(tx,ty);
 }
 function safeTileNear(tx,ty,maxR){
@@ -15691,7 +15784,7 @@ window.__expandTestRun=function(){
   var parts=[], ok=true;
   function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
   try{
-    ck("ukuran-100000x200000-MAPV-tetap",TW===100000&&TH===200000&&MAPV===4);
+    ck("ukuran-200000x400000-MAPV-tetap",TW>=200000&&TH>=400000&&MAPV===4); /* PATCH 128 */
     ck("wilayah-lama-plaza-desa-awal",tileKind(SX,SY)==="plaza");
     ck("wilayah-lama-jalan-kekaisaran",tileKind(15001,5000)==="path");
     ck("wilayah-lama-ibu-kota",tileKind(22600,12100)==="plaza"&&regionAt(15000,2900).indexOf("Luoyang")>=0);
@@ -61858,6 +61951,753 @@ window.__patch127TestRun=function(){
     parts.push("error:"+(e&&e.message)); ok=false;
     try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
     return finish127();
+  }
+};
+</script>
+<script>
+/* ============================================================
+   PATCH 128 — PERLUASAN DUNIA: LAUT & KEPULAUAN
+   (permintaan pemilik 5 Des 09:56–10:06 WIB)
+
+   Dunia diperbesar 100.000×200.000 → 200.000×400.000 petak.
+   Wilayah lama TIDAK BERGESER SAMA SEKALI: semua koordinat,
+   save, kavling, bangunan, teleport & titik penting lama tetap
+   persis (terrain lama identik — klausul baru hanya menyentuh
+   x>=100000 atau y>=200000, MAPV tetap 4). Wilayah baru di
+   timur & selatan sebagian besar LAUT lepas (kind "sea": air
+   dalam berombak, tidak bisa diinjak jalan kaki, hanya bisa
+   dilayari perahu) dengan pesisir bergelombang, semenanjung
+   KOTA PELABUHAN SAMUDRA (dermaga, NPC pelaut, toko & kedai
+   yang bisa dimasuki, plakat, batu teleport & titik teleport
+   peta), 8 pulau bernama berciri khas (Palem Tropis, Karang,
+   Bambu, Salju Kecil, Vulkanik, Kabut Misterius, Rempah
+   Selatan, Bintang Selatan) + pulau kecil prosedural.
+   Pulau bisa dijelajahi, perairannya dipancingi (4 ikan laut
+   baru masuk Buku Koleksi & Album Perairan), dan padang
+   tengahnya tanah sah klaim kavling aturan PATCH 117.
+   Paket awal: rantai 4 misi Kapten Bahari + 2 rahasia baru
+   di kepulauan (total rahasia 8 → 10). Generasi prosedural
+   deterministik per koordinat; wilayah baru hanya dihitung/
+   digambar saat pemain dekat. Penjaga teleport PATCH 99,
+   klaim 117 & peta memakai batas dunia baru secara otomatis
+   (semua membaca TW/TH).
+   ============================================================ */
+PATCH_VER=128;
+PATCH_SUBTITLE="Perluasan Dunia — Laut & Kepulauan";
+PATCH_NOTES_LATEST128=[
+ "🌊 <b>Dunia diperluas jadi 200.000×400.000 petak!</b> Di timur & selatan wilayah lama kini terbentang <b>laut lepas berkepulauan</b> — wilayah lamamu tidak bergeser seinci pun, save & kavling aman. Gerbangnya <b>Kota Pelabuhan Samudra</b> di ujung jalan raya timur: ada dermaga, kedai pelaut & Kapten Bahari yang memberi rantai misi berlayar.",
+ "🏝️ <b>8 pulau bernama menanti:</b> Palem Tropis, Karang, Bambu, Salju Kecil, Vulkanik, Kabut Misterius, Rempah & Bintang Selatan. Naik perahu dari Dermaga Samudra (atau perahu dayungmu sendiri), mancing <b>4 ikan laut baru</b>, klaim kavling di padang tengah pulau, dan ungkap <b>2 rahasia baru</b> di tengah laut & pulau berkabut!"
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST128; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST128); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🌊",title:"Laut & Kepulauan (PATCH 128)",where:"Kota Pelabuhan Samudra di ujung jalan raya timur (teleport setelah ditemukan) · Dermaga Samudra · laut di timur & selatan negeri.",how:"BERLAYAR: naik perahu di Dermaga Samudra (gratis, perahu kota) atau dari tepi laut mana pun bila punya Perahu Dayung sendiri (800 🪙 di Kapten Bahari / Serba-Serbi). Di laut perahu melaju kencang tertiup angin buritan; dekati pantai pulau lalu tekan ⚓ Turun ke Darat. Laut tidak bisa diinjak jalan kaki. MANCING LAUT: dari perahu atau tepi pantai — 4 ikan laut baru (Tuna Samudra, Kakap Karang, Hiu Kecil Samudra, Naga Laut Kecil) tercatat di Buku Koleksi & Album Perairan. KAVLING PULAU: padang rumput di tengah tiap pulau bernama adalah tanah sah klaim 14×14 seperti aturan biasa. MISI: Kapten Bahari di dermaga memberi rantai 4 misi pengenalan berlayar & pulau. Tiap pulau bernama punya Batu Teleport & titik peta setelah kau kunjungi.",req:"Berlayar dari pantai selain Dermaga Samudra butuh Perahu Dayung pribadi.",goto:"peta"}); }catch(e){}
+try{ var bv128=document.getElementById("bootVer122"); if(bv128&&typeof labelVersi122==="function")bv128.textContent=labelVersi122(); }catch(e){}
+
+/* ---------- state PATCH 128 (di S.g100.sea128 — ikut snapshot yang ada) ---------- */
+function sea128St(){
+  if(typeof S==="undefined"||!S)return null;
+  var g=null; try{ g=gNorm(); }catch(e){}
+  if(!g)return null;
+  if(!g.sea128||typeof g.sea128!=="object")g.sea128={step:-1,fish:0,visited:{},sailing:0,done:0};
+  var st=g.sea128;
+  if(typeof st.step!=="number")st.step=-1;
+  if(typeof st.fish!=="number")st.fish=0;
+  if(!st.visited||typeof st.visited!=="object")st.visited={};
+  if(typeof st.sailing!=="number")st.sailing=0;
+  if(typeof st.done!=="number")st.done=0;
+  return st;
+}
+function sailing128(){ var st=sea128St(); return !!(st&&st.sailing); }
+function boatOwned128(){ try{ var p=(typeof g82==="function")?g82():null; return !!(p&&p.boat); }catch(e){ return false; } }
+function playerTile128(){ return {x:Math.floor(S.x/TS),y:Math.floor((S.y+6)/TS)}; }
+
+/* ---------- ikan laut baru (masuk Buku Koleksi & Album Perairan otomatis) ---------- */
+try{
+  if(typeof FISH!=="undefined"){
+    FISH[6]={name:"Tuna Samudra",rar:"Umum",w:[2,9],sell:85,xp:16,col:"#4a90c4"};
+    FISH[7]={name:"Kakap Karang",rar:"Langka",w:[1.5,6],sell:150,xp:26,col:"#e86a8a"};
+    FISH[8]={name:"Hiu Kecil Samudra",rar:"Epik",w:[6,20],sell:340,xp:48,col:"#7d8a96"};
+    FISH[9]={name:"Naga Laut Kecil",rar:"Legenda",w:[4,14],sell:720,xp:95,col:"#2e7d6b"};
+  }
+}catch(e){}
+
+/* ---------- 2 rahasia baru di kepulauan (total 8 → 10) ---------- */
+try{
+  if(typeof SECRETS!=="undefined"&&!SECRETS.some(function(sc){return sc.id==="lautdalam";})){
+    SECRETS.push({id:"lautdalam",name:"Rahasia Laut Dalam",title:"Pendengar Samudra",coins:500,xp:70,hint:"Berlayarlah jauh ke laut lepas sampai daratan tak terlihat, lalu hentikan perahumu dan diam mendengarkan samudra."});
+    SECRETS.push({id:"kabutpulau",name:"Rahasia Pulau Kabut",title:"Penembus Kabut",coins:550,xp:75,hint:"Di tengah Pulau Kabut Misterius pada malam hari, menghadap ke utara dan diam — kabutnya akan membisikkan sesuatu."});
+  }
+}catch(e){}
+
+/* ---------- plakat wilayah, batu teleport pulau & NPC pelabuhan ---------- */
+try{
+  if(typeof ZONE_PLATES!=="undefined"){
+    ZONE_PLATES.push({x:101000,y:9984,t:"⚓ KOTA PELABUHAN SAMUDRA"});
+    ZONE_PLATES.push({x:104151,y:9992,t:"⛵ DERMAGA SAMUDRA — GERBANG LAUT"});
+    ISLANDS128.forEach(function(il){ ZONE_PLATES.push({x:il.x-il.rx+40,y:il.y-8,t:il.icon+" "+il.name.toUpperCase()}); });
+  }
+  if(typeof TPSTONES!=="undefined"){
+    ISLANDS128.forEach(function(il){
+      if(!TPSTONES.some(function(t){return t.name===il.name;}))TPSTONES.push({x:il.x+24,y:il.y+18,name:il.name});
+    });
+  }
+  if(typeof NPCS!=="undefined"&&!NPCS.some(function(n){return n.name==="Kapten Bahari";})){
+    NPCS.push({name:"Kapten Bahari",title:"Pelaut Kota Pelabuhan Samudra",shirt:5,x:104144*TS,y:10005*TS,dir:"down",hx:104144,hy:10005,tx:104144,ty:10005,wait:0,
+      spots:[[104144,10005],[101002,9998],[104140,9996]],
+      lines:["Laut di timur dan selatan negeri ini baru saja terbuka untuk kita. Pulau Palem Tropis yang paling dekat — angin buritan membawamu ke sana dengan cepat.",
+             "Perahu kota di Dermaga Samudra gratis untuk semua warga. Punya perahu dayung sendiri? Kau bisa berlayar dari pantai mana pun.",
+             "Padang rumput di tengah tiap pulau bernama itu tanah sah — klaim saja jadi kavling pulau pribadimu.",
+             "Hati-hati di Pulau Kabut Misterius. Kabutnya tidak pernah benar-benar pergi, bahkan di siang bolong."]});
+    NPCS.push({name:"Pak Ombak",title:"Nelayan Samudra",shirt:0,x:101003*TS,y:9997*TS,dir:"down",hx:101003,hy:9997,tx:101003,ty:9997,wait:0,
+      lines:["Ikan laut beda kelas, Nak. Tuna Samudra saja harganya berkali lipat ikan sungai.",
+             "Mancing dari perahu di tengah laut, atau dari tepi pantai pulau — dua-duanya dapat ikan laut.",
+             "Konon Naga Laut Kecil hanya menggigit pelaut yang sabar. Aku sendiri belum pernah melihatnya."]});
+    NPCS.push({name:"Nona Cengkeh",title:"Pedagang Rempah Pelabuhan",shirt:3,x:100978*TS,y:9997*TS,dir:"down",hx:100978,hy:9997,tx:100978,ty:9997,wait:0,
+      lines:["Rempah dari Pulau Rempah Selatan wanginya sampai ke sini kalau angin sedang baik.",
+             "Kota ini gerbang laut negeri. Semua yang berlayar jauh pasti singgah di dermaga kami dulu.",
+             "Kedai Pelaut di utara plaza selalu ramai — dengarkan rumor para pelaut di sana."]});
+  }
+}catch(e){}
+
+/* ---------- label wilayah laut & pulau ---------- */
+try{
+  var _regionAt128=regionAt;
+  regionAt=function(x,y){
+    try{
+      if(x>=100000||y>=200000){
+        var il=island128At(x,y,60);
+        if(il)return il.icon+" "+il.name;
+        var k=sea128Kind(x,y);
+        if(k==="sea")return y>=200000&&x<100000?"🌊 Laut Samudra Selatan":"🌊 Laut Samudra Timur";
+        if(Math.abs(x-PORT128.x)<=70&&Math.abs(y-PORT128.y)<=70)return "Kota Pelabuhan Samudra";
+        return "Pesisir Samudra";
+      }
+    }catch(e){}
+    return _regionAt128.apply(null,arguments);
+  };
+}catch(e){}
+
+/* ---------- titik teleport peta: dermaga & pulau bernama ---------- */
+try{
+  var _mapPois128=mapPois;
+  mapPois=function(){
+    var list=_mapPois128.apply(null,arguments);
+    try{
+      list.push({id:"dermaga128",icon:"⚓",name:"Dermaga Samudra · Kota Pelabuhan",x:104151,y:10002});
+      ISLANDS128.forEach(function(il){ list.push({id:"pulau128_"+il.id,icon:il.icon,name:il.name,x:il.x,y:il.y}); });
+    }catch(e){}
+    return list;
+  };
+}catch(e){}
+
+/* ---------- klasifikasi perairan album: laut baru = laut ---------- */
+try{
+  if(typeof water61At==="function"){
+    var _water61At128=water61At;
+    water61At=function(tx,ty){
+      if(tx>=100000||ty>=200000)return "laut";
+      return _water61At128.apply(null,arguments);
+    };
+  }
+}catch(e){}
+
+/* ---------- BERLAYAR: naik perahu, melaju di laut, turun ke darat ---------- */
+function launch128(fromDock){
+  var st=sea128St(); if(!st||!S)return false;
+  if(st.sailing)return false;
+  if(!fromDock&&!boatOwned128()){
+    try{ toast("⛵ Berlayar dari pantai ini butuh Perahu Dayung pribadi (800 🪙 — beli di Kapten Bahari, Dermaga Samudra, atau panel Serba-Serbi). Perahu kota gratis hanya di Dermaga Samudra.",4600); sfx("error"); }catch(e){}
+    return false;
+  }
+  var dest=null;
+  if(fromDock){
+    for(var dx=1;dx<=700&&!dest;dx++){ if(tileKind(104151+dx,10000)==="sea")dest={x:104151+dx,y:10000}; }
+  }
+  if(!dest){
+    var pt=playerTile128();
+    for(var r=1;r<=6&&!dest;r++){
+      for(var a=-r;a<=r&&!dest;a++)for(var b=-r;b<=r&&!dest;b++){
+        if(Math.max(Math.abs(a),Math.abs(b))!==r)continue;
+        var k=tileKind(pt.x+a,pt.y+b);
+        if(k==="sea"||k==="water")dest={x:pt.x+a,y:pt.y+b};
+      }
+    }
+  }
+  if(!dest){ try{ toast("⛵ Tidak ada air di dekat sini untuk meluncurkan perahu — dekati tepi laut dulu."); sfx("error"); }catch(e){} return false; }
+  st.sailing=1;
+  S.x=dest.x*TS+20; S.y=dest.y*TS+10; S._vx=0; S._vy=0; S.dir="right";
+  try{ CAM.x=S.x; CAM.y=S.y; }catch(e){}
+  try{ sfx("splash"); burst(S.x,S.y+6,14,"#9fd0f0",0.05);
+    toast("⛵ Berlayar! Angin buritan mendorong perahumu kencang di laut lepas. Dekati pantai pulau lalu tekan ⚓ Turun ke Darat — dan mancinglah dari perahu untuk ikan laut.",4600);
+    markExplored(); presenceWrite(true); queueSave(); }catch(e){}
+  return true;
+}
+function landTile128(){
+  if(!S)return null;
+  var pt=playerTile128();
+  var fd={down:[0,1],up:[0,-1],right:[1,0],left:[-1,0]}[S.dir]||[0,1];
+  for(var r=1;r<=3;r++){
+    var cands=[];
+    for(var a=-r;a<=r;a++)for(var b=-r;b<=r;b++){
+      if(Math.max(Math.abs(a),Math.abs(b))!==r)continue;
+      cands.push([a,b]);
+    }
+    cands.sort(function(p,q){ return (q[0]*fd[0]+q[1]*fd[1])-(p[0]*fd[0]+p[1]*fd[1]); });
+    for(var i=0;i<cands.length;i++){
+      var tx=pt.x+cands[i][0], ty=pt.y+cands[i][1];
+      try{ if(tileWalkable(tx,ty))return {x:tx,y:ty}; }catch(e){}
+    }
+  }
+  return null;
+}
+function land128(){
+  var st=sea128St(); if(!st||!st.sailing)return false;
+  var lt=landTile128();
+  if(!lt){ try{ toast("⚓ Belum ada daratan di samping perahu — dekati pantai pulau atau pesisir dulu."); sfx("error"); }catch(e){} return false; }
+  st.sailing=0;
+  S.x=lt.x*TS+20; S.y=lt.y*TS+10; S._vx=0; S._vy=0;
+  try{ CAM.x=S.x; CAM.y=S.y; }catch(e){}
+  var il=island128At(lt.x,lt.y,0);
+  try{ sfx("splash"); toast(il?("⚓ Mendarat di "+il.icon+" "+il.name+"! Jelajahi pulaunya — padang tengahnya bisa diklaim jadi kavling."):"⚓ Perahu ditambatkan, kamu turun ke darat.",4200);
+    markExplored(); presenceWrite(true); queueSave(); }catch(e){}
+  return true;
+}
+try{ /* tabrakan perahu: air bisa dilayari, daratan padat */
+  var _isSolidPlayer128=isSolidPlayer;
+  isSolidPlayer=function(x,y){
+    try{
+      if(sailing128()){
+        var k=tileKind(x,y);
+        return !(k==="sea"||k==="water"||k==="bridge");
+      }
+    }catch(e){}
+    return _isSolidPlayer128.apply(null,arguments);
+  };
+}catch(e){}
+try{ /* kecepatan berlayar: angin buritan di laut lepas */
+  var _roadSpeed128=roadSpeedMult;
+  roadSpeedMult=function(){
+    try{
+      if(sailing128()&&S&&!S.inDun&&!S.inHome&&!S.inAula&&!S.inScene){
+        var pt=playerTile128();
+        return tileKind(pt.x,pt.y)==="sea"?9:5;
+      }
+    }catch(e){}
+    return _roadSpeed128.apply(null,arguments);
+  };
+}catch(e){}
+try{ /* penyelamat kejebak & pemulihan muat tidak menyeret pelaut */
+  var _ensureSafe128=ensureSafeHere;
+  ensureSafeHere=function(){ if(sailing128())return false; return _ensureSafe128.apply(null,arguments); };
+  var _posFix128=posFix20;
+  posFix20=function(){ if(sailing128())return; return _posFix128.apply(null,arguments); };
+  var _unstuck128=unstuckChar;
+  unstuckChar=function(){ var st=sea128St(); if(st)st.sailing=0; return _unstuck128.apply(null,arguments); };
+  var _doTeleport128=doTeleport;
+  doTeleport=function(){ var st=sea128St(); if(st)st.sailing=0; return _doTeleport128.apply(null,arguments); };
+  var _faint128=faint;
+  faint=function(){ var st=sea128St(); if(st)st.sailing=0; return _faint128.apply(null,arguments); };
+}catch(e){}
+
+/* ---------- aksi dermaga & aksi konteks berlayar ---------- */
+try{
+  var _buildingAction128=buildingAction;
+  buildingAction=function(b){
+    try{
+      if(b&&b.kind==="dock"&&b.label==="Dermaga Samudra"){
+        return {id:"layar128",label:"⛵ Naik Perahu",hint:"Dermaga Samudra — naik perahu kota (gratis) dan berlayar ke laut lepas & kepulauan",fn:function(){ launch128(true); }};
+      }
+    }catch(e){}
+    return _buildingAction128.apply(null,arguments);
+  };
+}catch(e){}
+try{
+  var _currentAction128=currentAction;
+  currentAction=function(){
+    try{
+      if(typeof S!=="undefined"&&S&&!S.inDun&&!S.inHome&&!S.inAula&&!S.inScene&&!S.sleeping&&sailing128()){
+        var lt=landTile128();
+        if(lt)return {id:"turun128",label:"⚓ Turun ke Darat",hint:"Tambatkan perahu dan turun ke daratan di sampingmu",fn:function(){ land128(); }};
+        return {id:"mancinglaut128",label:"🎣 Mancing Laut",hold:(typeof buffActive==="function"&&buffActive("gigit"))?1150:1600,hint:"TAHAN tombol sampai penuh, lalu lepas! Ikan laut menanti di bawah perahu.",fn:function(){ doFish(); }};
+      }
+    }catch(e){}
+    var a=_currentAction128.apply(null,arguments);
+    try{
+      if(!a&&typeof S!=="undefined"&&S&&!S.inDun&&!S.inHome&&!S.inAula&&!S.inScene&&!S.sleeping){
+        var pt=playerTile128(), nearSea=false;
+        for(var dx=-1;dx<=1&&!nearSea;dx++)for(var dy=-1;dy<=1;dy++){
+          if(tileKind(pt.x+dx,pt.y+dy)==="sea"){ nearSea=true; break; }
+        }
+        if(nearSea)return {id:"layar128",label:"⛵ Naik Perahu",hint:boatOwned128()?"Luncurkan Perahu Dayungmu ke laut lepas":"Berlayar butuh Perahu Dayung pribadi — atau naik perahu kota gratis di Dermaga Samudra",fn:function(){ launch128(false); }};
+      }
+    }catch(e){}
+    return a;
+  };
+}catch(e){}
+
+/* ---------- MANCING LAUT: 4 spesies baru ---------- */
+function seaFishing128(){
+  try{
+    if(typeof S==="undefined"||!S||S.inDun||S.inHome||S.inAula||S.inScene)return false;
+    if(sailing128())return true;
+    var pt=playerTile128();
+    for(var dx=-1;dx<=1;dx++)for(var dy=-1;dy<=1;dy++){
+      if(tileKind(pt.x+dx,pt.y+dy)==="sea")return true;
+    }
+    var fd={down:[0,1],up:[0,-1],right:[1,0],left:[-1,0]}[S.dir]||[0,1];
+    var fx=pt.x+fd[0], fy=pt.y+fd[1];
+    if(tileKind(fx,fy)==="bank"){
+      for(var ax=-1;ax<=1;ax++)for(var ay=-1;ay<=1;ay++){
+        if(tileKind(fx+ax,fy+ay)==="sea")return true;
+      }
+    }
+  }catch(e){}
+  return false;
+}
+function seaFish128(){
+  if(!spendEnergy(5))return false;
+  var usedBait=(S.bag.umpan||0)>0;
+  if(usedBait)addBag("umpan",-1);
+  var roll=Math.random();
+  if(usedBait)roll=1-(1-roll)*0.75;
+  if(buffActive("mancing"))roll=1-(1-roll)*0.88;
+  if(typeof isFullMoon==="function"&&isFullMoon())roll=1-(1-roll)*0.85;
+  var idx=roll<0.42?6:(roll<0.74?7:(roll<0.92?8:9));
+  var f=FISH[idx], w=rnd(f.w[0],f.w[1]), id="ikan"+idx;
+  if(bagCount()>=12&&!S.bag[id]){ toast("🎒 Tas penuh! Ikan laut dilepas lagi…"); return false; }
+  addBag(id,1); S.stats.fish++;
+  var newRec=w>(S.stats.heaviestFish||0);
+  if(newRec){ S.stats.heaviestFish=Math.round(w*100)/100; try{ profileWrite(true); }catch(e){} }
+  gainXp(f.xp);
+  try{ missionProgress("fish",1); }catch(e){}
+  try{ /* catat ke Buku Koleksi & Album Perairan (laut) */
+    var g=gNorm();
+    if(g){ if(!g.fishDex)g.fishDex={}; if(!g.fishDex[id])g.fishDex[id]={n:0}; g.fishDex[id].n++; }
+    var g6=(typeof g61==="function")?g61():null;
+    if(g6&&g6.fishWater&&g6.fishWater.laut){
+      var first=!g6.fishWater.laut[id];
+      g6.fishWater.laut[id]=(g6.fishWater.laut[id]||0)+1;
+      if(first)setTimeout(function(){ toast("🐠 Album Spesies: "+f.name+" pertama kali tercatat dari perairan Laut! Lihat di Buku Koleksi Ikan.",3600); },650);
+    }
+  }catch(e){}
+  var st=sea128St(); if(st&&st.step===1)st.fish=(st.fish||0)+1;
+  try{
+    $("fishRar").textContent=f.rar==="Legenda"?"👑 LEGENDA LAUT!":(f.rar==="Epik"?"✨ EPIK!":f.rar);
+    $("fishRar").style.color=f.col;
+    $("fishTxt").innerHTML="Kamu menangkap <b>"+esc(f.name)+"</b> seberat <b>"+w.toFixed(2)+" kg</b>!";
+    $("fishSub").textContent="Nilai jual "+f.sell+" koin · +"+f.xp+" EXP · total tangkapanmu: "+S.stats.fish+(usedBait?" · 🪱 umpan terpakai":"")+(newRec?" · 🏆 Rekor ikan terberatmu!":"");
+    sfx(idx>=8?"coin":"pop"); if(idx>=9)vibrate(70);
+    $("fishPop").classList.add("open");
+    if(idx>=9&&typeof announceWorld==="function")announceWorld("🎣 "+S.name+" menangkap "+f.name+" seberat "+w.toFixed(2)+" kg di laut lepas!");
+  }catch(e){}
+  queueSave();
+  return true;
+}
+try{ /* sisipkan tangkapan laut ke rantai mancing asli (UI lempar/gigit & auto-fishing tetap sama) */
+  if(typeof _doFishFin!=="undefined"){
+    var _prevFishFin128=_doFishFin;
+    _doFishFin=function(){
+      if(seaFishing128())return seaFish128();
+      return _prevFishFin128.apply(null,arguments);
+    };
+  }
+}catch(e){}
+
+/* ---------- RANTAI MISI KAPTEN BAHARI (4 misi pengenalan) ---------- */
+var SEA128_QUEST=[
+  {id:"palem",label:"Berlayar ke Pulau Palem Tropis",desc:"Naik perahu di Dermaga Samudra, layari laut ke timur, dan mendaratlah di Pulau Palem Tropis.",reward:300},
+  {id:"ikanlaut",label:"Tangkap 2 ikan laut",desc:"Mancing dari perahu atau tepi pantai pulau sampai dapat 2 ikan laut.",reward:400},
+  {id:"karang",label:"Kunjungi Pulau Karang",desc:"Berlayar lebih jauh ke tenggara dan mendaratlah di Pulau Karang.",reward:500},
+  {id:"pulang",label:"Kembali ke Kapten Bahari",desc:"Pulang ke Dermaga Samudra dan laporkan perjalananmu ke Kapten Bahari.",reward:800}
+];
+function sea128QuestHtml(){
+  var st=sea128St();
+  var h="<h3>⛵ Rantai Misi Kapten Bahari</h3>";
+  if(!st)return h;
+  if(st.done){
+    h+='<div class="row"><div class="grow"><div class="t">🏆 Rantai misi laut selesai — gelar “Penjelajah Samudra” milikmu!</div><div class="d">Pulau Bambu, Salju Kecil, Vulkanik, Kabut Misterius, Rempah & Bintang Selatan masih menunggu dijelajahi. Tiap pulau punya Batu Teleport setelah kau kunjungi.</div></div></div>';
+    return h;
+  }
+  if(st.step<0){
+    h+='<div class="row"><div class="grow"><div class="t">📜 Misi pengenalan laut & kepulauan (4 misi)</div><div class="d">Kapten Bahari di Dermaga Samudra, Kota Pelabuhan Samudra, akan memandumu berlayar ke pulau-pulau pertama. Hadiah total 2.000 🪙 + gelar Penjelajah Samudra.</div></div></div>';
+    return h;
+  }
+  SEA128_QUEST.forEach(function(q,i){
+    var mark=i<st.step?"✅":(i===st.step?"🧭":"🔒");
+    var extra=(i===1&&st.step===1)?(" ("+Math.min(st.fish||0,2)+"/2)"):"";
+    h+='<div class="row"><div class="grow"><div class="t">'+mark+" Misi "+(i+1)+": "+q.label+extra+'</div><div class="d">'+q.desc+" Hadiah "+q.reward+" 🪙.</div></div></div>";
+  });
+  return h;
+}
+function sea128Advance(){
+  var st=sea128St(); if(!st||st.done||st.step<0||st.step>=SEA128_QUEST.length)return false;
+  var q=SEA128_QUEST[st.step];
+  S.coins+=q.reward; S.stats.earned=(S.stats.earned||0)+q.reward;
+  st.step++;
+  if(st.step===1)st.fish=0;
+  try{
+    sfx("levelup"); burst(S.x,S.y-18,14,"#ffd94d",0.05);
+    if(st.step>=SEA128_QUEST.length){
+      st.done=1;
+      if(!S.storyTitles)S.storyTitles={};
+      S.storyTitles["Penjelajah Samudra"]=1;
+      try{ checkTitles(); }catch(e){}
+      toast("🏆 RANTAI MISI LAUT SELESAI! +"+q.reward+" 🪙 · Gelar baru: “Penjelajah Samudra” (pilih di Setelan). Kapten Bahari: “Samudra ini sekarang rumah keduamu.”",6200);
+      if(typeof announceWorld==="function")announceWorld("⛵ "+S.name+" menyelesaikan rantai misi Kapten Bahari dan bergelar Penjelajah Samudra!");
+    } else {
+      toast("📜 Misi laut selesai: "+q.label+"! +"+q.reward+" 🪙 · Misi berikutnya: "+SEA128_QUEST[st.step].label+".",5200);
+    }
+    queueSave();
+  }catch(e){}
+  return true;
+}
+function sea128Tick(dt,t){
+  var st=sea128St(); if(!st||typeof S==="undefined"||!S||!S.name)return;
+  if(S.inDun||S.inHome||S.inAula||S.inScene)return;
+  var pt=playerTile128(), k=tileKind(pt.x,pt.y);
+  /* sanity berlayar: simpanan lama di darat tidak membuat pemain "berlayar" di tanah */
+  if(st.sailing&&k!=="sea"&&k!=="water"&&k!=="bridge")st.sailing=0;
+  var il=island128At(pt.x,pt.y,0);
+  if(il&&!st.visited[il.id]){
+    st.visited[il.id]=1;
+    try{ toast(il.icon+" Kamu tiba di <b>"+il.name+"</b>! Batu Teleport & titik petanya kini terbuka untukmu.",4600); sfx("levelup"); queueSave(); }catch(e){}
+  }
+  if(!st.done&&st.step>=0){
+    if(st.step===0&&il&&il.id==="palem")sea128Advance();
+    else if(st.step===1&&(st.fish||0)>=2)sea128Advance();
+    else if(st.step===2&&il&&il.id==="karang")sea128Advance();
+  }
+  /* rahasia kepulauan */
+  try{
+    if(typeof secretStill==="function"){
+      var farSea=st.sailing&&k==="sea"&&!il&&(pt.x>112000||pt.y>212000);
+      secretStill("lautdalam",!!farSea,6000,dt,t);
+      var kabut=ISLANDS128[5];
+      var inKabut=il&&il.id==="kabut"&&Math.abs(pt.x-kabut.x)<=45&&Math.abs(pt.y-kabut.y)<=45;
+      secretStill("kabutpulau",!!(inKabut&&(typeof isNight==="function")&&isNight()&&S.dir==="up"),5000,dt,t);
+    }
+  }catch(e){}
+}
+try{
+  var _updateSecrets128=updateSecrets;
+  updateSecrets=function(dt,t){
+    var r=_updateSecrets128.apply(null,arguments);
+    try{ sea128Tick(dt,t); }catch(e){}
+    return r;
+  };
+}catch(e){}
+
+/* ---------- panel Kapten Bahari ---------- */
+function laut128SheetHtml(){
+  var st=sea128St();
+  var h="<h2>⚓ Kapten Bahari</h2><p class='mut' style='margin-top:0'>“Laut timur dan selatan negeri ini terbuka, Nak. Perahu kota di dermaga ini gratis — tapi pelaut sejati punya perahunya sendiri.”</p>";
+  h+=sea128QuestHtml();
+  if(st&&!st.done&&st.step<0){
+    h+='<div class="row"><div class="grow"><div class="t">📜 Terima rantai misi laut</div><div class="d">4 misi: Pulau Palem → 2 ikan laut → Pulau Karang → lapor pulang. Total hadiah 2.000 🪙 + gelar Penjelajah Samudra.</div></div><button class="btn jade" data-laut128="accept">Terima</button></div>';
+  }
+  h+='<div class="row"><div class="grow"><div class="t">⛵ Naik Perahu Kota (gratis)</div><div class="d">Berlayar dari Dermaga Samudra ke laut lepas & kepulauan. Turun dengan tombol ⚓ di pantai pulau mana pun.</div></div><button class="btn jade" data-laut128="launch">Berlayar</button></div>';
+  if(boatOwned128()){
+    h+='<div class="row"><div class="grow"><div class="t">⛵ Perahu Dayung pribadimu siap</div><div class="d">Kamu bisa berlayar dari tepi laut mana pun, bukan hanya dermaga ini.</div></div></div>';
+  } else {
+    h+='<div class="row"><div class="grow"><div class="t">⛵ Beli Perahu Dayung — 800 🪙</div><div class="d">Sekali beli, selamanya milikmu: berlayar dari pantai mana pun + bonus kelangkaan mancing di danau.</div></div><button class="btn" data-laut128="buyboat">Beli</button></div>';
+  }
+  h+='<p class="mut">Pulau bernama: 🌴 Palem Tropis · 🪸 Karang · 🎋 Bambu · ❄️ Salju Kecil · 🌋 Vulkanik · 🌫️ Kabut Misterius · 🌺 Rempah Selatan · ⭐ Bintang Selatan. Padang tengah tiap pulau sah diklaim jadi kavling.</p>';
+  return h;
+}
+try{
+  var _talkNpc128=talkNpc;
+  talkNpc=function(n){
+    try{
+      if(n&&n.name==="Kapten Bahari"&&typeof S!=="undefined"&&S&&S.name){
+        var st=sea128St();
+        n._talkLock=true; curNpc=n;
+        try{ missionProgress("talk",1,n.name); }catch(e){}
+        if(st&&!st.done&&st.step===3)sea128Advance();
+        openSheet("laut128");
+        return;
+      }
+    }catch(e){}
+    return _talkNpc128.apply(null,arguments);
+  };
+  var _openSheet128=openSheet;
+  openSheet=function(kind){
+    if(kind==="laut128"){
+      curSheet="laut128";
+      try{ $("sheetBody").innerHTML=laut128SheetHtml(); $("sheet").classList.add("open"); if(typeof stopWardPreview==="function")stopWardPreview(); }catch(e){}
+      return;
+    }
+    var r=_openSheet128.apply(null,arguments);
+    try{
+      if(kind==="misi"){
+        var inject128=function(){
+          try{
+            var B=$("sheetBody");
+            if(B&&curSheet==="misi"&&!document.getElementById("laut128misi")&&B.innerHTML.indexOf("Memuat")<0){
+              var d=document.createElement("div"); d.id="laut128misi"; d.innerHTML=sea128QuestHtml(); B.appendChild(d);
+            }
+          }catch(e){}
+        };
+        inject128(); setTimeout(inject128,700);
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+try{
+  document.addEventListener("click",function(e){
+    var t=e.target&&e.target.closest?e.target.closest("[data-laut128]"):null;
+    if(!t)return;
+    e.preventDefault();
+    var act=t.getAttribute("data-laut128"), st=sea128St();
+    if(act==="accept"&&st&&st.step<0){
+      st.step=0;
+      try{ toast("📜 Rantai misi laut diterima! Misi 1: berlayar ke Pulau Palem Tropis — naik perahu di Dermaga Samudra.",4800); sfx("levelup"); queueSave(); }catch(e2){}
+      openSheet("laut128");
+    } else if(act==="buyboat"){
+      try{ if(typeof buyBoat82==="function")buyBoat82(); }catch(e2){}
+      openSheet("laut128");
+    } else if(act==="launch"){
+      try{ $("sheet").classList.remove("open"); curSheet=""; }catch(e2){}
+      launch128(true);
+    }
+  },false);
+}catch(e){}
+
+/* ---------- gambar laut berombak, perahu & ciri pulau ---------- */
+try{
+  var _drawTile128=drawTile;
+  drawTile=function(x,y,sx,sy,t){
+    if(tileKind(x,y)==="sea"){
+      var h=hash2(x,y);
+      px(sx,sy,TS,TS,"#1f6fb4");
+      px(sx,sy,TS,TS,"rgba(10,44,96,"+(0.10+h*0.22).toFixed(2)+")");
+      var band=((t/3200+x*0.22+y*0.13)%1.7)-0.35;
+      px(sx+2,sy+band*TS,TS-4,3.4,"rgba(170,220,255,.18)");
+      var off=Math.sin(t/700+x*1.1+y*0.7)*2.4;
+      px(sx+5+((x+y)%2)*9,sy+11+off,13,3,"#5aa8dd");
+      px(sx+17,sy+27-off,15,3,"#4a97cf");
+      if(h>0.86)px(sx+8+h*18,sy+8+h*20,7,2.4,"rgba(255,255,255,.75)"); /* buih ombak */
+      if(tileKind(x,y-1)!=="sea")px(sx,sy,TS,3.4,"rgba(255,255,255,.6)");
+      if(tileKind(x,y+1)!=="sea")px(sx,sy+TS-3.4,TS,3.4,"rgba(255,255,255,.45)");
+      if(tileKind(x-1,y)!=="sea")px(sx,sy,3.4,TS,"rgba(255,255,255,.45)");
+      if(tileKind(x+1,y)!=="sea")px(sx+TS-3.4,sy,3.4,TS,"rgba(255,255,255,.45)");
+      return;
+    }
+    return _drawTile128.apply(null,arguments);
+  };
+  if(typeof atlasBiomeIdx==="function"){
+    var _atlasBiome128=atlasBiomeIdx;
+    atlasBiomeIdx=function(k,x,y){ if(k==="sea")return 7; return _atlasBiome128.apply(null,arguments); };
+  }
+}catch(e){}
+try{
+  var _drawWorld128=drawWorld;
+  drawWorld=function(){
+    var r=_drawWorld128.apply(null,arguments);
+    try{
+      if(typeof S==="undefined"||!S||S.inDun||S.inHome||S.inAula||S.inScene)return r;
+      var t=nowMs(), camX=lastCam.x, camY=lastCam.y;
+      var pt=playerTile128();
+      /* palem di pulau tropis & asap vulkanik — hanya saat kamera dekat pulaunya */
+      ISLANDS128.forEach(function(il){
+        if(Math.abs(pt.x-il.x)>il.rx+40||Math.abs(pt.y-il.y)>il.ry+40)return;
+        if(il.theme==="palem"){
+          var x0=Math.max(il.x-il.rx,Math.floor(camX/TS)), x1=Math.min(il.x+il.rx,Math.floor((camX+VWv)/TS));
+          var y0=Math.max(il.y-il.ry,Math.floor(camY/TS)), y1=Math.min(il.y+il.ry,Math.floor((camY+VHv)/TS));
+          for(var gy=y0;gy<=y1;gy++)for(var gx=x0;gx<=x1;gx++){
+            if(hash2(gx*13+3,gy*17+5)<0.93)continue;
+            var k=tileKind(gx,gy); if(k!=="grass"&&k!=="beach"&&k!=="flower")continue;
+            var sx=gx*TS-camX, sy=gy*TS-camY, sway=Math.sin(t/900+gx)*1.6;
+            px(sx+18,sy+14,4,24,"#8a6a42"); px(sx+19+sway*0.4,sy+8,3,10,"#8a6a42");
+            ctx.strokeStyle="#2e8e4f"; ctx.lineWidth=3; ctx.lineCap="round";
+            for(var fr=0;fr<5;fr++){ var ang=-2.6+fr*0.62;
+              ctx.beginPath(); ctx.moveTo(sx+20+sway,sy+8);
+              ctx.quadraticCurveTo(sx+20+sway+Math.cos(ang)*13,sy+8+Math.sin(ang)*9-4,sx+20+sway+Math.cos(ang)*19,sy+8+Math.sin(ang)*12+5); ctx.stroke(); }
+            px(sx+15+sway,sy+10,5,5,"#6e4a26"); px(sx+21+sway,sy+10,5,5,"#6e4a26");
+          }
+        }
+        if(il.theme==="vulkanik"){
+          var vx=il.x*TS-camX+20, vy=il.y*TS-camY-10;
+          for(var sm=0;sm<5;sm++){ var ph=((t/2600)+sm*0.2)%1;
+            ctx.fillStyle="rgba(90,84,80,"+(0.34*(1-ph)).toFixed(2)+")";
+            ctx.beginPath(); ctx.ellipse(vx+Math.sin(ph*5+sm)*10,vy-ph*90,10+ph*22,7+ph*13,0,0,7); ctx.fill(); }
+          px(vx-3,vy+2,6,5,"rgba(255,110,40,.85)");
+        }
+        if(il.theme==="kabut"){
+          for(var fb=0;fb<7;fb++){
+            var fx=((fb*173+t/46)%(VWv+320))-160, fy=(fb*97)%Math.max(120,VHv);
+            ctx.fillStyle="rgba(226,234,240,.20)";
+            ctx.beginPath(); ctx.ellipse(fx,fy,150,34,0,0,7); ctx.fill();
+            ctx.fillStyle="rgba(226,234,240,.14)";
+            ctx.beginPath(); ctx.ellipse(fx+70,fy+22,190,40,0,0,7); ctx.fill();
+          }
+        }
+      });
+      /* perahu di bawah pemain saat berlayar */
+      if(sailing128()){
+        var bx=S.x-camX, by=S.y-camY+8, bob=Math.sin(t/520)*2;
+        ctx.fillStyle="rgba(255,255,255,.4)";
+        ctx.beginPath(); ctx.ellipse(bx,by+13+bob,30,6,0,0,7); ctx.fill();
+        px(bx-24,by+bob,48,9,"#8a5a2b"); px(bx-19,by+8+bob,38,6,"#6e4423");
+        px(bx-24,by+bob,48,2.6,"#c1915a");
+        px(bx-1.6,by-34+bob,3.2,36,"#5d3a1e");
+        ctx.fillStyle="#fdf6e3"; ctx.beginPath();
+        ctx.moveTo(bx+2,by-33+bob); ctx.lineTo(bx+2,by-4+bob); ctx.lineTo(bx+21,by-4+bob); ctx.closePath(); ctx.fill();
+        ctx.fillStyle="#b3372a"; ctx.beginPath();
+        ctx.moveTo(bx-3,by-33+bob); ctx.lineTo(bx-3,by-25+bob); ctx.lineTo(bx-13,by-29+bob); ctx.closePath(); ctx.fill();
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+
+try{ /* kotak pratinjau klaim tidak mengikuti perahu di tengah laut */
+  if(typeof drawClaim117==="function"){
+    var _drawClaim128=drawClaim117;
+    drawClaim117=function(){ if(sailing128())return; return _drawClaim128.apply(null,arguments); };
+  }
+}catch(e){}
+
+window.__p128Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST128.length,
+  world:TW===200000&&TH===400000&&MAPV===4,
+  islands:typeof ISLANDS128!=="undefined"&&ISLANDS128.length===8,
+  port:typeof PORT128!=="undefined"&&VILLAGES.some(function(v){return v.name==="Kota Pelabuhan Samudra";}),
+  sail:typeof launch128==="function"&&typeof land128==="function"&&typeof sailing128==="function",
+  fish:typeof FISH!=="undefined"&&!!FISH[9]&&typeof seaFish128==="function",
+  quest:typeof SEA128_QUEST!=="undefined"&&SEA128_QUEST.length===4,
+  secrets:typeof SECRETS!=="undefined"&&SECRETS.length===10,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 128 — uji offline: wilayah lama identik (sampel acuan), batas baru
+   diakui penjaga teleport 99 & klaim 117, laut tidak bisa diinjak jalan
+   kaki tapi bisa dilayari, tiap pulau bernama terjangkau & padang
+   tengahnya sah diklaim, ikan laut tertangkap & tercatat, rantai misi
+   Kapten Bahari bisa diselesaikan, 2 rahasia baru terdaftar, regresi
+   56–127 utuh. Gerbang ganda PATCH 52; fbOk dipaksa mati. */
+window.__patch128TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch128Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevStarted, prevPlot, prevPlotId;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevPlot=myPlot; prevPlotId=myPlotId; }catch(e){}
+  function finish128(){
+    try{ S=prevS; fbOk=prevFbOk; started=prevStarted; myPlot=prevPlot; myPlotId=prevPlotId; closeSheet(); }catch(e){}
+    window.__patch128Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 128 (Laut & Kepulauan): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    ck("versi-128",PATCH_VER===128);
+    ck("catatan-maks-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST128&&PATCH_NOTES_LATEST128.length>=1&&PATCH_NOTES_LATEST128.length<=2);
+    ck("label-versi-2-patch-128",typeof labelVersi122==="function"&&labelVersi122()==="Versi 2 · Patch 128");
+    ck("batas-dunia-baru",TW===200000&&TH===400000&&MAPV===4);
+
+    try{ fbOk=false; }catch(e){}
+    S=defaultState(); S.name="Pelaut Uji128"; S.faction="Wu"; S.coins=9000; S.bag={}; S.energy=100; S._loaded=true;
+    started=true; myPlot=null; myPlotId=null;
+
+    /* (A) wilayah lama identik: sampel acuan sebelum/sesudah */
+    ck("lama-plaza-desa-awal",tileKind(SX,SY)==="plaza");
+    ck("lama-sungai-kuning",tileKind(15000,yellowY(15000))==="water"||tileKind(15000,yellowY(15000))==="bridge");
+    ck("lama-desa-stepa",VILLAGES.some(function(v){return v.name==="Desa Stepa"&&v.x===90000&&v.y===10000;}));
+    ck("lama-pelabuhan-ujung",VILLAGES.some(function(v){return v.name==="Desa Pelabuhan Ujung"&&v.x===88000&&v.y===150000;}));
+    ck("lama-label-wilayah",regionAt(SX,SY)==="Desa Tiga Kerajaan");
+
+    /* (B) laut & pesisir wilayah baru */
+    ck("laut-timur",tileKind(150000,10000)==="sea");
+    ck("laut-selatan",tileKind(50000,300000)==="sea");
+    ck("laut-tidak-bisa-diinjak",isSolid(150000,10000)===true&&tileWalkable(150000,10000)===false);
+    ck("label-laut",regionAt(150000,10000).indexOf("Laut Samudra")>=0);
+
+    /* (C) kota pelabuhan: desa, bangunan, dermaga, NPC, teleport */
+    ck("kota-pelabuhan-terdaftar",VILLAGES.some(function(v){return v.name==="Kota Pelabuhan Samudra"&&v.x===101000&&v.y===10000;}));
+    ck("dermaga-samudra-ada",BUILDINGS.some(function(b){return b.label==="Dermaga Samudra"&&b.kind==="dock";}));
+    ck("bangunan-pelabuhan-bisa-dimasuki",BUILDINGS.some(function(b){return b.label==="Toko Pelabuhan Samudra"&&b.kind==="toko";})&&BUILDINGS.some(function(b){return b.label==="Kedai Pelaut Samudra"&&b.kind==="tavern";}));
+    ck("npc-pelaut-ada",NPCS.some(function(n){return n.name==="Kapten Bahari";}));
+    ck("plakat-pelabuhan",ZONE_PLATES.some(function(z){return z.t.indexOf("KOTA PELABUHAN SAMUDRA")>=0;}));
+    var poi128=mapPois();
+    ck("teleport-dermaga-di-peta",poi128.some(function(p){return p.id==="dermaga128";}));
+    ck("teleport-pulau-di-peta",ISLANDS128.every(function(il){return poi128.some(function(p){return p.id==="pulau128_"+il.id;});}));
+    ck("penjaga99-akui-batas-baru",typeof tpResolve99!=="function"||(tpResolve99(101000,10000)!==null&&tpResolve99(199999,399999)===null&&tpResolve99(250000,10000)===null));
+    ck("label-kota-pelabuhan",regionAt(101000,10000)==="Kota Pelabuhan Samudra");
+
+    /* (D) tiap pulau bernama: padang tengah rumput, sah klaim 117, label wilayah */
+    ISLANDS128.forEach(function(il){
+      ck("pulau-"+il.id+"-tengah-rumput",tileKind(il.x,il.y)==="grass");
+      ck("pulau-"+il.id+"-sah-klaim117",claimableAt(il.x-7,il.y-7,false)===true);
+      ck("pulau-"+il.id+"-label",regionAt(il.x,il.y).indexOf(il.name)>=0);
+      ck("pulau-"+il.id+"-batu-teleport",TPSTONES.some(function(t){return t.name===il.name;}));
+      ck("pulau-"+il.id+"-dikelilingi-laut",tileKind(il.x-il.rx-120,il.y)==="sea"||tileKind(il.x+il.rx+120,il.y)==="sea");
+    });
+    ck("klaim-di-laut-ditolak",claimableAt(150000,10000,false)===false);
+
+    /* (E) berlayar: naik dari dermaga, laut bisa dilayari, mendarat di pulau */
+    S.x=104145*TS+20; S.y=10004*TS+10; S.dir="right";
+    ck("naik-perahu-dermaga",launch128(true)===true&&sailing128()===true);
+    var pt128=playerTile128();
+    ck("perahu-di-laut",tileKind(pt128.x,pt128.y)==="sea");
+    ck("laut-bisa-dilayari",isSolidPlayer(pt128.x+5,pt128.y)===false);
+    ck("daratan-padat-untuk-perahu",isSolidPlayer(101000,10000)===true);
+    ck("kecepatan-berlayar",roadSpeedMult()>=5);
+    var palem=ISLANDS128[0];
+    S.x=(palem.x-palem.rx-2)*TS+20; S.y=palem.y*TS+10; S.dir="right";
+    ck("mendarat-di-pulau",land128()===true&&sailing128()===false&&island128At(playerTile128().x,playerTile128().y,0)!==null);
+
+    /* (F) ikan laut: spesies, tangkapan & album */
+    ck("ikan-laut-4-spesies",!!(FISH[6]&&FISH[7]&&FISH[8]&&FISH[9]));
+    ck("perairan-laut-terklasifikasi",typeof water61At!=="function"||water61At(150000,10000)==="laut");
+    var st128=sea128St(); st128.sailing=1;
+    S.x=120000*TS+20; S.y=20000*TS+10; S.energy=100;
+    var fishBefore=S.stats.fish||0;
+    ck("mancing-laut-tertangkap",seaFish128()===true&&(S.stats.fish||0)===fishBefore+1);
+    ck("ikan-laut-masuk-tas",[6,7,8,9].some(function(i){return (S.bag["ikan"+i]||0)>0;}));
+    var g128=gNorm();
+    ck("ikan-laut-masuk-album",!!(g128.fishDex&&[6,7,8,9].some(function(i){return g128.fishDex["ikan"+i];})));
+    st128.sailing=0;
+
+    /* (G) rantai misi Kapten Bahari bisa diselesaikan */
+    st128.step=0; st128.done=0; st128.fish=0; st128.visited={};
+    var coinsBefore=S.coins;
+    S.x=palem.x*TS+20; S.y=palem.y*TS+10; sea128Tick(16,nowMs());
+    ck("misi1-palem-selesai",st128.step===1&&S.coins===coinsBefore+300);
+    st128.fish=2; sea128Tick(16,nowMs());
+    ck("misi2-ikanlaut-selesai",st128.step===2);
+    var karang=ISLANDS128[1];
+    S.x=karang.x*TS+20; S.y=karang.y*TS+10; sea128Tick(16,nowMs());
+    ck("misi3-karang-selesai",st128.step===3);
+    var kapten=null; NPCS.forEach(function(n){ if(n.name==="Kapten Bahari")kapten=n; });
+    S.x=104144*TS+20; S.y=10005*TS+10;
+    talkNpc(kapten);
+    ck("misi4-pulang-selesai",st128.done===1&&!!(S.storyTitles&&S.storyTitles["Penjelajah Samudra"]));
+    ck("panel-kapten-terbuka",curSheet==="laut128");
+    try{ closeSheet(); }catch(e){}
+
+    /* (H) rahasia baru */
+    ck("rahasia-total-10",SECRETS.length===10);
+    ck("rahasia-baru-terdaftar",SECRETS.some(function(sc){return sc.id==="lautdalam";})&&SECRETS.some(function(sc){return sc.id==="kabutpulau";}));
+    S.secrets={}; var coinsS=S.coins;
+    secretFound("lautdalam");
+    ck("rahasia-lautdalam-hadiah",!!S.secrets.lautdalam&&S.coins===coinsS+500);
+
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    ck("regresi-127-mebel",!!window.__p127Proof&&window.__p127Proof.ver===127&&window.__p127Proof.gate===true);
+    ck("regresi-126-bisnis",!!window.__p126Proof&&window.__p126Proof.ver===126&&window.__p126Proof.catalog===true);
+    ck("regresi-125-acara",!!window.__p125Proof&&window.__p125Proof.ver===125&&window.__p125Proof.banner===true);
+    ck("regresi-124-lag",!!window.__p124Proof&&window.__p124Proof.ver===124&&window.__p124Proof.frame===true);
+    ck("bukti-128-rampung",!!window.__p128Proof&&window.__p128Proof.ver===128&&window.__p128Proof.world===true&&window.__p128Proof.islands===true&&window.__p128Proof.port===true&&window.__p128Proof.sail===true&&window.__p128Proof.fish===true&&window.__p128Proof.quest===true&&window.__p128Proof.secrets===true);
+    return finish128();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false;
+    try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
+    return finish128();
   }
 };
 </script>
