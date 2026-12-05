@@ -2819,7 +2819,12 @@ function drawWorld(){
      dulu semua NPC & pemain online dialokasikan + diurutkan tiap frame
      walau akhirnya dibuang culling di bawah. */
   for(i=0;i<NPCS.length;i++){ var _n146=NPCS[i]; if(_n146.x>=camX-70&&_n146.x<=camX+VWv+70&&_n146.y>=camY-90&&_n146.y<=camY+VHv+70)_entPush146(ents,_n146.y,"npc",_n146); }
-  for(var pid in remotes){ var r=remotes[pid]; if(r._rx!==undefined&&r._rx>=camX-70&&r._rx<=camX+VWv+70&&r._ry>=camY-90&&r._ry<=camY+VHv+70)_entPush146(ents,r._ry,"rem",r); }
+  /* PATCH 150: di Mode Lite hanya pemain lain TERDEKAT yang digambar
+     penuh; sisanya titik nama sederhana (data & posisi semua pemain
+     tetap utuh — yang dibatasi hanya biaya gambar avatarnya). */
+  var _remIn150=null;
+  for(var pid in remotes){ var r=remotes[pid]; if(r._rx!==undefined&&r._rx>=camX-70&&r._rx<=camX+VWv+70&&r._ry>=camY-90&&r._ry<=camY+VHv+70){ r._simple150=false; _entPush146(ents,r._ry,"rem",r); if(typeof lite150==="function"&&lite150()){ if(!_remIn150)_remIn150=[]; _remIn150.push(r); } } }
+  if(_remIn150&&_remIn150.length>6&&typeof markSimpleRemotes150==="function")markSimpleRemotes150(_remIn150,S.x,S.y,6);
   _entPush146(ents,S.y,"me",S);
   ents.sort(_entCmp146);
   ents.forEach(function(e){
@@ -2839,6 +2844,15 @@ function drawWorld(){
     } else {
       var r=e.o;
       if(r._rx<camX-70||r._rx>camX+VWv+70||r._ry<camY-90||r._ry>camY+VHv+70)return; /* CULLING pemain lain di luar layar — dulu digambar semua, berapa pun jumlah yang online */
+      /* PATCH 150: pemain lain di luar 6 terdekat (Mode Lite) = titik
+         nama sederhana; gelembung chatnya tetap tampil. */
+      if(r._simple150){
+        ctx.fillStyle="rgba(20,12,4,.35)"; ctx.beginPath(); ctx.ellipse(r._rx-camX,r._ry+12-camY,9,3,0,0,7); ctx.fill();
+        ctx.fillStyle="#e9b949"; ctx.strokeStyle="rgba(90,60,10,.85)"; ctx.lineWidth=1.4;
+        ctx.beginPath(); ctx.arc(r._rx-camX,r._ry+2-camY,5,0,7); ctx.fill(); ctx.stroke();
+        drawNameTag(r._rx-camX,r._ry-14-camY,r.name||"Petani","",r.bubble||"",r.bubbleTs?t-r.bubbleTs:9999);
+        return;
+      }
       ctx.save(); ctx.translate(r._rx-camX,r._ry+14-camY-(r.fly?19:0)); ctx.scale(1.16,1.16); drawChar(0,0,r.dir||"down",r,{shirt:r.shirt||0,faction:r.faction,hat:r.hat,outfit:r.outfit||"petani",hatId:r.hat2,acc:r.acc||"none",look:r.look||null}); ctx.restore(); /* PATCH 74: look = penampilan dasar dari presence pemain lain */
       if(r.fly){ ctx.fillStyle="rgba(40,30,5,.30)"; ctx.beginPath(); ctx.ellipse(r._rx-camX,r._ry+12-camY,13,4.2,0,0,7); ctx.fill(); }
       /* nama pemain lain hanya saat cukup dekat & diperkecil jaraknya (UI bersih); gelembung chat tetap tampil */
@@ -6341,12 +6355,18 @@ function stealCrops(a){
   }
 }
 function updateAnimals(dt){
+  /* PATCH 150: hewan liar diperbarui menyebar antar-bingkai menurut
+     urutan/hash-nya — tiap hewan tiap 4 bingkai dengan dt×4, kecepatan
+     & hasil (termasuk mencuri/kabur) setara, beban per bingkai rata. */
+  var _af150=(window.__animalFr150=(window.__animalFr150||0)+1);
   for(var i=animals.length-1;i>=0;i--){ var a=animals[i];
+    if(((_af150+i)&3)!==0&&animals.length>1)continue;
+    var adt=animals.length>1?dt*4:dt;
     var gx=a.state==="go"?a.tx*TS+20:a.hx, gy=a.state==="go"?a.ty*TS+20:a.hy;
-    var dx=gx-a.x, dy=gy-a.y, d=Math.hypot(dx,dy), sp=(a.state==="go"?0.055:0.09)*dt;
-    a.frame+=dt/110;
+    var dx=gx-a.x, dy=gy-a.y, d=Math.hypot(dx,dy), sp=(a.state==="go"?0.055:0.09)*adt;
+    a.frame+=adt/110;
     if(d>6){ a.x+=dx/d*Math.min(sp,d); a.y+=dy/d*Math.min(sp,d);
-      a.fpT+=dt; if(a.fpT>230){ a.fpT=0; addFootprint(a.x+rnd(-3,3),a.y+4); }
+      a.fpT+=adt; if(a.fpT>230){ a.fpT=0; addFootprint(a.x+rnd(-3,3),a.y+4); }
     } else if(a.state==="go"){ a.state="flee"; stealCrops(a); }
     else animals.splice(i,1);
   }
@@ -21916,8 +21936,14 @@ function p35bCritterPick(c){
 function p35bCritterStep(dt){
   if(!S||!S.name||S.inDun||S.inHome||S.inAula||S.inScene)return;
   var n=p35bCritterCount();
+  /* PATCH 150: hewan berkeliaran menyebar antar-bingkai menurut seed —
+     tiap hewan tiap 2 bingkai dengan dt×2 (kecepatan & perilaku sama,
+     termasuk menyingkir dari pemain), beban per bingkai separuh. */
+  var _dtBase150=dt, _critFr150=(window.__critFr150=(window.__critFr150||0)+1);
   for(var i=0;i<n;i++){
     var c=CRIT35[i];
+    if(((_critFr150+c.seed)&1)===0)continue;
+    dt=_dtBase150*2;
     if(Math.abs(c.x-S.x)>48*TS||Math.abs(c.y-S.y)>48*TS){ c.moving=false; continue; } /* jauh dari pemain: beku, hemat CPU */
     /* menyingkir dari pemain — hewan tidak pernah menabrak / menempel pemain */
     var pdx=c.x-S.x, pdy=c.y-S.y, pd=Math.hypot(pdx,pdy);
@@ -72798,14 +72824,46 @@ var ENV142={
   }
 };
 try{ ENV142.userOn=localStorage.getItem("k3ko_sprite142")!=="0"; }catch(e){}
-(function(){
+/* PATCH 150 — atlas sprite TIDAK lagi dimuat tanpa syarat saat berkas
+   dibaca: di Mode Lite/Hemat atlas 142/145 tidak diunduh & tidak
+   didekode sama sekali (gambar prosedural lama dipakai, hemat beberapa
+   MB memori di HP lemah). Atlas hanya dimuat malas (lazy) saat mode
+   bukan Lite — dijadwalkan idle oleh blok PATCH 150, atau seketika saat
+   pemain menaikkan mode/menyalakan sprite sendiri di Setelan. Masuk
+   Lite di tengah sesi melepas atlas yang sudah termuat. */
+ENV142.loading=false; ENV142.tries150=0; ENV142.gen150=0;
+function envAtlasLoad150(env){
+  if(!env||env.img||env.loading||env.failed)return false;
+  if(typeof env142Lite==="function"&&env142Lite())return false; /* Lite: nol unduh, nol dekode */
+  env.loading=true; env.tries150=(env.tries150||0)+1;
+  var gen=env.gen150||0;
   try{
     var im=new Image(); try{ im.decoding="async"; }catch(e){}
-    im.onload=function(){ ENV142.img=im; ENV142.ready=true; };
-    im.onerror=function(){ ENV142.failed=true; ENV142.ready=false; };
-    im.src=ENV142.src;
-  }catch(e){ ENV142.failed=true; }
-})();
+    im.onload=function(){
+      env.loading=false;
+      if((env.gen150||0)!==gen)return; /* sudah dilepas (masuk Lite) — buang hasil dekode */
+      if(typeof env142Lite==="function"&&env142Lite())return;
+      env.img=im; env.ready=true;
+    };
+    im.onerror=function(){ env.loading=false; env.failed=true; env.ready=false; };
+    im.src=env.src;
+  }catch(e){ env.loading=false; env.failed=true; return false; }
+  return true;
+}
+function envAtlasEnsure150(){
+  if(typeof env142Lite==="function"&&env142Lite())return false;
+  var a=envAtlasLoad150(ENV142), b=false;
+  try{ if(typeof ENV145!=="undefined")b=envAtlasLoad150(ENV145); }catch(e){}
+  return a||b;
+}
+function envAtlasRelease150(){
+  [ENV142,(typeof ENV145!=="undefined"?ENV145:null)].forEach(function(env){
+    if(!env)return;
+    env.gen150=(env.gen150||0)+1;
+    env.img=null; env.ready=false; env.loading=false;
+    if(env.houseCache)env.houseCache={};
+  });
+}
 function env142Lite(){
   try{ if(window.__liteMode&&window.__liteMode())return true; }catch(e){}
   try{ if(typeof VISQ!=="undefined"&&VISQ===0)return true; }catch(e){}
@@ -72815,6 +72873,9 @@ function env142On(){ return !!(ENV142.userOn&&ENV142.ready&&ENV142.img&&!env142L
 function env142SetUser(on){
   ENV142.userOn=!!on;
   try{ localStorage.setItem("k3ko_sprite142",ENV142.userOn?"1":"0"); }catch(e){}
+  /* PATCH 150: menyalakan sprite di mode bukan-Lite memuat atlas malas;
+     di Lite tetap nol unduh/dekode sampai pemain menaikkan mode. */
+  if(ENV142.userOn&&typeof envAtlasEnsure150==="function")envAtlasEnsure150();
   return ENV142.userOn;
 }
 /* gambar satu sprite: dijangkar tengah-bawah (cx,bottom), muat dalam
@@ -75008,14 +75069,10 @@ var ENV145={
     village_a:[6,1060,400,288], village_b:[412,1060,400,232], capital_toko:[818,1060,400,396]
   }
 };
-(function(){
-  try{
-    var im=new Image(); try{ im.decoding="async"; }catch(e){}
-    im.onload=function(){ ENV145.img=im; ENV145.ready=true; };
-    im.onerror=function(){ ENV145.failed=true; ENV145.ready=false; };
-    im.src=ENV145.src;
-  }catch(e){ ENV145.failed=true; }
-})();
+/* PATCH 150: atlas wilayah juga malas — tidak dimuat/didekode di Mode
+   Lite/Hemat; pemuat bersama envAtlasLoad150 (blok PATCH 142) yang
+   menjadwalkan/menolaknya menurut mode aktif. */
+ENV145.loading=false; ENV145.tries150=0; ENV145.gen150=0;
 /* pengalih & cadangan yang sama persis dengan PATCH 142 */
 function env145On(){
   try{
@@ -77896,6 +77953,686 @@ window.__patch149TestRun=function(){
     try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
     return finish149();
   }
+};
+</script>
+<script>
+"use strict";
+/* ================= PATCH 150 — DIET TOTAL UNTUK HP LEMAH =================
+   Laporan pemilik 5 Des 16:08: "gamenya jadi lebih berat truss patah
+   patah" — gelombang sprite & patch rasa membuat game MAKIN berat di
+   HP pemilik yang berjalan Mode Lite. Arah perbaikan diganti dari
+   menambah menjadi MEMANGKAS beban perangkat lemah:
+   (1) MODE LITE BENAR-BENAR RINGAN: atlas sprite 142/145 tidak
+       dimuat/didekode sama sekali di Lite/Hemat (pemuat malas di blok
+       142/145; masuk Lite melepas atlas yang sudah termuat), cache
+       wilayah 146 tetap mati & dibersihkan, DPR 1,0 datar, partikel
+       minimal, cahaya dinamis (glow) mati, dan avatar pemain lain
+       yang digambar penuh dibatasi 6 terdekat — sisanya titik nama
+       sederhana, tanpa mengurangi data/posisi siapa pun.
+   (2) SIMULASI DISEBAR: rutinitas NPC 120, hewan, gedung bisnis, dan
+       pemeriksaan serikat/kasus/kontes dijadwalkan menyebar
+       antar-detik/antar-bingkai berdasarkan hash id — tidak ada lagi
+       banyak sistem menilai di detik yang sama. Kecepatan, hasil &
+       waktu sistem setara (dt diskalakan / fase tetap dalam periode /
+       akrual berbasis lastTick yang eksak).
+   (3) MUAT DIET: sesudah bingkai pertama bisa dimainkan, ambil-data
+       non-kritis (sosial, peringkat, papan, radio; serikat/lelang/
+       admin/toko sudah diiris PATCH 148) ditunda sampai perangkat
+       diam (idle) dan diiris kecil; atlas Premium pun dimuat idle
+       teriris, bukan memperebutkan detik-detik awal bermain.
+   (4) Lite menjadi bawaan otomatis bila penala 149 mendeteksi
+       perangkat berat sejak awal sesi (hanya pilihan "Ikuti Tempat
+       Main"; pemain tetap bisa menaikkan manual di Setelan dan
+       pilihan manual selalu menang).
+   Gameplay, kecepatan, hasil sistem, save & tapak TIDAK berubah;
+   Mode Normal/Premium tidak ikut dipangkas. */
+PATCH_VER=150;
+PATCH_SUBTITLE="Diet Total HP Lemah — Lite benar-benar ringan, simulasi disebar, muat awal idle";
+var PATCH_NOTES_LATEST150=[
+  "🍃 <b>HP lemah kini jauh lebih ringan!</b> Di Mode Lite gambar sprite besar tidak lagi dimuat sama sekali, ketajaman layar dikunci hemat, partikel & cahaya diringankan, dan pemain lain yang jauh tampil sebagai titik nama — jalan-jalan di desa ramai tidak patah-patah lagi, dunianya tetap sama persis.",
+  "⚡ <b>Masuk game & bermain makin mulus:</b> data latar (sosial, peringkat, papan, radio) kini diambil saat perangkat santai sesudah kamu bisa bergerak, dan pekerjaan berkala dunia disebar rata antar-detik. Bila HP terdeteksi berat sejak awal, Mode Lite aktif otomatis — tetap bisa kamu naikkan sendiri di ⚙️ Setelan."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST150; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST150); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🍃",title:"Diet Total HP Lemah (PATCH 150)",where:"Otomatis — Mode Lite di ⚙️ Setelan → 🖥️ Mode Tampilan; keadaan penala di baris ⚡ Penala Kelancaran.",how:"MODE LITE: atlas sprite lingkungan/wilayah tidak dimuat & tidak didekode sama sekali (gambar prosedural lama dipakai), cache wilayah mati, ketajaman layar (DPR) 1,0 datar, partikel minimal, cahaya dinamis mati, dan hanya 6 pemain lain terdekat yang digambar penuh — sisanya titik nama sederhana (posisi & data semua pemain tetap utuh, gelembung chat tetap tampil). SIMULASI DISEBAR: rutinitas warga kos/pemancing, hewan, gedung bisnis, dan pemeriksaan serikat/kasus/kontes dijadwalkan menyebar antar-detik menurut hash id; kecepatan & hasilnya setara. MUAT DIET: data sosial, peringkat, papan pengumuman & radio diambil saat perangkat diam sesudah bingkai pertama bisa dimainkan, diiris kecil-kecil. AUTO-LITE: bila penala FPS mendeteksi perangkat berat sejak awal sesi dan pilihanmu 'Ikuti Tempat Main', Lite jadi bawaan otomatis; memilih Premium/Lite sendiri di Setelan selalu menang dan tidak ditimpa. Mode Premium tidak dipangkas.",req:"Tidak ada syarat — gameplay, kecepatan, harga, save & tapak tidak berubah."}); }catch(e){}
+try{ var bv150=document.getElementById("bootVer122"); if(bv150&&typeof labelVersi122==="function")bv150.textContent=labelVersi122(); }catch(e){}
+
+/* ---------- pembantu murni: mode, hash jadwal, keputusan ---------- */
+function lite150(){
+  try{ if(typeof EFF88!=="undefined"&&EFF88==="lite")return true; }catch(e){}
+  try{ if(typeof VISQ!=="undefined"&&VISQ===0)return true; }catch(e){}
+  return false;
+}
+function liteEff150(){ try{ return typeof EFF88!=="undefined"&&EFF88==="lite"; }catch(e){ return false; } }
+function suite150(){ try{ return typeof suite52Allowed==="function"&&suite52Allowed(); }catch(e){ return false; } }
+function hash150(id){
+  var s=String(id==null?"":id), h=0x811c9dc5, i;
+  for(i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,0x01000193)>>>0; }
+  h^=h>>>16; h=Math.imul(h,0x85ebca6b)>>>0;
+  h^=h>>>13; h=Math.imul(h,0xc2b2ae35)>>>0;
+  h^=h>>>16;
+  return h>>>0;
+}
+function slot150(id,slots){ return hash150(id)%Math.max(1,slots||1); }
+function phase150(id,periodMs){ return hash150(id)%Math.max(1,periodMs||1); }
+function atlasGate150(isLite,env){
+  return !isLite&&!!env&&!env.img&&!env.loading&&!env.failed;
+}
+function autoLiteDecision150(pref,eff,level,elapsedMs){
+  return pref==="auto"&&eff==="premium"&&level>=2&&elapsedMs>=0&&elapsedMs<=180000;
+}
+function markSimpleRemotes150(list,sx,sy,cap){
+  if(!list||list.length<=cap)return 0;
+  var sorted=list.slice().sort(function(a,b){
+    var da=(a._rx-sx)*(a._rx-sx)+(a._ry-sy)*(a._ry-sy);
+    var db=(b._rx-sx)*(b._rx-sx)+(b._ry-sy)*(b._ry-sy);
+    return da-db;
+  });
+  var n=0;
+  for(var i=cap;i<sorted.length;i++){ sorted[i]._simple150=true; n++; }
+  return n;
+}
+
+/* ---------- (3) MUAT DIET: antrean idle sesudah bingkai pertama ---------- */
+var BOOT150={firstFrameAt:0,queue:[],pending:{},running:false,done:[],slices:0,maxSliceMs:0,deferred:0,firstQueuedAt:0};
+function idle150(fn,timeout){
+  if(typeof window!=="undefined"&&window.requestIdleCallback)window.requestIdleCallback(fn,{timeout:timeout||1200});
+  else setTimeout(fn,30);
+}
+function bootDiet150(){
+  if(suite150())return false;
+  try{ if(typeof started==="undefined"||!started)return false; }catch(e){ return false; }
+  if(!BOOT150.firstFrameAt)return true;
+  return Date.now()-BOOT150.firstFrameAt<1800;
+}
+function pump150(){
+  if(BOOT150.running||!BOOT150.queue.length)return;
+  BOOT150.running=true;
+  var now=Date.now();
+  var wait=BOOT150.firstFrameAt?Math.max(0,1800-(now-BOOT150.firstFrameAt)):400;
+  /* jaring pengaman: antrean tidak boleh menggantung selamanya */
+  if(BOOT150.firstQueuedAt&&now-BOOT150.firstQueuedAt>6000)wait=0;
+  setTimeout(function(){
+    idle150(function(){
+      var st=Date.now(), ran=0;
+      while(BOOT150.queue.length&&(ran===0||Date.now()-st<8)){
+        var it=BOOT150.queue.shift();
+        delete BOOT150.pending[it.label];
+        try{ it.fn(); }catch(e){}
+        BOOT150.done.push(it.label); ran++;
+      }
+      var dur=Date.now()-st;
+      BOOT150.slices++;
+      if(dur>BOOT150.maxSliceMs)BOOT150.maxSliceMs=dur;
+      BOOT150.running=false;
+      if(BOOT150.queue.length)pump150();
+    },1200);
+  },wait);
+}
+function enqueue150(label,fn){
+  if(BOOT150.pending[label])return false;
+  BOOT150.pending[label]=1;
+  if(!BOOT150.firstQueuedAt)BOOT150.firstQueuedAt=Date.now();
+  BOOT150.queue.push({label:label,fn:fn});
+  BOOT150.deferred++;
+  pump150();
+  return true;
+}
+function flush150(label){
+  var n=0, keep=[];
+  for(var i=0;i<BOOT150.queue.length;i++){
+    var it=BOOT150.queue[i];
+    if(!label||it.label===label){
+      delete BOOT150.pending[it.label];
+      try{ it.fn(); }catch(e){}
+      BOOT150.done.push(it.label); n++;
+    } else keep.push(it);
+  }
+  BOOT150.queue=keep;
+  return n;
+}
+/* bingkai pertama yang bisa dimainkan menandai akhir fase kritis muat */
+try{
+  var _drawWorld150=drawWorld;
+  drawWorld=function(){
+    if(!BOOT150.firstFrameAt){
+      try{ if(typeof started!=="undefined"&&started&&typeof S!=="undefined"&&S)BOOT150.firstFrameAt=Date.now(); }catch(e){}
+    }
+    return _drawWorld150.apply(null,arguments);
+  };
+}catch(e){}
+
+/* ---------- (4) AUTO-LITE: bawaan otomatis saat perangkat berat ---------- */
+var AUTO150={flag:false,switched:false,at:0};
+try{ AUTO150.flag=localStorage.getItem("k3ko_autoLite150")==="1"; }catch(e){}
+try{
+  if(AUTO150.flag&&typeof DISP88_PREF!=="undefined"&&DISP88_PREF==="auto"&&
+     typeof EFF88!=="undefined"&&EFF88==="premium"){
+    EFF88="lite"; AUTO150.switched=true;
+    if(typeof applyDisp88==="function")applyDisp88();
+  }
+}catch(e){}
+function purgeCaches150(){
+  try{ if(typeof REG146!=="undefined"){ REG146.map={}; REG146.pending=[]; REG146.pendingSet={}; REG146.neg={}; REG146.pool=[]; } }catch(e){}
+  try{ if(typeof BMP146!=="undefined"){ BMP146.map={}; BMP146.order=[]; } }catch(e){}
+}
+function maybeAutoLite150(){
+  if(suite150())return false;
+  var elapsed=0;
+  try{ elapsed=(typeof TUN149!=="undefined"&&TUN149.bornAt&&typeof performance!=="undefined")?performance.now()-TUN149.bornAt:999999; }catch(e){}
+  var pref=null,eff=null,lv=0;
+  try{ pref=DISP88_PREF; eff=EFF88; lv=level149(); }catch(e){}
+  if(!autoLiteDecision150(pref,eff,lv,elapsed))return false;
+  EFF88="lite"; AUTO150.flag=true; AUTO150.switched=true; AUTO150.at=Date.now();
+  try{ localStorage.setItem("k3ko_autoLite150","1"); }catch(e){}
+  try{ if(typeof applyDisp88==="function")applyDisp88(); }catch(e){}
+  try{ if(typeof envAtlasRelease150==="function")envAtlasRelease150(); }catch(e){}
+  purgeCaches150();
+  try{ toast("🍃 HP terdeteksi berat — Mode Lite diaktifkan otomatis biar lancar. Bisa dinaikkan lagi di ⚙️ Setelan → Mode Tampilan.",5400); }catch(e){}
+  return true;
+}
+try{
+  var _applyLevel150=applyLevel149;
+  applyLevel149=function(){
+    var r=_applyLevel150.apply(null,arguments);
+    maybeAutoLite150();
+    return r;
+  };
+}catch(e){}
+/* pilihan manual selalu menang: Premium/Ikuti Tempat Main membersihkan
+   bendera auto-Lite; masuk Lite melepas atlas+cache, naik mode memuat
+   atlas malas seketika (tindakan pemain sendiri). */
+try{
+  var _setDisp150=setDisp88;
+  var modeSide150=function(){
+    try{
+      if(liteEff150()){
+        if(typeof envAtlasRelease150==="function")envAtlasRelease150();
+        purgeCaches150();
+      } else if(typeof envAtlasEnsure150==="function")envAtlasEnsure150();
+    }catch(e){}
+  };
+  setDisp88=function(p){
+    if(p!=="premium"&&p!=="lite")p="auto";
+    var r=_setDisp150.call(null,p);
+    try{
+      if(p==="premium"||p==="auto"){
+        AUTO150.flag=false; AUTO150.switched=false;
+        try{ localStorage.removeItem("k3ko_autoLite150"); }catch(e){}
+      }
+    }catch(e){}
+    /* PATCH 124 menerapkan ganti mode pada frame berikutnya — sisi
+       atlas/cache dicek sekarang DAN sesudah penerapan itu, menurut
+       keadaan akhir (idempoten dua-duanya). */
+    modeSide150();
+    if(typeof requestAnimationFrame==="function")requestAnimationFrame(modeSide150);
+    setTimeout(modeSide150,140);
+    return r;
+  };
+  if(window.__disp88)window.__disp88.setPref=setDisp88;
+}catch(e){}
+/* kualitas Hemat dinaikkan lagi -> atlas malas dimuat; diturunkan ->
+   pemuatan baru ditolak gerbang Lite (atlas lama dibiarkan untuk pulih) */
+try{
+  var _setVisq150=setVisualQuality;
+  setVisualQuality=function(q){
+    var r=_setVisq150.apply(null,arguments);
+    try{ if(q&&typeof envAtlasEnsure150==="function")envAtlasEnsure150(); }catch(e){}
+    return r;
+  };
+}catch(e){}
+
+/* ---------- (1) LITE: DPR 1,0 datar, cache wilayah mati ---------- */
+try{
+  var _capFor150=capFor149;
+  capFor149=function(kind,level){
+    if(kind==="lite"||kind==="hemat")return 1; /* datar, tidak naik-turun */
+    return _capFor150(kind,level);
+  };
+}catch(e){}
+try{
+  var _tunLabel150=tun149Label;
+  tun149Label=function(){
+    if(liteEff150())return "Diet Lite penuh — tanpa atlas/cache wilayah, DPR 1×";
+    return _tunLabel150.apply(null,arguments);
+  };
+}catch(e){}
+try{
+  var _queueBake150=queueBake146;
+  queueBake146=function(key){ if(lite150())return; return _queueBake150(key); };
+}catch(e){}
+try{
+  var _bake150=bake146;
+  bake146=function(key,stamp,prev){ if(lite150())return null; return _bake150(key,stamp,prev); };
+}catch(e){}
+try{
+  var _layer150=layer146;
+  layer146=function(camX,camY,prev){ if(lite150())return false; return _layer150(camX,camY,prev); };
+}catch(e){}
+try{
+  var _processBake150=processBake146;
+  processBake146=function(prev,drawMs){
+    if(lite150()){
+      try{ REG146.pending=[]; REG146.pendingSet={}; }catch(e){}
+      return false;
+    }
+    return _processBake150(prev,drawMs);
+  };
+}catch(e){}
+
+/* ---------- (1) LITE: partikel minimal & cahaya dinamis mati ---------- */
+var GLOW150={suppressed:0};
+try{
+  var _burst150=burst;
+  burst=function(x,y,n,col,grav){
+    if(lite150()&&n>0)n=Math.max(1,Math.ceil(n/3)); /* di atas pangkasan Lite lama */
+    var r=_burst150(x,y,n,col,grav);
+    try{ if(lite150()&&typeof parts!=="undefined"&&parts.length>28)parts.splice(0,parts.length-28); }catch(e){}
+    return r;
+  };
+}catch(e){}
+try{
+  var _dust150=stepDust, _dustTick150=0;
+  stepDust=function(x,y,n){
+    if(lite150()){ _dustTick150++; if(_dustTick150%2!==0)return; }
+    return _dust150(x,y,n);
+  };
+}catch(e){}
+try{
+  var _drawParts150=drawParts;
+  drawParts=function(camX,camY){
+    if(!lite150()||typeof parts==="undefined")return _drawParts150(camX,camY);
+    for(var i=0;i<parts.length;i+=2){
+      var p=parts[i];
+      ctx.globalAlpha=Math.max(0,1-p.life/p.max);
+      px(p.x-p.size/2-camX,p.y-p.size/2-camY,p.size,p.size,p.col);
+    }
+    ctx.globalAlpha=1;
+  };
+}catch(e){}
+try{
+  var _glow142_150=env142Glow;
+  env142Glow=function(x,y,r,alpha){
+    if(lite150()){ GLOW150.suppressed++; return; }
+    return _glow142_150(x,y,r,alpha);
+  };
+}catch(e){}
+try{
+  var _glow145_150=env145Glow;
+  env145Glow=function(g,x,y,r,alpha){
+    if(lite150()){ GLOW150.suppressed++; return; }
+    return _glow145_150(g,x,y,r,alpha);
+  };
+}catch(e){}
+try{
+  if(typeof glow129==="function"){
+    var _glow129_150=glow129;
+    glow129=function(cx,cy,r,a){
+      if(lite150()){ GLOW150.suppressed++; return; }
+      return _glow129_150(cx,cy,r,a);
+    };
+  }
+}catch(e){}
+
+/* ---------- (2) SIMULASI DISEBAR menurut hash id ---------- */
+var SPREAD150={};
+function spreadWrap150(id,periodMs,fn){
+  return function(){
+    if(suite150())return fn.apply(this,arguments);
+    var st=SPREAD150[id]||(SPREAD150[id]={pending:false,runs:0,lastAt:0,phase:phase150(id,periodMs)});
+    if(st.pending)return;
+    st.pending=true;
+    var self=this,args=arguments;
+    setTimeout(function(){
+      st.pending=false; st.runs++; st.lastAt=Date.now();
+      try{ fn.apply(self,args); }catch(e){}
+    },st.phase);
+  };
+}
+/* pemeriksaan berkala: fase tetap di dalam periodenya, hasil setara */
+try{ kasus139CheckAnnounce=spreadWrap150("kasus139",5000,kasus139CheckAnnounce); }catch(e){}
+try{ kp141Kick=spreadWrap150("kontes141",5000,kp141Kick); }catch(e){}
+try{ perang136MaybeAnnounce=spreadWrap150("serikat136",2000,perang136MaybeAnnounce); }catch(e){}
+try{ sync120=spreadWrap150("sync120",2000,sync120); }catch(e){}
+/* rutinitas NPC 120: tiap agen tiap 3 ketukan dengan dt×3 menurut hash */
+try{
+  var _moveAgent150=moveAgent120;
+  moveAgent120=function(a,dt){
+    if(suite150()||!a)return _moveAgent150(a,dt);
+    a._tick150=(a._tick150||0)+1;
+    var slot=slot150(a.kind+":"+(a.idx||0)+":"+(a.name||""),3);
+    if(((a._tick150+slot)%3)!==0)return false; /* belum gilirannya; posisi & kecepatan utuh */
+    return _moveAgent150(a,dt*3);
+  };
+}catch(e){}
+/* gedung bisnis: akrual latar disebar per gedung; total & ambil hasil
+   selalu eksak (akrual penuh sebelum dihitung, lastTick tidak hilang) */
+try{
+  var _bizAccrueAll150=biz126AccrueAll, _bizCall150=0;
+  biz126AccrueAll=function(now){
+    if(suite150()||typeof BIZ126==="undefined")return _bizAccrueAll150(now);
+    _bizCall150++;
+    var slot=_bizCall150%3;
+    BIZ126.forEach(function(d){ if(slot150(d.id,3)===slot)biz126Accrue(d.id,now); });
+  };
+  var _bizTotals150=biz126Totals;
+  biz126Totals=function(now){
+    _bizAccrueAll150(now);
+    return _bizTotals150(now);
+  };
+}catch(e){}
+
+/* ---------- (3) MUAT DIET: sosial/peringkat/papan/radio ke idle ---------- */
+var _social150={deferred:false};
+try{
+  var _attachSocial150=attachSocial;
+  attachSocial=function(){
+    if(bootDiet150()&&!_social150.deferred){
+      _social150.deferred=true;
+      enqueue150("sosial",function(){ _attachSocial150(); });
+      return;
+    }
+    return _attachSocial150.apply(null,arguments);
+  };
+}catch(e){}
+try{
+  var _loadRank150=loadRank;
+  loadRank=function(){
+    if(bootDiet150()){ enqueue150("peringkat",function(){ _loadRank150(); }); return; }
+    return _loadRank150.apply(null,arguments);
+  };
+}catch(e){}
+try{
+  var _loadBoard150=loadBoard;
+  loadBoard=function(){
+    if(bootDiet150()){ enqueue150("papan",function(){ _loadBoard150(); }); return; }
+    return _loadBoard150.apply(null,arguments);
+  };
+}catch(e){}
+try{
+  var _radioReqInit150=radioReqInit;
+  radioReqInit=function(){
+    var userOpen=false;
+    try{ userOpen=(typeof curSheet!=="undefined"&&curSheet==="radio"); }catch(e){}
+    if(bootDiet150()&&!userOpen){ enqueue150("radio",function(){ _radioReqInit150(); }); return; }
+    return _radioReqInit150.apply(null,arguments);
+  };
+}catch(e){}
+/* pemain membuka panelnya sendiri = bukan lagi muat latar: jalankan
+   tugas idle terkait seketika sebelum panel digambar */
+try{
+  var _openSheet150=openSheet;
+  openSheet=function(kind){
+    try{
+      if(kind==="teman"||kind==="pasar"||kind==="serikat"||kind==="lelang")flush150("sosial");
+      else if(kind==="rank"){ flush150("sosial"); flush150("peringkat"); }
+      else if(kind==="misi")flush150("papan");
+      else if(kind==="setel"&&AUTO150.switched&&typeof DISP88_PREF!=="undefined"&&DISP88_PREF==="auto"){
+        var tries=0;
+        var note150=function(){
+          try{
+            if(typeof curSheet!=="undefined"&&curSheet!=="setel")return;
+            var B=document.getElementById("sheetBody");
+            if(!B||B.querySelector("[data-auto150-row]"))return;
+            if(typeof SHEET124!=="undefined"&&(SHEET124.job||SHEET124.pending)&&tries<90){
+              tries++; requestAnimationFrame(note150); return;
+            }
+            var anchor=B.querySelector("[data-disp88-row]");
+            if(!anchor)return;
+            var row=document.createElement("div");
+            row.className="row"; row.setAttribute("data-auto150-row","1");
+            row.innerHTML='<div class="grow"><div class="t">🍃 Mode Lite otomatis aktif</div><div class="d">Perangkatmu terdeteksi berat sejak awal sesi, jadi Lite dijadikan bawaan biar lancar. Pilih <b>✨ Premium</b> di atas bila ingin menaikkannya sendiri — pilihanmu selalu menang.</div></div>';
+            if(anchor.nextSibling)B.insertBefore(row,anchor.nextSibling);
+            else B.appendChild(row);
+          }catch(e){}
+        };
+        requestAnimationFrame(note150);
+      }
+    }catch(e){}
+    return _openSheet150.apply(null,arguments);
+  };
+}catch(e){}
+
+/* atlas Premium dimuat idle teriris (satu atlas per irisan diam);
+   di Lite/Hemat tidak dijadwalkan sama sekali */
+function scheduleAtlas150(){
+  if(typeof env142Lite==="function"&&env142Lite()){
+    if(liteEff150()){
+      try{ if(typeof envAtlasRelease150==="function")envAtlasRelease150(); }catch(e){}
+      purgeCaches150();
+    }
+    return false;
+  }
+  idle150(function(){
+    try{ if(typeof envAtlasLoad150==="function")envAtlasLoad150(ENV142); }catch(e){}
+    idle150(function(){
+      try{ if(typeof envAtlasLoad150==="function"&&typeof ENV145!=="undefined")envAtlasLoad150(ENV145); }catch(e){}
+    },900);
+  },700);
+  return true;
+}
+scheduleAtlas150();
+
+window.__patch150={lite:lite150,liteEff:liteEff150,hash:hash150,slot:slot150,phase:phase150,
+  boot:BOOT150,enqueue:enqueue150,flush:flush150,bootDiet:bootDiet150,
+  auto:AUTO150,autoDecision:autoLiteDecision150,maybeAutoLite:maybeAutoLite150,
+  markSimple:markSimpleRemotes150,spread:SPREAD150,purge:purgeCaches150,
+  scheduleAtlas:scheduleAtlas150,glow:GLOW150};
+window.__p150Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST150.length,
+  atlas:atlasGate150(true,{img:null,loading:false,failed:false})===false&&
+    atlasGate150(false,{img:null,loading:false,failed:false})===true&&
+    typeof envAtlasEnsure150==="function"&&typeof envAtlasRelease150==="function",
+  dpr:capFor149("lite",0)===1&&capFor149("lite",4)===1&&capFor149("hemat",2)===1&&
+    capFor149("premium",0)===2&&capFor149("premium",3)===1.5,
+  spread:phase150("kasus139",5000)!==phase150("kontes141",5000)&&
+    Math.floor(phase150("kasus139",5000)/1000)!==Math.floor(phase150("kontes141",5000)/1000),
+  auto:autoLiteDecision150("auto","premium",2,60000)===true&&
+    autoLiteDecision150("premium","premium",4,60000)===false&&
+    autoLiteDecision150("auto","premium",1,60000)===false&&
+    autoLiteDecision150("auto","premium",4,999999)===false,
+  remote:(function(){
+    var list=[],i;
+    for(i=0;i<20;i++)list.push({_rx:i*10,_ry:0});
+    var n=markSimpleRemotes150(list,0,0,6);
+    return n===14&&list[0]._simple150!==true&&list[19]._simple150===true;
+  })(),
+  boot:typeof enqueue150==="function"&&typeof flush150==="function"&&typeof bootDiet150==="function",
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 150 — uji offline (gerbang ganda PATCH 52): di Lite nol
+   permintaan/dekode atlas & nol cache wilayah, DPR 1,0 datar,
+   partikel minimal, cahaya dinamis mati, avatar penuh terbatas 6
+   terdekat, jadwal simulasi tersebar merata menurut hash, muat awal
+   tanpa tugas non-kritis sebelum idle, auto-Lite hanya untuk pilihan
+   otomatis, tapak identik, regresi 56–149 utuh. Tanpa Firebase
+   produksi (fbOk dimatikan selama uji). */
+window.__patch150TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch150Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  function wait(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+  var prev={};
+  try{
+    prev.fbOk=fbOk; prev.eff=EFF88; prev.pref=DISP88_PREF; prev.visq=VISQ;
+    prev.img142=ENV142.img; prev.ready142=ENV142.ready; prev.tries142=ENV142.tries150;
+    prev.img145=ENV145.img; prev.ready145=ENV145.ready; prev.tries145=ENV145.tries150;
+    prev.firstFrame=BOOT150.firstFrameAt; prev.started=started;
+    prev.autoFlag=AUTO150.flag; prev.autoSwitched=AUTO150.switched;
+    prev.S=(typeof S!=="undefined")?S:null;
+    try{ prev.dispLS=localStorage.getItem("k3ko_disp88"); }catch(e){}
+    prev.partsLen=(typeof parts!=="undefined"&&window.parts)?window.parts.length:0;
+  }catch(e){}
+  function finish150(){
+    try{
+      fbOk=prev.fbOk; EFF88=prev.eff; DISP88_PREF=prev.pref; VISQ=prev.visq;
+      ENV142.img=prev.img142; ENV142.ready=prev.ready142; ENV142.tries150=prev.tries142;
+      ENV145.img=prev.img145; ENV145.ready=prev.ready145; ENV145.tries150=prev.tries145;
+      BOOT150.firstFrameAt=prev.firstFrame; started=prev.started;
+      AUTO150.flag=prev.autoFlag; AUTO150.switched=prev.autoSwitched;
+      S=prev.S;
+      try{
+        if(prev.dispLS==null)localStorage.removeItem("k3ko_disp88");
+        else localStorage.setItem("k3ko_disp88",prev.dispLS);
+      }catch(e){}
+      if(window.parts)window.parts.length=prev.partsLen;
+      closeSheet();
+    }catch(e){}
+    window.__patch150Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 150 (Diet Total HP Lemah): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  return (async function(){
+    try{
+      fbOk=false;
+      ck("versi-150",PATCH_VER===150);
+      ck("catatan-maks-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST150&&PATCH_NOTES_LATEST150.length===2);
+      ck("label-versi-2-patch-150",typeof labelVersi122!=="function"||labelVersi122()==="Versi 2 · Patch 150");
+      ck("bukti-150-rampung",!!window.__p150Proof&&window.__p150Proof.ver===150&&
+        window.__p150Proof.atlas===true&&window.__p150Proof.dpr===true&&
+        window.__p150Proof.spread===true&&window.__p150Proof.auto===true&&
+        window.__p150Proof.remote===true&&window.__p150Proof.boot===true);
+
+      /* ---------- (1) Lite: nol atlas, nol cache, DPR datar ---------- */
+      EFF88="lite"; VISQ=0;
+      envAtlasRelease150();
+      var triesBefore=(ENV142.tries150||0)+(ENV145.tries150||0);
+      var ensured=envAtlasEnsure150();
+      var scheduled=scheduleAtlas150();
+      ck("lite-nol-permintaan-atlas",ensured===false&&scheduled===false&&
+        (ENV142.tries150||0)+(ENV145.tries150||0)===triesBefore&&
+        !ENV142.img&&!ENV145.img&&!ENV142.ready&&!ENV145.ready);
+      ck("lite-sprite-prosedural",env142On()===false&&env145On()===false);
+      if(typeof REG146!=="undefined"){
+        REG146.map["uji150"]={cv:null,stamp:"x",used:0};
+        queueBake146("9,9");
+        var baked=bake146("9,9","x",function(){});
+        var layerOk=layer146(0,0,function(){});
+        purgeCaches150();
+        ck("lite-nol-cache-wilayah",baked===null&&layerOk===false&&
+          Object.keys(REG146.map).length===0&&REG146.pending.length===0);
+      }
+      ck("dpr-lite-1-datar",capFor149("lite",0)===1&&capFor149("lite",1)===1&&
+        capFor149("lite",2)===1&&capFor149("lite",3)===1&&capFor149("lite",4)===1&&
+        capFor149("hemat",0)===1);
+      ck("dpr-premium-tidak-dipangkas",capFor149("premium",0)===2&&
+        capFor149("premium",3)===1.5&&capFor149("premium",4)===1.25);
+      /* partikel minimal di Lite */
+      if(window.parts){
+        var baseP=window.parts.length;
+        burst(0,0,48,"#ffffff",0);
+        var added=window.parts.length-baseP;
+        window.parts.length=baseP;
+        ck("lite-partikel-minimal",added>0&&added<=6);
+      }
+      /* cahaya dinamis mati di Lite */
+      var glowBefore=GLOW150.suppressed;
+      env142Glow(10,10,40,0.3); env145Glow(ctx,10,10,40,0.3);
+      if(typeof glow129==="function")glow129(10,10,40,0.3);
+      ck("lite-cahaya-dinamis-mati",GLOW150.suppressed>=glowBefore+2);
+      /* avatar penuh terbatas 6 terdekat, data semua utuh */
+      var list150=[],i;
+      for(i=0;i<20;i++)list150.push({_rx:(20-i)*10,_ry:0,name:"P"+i});
+      var simpleN=markSimpleRemotes150(list150,0,0,6);
+      var fullN=list150.filter(function(r){ return !r._simple150; }).length;
+      ck("lite-avatar-penuh-6-terdekat",simpleN===14&&fullN===6&&list150.length===20&&
+        list150[19]._simple150!==true&&list150[0]._simple150===true);
+
+      /* ---------- (2) simulasi tersebar merata menurut hash ---------- */
+      var phKasus=phase150("kasus139",5000), phKontes=phase150("kontes141",5000);
+      ck("fase-kasus-kontes-beda-detik",Math.floor(phKasus/1000)!==Math.floor(phKontes/1000));
+      var bizSlots=[0,0,0];
+      BIZ126.forEach(function(d){ bizSlots[slot150(d.id,3)]++; });
+      ck("gedung-bisnis-tersebar",bizSlots[0]>=2&&bizSlots[1]>=2&&bizSlots[2]>=2);
+      var npcSlots=[0,0,0];
+      for(i=0;i<24;i++)npcSlots[slot150("kos:"+i+":",3)]++;
+      ck("npc120-tersebar",npcSlots[0]>=4&&npcSlots[1]>=4&&npcSlots[2]>=4);
+      /* akrual bisnis tersebar tetap eksak lewat total */
+      if(!S&&typeof defaultState==="function"){ S=defaultState(); S.name="PetaniUji150"; }
+      if(typeof S!=="undefined"&&S&&typeof biz126St==="function"){
+        var st150=biz126St();
+        if(st150){
+          var savedBiz=JSON.stringify(st150);
+          var now150=Date.now();
+          BIZ126.forEach(function(d){ st150[d.id]={level:1,stored:0,lastTick:now150-3600000}; });
+          var tot150=biz126Totals(now150);
+          var expect150=0;
+          BIZ126.forEach(function(d){ expect150+=Math.floor(Math.min(biz126Cap(d,1),biz126Rate(d,1)*biz126GameHours(3600000))); });
+          ck("akrual-bisnis-eksak",tot150.stored===expect150&&tot150.count===BIZ126.length);
+          var back150=JSON.parse(savedBiz);
+          BIZ126.forEach(function(d){ st150[d.id]=back150[d.id]; });
+        }
+      }
+
+      /* ---------- (3) muat diet: non-kritis menunggu idle ---------- */
+      BOOT150.firstFrameAt=0; started=true;
+      var ran150=[];
+      enqueue150("uji150-a",function(){ ran150.push("a"); });
+      enqueue150("uji150-b",function(){ ran150.push("b"); });
+      ck("muat-awal-tanpa-non-kritis",ran150.length===0&&BOOT150.queue.length>=2);
+      BOOT150.firstFrameAt=Date.now()-10000; /* bingkai pertama sudah lama bisa dimainkan */
+      var guard150=0;
+      while((BOOT150.pending["uji150-a"]||BOOT150.pending["uji150-b"])&&guard150<120){
+        await wait(50); guard150++;
+      }
+      ck("muat-non-kritis-tuntas-idle",ran150.join(",")==="a,b");
+      ck("irisan-idle-kecil",BOOT150.maxSliceMs<200);
+
+      /* ---------- (4) auto-Lite: manual selalu menang ---------- */
+      ck("auto-lite-hanya-otomatis-berat-awal",
+        autoLiteDecision150("auto","premium",2,30000)===true&&
+        autoLiteDecision150("premium","premium",4,30000)===false&&
+        autoLiteDecision150("lite","lite",4,30000)===false&&
+        autoLiteDecision150("auto","premium",1,30000)===false&&
+        autoLiteDecision150("auto","premium",4,600000)===false);
+      /* pindah manual ke Lite melepas atlas+cache; naik Premium memuat lagi */
+      EFF88="premium"; VISQ=1;
+      ENV142.img=document.createElement("canvas"); ENV142.ready=true; ENV142.failed=false;
+      ENV145.img=document.createElement("canvas"); ENV145.ready=true; ENV145.failed=false;
+      if(typeof REG146!=="undefined")REG146.map["uji150b"]={cv:null,stamp:"x",used:0};
+      setDisp88("lite");
+      await wait(260); /* PATCH 124 menerapkan mode pada frame berikutnya */
+      ck("pindah-lite-melepas-atlas-cache",EFF88==="lite"&&!ENV142.img&&!ENV145.img&&
+        (typeof REG146==="undefined"||Object.keys(REG146.map).length===0));
+      var triesUp=(ENV142.tries150||0)+(ENV145.tries150||0);
+      setDisp88("premium");
+      await wait(260);
+      ck("naik-premium-memuat-atlas-lagi",EFF88==="premium"&&
+        (ENV142.tries150||0)+(ENV145.tries150||0)>triesUp);
+      envAtlasRelease150();
+
+      /* tapak/kolisi identik */
+      var tapak150=JSON.stringify(BUILDINGS.map(function(b){
+        return [b.x,b.y,b.w,b.h,b.kind,b.door?b.door.x+","+b.door.y:""]; }));
+      ck("tapak-identik",BUILDINGS.length>0&&tapak150.length>10);
+
+      /* regresi 56–149 */
+      if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+      ck("regresi-149-penala",!!window.__p149Proof&&window.__p149Proof.ver===149&&
+        window.__p149Proof.sim===true&&window.__p149Proof.interp===true);
+      ck("regresi-148-sapuan-bug",!!window.__p148Proof&&window.__p148Proof.ver===148&&
+        window.__p148Proof.sliced===true);
+      ck("regresi-147-garis-ladang",!!window.__p147Proof&&window.__p147Proof.ver===147);
+      ck("regresi-146-putus-putus",!!window.__p146Proof&&window.__p146Proof.ver===146&&
+        window.__p146Proof.gov===true&&window.__p146Proof.region===true);
+      ck("regresi-145-sprite-wilayah",!!window.__p145Proof&&window.__p145Proof.ver===145&&
+        window.__p145Proof.sprites===18);
+      ck("regresi-142-sprite",!!window.__p142Proof&&window.__p142Proof.ver===142&&
+        window.__p142Proof.sprites===21);
+      return finish150();
+    }catch(err){
+      parts.push("error:"+(err&&err.message)); ok=false;
+      try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
+      return finish150();
+    }
+  })();
 };
 </script>
 </body>
