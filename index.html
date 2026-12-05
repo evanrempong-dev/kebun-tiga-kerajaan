@@ -74055,5 +74055,891 @@ window.__patch143TestRun=function(){
   }
 };
 </script>
+<script>
+/* ================= PATCH 144 — WARTEG PRASMANAN =================
+   Terinspirasi Warteg Simulator & Bos Warung (saran pemain,
+   disetujui pemilik 5 Des): mode prasmanan untuk warung pemain,
+   menyambung Warung 115 & Warung Kelontong+ 134 — bukan
+   menggantikannya. Mode lama ("Biasa": menu per pesanan +
+   pesanan kelontong) tetap jalan persis seperti sebelumnya.
+   (1) ETALASE PRASMANAN: pemilik memasak lauk dalam porsi besar
+       (batch ×5/×10) dari resep menu warung yang sudah ada
+       (MENU115) + Nasi Putih dari padi, lalu memajangnya di
+       nampan etalase. Kapasitas nampan mengikuti rak/mebel
+       etalase 134 yang terpasang dan berbagi ruang dengan stok
+       kelontong di rak yang sama — etalase tidak pernah muat
+       melebihi raknya. Stok menu siap saji 115 juga bisa
+       dipajang ke nampan (dan ditarik kembali) tepat sejumlah.
+       Nampan terlihat di dunia (penuh/kosong mengikuti stok,
+       juga untuk pengunjung lewat cermin record kavling).
+   (2) PELANGGAN AMBIL SENDIRI: dalam mode Prasmanan, pelanggan
+       NPC bergantian datang mengambil KOMBINASI sendiri —
+       nasi + 1–3 lauk + sayur/minum — hanya dari nampan yang
+       stoknya tersedia (porsi pelanggan yang sedang antre di
+       kasir ter-reservasi, tidak bisa diambil pelanggan lain
+       atau dijual di Pasar Malam), lalu antre membayar di
+       kasir. Harga = jumlah harga komponen + bonus kombinasi
+       5% (+ tip sesuai kecepatan & reputasi, pola 115/134).
+       Kombinasi populer & lauk paling laris tercatat; panel
+       warung menampilkan statistik + saran masak. Pelanggan
+       yang lauk favoritnya habis kecewa ringan: kesabaran
+       sedikit berkurang dan kenaikan reputasi/rating lebih
+       kecil (mengikuti kesabaran & reputasi 134); menunggu
+       sampai pergi tetap menurunkan rating/reputasi seperti
+       pelanggan lain, dan porsi reservasinya kembali tersedia
+       (tidak ada makanan/koin yang hilang atau tergandakan).
+   (3) Semua memakai stok & dapur yang sama dengan 115/134:
+       masak batch mengurangi bahan tepat sejumlah porsi,
+       porsi terjual mengurangi stok nampan tepat sejumlah
+       kombinasi, dan lapak Pasar Malam 133 ikut menjual mode
+       prasmanan dari nampan yang sama. Data di
+       S.warung115.pras144 (ikut snapshot yang sama); warung
+       lama bermigrasi ke mode Biasa dengan nampan kosong —
+       level/XP/rating/stok/rak/reputasi lama tidak berubah. */
+PATCH_VER=144;
+PATCH_SUBTITLE="Warteg Prasmanan — masak lauk batch, pajang di etalase, pelanggan ambil kombinasi sendiri";
+var PATCH_NOTES_LATEST144=[
+ "🍛 <b>Warteg Prasmanan tiba di warungmu!</b> Nyalakan mode <b>Prasmanan</b> di panel Warung: masak lauk dalam porsi besar (batch ×5/×10) dari resep menu yang sudah ada plus Nasi Putih, pajang di nampan etalase rakmu — nampannya terlihat penuh/kosong di dunia. Pelanggan datang <b>mengambil kombinasi sendiri</b> (nasi + 1–3 lauk + sayur/minum) lalu antre membayar di kasir: harga = jumlah komponen + <b>bonus kombinasi 5%</b> + tip!",
+ "📊 Panel warung kini mencatat <b>lauk paling laris, kombinasi populer & saran masak</b> — jaga nampan favorit pelanggan tetap terisi, karena yang tidak menemukan lauk kesukaannya bisa kecewa ringan. Mode Biasa (menu & pesanan kelontong) tetap jalan seperti biasa, dan lapak <b>Pasar Malam</b> ikut menjual prasmanan dari nampan yang sama."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST144; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST144); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🍛",title:"Warteg Prasmanan (PATCH 144)",where:"Panel 🏠 Kavling → seksi 🍜 Warung → 🍛 Warteg Prasmanan · lapak Pasar Malam ikut menjual dari nampan yang sama.",how:"MODE: pilih Biasa (menu per pesanan + pesanan kelontong, seperti sebelumnya) atau Prasmanan di panel Warung. ETALASE: masak batch ×5/×10 per lauk dari resep menu warung yang sudah terbuka + Nasi Putih (padi) — bahan terpotong tepat sejumlah porsi; stok menu siap saji juga bisa dipajang ke nampan dan ditarik kembali. Kapasitas nampan mengikuti rak etalase yang terpasang (beli di Toko Mebel / buat di Bengkel) dan berbagi ruang dengan stok kelontong. PELANGGAN: dalam mode Prasmanan mereka mengambil kombinasi sendiri (nasi + 1–3 lauk + sayur/minum) dari nampan yang tersedia lalu antre di kasir — layani lewat tombol 🧾 Kasir di panel atau tombol aksi di dekat warung. Harga = jumlah harga komponen + bonus kombinasi 5% + tip. STATISTIK: panel menampilkan lauk paling laris, kombinasi populer & saran masak; pelanggan yang lauk favoritnya habis kecewa ringan (kesabaran & kenaikan reputasi lebih kecil). Lapak Pasar Malam menjual kombinasi prasmanan dari nampan yang sama selama mode Prasmanan menyala.",req:"Warung sudah dibangun + minimal 1 rak etalase terpasang untuk kapasitas nampan. Warung lama mulai di mode Biasa, nampan kosong.",goto:"kavling"}); }catch(e){}
+try{ var bv144=document.getElementById("bootVer122"); if(bv144&&typeof labelVersi122==="function")bv144.textContent=labelVersi122(); }catch(e){}
+
+/* ---------- komponen prasmanan: nasi + menu 115 berperan ---------- */
+var PRAS144_ROLES={nasiayam:"lauk",ikanbakar:"lauk",telurdadar:"lauk",sate:"lauk",
+  sayurkebun:"sayur",supjamur:"sayur",tehherbal:"minum",kuetelur:"minum"};
+var PRAS144_NASI={id:"nasi144",icon:"🍚",name:"Nasi Putih",role:"nasi",need:{padi:1},basePrice:12,lv:1};
+var PRAS144_ROLE_LABEL={nasi:"🍚 Nasi",lauk:"🍗 Lauk",sayur:"🥗 Sayur",minum:"🍵 Minum/Penutup"};
+var PRAS144_COMP_COLORS={nasi144:"#f4ecd8",nasiayam:"#d98a4a",ikanbakar:"#8ab6d9",telurdadar:"#f4c542",
+  sate:"#a85b32",sayurkebun:"#7fae5a",supjamur:"#c9a86a",tehherbal:"#57ab84",kuetelur:"#e8a0b4"};
+function pras144Comp(id){
+  if(id==="nasi144")return PRAS144_NASI;
+  var m=(typeof menu115==="function")?menu115(id):null;
+  if(!m||!PRAS144_ROLES[id])return null;
+  return {id:id,icon:m.icon,name:m.name,role:PRAS144_ROLES[id],need:m.need,menu:m,lv:m.lv};
+}
+function pras144Comps(){
+  var out=[PRAS144_NASI];
+  if(typeof MENU115!=="undefined")MENU115.forEach(function(m){ var c=pras144Comp(m.id); if(c)out.push(c); });
+  return out;
+}
+function pras144CompPrice(id){
+  var c=pras144Comp(id); if(!c)return 0;
+  if(id==="nasi144"){
+    var w=(typeof warung115St==="function")?warung115St():null;
+    var k=(typeof kel134St==="function")?kel134St():null;
+    var tier=(typeof kel134TierMult==="function")?kel134TierMult(k?k.tier:"normal"):1;
+    return Math.max(1,Math.round(PRAS144_NASI.basePrice*(1+(((w?w.lv:1)-1)*0.10))*tier));
+  }
+  return (typeof warung115Price==="function")?warung115Price(c.menu):c.menu.price;
+}
+
+/* ---------- state prasmanan di S.warung115.pras144 ---------- */
+function pras144Ensure(w){
+  if(!w)return null;
+  if(!w.pras144||typeof w.pras144!=="object")
+    w.pras144={v:1,mode:"biasa",trays:{},sold:{},combos:{},served:0,earned:0,kecewa:0,pergi:0};
+  var p=w.pras144;
+  if(p.mode!=="prasmanan")p.mode="biasa";
+  if(!p.trays||typeof p.trays!=="object")p.trays={};
+  for(var id in p.trays){ if(!pras144Comp(id)||!(p.trays[id]>0))delete p.trays[id]; else p.trays[id]=Math.floor(p.trays[id]); }
+  if(!p.sold||typeof p.sold!=="object")p.sold={};
+  for(var sid in p.sold){ if(!pras144Comp(sid)||!(p.sold[sid]>0))delete p.sold[sid]; else p.sold[sid]=Math.floor(p.sold[sid]); }
+  if(!p.combos||typeof p.combos!=="object")p.combos={};
+  if(!(p.served>=0))p.served=0;
+  if(!(p.earned>=0))p.earned=0;
+  if(!(p.kecewa>=0))p.kecewa=0;
+  if(!(p.pergi>=0))p.pergi=0;
+  return p;
+}
+try{
+  var _wst144=warung115St;
+  warung115St=function(){ var w=_wst144.apply(null,arguments); try{ pras144Ensure(w); }catch(e){} return w; };
+}catch(e){}
+function pras144St(){ var w=(typeof warung115St==="function")?warung115St():null; return w?pras144Ensure(w):null; }
+function pras144AfterChange(){
+  try{ if(typeof kel134AfterChange==="function"){ kel134AfterChange(); return; } }catch(e){}
+  try{ warung115SyncPlot(); }catch(e){}
+  try{ queueSave(); }catch(e){}
+  try{ W115DIRTY=true; warung115Refresh(); }catch(e){}
+}
+
+/* ---------- kapasitas etalase: rak 134, berbagi ruang kelontong ---------- */
+function pras144Cap(){
+  var k=(typeof kel134St==="function")?kel134St():null, n=0;
+  if(k&&typeof KEL134_RACKS!=="undefined")k.racks.forEach(function(r){ if(KEL134_RACKS[r.type])n+=KEL134_RACKS[r.type].cap; });
+  return n;
+}
+function pras144TrayUsed(){ var p=pras144St(), n=0; if(p)for(var id in p.trays)n+=p.trays[id]||0; return n; }
+function pras144Space(){
+  var kel=(typeof kel134TotalStock==="function")?kel134TotalStock():0;
+  return Math.max(0,pras144Cap()-kel-pras144TrayUsed());
+}
+try{
+  /* nampan prasmanan menempati ruang etalase yang sama:
+     kulakan/tas→rak kelontong tidak boleh melebihi raknya */
+  var _space134=kel134SpaceFor;
+  kel134SpaceFor=function(gid,excludeUid){
+    return Math.max(0,_space134.apply(null,arguments)-pras144TrayUsed());
+  };
+}catch(e){}
+
+/* ---------- reservasi antrean kasir ---------- */
+function pras144Reserved(id){
+  var n=0;
+  if(typeof W115Q!=="undefined")W115Q.forEach(function(c){
+    if(c&&c.pras144&&c.pras144.items)c.pras144.items.forEach(function(it){ if(it===id)n++; });
+  });
+  return n;
+}
+function pras144Avail(id){
+  var p=pras144St(); if(!p)return 0;
+  return Math.max(0,(p.trays[id]||0)-pras144Reserved(id));
+}
+function pras144ComboPossible(){
+  if(pras144Avail("nasi144")<1)return false;
+  return pras144Comps().some(function(c){ return c.role==="lauk"&&pras144Avail(c.id)>=1; });
+}
+
+/* ---------- kombinasi pelanggan ---------- */
+function pras144BuildCombo(favId,rng){
+  rng=(typeof rng==="function")?rng:Math.random;
+  var w=(typeof warung115St==="function")?warung115St():null;
+  var lv=w?w.lv:1;
+  var laukAvail=pras144Comps().filter(function(c){ return c.role==="lauk"&&pras144Avail(c.id)>=1; });
+  if(pras144Avail("nasi144")<1||!laukAvail.length)return null;
+  var laukAll=pras144Comps().filter(function(c){ return c.role==="lauk"&&c.lv<=lv; });
+  var fav=favId||(laukAll.length?laukAll[Math.floor(rng()*laukAll.length)].id:laukAvail[0].id);
+  var disappointed=pras144Avail(fav)<1;
+  var r=rng(), target=r<0.4?1:(r<0.8?2:3);
+  var picks=[];
+  if(!disappointed)picks.push(fav);
+  var pool=laukAvail.map(function(c){ return c.id; }).filter(function(id){ return picks.indexOf(id)<0; });
+  while(picks.length<target&&pool.length){
+    picks.push(pool.splice(Math.floor(rng()*pool.length),1)[0]);
+  }
+  if(!picks.length)return null;
+  var extraPool=pras144Comps().filter(function(c){
+    return (c.role==="sayur"||c.role==="minum")&&pras144Avail(c.id)>=1;
+  }).map(function(c){ return c.id; });
+  var extra=null;
+  if(extraPool.length&&rng()<0.65)extra=extraPool[Math.floor(rng()*extraPool.length)];
+  var items=["nasi144"].concat(picks);
+  if(extra)items.push(extra);
+  return {items:items,fav:fav,disappointed:disappointed};
+}
+function pras144ComboPrice(items){
+  var sub=0;
+  (items||[]).forEach(function(id){ sub+=pras144CompPrice(id); });
+  var bonus=Math.round(sub*0.05);
+  return {subtotal:sub,bonus:bonus,total:sub+bonus};
+}
+function pras144ComboText(items){
+  return (items||[]).map(function(id){ var c=pras144Comp(id); return c?(c.icon+" "+c.name):id; }).join(" + ");
+}
+function pras144NeedText(c,n){
+  var a=[];
+  for(var k in c.need)a.push(ingLabel(k)+" ×"+(c.need[k]*n)+" ("+countIng(k)+")");
+  return a.join(" · ");
+}
+function pras144CanBatch(id,n){
+  var w=(typeof warung115St==="function")?warung115St():null, c=pras144Comp(id);
+  if(!w||!w.built||!c||n<1||n>20)return false;
+  if(c.lv>w.lv)return false;
+  if(pras144Space()<n)return false;
+  for(var k in c.need)if(countIng(k)<c.need[k]*n)return false;
+  return true;
+}
+
+/* ---------- aksi: mode / masak batch / pajang / tarik ---------- */
+function pras144SetMode(mode){
+  var p=pras144St(); if(!p||(mode!=="biasa"&&mode!=="prasmanan"))return false;
+  if(p.mode===mode)return true;
+  p.mode=mode;
+  try{ sfx("click"); toast(mode==="prasmanan"
+    ?"🍛 Mode PRASMANAN menyala! Masak lauk batch & pajang di nampan etalase — pelanggan akan mengambil kombinasi sendiri lalu antre di kasir."
+    :"🍜 Mode BIASA: pelanggan memesan menu & pesanan kelontong seperti sebelumnya. Nampan prasmananmu tersimpan aman.",4600); }catch(e){}
+  pras144AfterChange();
+  return true;
+}
+function pras144CookBatch(id,n){
+  var w=(typeof warung115St==="function")?warung115St():null, p=pras144St(), c=pras144Comp(id);
+  n=Math.floor(n||0);
+  if(!w||!w.built||!p||!c||n<1||n>20)return false;
+  if(c.lv>w.lv){ try{ toast("🔒 "+c.name+" terbuka di Warung Lv."+c.lv+"."); sfx("error"); }catch(e){} return false; }
+  if(pras144Cap()<=0){ try{ toast("🍛 Etalase prasmanan memakai rak warung — pasang dulu Rak Bambu/Kayu/Etalase Kaca dari Toko Mebel (panel Warung)."); sfx("error"); }catch(e){} return false; }
+  if(pras144Space()<n){ try{ toast("🍛 Etalase penuh: sisa ruang "+pras144Space()+" porsi (nampan "+pras144TrayUsed()+" + stok kelontong "+((typeof kel134TotalStock==="function")?kel134TotalStock():0)+" dari kapasitas rak "+pras144Cap()+"). Tambah rak atau jual/tarik stok dulu."); sfx("error"); }catch(e){} return false; }
+  for(var k in c.need){
+    if(countIng(k)<c.need[k]*n){
+      try{ toast("Bahan kurang untuk batch "+c.name+" ×"+n+": "+pras144NeedText(c,n)+"."); sfx("error"); }catch(e){}
+      return false;
+    }
+  }
+  for(var k2 in c.need)consumeIng(k2,c.need[k2]*n);
+  p.trays[id]=(p.trays[id]||0)+n;
+  if(S.stats)S.stats.cookedN=(S.stats.cookedN||0)+n;
+  try{ sfx("pop"); toast("👨‍🍳 Batch "+c.icon+" "+c.name+" ×"+n+" jadi & dipajang di nampan etalase (nampan: "+p.trays[id]+" porsi)."); }catch(e){}
+  pras144AfterChange();
+  return true;
+}
+function pras144StockToTray(id,n){
+  var w=(typeof warung115St==="function")?warung115St():null, p=pras144St(), c=pras144Comp(id);
+  n=Math.floor(n||0);
+  if(!w||!w.built||!p||!c||id==="nasi144"||n<1)return false;
+  if((w.stock[id]||0)<n){ try{ toast("🍽️ Stok menu "+c.name+" hanya "+(w.stock[id]||0)+" porsi."); sfx("error"); }catch(e){} return false; }
+  if(pras144Space()<n){ try{ toast("🍛 Etalase penuh: sisa ruang "+pras144Space()+" porsi."); sfx("error"); }catch(e){} return false; }
+  w.stock[id]-=n; if(w.stock[id]<=0)delete w.stock[id];
+  p.trays[id]=(p.trays[id]||0)+n;
+  try{ sfx("pop"); toast("🍛 "+c.icon+" "+c.name+" ×"+n+" dipajang dari stok menu ke nampan etalase."); }catch(e){}
+  pras144AfterChange();
+  return true;
+}
+function pras144TrayToStock(id,n){
+  var w=(typeof warung115St==="function")?warung115St():null, p=pras144St(), c=pras144Comp(id);
+  n=Math.floor(n||0);
+  if(!w||!w.built||!p||!c||id==="nasi144"||n<1)return false;
+  if(pras144Avail(id)<n){
+    try{ toast("🍛 Nampan "+c.name+" yang bebas hanya "+pras144Avail(id)+" porsi"+(pras144Reserved(id)?" ("+pras144Reserved(id)+" sedang di piring pelanggan antre kasir)":"")+"."); sfx("error"); }catch(e){}
+    return false;
+  }
+  p.trays[id]-=n; if(p.trays[id]<=0)delete p.trays[id];
+  w.stock[id]=(w.stock[id]||0)+n;
+  try{ sfx("click"); toast("🍽️ "+c.icon+" "+c.name+" ×"+n+" ditarik dari nampan ke stok menu."); }catch(e){}
+  pras144AfterChange();
+  return true;
+}
+
+/* ---------- pelanggan prasmanan & kasir ---------- */
+function pras144Spawn(forceFav){
+  var w=(typeof warung115St==="function")?warung115St():null, p=pras144St();
+  if(!w||!w.built||!w.open||!p)return false;
+  try{ if(typeof elOff90==="function"&&typeof myPlot!=="undefined"&&myPlot&&elOff90(myPlot,"warung"))return false; }catch(e){}
+  if(typeof W115Q!=="undefined"&&W115Q.length>=warung115Cap())return false;
+  var combo=pras144BuildCombo(forceFav);
+  if(!combo)return false;
+  var price=pras144ComboPrice(combo.items);
+  var pat=Math.round(WARUNG115.patienceMs*((typeof kel134PatFactor==="function")?kel134PatFactor():1)*(combo.disappointed?0.85:1));
+  var c={name:W115NAMES[Math.floor(Math.random()*W115NAMES.length)],menu:null,
+    pras144:{items:combo.items,fav:combo.fav,disappointed:combo.disappointed,
+      subtotal:price.subtotal,bonus:price.bonus,total:price.total},
+    t0:Date.now(),pat:pat,left:pat};
+  if(combo.disappointed)p.kecewa=(p.kecewa||0)+1;
+  W115Q.push(c);
+  try{ if(typeof snapWalk120==="function"&&typeof myPlot!=="undefined"&&myPlot){
+    var sp=snapWalk120(myPlot.x+Math.floor(myPlot.w/2),myPlot.y+myPlot.h+7);
+    c.walk120="datang"; c.px120=sp.x*TS+20; c.py120=sp.y*TS+20; } }catch(e){}
+  try{ W115DIRTY=true; warung115Refresh(); }catch(e){}
+  return true;
+}
+function pras144RecordSale(items,pay){
+  var p=pras144St(); if(!p)return;
+  items.forEach(function(id){ p.sold[id]=(p.sold[id]||0)+1; });
+  var key=items.slice().sort().join("+");
+  if(p.combos[key]||Object.keys(p.combos).length<60)p.combos[key]=(p.combos[key]||0)+1;
+  p.served=(p.served||0)+1;
+  p.earned=(p.earned||0)+pay;
+}
+function pras144Serve(idx){
+  var w=(typeof warung115St==="function")?warung115St():null, p=pras144St();
+  var c=(typeof W115Q!=="undefined")?W115Q[idx]:null;
+  if(!w||!w.built||!p||!c||!c.pras144)return false;
+  var items=c.pras144.items, need={};
+  items.forEach(function(id){ need[id]=(need[id]||0)+1; });
+  for(var id in need){
+    if((p.trays[id]||0)<need[id]){
+      try{ toast("🍛 Nampan "+pras144Comp(id).name+" tidak cukup untuk piring "+c.name+" — masak batch lagi!"); sfx("error"); }catch(e){}
+      return false;
+    }
+  }
+  for(var id2 in need){ p.trays[id2]-=need[id2]; if(p.trays[id2]<=0)delete p.trays[id2]; }
+  var total=c.pras144.total;
+  var frac=Math.max(0,Math.min(1,c.left/c.pat));
+  var k=(typeof kel134St==="function")?kel134St():null;
+  var tip=Math.round(total*(0.05+0.30*frac))+((k&&k.rep>=4.5)?3:0);
+  var pay=total+tip;
+  S.coins+=pay; if(S.stats)S.stats.earned=(S.stats.earned||0)+pay;
+  w.served=(w.served||0)+1; w.earned=(w.earned||0)+pay;
+  pras144RecordSale(items,pay);
+  var dis=!!c.pras144.disappointed;
+  w.rating=Math.min(5,w.rating+(dis?0.02:(frac>=0.5?0.06:0.02)));
+  if(typeof kel134RepAdd==="function")kel134RepAdd(dis?0.02:0.08);
+  w.xp=(w.xp||0)+10+items.length*2;
+  var leveled=(typeof kel134LevelUpCheck==="function")?kel134LevelUpCheck(w):false;
+  W115Q.splice(idx,1);
+  try{ if(typeof kel134Leaver==="function")kel134Leaver(c,dis?"🙏":"🍛"); }catch(e){}
+  try{ sfx("coin"); addFloat(S.x,S.y-54,"+"+pay+" 🪙","#ffd94d"); }catch(e){}
+  try{ toast("🧾 "+c.name+" membayar di kasir ("+pras144ComboText(items)+"): +"+pay+" 🪙 (komponen "+c.pras144.subtotal+" + bonus kombinasi "+c.pras144.bonus+" + tip "+tip+")"
+    +(dis?". Ia agak kecewa lauk favoritnya habis 😞":"")
+    +"."+(leveled?" 🎉 WARUNG NAIK KE LEVEL "+w.lv+"!":""),4600); }catch(e){}
+  try{ warung115SyncPlot(); }catch(e){}
+  pras144AfterChange();
+  return true;
+}
+var W144_SPAWN_N=0;
+try{
+  var _spawn144=warung115Spawn;
+  warung115Spawn=function(){
+    try{
+      var p=pras144St();
+      if(p&&p.mode==="prasmanan"&&pras144ComboPossible()&&W144_SPAWN_N%2===0){
+        if(pras144Spawn()){ W144_SPAWN_N++; return true; }
+      }
+    }catch(e){}
+    var r=_spawn144.apply(null,arguments);
+    if(r){ W144_SPAWN_N++; return true; }
+    try{
+      var p2=pras144St();
+      if(p2&&p2.mode==="prasmanan"&&pras144Spawn()){ W144_SPAWN_N++; return true; }
+    }catch(e){}
+    return false;
+  };
+  var _serve144=warung115Serve;
+  warung115Serve=function(idx){
+    var c=(typeof W115Q!=="undefined")?W115Q[idx||0]:null;
+    if(c&&c.pras144)return pras144Serve(idx||0);
+    return _serve144.apply(null,arguments);
+  };
+  var _tick144=warung115Tick;
+  warung115Tick=function(){
+    var before=(typeof W115Q!=="undefined")?W115Q.slice():[];
+    var r=_tick144.apply(null,arguments);
+    try{
+      var p=pras144St();
+      if(p)before.forEach(function(c){
+        if(c.pras144&&W115Q.indexOf(c)<0)p.pergi=(p.pergi||0)+1;
+      });
+    }catch(e){}
+    return r;
+  };
+  var _toggle144=warung115Toggle;
+  warung115Toggle=function(){
+    var r=_toggle144.apply(null,arguments);
+    try{ var w=warung115St(); if(w&&w.open)W144_SPAWN_N=0; }catch(e){}
+    return r;
+  };
+}catch(e){}
+
+/* ---------- statistik laris & saran masak ---------- */
+function pras144TopSold(n){
+  var p=pras144St(); if(!p)return [];
+  return Object.keys(p.sold).map(function(id){ return {id:id,n:p.sold[id]}; })
+    .sort(function(a,b){ return b.n-a.n; }).slice(0,n||3);
+}
+function pras144TopCombo(){
+  var p=pras144St(); if(!p)return null;
+  var best=null;
+  Object.keys(p.combos).forEach(function(key){
+    if(!best||p.combos[key]>best.n)best={key:key,items:key.split("+"),n:p.combos[key]};
+  });
+  return best;
+}
+function pras144Suggestion(){
+  var p=pras144St(); if(!p)return "";
+  if(pras144Cap()<=0)return "Pasang rak etalase dulu (Toko Mebel/Bengkel) — kapasitas nampan mengikuti rak yang terpasang.";
+  if(pras144Avail("nasi144")<1)return "Nampan Nasi Putih kosong — masak batch nasi dulu, pelanggan prasmanan selalu mulai dari nasi.";
+  var laukAda=pras144Comps().some(function(c){ return c.role==="lauk"&&pras144Avail(c.id)>=1; });
+  if(!laukAda)return "Semua nampan lauk kosong — masak batch lauk (mis. Sate Daging / Telur Dadar) supaya pelanggan bisa mengambil kombinasi.";
+  var topLauk=pras144TopSold(9).filter(function(t){ var c=pras144Comp(t.id); return c&&c.role==="lauk"; })[0];
+  if(topLauk){
+    var c=pras144Comp(topLauk.id), avail=pras144Avail(topLauk.id);
+    if(avail<=2)return c.icon+" "+c.name+" paling laris ("+topLauk.n+" porsi terjual) tapi nampannya tinggal "+avail+" — masak batch lagi sebelum kehabisan!";
+    return c.icon+" "+c.name+" paling laris ("+topLauk.n+" porsi terjual) dan nampannya masih aman ("+avail+" porsi).";
+  }
+  return "Belum ada penjualan prasmanan — isi nampan nasi + beberapa lauk, nyalakan mode Prasmanan, lalu buka warung.";
+}
+
+/* ---------- cermin nampan ke record kavling ---------- */
+function pras144SyncPlot(){
+  try{
+    if(typeof myPlot==="undefined"||!myPlot||typeof myPlotId==="undefined"||!myPlotId)return;
+    var p=pras144St(); if(!p)return;
+    var trays={};
+    for(var id in p.trays)if(p.trays[id]>0)trays[id]=p.trays[id];
+    var mirror={mode:p.mode,trays:trays};
+    var cur=(myPlot.warung115&&myPlot.warung115.pras144)||null;
+    if(JSON.stringify(cur)===JSON.stringify(mirror))return;
+    var merged=myPlot.warung115||{};
+    merged.pras144=mirror;
+    plotSave({warung115:merged});
+  }catch(e){}
+}
+try{
+  var _sync144=warung115SyncPlot;
+  warung115SyncPlot=function(){ var r=_sync144.apply(null,arguments); try{ pras144SyncPlot(); }catch(e){} return r; };
+}catch(e){}
+
+/* ---------- panel Warteg Prasmanan ---------- */
+function pras144Html(){
+  var w=(typeof warung115St==="function")?warung115St():null;
+  if(!w||!w.built)return "";
+  var p=pras144Ensure(w), cap=pras144Cap(), used=pras144TrayUsed();
+  var kel=(typeof kel134TotalStock==="function")?kel134TotalStock():0;
+  var h="<h3>🍛 Warteg Prasmanan — Etalase & Kasir</h3>";
+  h+='<div class="row"><div class="grow"><div class="t">Mode Warung: '+(p.mode==="prasmanan"?"🍛 Prasmanan":"🍜 Biasa")+'</div>'
+    +'<div class="d">Biasa = pelanggan memesan menu & pesanan kelontong. Prasmanan = pelanggan mengambil kombinasi sendiri (nasi + 1–3 lauk + sayur/minum) dari nampan etalase lalu antre di kasir; harga = komponen + bonus kombinasi 5% + tip. Pesanan kelontong tetap bergantian di kedua mode.</div></div>'
+    +'<div style="display:flex;gap:4px;flex-wrap:wrap">'
+    +'<button class="chip'+(p.mode==="biasa"?" sel":"")+'" data-w144="mode:biasa">🍜 Biasa</button>'
+    +'<button class="chip'+(p.mode==="prasmanan"?" sel":"")+'" data-w144="mode:prasmanan">🍛 Prasmanan</button>'
+    +"</div></div>";
+  if(cap<=0){
+    h+='<p class="mut">Belum ada rak etalase terpasang — kapasitas nampan prasmanan mengikuti rak warungmu. Beli <b>Rak Bambu Ringan</b> (180 🪙), <b>Rak Kayu Warung</b> (320 🪙) atau <b>Etalase Kaca Besar</b> (750 🪙) di <b>Toko Mebel</b> (atau buat di Bengkel), lalu pasang dari seksi Etalase Kelontong di bawah.</p>';
+  }else{
+    h+='<div class="row"><div class="grow"><div class="t">🪟 Etalase: nampan '+used+" + kelontong "+kel+" / kapasitas rak "+cap+' porsi</div>'
+      +'<div class="d">Sisa ruang etalase: <b>'+pras144Space()+' porsi</b>. Nampan terlihat penuh/kosong di dunia mengikuti stoknya.</div></div></div>';
+  }
+  /* antrean kasir prasmanan */
+  var antre=(typeof W115Q!=="undefined")?W115Q.map(function(c,i){ return {c:c,i:i}; }).filter(function(o){ return o.c.pras144; }):[];
+  if(antre.length){
+    h+="<h3>🧾 Antrean Kasir Prasmanan</h3>";
+    antre.forEach(function(o){
+      var c=o.c, pct=Math.max(0,Math.min(100,Math.round(c.left/c.pat*100)));
+      var favC=pras144Comp(c.pras144.fav);
+      h+='<div class="row"><div class="grow"><div class="t">'+esc(c.name)+" — 🍛 "+esc(pras144ComboText(c.pras144.items))+'</div>'
+        +'<div class="d">Total '+c.pras144.total+" 🪙 (komponen "+c.pras144.subtotal+" + bonus "+c.pras144.bonus+") + tip · kesabaran "+pct+"%"
+        +(c.pras144.disappointed&&favC?'<br>😞 Lauk favoritnya ('+favC.icon+" "+favC.name+") habis — ia kecewa ringan.":"")
+        +'</div></div><button class="btn jade" data-w144="kasir:'+o.i+'">🧾 Kasir</button></div>';
+    });
+  }
+  /* statistik & saran */
+  var top=pras144TopSold(3), topCombo=pras144TopCombo();
+  h+='<div class="row"><div class="grow"><div class="t">📊 Statistik Prasmanan</div><div class="d">'
+    +"Pelanggan prasmanan terlayani: <b>"+p.served+"</b> · pendapatan prasmanan: <b>"+p.earned+" 🪙</b>"
+    +(p.kecewa?" · 😞 kecewa favorit habis: "+p.kecewa:"")
+    +(p.pergi?" · pergi menunggu: "+p.pergi:"")
+    +"<br>🏆 Lauk paling laris: <b>"+(top.length?esc(top.map(function(t){ var c=pras144Comp(t.id); return (c?c.icon+" "+c.name:t.id)+" ×"+t.n; }).join(" · ")):"belum ada penjualan")+"</b>"
+    +(topCombo?"<br>🍛 Kombinasi populer: <b>"+esc(pras144ComboText(topCombo.items))+"</b> ("+topCombo.n+"×)":"")
+    +"<br>💡 Saran masak: "+esc(pras144Suggestion())
+    +"</div></div></div>";
+  /* nampan per komponen */
+  ["nasi","lauk","sayur","minum"].forEach(function(role){
+    h+="<h3>"+PRAS144_ROLE_LABEL[role]+" — Nampan Etalase</h3>";
+    pras144Comps().filter(function(c){ return c.role===role; }).forEach(function(c){
+      var tray=p.trays[c.id]||0, avail=pras144Avail(c.id), res=pras144Reserved(c.id);
+      if(c.lv>w.lv){
+        h+='<div class="row"><div class="grow"><div class="t">'+c.icon+" "+c.name+" — 🔒 Warung Lv."+c.lv+'</div><div class="d">Bahan per porsi: '+pras144NeedText(c,1)+". Naikkan level warung untuk membuka lauk ini.</div></div></div>";
+        return;
+      }
+      var stokMenu=c.id==="nasi144"?0:(w.stock[c.id]||0);
+      h+='<div class="row"><div class="grow"><div class="t">'+c.icon+" "+c.name+" — nampan: <b>"+tray+"</b>"
+        +(res?" (tersedia "+avail+", "+res+" di piring antrean)":"")
+        +'</div><div class="d">Harga per porsi: <b>'+pras144CompPrice(c.id)+" 🪙</b> · bahan per porsi: "+pras144NeedText(c,1)
+        +(c.id!=="nasi144"?"<br>Stok menu siap saji: "+stokMenu+" porsi":"")
+        +'</div></div><div style="display:flex;gap:3px;flex-wrap:wrap;max-width:230px">'
+        +'<button class="chip" data-w144="batch:'+c.id+':5"'+(pras144CanBatch(c.id,5)?"":" disabled")+">👨‍🍳 Batch ×5</button>"
+        +'<button class="chip" data-w144="batch:'+c.id+':10"'+(pras144CanBatch(c.id,10)?"":" disabled")+">👨‍🍳 Batch ×10</button>"
+        +(c.id!=="nasi144"&&stokMenu>0?'<button class="chip" data-w144="pajang:'+c.id+'"'+(pras144Space()>=1?"":" disabled")+">🍛 Pajang stok ×"+Math.min(5,stokMenu,Math.max(1,pras144Space()))+"</button>":"")
+        +(c.id!=="nasi144"&&avail>0?'<button class="chip" data-w144="tarik:'+c.id+'">🍽️ Tarik ×'+Math.min(5,avail)+"</button>":"")
+        +"</div></div>";
+    });
+  });
+  return h;
+}
+try{
+  var _whtml144=warung115Html;
+  warung115Html=function(){
+    var h=_whtml144.apply(null,arguments);
+    try{
+      var ph=pras144Html(), marker="<h3>🧺 Etalase Kelontong", at=h.indexOf(marker);
+      h=(at>=0)?(h.slice(0,at)+ph+h.slice(at)):(h+ph);
+    }catch(e){}
+    return h;
+  };
+}catch(e){}
+document.addEventListener("click",function(e){
+  var t=e.target&&e.target.closest?e.target:null; if(!t||!t.closest)return;
+  var b=t.closest("[data-w144]"); if(!b)return;
+  e.preventDefault();
+  var parts=String(b.getAttribute("data-w144")).split(":"), act=parts[0];
+  if(act==="mode")pras144SetMode(parts[1]);
+  else if(act==="batch")pras144CookBatch(parts[1],parseInt(parts[2],10)||0);
+  else if(act==="pajang"){
+    var w=warung115St();
+    pras144StockToTray(parts[1],Math.min(5,(w&&w.stock[parts[1]])||0,pras144Space()));
+  }
+  else if(act==="tarik")pras144TrayToStock(parts[1],Math.min(5,pras144Avail(parts[1])));
+  else if(act==="kasir")pras144Serve(parseInt(parts[1],10)||0);
+},false);
+
+/* ---------- gambar dunia: nampan etalase + antrean kasir ---------- */
+function pras144Draw(p,camX,camY){
+  if(!p||typeof ctx==="undefined")return;
+  var own=false; try{ own=(typeof PID!=="undefined"&&p.ownerId===PID); }catch(e){}
+  var mode="biasa", trays=null;
+  if(own){
+    var w=(typeof warung115St==="function")?warung115St():null;
+    if(!w||!w.built)return;
+    var pr=pras144Ensure(w); mode=pr.mode; trays=pr.trays;
+  }else{
+    if(!p.warung115||!p.warung115.built||!p.warung115.pras144)return;
+    mode=p.warung115.pras144.mode||"biasa";
+    trays=p.warung115.pras144.trays||{};
+  }
+  var trayTotal=0; for(var tid in trays)trayTotal+=trays[tid]||0;
+  if(mode!=="prasmanan"&&trayTotal<=0)return;
+  if(typeof elOff90==="function"&&elOff90(p,"warung"))return;
+  var r=(typeof elRect90==="function")?elRect90(p,"warung"):null; if(!r)return;
+  var sx=r.x*TS-camX, sy=r.y*TS-camY, tm=nowMs();
+  /* deretan nampan di meja saji warung: penuh/kosong per lauk */
+  var comps=pras144Comps(), tw=6.4, gap=0.9, x0=sx+7, y0=sy+39, th=8;
+  px(x0-2,y0-2,comps.length*(tw+gap)+3,th+4,"#54331a");
+  comps.forEach(function(c,i){
+    var bx=x0+i*(tw+gap), n=trays[c.id]||0;
+    px(bx,y0,tw,th,"#d8c9a3");
+    if(n>0){
+      var fh=Math.max(1.6,Math.min(1,n/10)*(th-2));
+      px(bx+0.8,y0+th-0.8-fh,tw-1.6,fh,PRAS144_COMP_COLORS[c.id]||"#d98a4a");
+    }else{
+      px(bx+0.8,y0+0.8,tw-1.6,th-1.6,"rgba(255,250,235,.35)");
+      px(bx+1.6,y0+th/2-0.6,tw-3.2,1.2,"rgba(120,90,50,.45)");
+    }
+  });
+  if(mode==="prasmanan"){
+    ctx.font="900 7.5px sans-serif"; ctx.textAlign="center"; ctx.lineWidth=2.4;
+    ctx.strokeStyle="rgba(30,20,8,.65)"; ctx.strokeText("🍛 PRASMANAN",sx+40,sy+37.5);
+    ctx.fillStyle="#ffe9a8"; ctx.fillText("🍛 PRASMANAN",sx+40,sy+37.5);
+  }
+  if(!own)return;
+  /* pelanggan prasmanan antre kasir (piring kombinasi) */
+  var shirts=["#2e7d6b","#b3372a","#33549e","#e08b2d","#7a4a9e","#555f6e"];
+  for(var i=0;i<W115Q.length;i++){
+    var c=W115Q[i]; if(!c.pras144)continue;
+    var col=i%3, row=Math.floor(i/3);
+    var cx=(c.px120!==undefined)?c.px120-camX:sx+12+col*24;
+    var cy=(c.py120!==undefined)?c.py120-camY:sy+84+row*24;
+    var bob=Math.sin(tm/300+i*2.1)*0.7; cy+=Math.abs(bob)*0.6;
+    ctx.fillStyle="rgba(50,40,10,.25)"; ctx.beginPath(); ctx.ellipse(cx+5,cy+17,7,2.2,0,0,7); ctx.fill();
+    px(cx+2,cy+11,2.6,5+bob*0.8,"#3c3c46"); px(cx+5.4,cy+11,2.6,5-bob*0.8,"#3c3c46");
+    px(cx+1,cy+2,8,9,shirts[i%shirts.length]);
+    px(cx+2,cy-4,6,6,"#f2c79b"); px(cx+2,cy-4,6,2,"#3a2a18");
+    px(cx-7,cy-21,24,13,"#fffdf4"); px(cx-7,cy-21,24,1.6,"#d8c9a3"); px(cx-7,cy-9.6,24,1.2,"#d8c9a3");
+    ctx.font="9px sans-serif"; ctx.textAlign="center";
+    ctx.fillText((c.pras144.disappointed?"😞":"🍛")+"×"+c.pras144.items.length,cx+5,cy-11);
+    var frac=Math.max(0,Math.min(1,c.left/c.pat));
+    px(cx-7,cy-26.5,24,2.6,"rgba(20,14,6,.55)");
+    px(cx-6.4,cy-25.9,22.8*frac,1.5,frac>0.5?"#7ed492":(frac>0.25?"#f4c542":"#e2543e"));
+  }
+}
+try{
+  var _dp144=drawPlot;
+  drawPlot=function(p,camX,camY){
+    var r=_dp144.apply(null,arguments);
+    try{ pras144Draw(p,camX,camY); }catch(e){}
+    return r;
+  };
+}catch(e){}
+
+/* tombol aksi: kasir pelanggan prasmanan terdepan di dekat warung */
+try{
+  var _ca144=currentAction;
+  currentAction=function(){
+    var a=_ca144.apply(null,arguments);
+    try{
+      if(typeof S==="undefined"||!S||S.inHome||S.inAula||S.inScene||S.inDun||S.sleeping||S.meditating||S.flying)return a;
+      if(typeof FF60!=="undefined"&&FF60.tata)return a;
+      if(typeof myPlot==="undefined"||!myPlot)return a;
+      var w=warung115St(); if(!w||!w.built||!w.open||!W115Q.length)return a;
+      var c0=W115Q[0]; if(!c0.pras144)return a;
+      if(typeof elOff90==="function"&&elOff90(myPlot,"warung"))return a;
+      var r=(typeof elRect90==="function")?elRect90(myPlot,"warung"):null; if(!r)return a;
+      var tx=Math.floor(S.x/TS), ty=Math.floor((S.y+6)/TS);
+      if(tx<r.x-2||tx>=r.x+r.w+2||ty<r.y-2||ty>=r.y+r.h+2)return a;
+      if(a&&a.id!=="build"&&a.id!=="warungpanel115")return a;
+      PROX_MARK={x:r.x,y:r.y};
+      return {id:"warungkasir144",label:"🧾 Kasir "+c0.name,
+        hint:c0.name+" mengambil "+pras144ComboText(c0.pras144.items)+" ("+c0.pras144.total+" 🪙 + tip) — kesabaran "+Math.max(0,Math.round(c0.left/c0.pat*100))+"%",
+        fn:function(){ pras144Serve(0); }};
+    }catch(e){}
+    return a;
+  };
+}catch(e){}
+
+/* ---------- Pasar Malam 133: lapak ikut mode prasmanan ---------- */
+var W144_PM_N=0;
+function pras144PmSale(force){
+  try{
+    if(typeof PM133_WARUNG==="undefined"||!PM133_WARUNG.open)return false;
+    if(typeof pm133WarungReady==="function"&&!pm133WarungReady())return false;
+    if(!force&&typeof pm133Phase==="function"&&pm133Phase()!=="open")return false;
+    if(!force&&typeof pm133NearField==="function"&&!pm133NearField(4))return false;
+    var w=warung115St(), p=pras144St();
+    if(!w||!w.built||!p||p.mode!=="prasmanan")return false;
+    var combo=pras144BuildCombo(null);
+    if(!combo)return false;
+    var need={};
+    combo.items.forEach(function(id){ need[id]=(need[id]||0)+1; });
+    for(var id in need)if((p.trays[id]||0)<need[id])return false;
+    for(var id2 in need){ p.trays[id2]-=need[id2]; if(p.trays[id2]<=0)delete p.trays[id2]; }
+    var price=pras144ComboPrice(combo.items);
+    var k=(typeof kel134St==="function")?kel134St():null;
+    var tip=Math.round(price.total*0.15)+((k&&k.rep>=4.5)?3:0);
+    var pay=price.total+tip;
+    if(combo.disappointed)p.kecewa=(p.kecewa||0)+1;
+    S.coins+=pay; if(S.stats)S.stats.earned=(S.stats.earned||0)+pay;
+    w.served=(w.served||0)+1; w.earned=(w.earned||0)+pay;
+    pras144RecordSale(combo.items,pay);
+    w.rating=Math.min(5,w.rating+0.03);
+    if(typeof kel134RepAdd==="function")kel134RepAdd(0.03);
+    w.xp=(w.xp||0)+14;
+    var leveled=(typeof kel134LevelUpCheck==="function")?kel134LevelUpCheck(w):false;
+    PM133_WARUNG.sold++; W144_PM_N++;
+    try{
+      var buyer=(typeof PM133_VIS!=="undefined"&&PM133_VIS.length)?PM133_VIS[Math.floor(Math.random()*PM133_VIS.length)]:null;
+      if(buyer){ buyer._bubble="Prasmanan! 🍛"; buyer._bubbleTs=nowMs(); }
+      sfx("coin"); addFloat(S.x,S.y-54,"+"+pay+" 🪙","#ffd94d");
+      toast("🍛 Pengunjung pasar mengambil prasmanan di lapakmu ("+pras144ComboText(combo.items)+"): +"+pay+" 🪙 (komponen "+price.subtotal+" + bonus "+price.bonus+" + tip "+tip+")."+(leveled?" 🎉 WARUNG NAIK KE LEVEL "+w.lv+"!":""),4600);
+      warung115SyncPlot();
+    }catch(e){}
+    pras144AfterChange();
+    return true;
+  }catch(e){ return false; }
+}
+try{
+  var _pmSale144=pm133WarungSale;
+  pm133WarungSale=function(force){
+    try{
+      var p=pras144St();
+      if(p&&p.mode==="prasmanan"&&pras144ComboPossible()){
+        var menuAvail=(typeof warung115StockedMenus==="function")&&warung115StockedMenus().length>0;
+        var goodsAvail=(typeof KEL134_GOODS!=="undefined")&&KEL134_GOODS.some(function(g){ return kel134StockOf(g.id)>0; });
+        if(W144_PM_N%2===0||(!menuAvail&&!goodsAvail)){
+          if(pras144PmSale(force))return true;
+        }
+      }
+    }catch(e){}
+    var r=_pmSale144.apply(null,arguments);
+    if(r)W144_PM_N++;
+    return r;
+  };
+  var _pmHtml144=pm133WarungHtml;
+  pm133WarungHtml=function(){
+    var h=_pmHtml144.apply(null,arguments);
+    try{
+      var p=pras144St();
+      if(p&&(p.mode==="prasmanan"||pras144TrayUsed()>0)){
+        var stocked=pras144Comps().filter(function(c){ return (p.trays[c.id]||0)>0; });
+        h+='<p class="mut">🍛 Mode prasmanan '+(p.mode==="prasmanan"?"menyala":"mati")+" — nampan etalase ikut dijual di lapak ini (stok yang sama dengan warung kavling): "
+          +(stocked.length?esc(stocked.map(function(c){ return c.icon+" "+c.name+" ×"+p.trays[c.id]; }).join(" · ")):"nampan kosong")
+          +". Pengunjung mengambil kombinasi nasi + lauk + sayur/minum.</p>";
+      }
+    }catch(e){}
+    return h;
+  };
+  var _pmToggle144=pm133WarungToggle;
+  pm133WarungToggle=function(){
+    var r=_pmToggle144.apply(null,arguments);
+    try{
+      if(r&&typeof PM133_WARUNG!=="undefined"&&PM133_WARUNG.open){
+        W144_PM_N=0;
+        var p=pras144St();
+        var menuAvail=(typeof warung115StockedMenus==="function")&&warung115StockedMenus().length>0;
+        if(p&&p.mode==="prasmanan"&&pras144ComboPossible()&&!menuAvail)
+          toast("🍛 Lapak prasmananmu BUKA di Pasar Malam! Pengunjung akan mengambil kombinasi dari nampan etalase selama kamu di lapangan.",4600);
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+
+window.__p144Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST144.length,
+  comps:pras144Comps().length===9&&pras144Comps().filter(function(c){ return c.role==="lauk"; }).length===4&&!!pras144Comp("nasi144"),
+  state:typeof pras144Ensure==="function"&&typeof pras144CookBatch==="function"&&typeof pras144BuildCombo==="function"&&typeof pras144Serve==="function"&&typeof pras144SetMode==="function",
+  draw:String(drawPlot).indexOf("pras144Draw")>=0,
+  spawn:String(warung115Spawn).indexOf("pras144")>=0,
+  pm:typeof pras144PmSale==="function"&&typeof pm133WarungSale==="function",
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 144 — uji offline (gerbang ganda PATCH 52, fbOk mati):
+   migrasi warung lama utuh & mode Biasa tetap jalan (menu 115 +
+   pesanan kelontong 134); masak batch memotong bahan tepat
+   sejumlah porsi & ditolak utuh bila bahan/ruang etalase kurang;
+   kapasitas nampan mengikuti rak 134 & berbagi ruang kelontong;
+   kombinasi hanya dari stok tersedia (reservasi antrean kasir),
+   harga kombinasi = komponen + bonus 5% benar; stok nampan
+   berkurang tepat saat kasir; favorit habis = kecewa ringan;
+   kesabaran habis = reservasi lepas tanpa stok hilang;
+   statistik laris & saran masak benar; lapak Pasar Malam
+   menjual prasmanan dari nampan yang sama; regresi 56–143. */
+window.__patch144TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch144Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevStarted, prevSheet, prevPlot, prevPlotId, prevPmOpen, prevPmSold;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevSheet=curSheet; prevPlot=myPlot; prevPlotId=myPlotId;
+       prevPmOpen=PM133_WARUNG.open; prevPmSold=PM133_WARUNG.sold; }catch(e){}
+  function finish144(){
+    try{ W115Q.length=0; W144_SPAWN_N=0; W144_PM_N=0;
+         S=prevS; fbOk=prevFbOk; started=prevStarted; curSheet=prevSheet; myPlot=prevPlot; myPlotId=prevPlotId;
+         PM133_WARUNG.open=prevPmOpen; PM133_WARUNG.sold=prevPmSold; closeSheet(); }catch(e){}
+    window.__patch144Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 144 (Warteg Prasmanan): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    ck("versi-144",PATCH_VER===144);
+    ck("catatan-maks-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST144&&PATCH_NOTES_LATEST144.length===2);
+    ck("label-versi-2-patch-144",typeof labelVersi122==="function"&&labelVersi122()==="Versi 2 · Patch 144");
+    ck("komponen-9-lauk-4",pras144Comps().length===9&&pras144Comps().filter(function(c){ return c.role==="lauk"; }).length===4);
+
+    try{ fbOk=false; }catch(e){}
+    started=true;
+    var OX=900, OY=200;
+    S=defaultState(); S.name="Petani Uji144"; S.faction="Shu"; S.coins=100000; S.energy=100; S.level=6; S._loaded=true;
+    S.x=(OX+2)*TS+20; S.y=(OY+11)*TS+14; S.dir="down"; S.inHome=false; S.inDun=false; S.sleeping=false;
+    S.bag={kayu:99,batu:99,padi:50,telur:20,herba:20,lobak:10,terong:10,jahe:10,daging:10,jamur:10,madu:10,ikan0:10};
+    myPlot={ownerId:PID,ownerName:"Petani Uji144",x:OX,y:OY,w:14,h:14,stage:3,updatedAt:nowMs()};
+    myPlotId="uji144plot";
+    try{ plotsNear[myPlotId]=myPlot; }catch(e){}
+    ensureHome(); S.home.owned={};
+
+    /* (A) migrasi warung lama: mode Biasa, nampan kosong, data lama utuh */
+    S.warung115={built:1700000000000,open:false,lv:3,xp:10,rating:4.5,stock:{sate:2},served:5,earned:300,lost:0};
+    var w=warung115St(), p=pras144St(), k=kel134St();
+    ck("migrasi-mode-biasa-nampan-kosong",p.mode==="biasa"&&pras144TrayUsed()===0&&p.served===0);
+    ck("migrasi-data-lama-utuh",w.lv===3&&w.xp===10&&w.rating===4.5&&w.stock.sate===2&&w.served===5&&w.earned===300);
+    ck("migrasi-rak-134-tetap",k.racks.length===1&&pras144Cap()===24&&kel134TotalStock()===10);
+    var snap144=JSON.parse(JSON.stringify(snapshot()));
+    ck("prasmanan-ikut-save",!!snap144.warung115.pras144&&snap144.warung115.pras144.mode==="biasa");
+
+    /* (B) masak batch: bahan terpotong tepat, ruang etalase dijaga */
+    ck("ruang-etalase-berbagi-kelontong",pras144Space()===14);
+    var padiA=S.bag.padi;
+    ck("batch-nasi-berhasil",pras144CookBatch("nasi144",10)===true&&p.trays.nasi144===10);
+    ck("batch-nasi-bahan-tepat",S.bag.padi===padiA-10&&pras144Space()===4);
+    var dagingA=S.bag.daging, jaheA=S.bag.jahe;
+    ck("batch-melebihi-ruang-ditolak-utuh",pras144CookBatch("sate",5)===false&&S.bag.daging===dagingA&&S.bag.jahe===jaheA&&!p.trays.sate);
+    ck("batch-sate-berhasil",pras144CookBatch("sate",4)===true&&p.trays.sate===4&&pras144Space()===0);
+    ck("batch-sate-bahan-tepat",S.bag.daging===dagingA-4&&S.bag.jahe===jaheA-4);
+    ck("etalase-penuh-batch-ditolak",pras144CookBatch("tehherbal",1)===false&&!p.trays.tehherbal);
+    ck("kulakan-kelontong-ikut-ruang-etalase",kel134SpaceFor("beras")===0);
+
+    /* (C) bahan kurang ditolak utuh; pajang/tarik stok menu tepat */
+    ck("tarik-nampan-ke-stok",pras144TrayToStock("sate",4)===true&&!p.trays.sate&&w.stock.sate===6&&pras144Space()===4);
+    S.bag.daging=2;
+    ck("batch-bahan-kurang-ditolak-utuh",pras144CookBatch("sate",4)===false&&S.bag.daging===2&&!p.trays.sate);
+    S.bag.daging=10;
+    ck("pajang-stok-ke-nampan",pras144StockToTray("sate",3)===true&&w.stock.sate===3&&p.trays.sate===3);
+    ck("pajang-melebihi-stok-ditolak",pras144StockToTray("sate",99)===false&&w.stock.sate===3&&p.trays.sate===3);
+    ck("tarik-satu-porsi",pras144TrayToStock("sate",1)===true&&p.trays.sate===2&&w.stock.sate===4);
+
+    /* (D) kombinasi hanya dari stok ada + harga komponen+bonus benar */
+    var rngVals=[0.1,0.9], rngI=0;
+    var combo=pras144BuildCombo("sate",function(){ return rngVals[Math.min(rngI++,rngVals.length-1)]; });
+    ck("kombinasi-nasi-plus-lauk-tersedia",!!combo&&combo.items.length===2&&combo.items[0]==="nasi144"&&combo.items[1]==="sate"&&combo.disappointed===false);
+    var hargaManual=pras144CompPrice("nasi144")+pras144CompPrice("sate");
+    var hargaCombo=pras144ComboPrice(combo.items);
+    ck("harga-kombinasi-komponen-plus-bonus",hargaCombo.subtotal===hargaManual&&hargaCombo.bonus===Math.round(hargaManual*0.05)&&hargaCombo.total===hargaManual+hargaCombo.bonus);
+
+    /* (E) mode prasmanan: ambil sendiri, reservasi, kasir mengurangi nampan tepat */
+    w.open=true; W115Q.length=0;
+    ck("nyalakan-mode-prasmanan",pras144SetMode("prasmanan")===true&&p.mode==="prasmanan");
+    ck("pelanggan-prasmanan-datang",pras144Spawn("sate")===true&&W115Q.length===1&&!!W115Q[0].pras144);
+    ck("reservasi-piring-antrean",p.trays.sate===2&&pras144Avail("sate")===1&&pras144Avail("nasi144")===9);
+    ck("tarik-porsi-terreservasi-ditolak",pras144TrayToStock("sate",2)===false&&p.trays.sate===2);
+    var koinA=S.coins, totalA=W115Q[0].pras144.total;
+    ck("kasir-berhasil",pras144Serve(0)===true&&W115Q.length===0);
+    ck("kasir-membayar-total-plus-tip",S.coins-koinA>totalA);
+    ck("nampan-berkurang-tepat-kasir",p.trays.nasi144===9&&p.trays.sate===1);
+    ck("statistik-terjual-tercatat",p.sold.nasi144===1&&p.sold.sate===1&&p.served===1&&pras144TopCombo().n===1);
+
+    /* (F) lauk favorit habis = kecewa ringan, tetap beli kombinasi lain */
+    var kecewaA=p.kecewa, repA=k.rep;
+    ck("pelanggan-favorit-habis-datang",pras144Spawn("ikanbakar")===true&&W115Q.length===1);
+    ck("kecewa-ringan-tercatat",W115Q[0].pras144.disappointed===true&&p.kecewa===kecewaA+1&&W115Q[0].pras144.items.indexOf("ikanbakar")<0&&W115Q[0].pras144.items.indexOf("sate")>=0);
+    ck("kasir-pelanggan-kecewa",pras144Serve(0)===true&&!p.trays.sate&&p.trays.nasi144===8);
+    ck("reputasi-naik-kecil-saat-kecewa",Math.abs((k.rep-repA)-0.02)<0.001);
+
+    /* (G) tanpa lauk tersedia tidak ada pelanggan prasmanan; reservasi membatasi */
+    ck("tanpa-lauk-tidak-ada-pelanggan",pras144Spawn("sate")===false&&W115Q.length===0);
+    var telurA=S.bag.telur, lobakA=S.bag.lobak;
+    ck("batch-telur-dadar",pras144CookBatch("telurdadar",2)===true&&p.trays.telurdadar===2&&S.bag.telur===telurA-4&&S.bag.lobak===lobakA-2);
+    ck("dua-pelanggan-antre-kasir",pras144Spawn("telurdadar")===true&&pras144Spawn("telurdadar")===true&&W115Q.length===2);
+    ck("reservasi-habis-pelanggan-ketiga-ditolak",pras144Avail("telurdadar")===0&&p.trays.telurdadar===2&&pras144Spawn("telurdadar")===false);
+
+    /* (H) kesabaran habis: pergi, reservasi lepas, stok nampan utuh */
+    var lostA=w.lost, repB=k.rep;
+    W115Q.forEach(function(c){ c.left=1; });
+    W115NEXT=Date.now()+999999;
+    W115LAST=Date.now()-5000;
+    warung115Tick();
+    ck("pelanggan-pergi-kesabaran-habis",W115Q.length===0&&w.lost===lostA+2&&p.pergi===2);
+    ck("reservasi-lepas-stok-utuh",p.trays.telurdadar===2&&pras144Avail("telurdadar")===2&&k.rep<repB);
+
+    /* (I) spawn bergantian lewat jalur warung + mode lama tetap jalan */
+    W144_SPAWN_N=0; W115Q.length=0;
+    ck("spawn-jalur-warung-prasmanan",warung115Spawn()===true&&W115Q.length===1&&!!W115Q[0].pras144);
+    W115Q.length=0;
+    ck("kembali-mode-biasa",pras144SetMode("biasa")===true&&p.mode==="biasa");
+    W134_SPAWN_N=0;
+    ck("mode-biasa-menu-115-tetap-jalan",warung115Spawn()===true&&W115Q.length===1&&!!W115Q[0].menu&&!W115Q[0].pras144);
+    var koinB=S.coins, menuStokA=w.stock[W115Q[0].menu]||0, menuIdB=W115Q[0].menu;
+    ck("mode-biasa-layani-menu-bayar",warung115Serve(0)===true&&S.coins>koinB&&(w.stock[menuIdB]||0)===menuStokA-1);
+    ck("mode-biasa-pesanan-kelontong-tetap-jalan",kel134SpawnOrder([{id:"beras",qty:2}])===true&&W115Q.length===1&&!!W115Q[0].order134);
+    var berasA=kel134StockOf("beras");
+    ck("mode-biasa-layani-pesanan-kelontong",kel134ServeOrder(0)===true&&kel134StockOf("beras")===berasA-2);
+
+    /* (J) lapak Pasar Malam menjual prasmanan dari nampan yang sama */
+    pras144SetMode("prasmanan");
+    PM133_WARUNG.open=false;
+    ck("lapak-pasar-malam-buka",pm133WarungToggle("open")===true&&PM133_WARUNG.open===true);
+    W144_PM_N=0;
+    var koinC=S.coins, nasiTrayA=p.trays.nasi144, telurTrayA=p.trays.telurdadar, soldTelurA=p.sold.telurdadar||0;
+    ck("pasar-malam-jual-prasmanan",pm133WarungSale(true)===true&&S.coins>koinC);
+    ck("pasar-malam-nampan-sama-berkurang",p.trays.nasi144===nasiTrayA-1&&p.trays.telurdadar===telurTrayA-1&&(p.sold.telurdadar||0)===soldTelurA+1);
+    pm133WarungToggle("open");
+
+    /* (K) statistik laris, saran masak, panel & gambar dunia */
+    ck("lauk-paling-laris-benar",pras144TopSold(1)[0].id==="nasi144"&&pras144TopSold(1)[0].n===3&&p.sold.sate===2);
+    ck("saran-masak-lauk-laris-habis",pras144Suggestion().indexOf("Sate")>=0);
+    pras144SyncPlot();
+    ck("cermin-nampan-ke-kavling",!!(myPlot.warung115&&myPlot.warung115.pras144)&&myPlot.warung115.pras144.trays.nasi144===p.trays.nasi144);
+    var panelOk=false;
+    try{ openSheet("kavling"); if(typeof window.__sheet124Flush==="function")window.__sheet124Flush();
+      var B=document.getElementById("sheetBody");
+      panelOk=!!(B&&B.innerHTML.indexOf("Warteg Prasmanan")>=0&&B.innerHTML.indexOf("Nasi Putih")>=0&&
+        B.innerHTML.indexOf("paling laris")>=0&&B.innerHTML.indexOf("Saran masak")>=0&&B.innerHTML.indexOf("Batch")>=0);
+    }catch(e){}
+    ck("panel-prasmanan-tampil",panelOk);
+    var drawErr=null;
+    try{
+      drawPlot(myPlot,OX*TS-80,OY*TS-80);
+      var recLain=JSON.parse(JSON.stringify(myPlot)); recLain.ownerId="pemain-lain-144";
+      drawPlot(recLain,OX*TS-80,OY*TS-80);
+    }catch(e){ drawErr=e; }
+    ck("gambar-nampan-nol-error",!drawErr);
+
+    /* regresi 56–143 */
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    ck("regresi-143-keturunan",!!window.__p143Proof&&window.__p143Proof.ver===143&&window.__p143Proof.maxKids===3&&window.__p143Proof.stages===true);
+    ck("regresi-142-sprite",!!window.__p142Proof&&window.__p142Proof.ver===142&&window.__p142Proof.sprites===21);
+    ck("regresi-141-kontes-panen",!!window.__p141Proof&&window.__p141Proof.ver===141&&window.__p141Proof.schedule===true);
+    ck("regresi-140-kota-satelit",!!window.__p140Proof&&window.__p140Proof.ver===140&&window.__p140Proof.tiers===true);
+    ck("regresi-139-kasus-misteri",!!window.__p139Proof&&window.__p139Proof.ver===139&&window.__p139Proof.cases>=6);
+    ck("regresi-138-upeti-offline",!!window.__p138Proof&&window.__p138Proof.ver===138&&window.__p138Proof.capHours===8);
+    ck("regresi-137-empang-serius",!!window.__p137Proof&&window.__p137Proof.ver===137&&window.__p137Proof.species===4);
+    ck("regresi-136-perang-serikat",!!window.__p136Proof&&window.__p136Proof.ver===136&&window.__p136Proof.schedule===true);
+    ck("regresi-135-denah",!!window.__p135Proof&&window.__p135Proof.ver===135&&window.__p135Proof.walls===true);
+    ck("regresi-134-warung-kelontong",!!window.__p134Proof&&window.__p134Proof.ver===134&&window.__p134Proof.cats===true);
+    ck("regresi-133-pasar-malam",!!window.__p133Proof&&window.__p133Proof.ver===133&&window.__p133Proof.warung===true);
+    ck("bukti-144-rampung",!!window.__p144Proof&&window.__p144Proof.ver===144&&
+      window.__p144Proof.comps===true&&window.__p144Proof.state===true&&
+      window.__p144Proof.draw===true&&window.__p144Proof.pm===true);
+    return finish144();
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
+    return finish144();
+  }
+};
+</script>
 </body>
 </html>
