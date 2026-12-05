@@ -10433,6 +10433,7 @@ drawGroundExtra=function(camX,camY,x0,x1,y0,y1,t){
   if(!visualQuality())return;
   for(var gy=y0;gy<=y1;gy++)for(var gx=x0;gx<=x1;gx++){ var hv=hash2(gx*23+5,gy*19+9); if(hv<0.93)continue; /* gelombang 3: props liar direnggangkan (0,90→0,93) */
     var k=tileKind(gx,gy); if(k!=="grass"&&k!=="flower"&&k!=="forest"&&k!=="pineforest")continue;
+    if(typeof decorForbidden127==="function"&&decorForbidden127(gx,gy))continue; /* PATCH 127: dekorasi dilarang di tapak bangunan */
     var sx=gx*TS-camX, sy=gy*TS-camY, ox=5+hv*26, oy=6+((hv*61)%1)*26;
     if(hv>0.965){ px(sx+ox,sy+oy,4,3,"#e86a8a"); px(sx+ox+5,sy+oy+2,3.4,3,"#ffd94d"); px(sx+ox+2,sy+oy+4,3,2.6,"#ffffff"); }
     else if(hv>0.94){ px(sx+ox,sy+oy,6,4,"#9aa0a4"); px(sx+ox+1.4,sy+oy-1.6,3.4,2.4,"#b7bcc0"); }
@@ -13652,6 +13653,7 @@ drawGroundExtra=function(camX,camY,x0,x1,y0,y1,t){
   for(var gy=y0;gy<=y1;gy++)for(var gx=x0;gx<=x1;gx++){
     var hv=hash2(gx*53+11,gy*47+3); if(hv<0.90)continue;
     var k=tileKind(gx,gy), sx=gx*TS-camX, sy=gy*TS-camY;
+    if(typeof decorForbidden127==="function"&&decorForbidden127(gx,gy))continue; /* PATCH 127: dekorasi dilarang di tapak bangunan */
     if(k==="grass"||k==="flower"){
       if(hv>0.972){ /* SEMAK BERI: rumpun bulat berlapis + beri merah berkilau */
         ctx.fillStyle="rgba(43,64,18,.18)"; ctx.beginPath(); ctx.ellipse(sx+20,sy+31,13,3.6,0,0,7); ctx.fill();
@@ -13761,6 +13763,7 @@ drawGroundExtra=function(camX,camY,x0,x1,y0,y1,t){
       var ax=tx2*3+Math.floor(hv2*3), ay=ty2*3+Math.floor(((hv2*71)%1)*3);
       var k2=tileKind(ax,ay);
       if(k2!=="grass"&&k2!=="flower"&&k2!=="forest"&&k2!=="pineforest")continue;
+      if(typeof decorForbidden127==="function"&&decorForbidden127(ax,ay))continue; /* PATCH 127: dekorasi dilarang di tapak bangunan */
       var px2=(ax*TS+hv2*34)-camX, py2=(ay*TS+((hv2*89)%1)*34)-camY;
       if(px2<-8||px2>VWv+8||py2<-8||py2>VHv+8)continue;
       px(px2,py2,1.8,5,"rgba(38,84,30,.30)"); px(px2+3.4,py2+1,1.8,4.2,"rgba(38,84,30,.26)"); px(px2+6.8,py2,1.8,5.2,"rgba(46,100,36,.28)"); px(px2+1.7,py2-1.6,1.6,2,"rgba(150,205,115,.45)");
@@ -13871,6 +13874,7 @@ drawGroundExtra=function(camX,camY,x0,x1,y0,y1,t){
     for(var gy=y0;gy<=y1;gy++)for(var gx=x0;gx<=x1;gx++){
       var hv=hash2(gx*97+31,gy*89+17); if(hv<0.895)continue;
       var k=tileKind(gx,gy), sx=gx*TS-camX, sy=gy*TS-camY;
+      if(typeof decorForbidden127==="function"&&decorForbidden127(gx,gy))continue; /* PATCH 127: dekorasi dilarang di tapak bangunan */
       if(k==="grass"||k==="flower"){
         if(hv>0.972){ /* BATU LUMUT: gugus batu kelabu bertopi lumut + bintik cahaya */
           ctx.fillStyle="rgba(43,64,18,.16)"; ctx.beginPath(); ctx.ellipse(sx+20,sy+32,13,3.4,0,0,7); ctx.fill();
@@ -13935,9 +13939,9 @@ drawBuilding=function(b,sx,sy){
       px(sx+18+swj*0.7,baseY-23,6,7.6,b.fac?(b.fac==="Wei"?"#33549e":(b.fac==="Wu"?"#a03a30":"#3f7a3a")):"#e9b949");
     }
     /* properti KANAN depan */
-    if(hv2>0.55){ /* semak bunga di kaki dinding kanan */
-      ctx.fillStyle="#3e7d33"; ctx.beginPath(); ctx.arc(sx+w-16,baseY-4,6.4,0,7); ctx.arc(sx+w-8,baseY-3,5.4,0,7); ctx.fill();
-      px(sx+w-19,baseY-8,2.6,2.6,"#e86a8a"); px(sx+w-11,baseY-9,2.4,2.4,"#ffd94d"); px(sx+w-7,baseY-5,2.2,2.2,"#ffffff");
+    if(hv2>0.55){ /* PATCH 127: pot bunga di kaki dinding kanan (dulu semak menempel di tembok — keluhan pemilik) */
+      px(sx+w-18,baseY-8,11,7,"#a85f38"); px(sx+w-19,baseY-10,13,2.6,"#8a4a2a");
+      px(sx+w-16,baseY-14,3,4,"#4e9a44"); px(sx+w-11,baseY-15,3,4,"#5da83e"); px(sx+w-14,baseY-16,2.6,2.6,"#e86a8a"); px(sx+w-9,baseY-13,2.2,2.2,"#ffd94d");
     } else { /* guci air tanah liat */
       px(sx+w-15,baseY-10,10,9,"#96684a"); px(sx+w-13,baseY-12.4,6,2.8,"#7d5638"); px(sx+w-14,baseY-7,8,1.8,"rgba(255,255,255,.18)");
     }
@@ -14472,6 +14476,7 @@ drawGroundExtra=function(camX,camY,x0,x1,y0,y1,t){
       for(gy=y0;gy<=y1;gy++)for(gx=x0;gx<=x1;gx++){
         var k2=tileKind(gx,gy);
         if(k2!=="grass"&&k2!=="forest"&&k2!=="flower"&&k2!=="pineforest")continue;
+        if(typeof decorForbidden127==="function"&&decorForbidden127(gx,gy))continue; /* PATCH 127: dekorasi dilarang di tapak bangunan */
         var h=hash2(gx*13+7,gy*17+5);
         if(h<0.90)continue;
         var pi=PROP_SET[Math.floor(hash2(gx*29+1,gy*31+2)*PROP_SET.length)%PROP_SET.length];
@@ -14789,6 +14794,7 @@ drawGroundExtra=function(camX,camY,x0,x1,y0,y1,t){
     for(var gy=y0-1;gy<=y1;gy++)for(var gx=x0-1;gx<=x1;gx++){
       var k=tileKind(gx,gy), h=hash2(gx*41+13,gy*43+29);
       if(h<0.986)continue;
+      if(typeof decorForbidden127==="function"&&decorForbidden127(gx,gy))continue; /* PATCH 127: dekorasi dilarang di tapak bangunan */
       var ci=-1;
       if(k==="grass"||k==="forest"||k==="flower"||k==="pineforest")ci=(gx>42000&&gx<48000&&gy>27000&&gy<34000)?3:(hash2(gx,gy)>0.6?4:(Math.floor(hash2(gx*3,gy*5)*2)));
       else if(k==="sand"||k==="savana"||k==="beach")ci=hash2(gx,gy)>0.5?6:8;
@@ -61460,6 +61466,399 @@ window.__patch126TestRun=function(){
   try{ closeSheet(); }catch(e){}
   var pass=parts.every(function(x){ return x.pass; });
   return {pass:pass,parts:parts};
+};
+</script>
+<script>
+/* ============================================================
+   PATCH 127 — PERBAIKI TOKO MEBEL & SEMAK DI TEMBOK
+   (bukti tangkapan layar pemilik 5 Des 09:51, ver 125)
+
+   BUG 1 — TOKO MEBEL RUSAK DARI DALAM. Akar terbukti di kode:
+   atMebel105 menguji S.inHome (rumah pemain!) — bukan interior
+   Toko Mebel (S.inScene==="mebel") — dan atPasar105 tidak
+   mengenal interior kios/toko sama sekali. Karena interior
+   adalah peta terpisah, koordinat dunia pemain di dalam toko
+   (≈petak 7,8) jauh dari bangunan aslinya, jadi gerbang
+   GATE105 menolak pemain yang SEDANG BERDIRI DI DALAM TOKO.
+   Panelnya lalu nyangkut di cangkang "Memuat…" PATCH 124:
+   render tertunda memanggil openSheet lama, gerbang menolak
+   di tengah, dan tidak ada yang mengganti cangkangnya.
+   Perbaikan: (a) peta interior→gerbang seragam untuk SEMUA
+   fitur bergerbang (Toko Pakaian, Pasar Pemain, Toko Mebel,
+   Bank, Toko Rp) — di dalam interior = hadir di bangunannya;
+   (b) gerbang diperiksa SEBELUM cangkang "Memuat…" digambar,
+   dan pengawas panel mengganti cangkang yang menggantung
+   dengan pesan jujur + tombol Coba Lagi (tidak pernah diam);
+   (c) Ruang Pamer Furnitur diisi perabot pajangan layak.
+
+   BUG 2 — SEMAK TUMBUH DI TEMBOK. Lapisan sebaran dekorasi
+   (semak beri, semak bunga, rumpun, props atlas, dekor atlas)
+   hanya menguji tileKind — padahal tileKind di-cache per
+   chunk, jadi petak bangunan yang lahir/pindah sesudah chunk
+   terbentuk (Bank PATCH 107, pemindahan PATCH 118) tetap
+   terbaca "grass" dan semak digambar di tapaknya; rumah &
+   gedung kavling memang tidak pernah ada di tileKind.
+   Perbaikan: satu penjaga tapak bersama decorForbidden127
+   yang memakai daftar tapak yang SAMA dengan pengecualian
+   batu tambang PATCH 60 (oreForbidden60, kini diperluas ke
+   elemen gedung kavling) — semua lapisan sebaran dilarang
+   menempati petak tapak bangunan apa pun; pembersihan saat
+   muat (pola oreClean60): cache petak basi dibuang & daftar
+   dekor cozy disaring. Dekorasi di tanah biasa tidak berubah.
+   ============================================================ */
+PATCH_VER=127;
+PATCH_SUBTITLE="Toko Mebel Beres & Semak Keluar dari Tembok";
+PATCH_NOTES_LATEST127=[
+ "🛋️ <b>Toko Mebel beres!</b> Berdiri di dalam Toko Mebel sekarang diakui sebagai \"di toko\" — katalognya terbuka normal (tidak nyangkut di Memuat lagi) dan Ruang Pamernya kini penuh perabot pajangan. Berlaku sama untuk Toko Pakaian, Pasar, Bank & Toko Rupiah: di dalam bangunannya = boleh buka panelnya.",
+ "🌿 <b>Semak tidak lagi tumbuh di tembok!</b> Rumput, semak & bunga dekorasi kini dilarang menempati petak bangunan mana pun — dinding Bank dan alas gedung lain bersih, yang terlanjur nyangkut dibersihkan saat game dimuat."
+];
+PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST127; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST127);
+try{ SYS_GUIDE.push({icon:"🛋️",title:"Toko Mebel & Semak di Tembok Diperbaiki (PATCH 127)",where:"Interior Toko Mebel (Desa Awal) & semua bangunan bergerbang lokasi.",how:"Berada di dalam interior sebuah bangunan kini selalu dianggap hadir di bangunan itu: panel Toko Mebel, Toko Pakaian, Pasar (termasuk dari meja kasir Toko Pakaian & dalam Kios Pasar), Bank dan Toko Rupiah terbuka dari dalam bangunannya masing-masing, dan katalog Toko Mebel tidak lagi menggantung di \"Memuat…\" — bila panel gagal termuat, muncul pesan jujur dengan tombol Coba Lagi. Ruang Pamer Furnitur kini terisi perabot pajangan (rak buku, lemari, meja teh, kasur contoh, akuarium, lukisan, dan lain-lain) yang bisa dihadapi untuk melihat nama & harganya. Semak/rumput/bunga dekorasi juga tidak lagi tumbuh di petak tapak bangunan mana pun.",req:"Masuklah ke bangunannya seperti biasa — tidak ada syarat baru.",goto:"mebel"}); }catch(e){}
+try{ var bv127=document.getElementById("bootVer122"); if(bv127&&typeof labelVersi122==="function")bv127.textContent=labelVersi122(); }catch(e){}
+
+var P127={gateWrapped:0,sheetWrapped:false,cleaned:0,showroom:0,watchdog:0,sheetSeq:0};
+window.__p127=P127;
+
+/* ---------- (1a) interior = hadir di bangunannya, untuk SEMUA gerbang ---------- */
+var SCENE_GATE127={shop:["toko","pasar"],kios:["pasar"],mebel:["mebel"],bank:["bank"],tokorp:["toko_rupiah"]};
+function inSceneGate127(kind){
+  try{
+    if(typeof S==="undefined"||!S||!S.inScene)return false;
+    var list=SCENE_GATE127[S.inScene];
+    return !!(list&&list.indexOf(kind)>=0);
+  }catch(e){ return false; }
+}
+try{
+  if(typeof GATE105!=="undefined"){
+    ["toko","pasar","mebel","bank","toko_rupiah"].forEach(function(kind){
+      var g=GATE105[kind]; if(!g||typeof g.fn!=="function")return;
+      var origFn=g.fn;
+      GATE105[kind]={fn:(function(k,of){ return function(){ return inSceneGate127(k)||of(); }; })(kind,origFn),hint:g.hint};
+      P127.gateWrapped++;
+    });
+  }
+}catch(e){}
+
+/* ---------- (1b) gerbang sebelum cangkang "Memuat…" + pengawas panel ---------- */
+function sheet127ShellOnly(){
+  try{
+    var B=document.getElementById("sheetBody"), sh=document.getElementById("sheet");
+    if(!B||!sh||!sh.classList.contains("open"))return false;
+    return B.children.length<=2&&(B.textContent||"").indexOf("Memuat")>=0;
+  }catch(e){ return false; }
+}
+function sheet127Fail(kind){
+  try{
+    var B=document.getElementById("sheetBody"); if(!B)return;
+    var title=(typeof SHEET124_TITLE!=="undefined"&&SHEET124_TITLE[kind])||"Panel";
+    B.innerHTML="<h2>"+title+"</h2><p class='mut'>Panel ini gagal termuat barusan — bukan salahmu. Tekan tombol di bawah untuk mencoba lagi; bila masih gagal, keluar-masuk bangunannya sekali.</p><button class=\"btn jade\" data-retry127=\""+kind+"\">🔄 Coba Lagi</button>";
+    P127.watchdog++;
+  }catch(e){}
+}
+try{
+  var _os127=openSheet;
+  openSheet=function(kind){
+    try{
+      var g=(typeof GATE105!=="undefined")?GATE105[kind]:null;
+      if(g&&typeof started!=="undefined"&&started&&typeof S!=="undefined"&&S&&S.name&&!g.fn()){
+        gate105Hint(g.hint); return undefined; /* ditolak SEBELUM cangkang Memuat digambar */
+      }
+    }catch(e){}
+    var r=_os127.apply(null,arguments);
+    try{
+      if(typeof SHEET124_HEAVY!=="undefined"&&SHEET124_HEAVY[kind]){
+        var seq127=++P127.sheetSeq;
+        setTimeout(function(){
+          try{
+            if(seq127!==P127.sheetSeq||curSheet!==kind||!sheet127ShellOnly())return;
+            if(typeof sheet124Flush==="function")sheet124Flush(); /* paksa render tertunda selesai */
+            setTimeout(function(){
+              try{ if(seq127===P127.sheetSeq&&curSheet===kind&&sheet127ShellOnly())sheet127Fail(kind); }catch(e){}
+            },350);
+          }catch(e){}
+        },1400);
+      }
+    }catch(e){}
+    return r;
+  };
+  P127.sheetWrapped=true;
+}catch(e){}
+try{
+  document.addEventListener("click",function(e){
+    var t=e.target&&e.target.closest?e.target.closest("[data-retry127]"):null;
+    if(!t)return;
+    e.preventDefault();
+    openSheet(t.getAttribute("data-retry127"));
+  },true);
+}catch(e){}
+
+/* ---------- (1c) Ruang Pamer Furnitur terisi perabot pajangan ---------- */
+var SHOW127=[
+ {id:"akuarium",x:5,y:1,w:1,h:1},{id:"rakPil",x:8,y:1,w:1,h:1},
+ {id:"lukisanGunung",x:3,y:0,w:2,h:1},{id:"lukisanKoi",x:9,y:0,w:2,h:1},
+ {id:"lemariBuku",x:1,y:3,w:1,h:2},{id:"lemariSimpan",x:12,y:3,w:1,h:2},
+ {id:"layarLipat",x:4,y:4,w:2,h:1},{id:"lentera",x:1,y:6,w:1,h:1},
+ {id:"mejaTeh",x:2,y:6,w:2,h:1},{id:"kursi",x:6,y:6,w:1,h:1},
+ {id:"kasur",x:10,y:6,w:2,h:2},{id:"guci",x:12,y:6,w:1,h:1}
+];
+try{
+  var defM127=(typeof SCENE_DEFS!=="undefined")?SCENE_DEFS.mebel:null;
+  if(defM127&&typeof FURN!=="undefined"){
+    SHOW127.forEach(function(sh){
+      var d=FURN[sh.id]; if(!d)return;
+      var name=d.name+" Pajangan";
+      if(defM127.stations.some(function(st){ return st.name===name; }))return;
+      defM127.stations.push({x0:sh.x,y0:sh.y,x1:sh.x+sh.w-1,y1:sh.y+sh.h-1,icon:d.icon,name:name,
+        label:d.icon+" "+d.name,hint:d.name+" pajangan — "+d.price+" 🪙 di katalog Toko Mebel",
+        fn:(function(dd){ return function(){ toast(dd.icon+" "+dd.name+" — "+dd.price+" 🪙. "+dd.desc+" Beli lewat Etalase/Katalog di ruangan ini.",4400); }; })(d)});
+      for(var sx=sh.x;sx<sh.x+sh.w;sx++)for(var sy=sh.y;sy<sh.y+sh.h;sy++)defM127.solids.push([sx,sy]);
+      P127.showroom++;
+    });
+  }
+}catch(e){}
+try{
+  var _dsi127=drawSceneInterior;
+  drawSceneInterior=function(){
+    _dsi127.apply(null,arguments);
+    try{
+      if(typeof SCENE==="undefined"||!SCENE||SCENE.kind!=="mebel")return;
+      var camX=lastCam.x, camY=lastCam.y, t=(typeof nowMs==="function")?nowMs():Date.now();
+      /* karpet pamer di tengah ruangan */
+      px(5*TS-camX+4,5*TS-camY+4,4*TS-8,2*TS-8,"#a03a30");
+      px(5*TS-camX+9,5*TS-camY+9,4*TS-18,2*TS-18,"#8c2f26");
+      px(5*TS-camX+9,5*TS-camY+9,4*TS-18,2.4,"rgba(233,185,73,.75)");
+      px(5*TS-camX+9,7*TS-camY-11.4,4*TS-18,2.4,"rgba(233,185,73,.75)");
+      SHOW127.forEach(function(sh){
+        try{ drawFurnPiece(sh.id,sh.x*TS-camX,sh.y*TS-camY,sh.w*TS,sh.h*TS,0,t); }catch(e){}
+      });
+      ctx.fillStyle="#ffeec2"; ctx.font="900 11px Trebuchet MS"; ctx.textAlign="center";
+      ctx.fillText("🛋️ RUANG PAMER FURNITUR",7*TS-camX+20,1*TS-camY-6);
+    }catch(e){}
+  };
+}catch(e){}
+
+/* ---------- (2a) satu penjaga tapak bersama (daftar PATCH 60, diperluas) ---------- */
+try{
+  var _oreF127=oreForbidden60;
+  oreForbidden60=function(x,y){
+    if(_oreF127(x,y))return true;
+    try{
+      if(typeof BUILD_SET!=="undefined"&&BUILD_SET[x+","+y])return true;
+      var ps=allPlots();
+      for(var i=0;i<ps.length;i++){ var p=ps[i];
+        if(p&&x>=p.x&&x<p.x+p.w&&y>=p.y&&y<p.y+p.h&&typeof elHit90==="function"&&elHit90(p,x,y,null))return true;
+      }
+    }catch(e){}
+    return false;
+  };
+  if(window.__ore60)window.__ore60.forbidden=oreForbidden60;
+}catch(e){}
+var DECOR127={foot:null,footSig:""};
+function decorFoot127(){
+  var sig=(typeof BUILDINGS!=="undefined"?BUILDINGS.length:0)+":"+(typeof BUILD_SET!=="undefined"?Object.keys(BUILD_SET).length:0);
+  if(DECOR127.foot&&DECOR127.footSig===sig)return DECOR127.foot;
+  var set={};
+  try{ BUILDINGS.forEach(function(b){ if(!b)return; for(var x=b.x;x<b.x+b.w;x++)for(var y=b.y;y<b.y+b.h;y++)set[x+","+y]=1; }); }catch(e){}
+  try{ for(var k in BUILD_SET)set[k]=1; }catch(e){}
+  DECOR127.foot=set; DECOR127.footSig=sig;
+  return set;
+}
+function decorForbidden127(x,y){
+  try{
+    if(decorFoot127()[x+","+y])return true;
+    if(typeof kb81Forbidden==="function"&&kb81Forbidden(x,y))return true;
+    var ps=(typeof allPlots==="function")?allPlots():[];
+    for(var i=0;i<ps.length;i++){ var p=ps[i];
+      if(p&&x>=p.x&&x<p.x+p.w&&y>=p.y&&y<p.y+p.h)return oreForbidden60(x,y);
+    }
+  }catch(e){}
+  return false;
+}
+window.__decor127={forbidden:decorForbidden127,foot:decorFoot127,clean:null};
+/* pohon juga tidak tumbuh di tapak bangunan (pola orePresent PATCH 60) */
+try{
+  var _treeP127=treePresent;
+  treePresent=function(x,y){ if(decorForbidden127(x,y))return false; return _treeP127(x,y); };
+}catch(e){}
+
+/* ---------- (2b) pembersihan saat muat (pola oreClean60) ---------- */
+function decorClean127(full){
+  var n=0;
+  try{ if(full&&typeof kindCache!=="undefined"&&kindCache&&kindCache.clear)kindCache.clear(); }catch(e){}
+  try{
+    if(typeof DECOR96!=="undefined"&&DECOR96&&Array.isArray(DECOR96.list)&&DECOR96.list.length){
+      var before=DECOR96.list.length;
+      DECOR96.list=DECOR96.list.filter(function(d){
+        if(!d)return false;
+        if(decorForbidden127(d.x,d.y))return false;
+        if(d.t==="tent"&&(decorForbidden127(d.x+1,d.y)||decorForbidden127(d.x,d.y+1)||decorForbidden127(d.x+1,d.y+1)))return false;
+        return true;
+      });
+      n+=before-DECOR96.list.length;
+      if(n>0)DECOR96.built=false; /* bangun ulang bersih pada gambar berikut */
+    }
+  }catch(e){}
+  P127.cleaned+=n;
+  return n;
+}
+window.__decor127.clean=decorClean127;
+try{ decorClean127(true); }catch(e){}
+try{ /* kavling tiba async sesudah muat — saring ulang sebentar di awal sesi */
+  var _decorRuns127=0;
+  var _decorIv127=setInterval(function(){
+    _decorRuns127++;
+    try{ decorClean127(false); }catch(e){}
+    if(_decorRuns127>=20)clearInterval(_decorIv127);
+  },3000);
+}catch(e){}
+
+window.__p127Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST127.length,
+  gate:P127.gateWrapped>=5&&typeof inSceneGate127==="function",
+  sheet:P127.sheetWrapped===true&&typeof sheet127Fail==="function",
+  showroom:P127.showroom>=10&&!!(typeof SCENE_DEFS!=="undefined"&&SCENE_DEFS.mebel&&SCENE_DEFS.mebel.stations.length>=14),
+  decor:typeof decorForbidden127==="function"&&typeof decorClean127==="function"&&String(oreForbidden60).indexOf("elHit90")>=0,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 127 — uji offline: gerbang lolos dari dalam interior SEMUA
+   toko bergerbang & panel mebel selesai memuat (bukan cangkang
+   Memuat); dari jauh tetap tertutup tanpa cangkang menggantung;
+   ruang pamer terisi; sebaran dekorasi 10.000 titik uji nol yang
+   mendarat di tapak bangunan; pembersihan muat menghapus yang
+   nyangkut tanpa menyentuh dekorasi sah; regresi 56–126 utuh. */
+window.__patch127TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch127Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevStarted, prevSheet, prevPlot, prevPlotId, prevDecorList, prevDecorBuilt;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevSheet=curSheet; prevPlot=myPlot; prevPlotId=myPlotId; }catch(e){}
+  try{ prevDecorList=DECOR96.list; prevDecorBuilt=DECOR96.built; }catch(e){}
+  function tutup127(){ try{ closeSheet(); }catch(e){} curSheet=""; var sh=$("sheet"); if(sh)sh.classList.remove("open"); }
+  function finish127(){
+    try{ tutup127(); S=prevS; fbOk=prevFbOk; started=prevStarted; curSheet=prevSheet; myPlot=prevPlot; myPlotId=prevPlotId; }catch(e){}
+    try{ DECOR96.list=prevDecorList; DECOR96.built=prevDecorBuilt; }catch(e){}
+    window.__patch127Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 127 (Toko Mebel & Semak): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    ck("versi-127",PATCH_VER===127);
+    ck("catatan-maks-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST127&&PATCH_NOTES_LATEST127.length>=1&&PATCH_NOTES_LATEST127.length<=2);
+    ck("label-versi-2-patch-127",typeof labelVersi122==="function"&&labelVersi122()==="Versi 2 · Patch 127");
+
+    try{ fbOk=false; }catch(e){}
+    S=defaultState(); S.name="Petani Uji127"; S.faction="Shu"; S.coins=5000; S.bag={}; S._loaded=true;
+    started=true;
+
+    /* (A) gerbang lolos dari DALAM interior semua toko bergerbang */
+    var pairs127=[["mebel","mebel"],["shop","toko"],["shop","pasar"],["kios","pasar"],["bank","bank"],["tokorp","toko_rupiah"]];
+    pairs127.forEach(function(pr){
+      S.inScene=pr[0]; S.inHome=false; S.x=7*TS+20; S.y=8*TS+20;
+      ck("gerbang-dalam-"+pr[0]+"-"+pr[1],!!GATE105[pr[1]]&&GATE105[pr[1]].fn()===true);
+    });
+
+    /* (B) panel mebel selesai memuat dari dalam interior */
+    S.inScene="mebel"; S.inHome=false; S.x=7*TS+20; S.y=8*TS+20;
+    tutup127(); openSheet("mebel");
+    if(typeof sheet124Flush==="function")sheet124Flush();
+    var B127=$("sheetBody");
+    ck("panel-mebel-terbuka-dari-dalam",curSheet==="mebel"&&$("sheet").classList.contains("open"));
+    ck("panel-mebel-katalog-lengkap",!!B127&&B127.querySelectorAll("[data-fbuy]").length>=15&&B127.innerHTML.indexOf("Toko Mebel")>=0);
+    ck("panel-mebel-tanpa-memuat-menggantung",!sheet127ShellOnly());
+    tutup127();
+
+    /* (C) panel lain dari dalam interiornya */
+    [["shop","toko"],["kios","pasar"],["bank","bank"],["tokorp","toko_rupiah"]].forEach(function(pr){
+      S.inScene=pr[0]; S.x=7*TS+20; S.y=8*TS+20;
+      tutup127();
+      var threw=false;
+      try{ openSheet(pr[1]); if(typeof sheet124Flush==="function")sheet124Flush(); }catch(e){ threw=true; }
+      ck("panel-dalam-"+pr[0]+"-"+pr[1],!threw&&curSheet===pr[1]&&!sheet127ShellOnly());
+      tutup127();
+    });
+
+    /* (D) dari jauh tetap tertutup — petunjuk ramah, TANPA cangkang Memuat */
+    S.inScene=null; S.inHome=false; S.x=3000*TS+20; S.y=3000*TS+20;
+    var hints127=LOC105.hints.length;
+    tutup127(); openSheet("mebel");
+    ck("panel-mebel-dari-jauh-tertutup",curSheet!=="mebel"&&LOC105.hints.length>hints127);
+    ck("tanpa-cangkang-memuat-dari-jauh",!sheet127ShellOnly()&&!$("sheet").classList.contains("open"));
+    tutup127();
+
+    /* (E) ruang pamer terisi perabot pajangan yang layak */
+    var def127=SCENE_DEFS.mebel;
+    ck("ruang-pamer-terisi",def127.stations.length>=14&&def127.npcs.some(function(n){ return n.name==="Pak Ukir"; }));
+    ck("pajangan-ada-nama-harga",def127.stations.filter(function(st){ return /Pajangan$/.test(st.name)&&/🪙/.test(st.hint); }).length>=10);
+
+    /* (F) sebaran dekorasi: 10.000 titik uji + SELURUH tapak bangunan */
+    var foot127=decorFoot127(), footKeys=Object.keys(foot127), badFoot=0;
+    footKeys.forEach(function(k){ var pr=k.split(","); if(!decorForbidden127(+pr[0],+pr[1]))badFoot++; });
+    ck("seluruh-tapak-bangunan-terlarang-dekor",footKeys.length>100&&badFoot===0);
+    var seed127=123456789, badRand=0, hits127=0;
+    function rnd127(){ seed127=(Math.imul(seed127,1103515245)+12345)&0x7fffffff; return seed127/0x7fffffff; }
+    for(var i127=0;i127<10000;i127++){
+      var rx=Math.floor(rnd127()*TW), ry=Math.floor(rnd127()*TH);
+      if(foot127[rx+","+ry]){ hits127++; if(!decorForbidden127(rx,ry))badRand++; }
+    }
+    ck("sebaran-10000-titik-nol-di-tapak",badRand===0);
+    /* tanah biasa tidak berubah: petak rumput jauh dari bangunan tetap boleh */
+    var grassOk=0, grassTot=0;
+    for(var gy127=2000;gy127<4200&&grassTot<200;gy127+=53)for(var gx127=2000;gx127<4200&&grassTot<200;gx127+=53){
+      if(tileKind(gx127,gy127)!=="grass")continue;
+      grassTot++; if(!decorForbidden127(gx127,gy127))grassOk++;
+    }
+    ck("dekorasi-tanah-biasa-tidak-berubah",grassTot>=100&&grassOk>=grassTot*0.95);
+
+    /* (G) rumah pemain & gedung kavling ikut terlarang (daftar tapak yang sama) */
+    var OX127=900, OY127=200;
+    myPlot={ownerId:PID,ownerName:"Petani Uji127",x:OX127,y:OY127,w:14,h:14,stage:3,
+      pos90:{biz_opera:[5,11]},off90:{},biz126:{opera:2},updatedAt:nowMs()};
+    myPlotId="uji127plot";
+    S.biz126={opera:{level:2,stored:0,lastTick:0}}; /* jalur pemilik: elBuilt90 membaca save */
+    try{ plotsNear[myPlotId]=myPlot; }catch(e){}
+    var hr127=plotHouseRect(myPlot);
+    ck("tapak-rumah-kavling-terlarang",decorForbidden127(hr127.x+1,hr127.y+1)===true&&oreForbidden60(hr127.x+1,hr127.y+1)===true);
+    ck("gedung-bisnis-kavling-terlarang",decorForbidden127(OX127+5,OY127+11)===true&&oreForbidden60(OX127+5,OY127+11)===true);
+    ck("petak-kavling-kosong-tetap-boleh",decorForbidden127(OX127+1,OY127+1)===false);
+    try{ delete plotsNear[myPlotId]; }catch(e){}
+    myPlot=prevPlot; myPlotId=prevPlotId;
+
+    /* (H) pembersihan muat: yang nyangkut hilang, yang sah utuh, cache basi dibuang */
+    var bank127=null;
+    BUILDINGS.forEach(function(b){ if(b.kind==="bank"&&!bank127)bank127=b; });
+    ck("bank-ada-untuk-uji-bersih",!!bank127);
+    var grassTile127=null;
+    for(var gy2=2000;gy2<4200&&!grassTile127;gy2+=37)for(var gx2=2000;gx2<4200&&!grassTile127;gx2+=37){
+      if(tileKind(gx2,gy2)==="grass"&&!decorForbidden127(gx2,gy2))grassTile127={x:gx2,y:gy2};
+    }
+    if(bank127&&grassTile127){
+      DECOR96.list=[{t:"bed",x:bank127.x,y:bank127.y},{t:"bed",x:grassTile127.x,y:grassTile127.y}];
+      DECOR96.built=true;
+      var removed127=decorClean127(true);
+      ck("pembersihan-menghapus-yang-nyangkut",removed127>=1&&!DECOR96.list.some(function(d){ return d.x===bank127.x&&d.y===bank127.y; }));
+      ck("pembersihan-tidak-menyentuh-yang-sah",DECOR96.list.some(function(d){ return d.x===grassTile127.x&&d.y===grassTile127.y; }));
+      ck("cache-petak-bank-jadi-building",tileKind(bank127.x,bank127.y)==="building");
+    }
+
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    ck("regresi-126-bisnis",!!window.__p126Proof&&window.__p126Proof.ver===126&&window.__p126Proof.catalog===true);
+    ck("regresi-125-acara",!!window.__p125Proof&&window.__p125Proof.ver===125&&window.__p125Proof.banner===true);
+    ck("regresi-124-lag",!!window.__p124Proof&&window.__p124Proof.ver===124&&window.__p124Proof.frame===true);
+    ck("bukti-127-rampung",!!window.__p127Proof&&window.__p127Proof.ver===127&&window.__p127Proof.gate===true&&window.__p127Proof.sheet===true&&window.__p127Proof.showroom===true&&window.__p127Proof.decor===true);
+    return finish127();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false;
+    try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
+    return finish127();
+  }
 };
 </script>
 </body>
