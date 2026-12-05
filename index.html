@@ -7367,6 +7367,7 @@ function isSolidHome(x,y){
   if(x<0||y<0||x>=HOME.w||y>=HOME.h)return true;
   if(x===HOME.doorX&&y===HOME.h-1)return false; /* pintu keluar */
   if(x===0||y===0||x===HOME.w-1||y===HOME.h-1)return true; /* dinding */
+  if(HOME.denah&&HOME.denah.walls&&HOME.denah.walls[x+","+y]&&!(HOME.denah.doors&&HOME.denah.doors[x+","+y]))return true; /* PATCH 135: dinding dalam padat, pintu dalam bisa dilewati */
   var f=furnAtTile(x,y);
   if(f&&FURN[f.i].solid)return true;
   return false;
@@ -7386,8 +7387,10 @@ function homePlaceValidAt(id,x,y,r,ignore){
   if(d.wall){ if(y!==0||x<1||x+w>HOME.w-1)return false; }
   else {
     if(x<1||y<1||x+w>HOME.w-1||y+h>HOME.h-1)return false;
-    for(yy=y;yy<y+h;yy++)for(xx=x;xx<x+w;xx++)
+    for(yy=y;yy<y+h;yy++)for(xx=x;xx<x+w;xx++){
       if(xx===HOME.doorX&&(yy===HOME.h-1||yy===HOME.h-2))return false; /* pintu & titik muncul tetap bebas */
+      if(HOME.denah&&HOME.denah.walls&&HOME.denah.walls[xx+","+yy])return false; /* PATCH 135: mebel tidak menimpa dinding dalam */
+    }
   }
   for(var i=0;i<HOME.furn.length;i++){ var o=HOME.furn[i]; if(o===ignore)continue; var of=furnFoot(o);
     if(x<o.x+of.w&&x+w>o.x&&y<o.y+of.h&&y+h>o.y)return false; }
@@ -7828,6 +7831,7 @@ function drawHomeInterior(){
       else { px(sx+3,sy+3,TS-6,TS-6,"#7d5130"); px(sx+3,sy+3,TS-6,2,"rgba(255,255,255,.14)"); }
       continue;
     }
+    if(typeof denah135DrawFloor==="function"&&denah135DrawFloor(gx,gy,sx,sy))continue; /* PATCH 135: lantai denah per petak */
     var hh=hash2(gx*3+1,gy*5+2);
     px(sx,sy,TS,TS,hh>0.5?"#c99a63":"#c2925c");
     px(sx,sy+9,TS,1.6,"rgba(120,80,40,.35)"); px(sx,sy+19,TS,1.6,"rgba(120,80,40,.28)"); px(sx,sy+29,TS,1.6,"rgba(120,80,40,.35)");
@@ -7847,6 +7851,7 @@ function drawHomeInterior(){
   /* entitas terurut-y: furnitur & pemain */
   var ents=[];
   HOME.furn.forEach(function(f){ var d=FURN[f.i]; if(d.floor||d.wall)return; var ft=furnFoot(f); ents.push({y:(f.y+ft.h)*TS,k:"f",f:f}); });
+  if(HOME.denah&&HOME.denah.walls)for(var wk135 in HOME.denah.walls){ var wp135=wk135.split(","); ents.push({y:(+wp135[1]+1)*TS,k:"w135",x:+wp135[0],yy:+wp135[1]}); } /* PATCH 135: dinding dalam terurut-y bersama mebel & pemain */
   ents.push({y:S.y+6,k:"me"});
   ents.sort(function(a,b){ return a.y-b.y; });
   ents.forEach(function(e){
@@ -7855,6 +7860,7 @@ function drawHomeInterior(){
       drawNameTag(S.x-camX,S.y-40-camY,S.name,HOME.visit?("tamu di rumah "+HOME.ownerName):"di rumah sendiri",myBubble,t-myBubbleTs);
       return;
     }
+    if(e.k==="w135"){ if(typeof denah135DrawWall==="function")denah135DrawWall(e.x,e.yy,camX,camY,t); return; } /* PATCH 135 */
     var f=e.f, ft=furnFoot(f);
     drawFurnPiece(f.i,f.x*TS-camX,f.y*TS-camY,ft.w*TS,ft.h*TS,f.r,t);
   });
@@ -67340,6 +67346,703 @@ window.__patch134TestRun=function(){
     parts.push("error:"+(e&&e.message)); ok=false;
     try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
     return finish134();
+  }
+};
+</script>
+<script>
+"use strict";
+/* ================= PATCH 135 — DENAH RUMAH BEBAS =================
+   Disetujui pemilik 5 Des 11:24 WIB (terinspirasi Minecraft dari
+   daftar inspirasi resminya). Pemain merancang denah interior
+   rumahnya sendiri petak demi petak di dalam tapak rumah yang
+   sudah dimiliki (ukuran mengikuti tahap rumah — rumah lebih
+   besar, denah lebih luas):
+   (1) MODE DENAH menyatu dengan mode 🔨 Tata yang sudah ada di
+       dalam rumah sendiri: pasang/lepas DINDING DALAM (kayu,
+       bambu, bata), ganti LANTAI per petak (papan jati, bambu,
+       batu, tikar anyam), dan pasang PINTU DALAM di dinding
+       buatan sendiri. Bahan dari tas memakai ekonomi yang sudah
+       ada (kayu, batu, serat, dan Pagar Bambu sebagai bahan
+       bambu — dibuat di Crafting seperti biasa); melepas/
+       mengganti mengembalikan bahan lama tepat sejumlahnya.
+   (2) Batas aman: denah hanya di petak interior; dinding luar &
+       pintu masuk utama tidak bisa diubah/dihapus; petak titik
+       muncul & tangga lantai 2 dijaga bebas; dinding tidak bisa
+       menimpa mebel terpasang (mebel tetap sah & diatur seperti
+       biasa, dan mebel baru tidak bisa dipasang menimpa dinding
+       dalam); kolisi mengikuti denah (dinding padat, pintu
+       dalam bisa dilewati). Pemasangan yang memutus jalur pemain
+       ke pintu utama (dan ke tangga bila ada lantai 2) DITOLAK
+       dengan pesan jujur — pemain tidak bisa mengurung dirinya.
+   (3) Denah tersimpan di save (S.home.denah135, per lantai) dan
+       dicerminkan ke record kavling (plots/{id}.denah135) seperti
+       furnitur, jadi rumah pemain lain yang dikunjungi
+       menampilkan denah kustomnya (tetap hanya-lihat). Rumah lama
+       bermigrasi ke denah bawaan tahapnya (tanpa dinding dalam,
+       lantai papan bawaan) — tidak ada yang hilang. Melepas
+       kavling mengembalikan semua bahan denah ke tas. */
+PATCH_VER=135;
+PATCH_SUBTITLE="Denah Rumah Bebas — gambar ruanganmu sendiri petak demi petak";
+var PATCH_NOTES_LATEST135=[
+ "📐 <b>Denah Rumah Bebas tiba!</b> Di dalam rumahmu, buka mode 🔨 <b>Tata</b> lalu pilih alat <b>Denah Rumah</b>: pasang <b>dinding dalam</b> (kayu, bambu, bata), ganti <b>lantai per petak</b> (papan jati, bambu, batu, tikar anyam), dan beri <b>pintu dalam</b> di dinding buatanmu — gambar kamar tidur, dapur, ruang tamu, semaumu petak demi petak. Bahannya dari tasmu (kayu, batu, serat, pagar bambu) dan <b>melepasnya mengembalikan bahan</b>, jadi bebas coba-coba.",
+ "🏠 Dinding luar & pintu utama tetap aman tak bisa diubah, dan pemasangan yang <b>memutus jalanmu ke pintu</b> akan ditolak — kamu tak akan pernah terkunci di rumah sendiri. Denahmu tersimpan permanen, ikut terlihat teman yang berkunjung, dan rumah yang lebih besar memberi ruang denah yang lebih luas. Rumah lama mulai dari denah bawaan — furniturmu tidak berubah sepetak pun."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST135; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST135); }catch(e){}
+try{ SYS_GUIDE.push({icon:"📐",title:"Denah Rumah Bebas (PATCH 135)",where:"Di dalam rumahmu sendiri (tahap 2+) → tombol 🔨 Tata di kiri layar → seksi 📐 Denah Rumah Bebas.",how:"Pilih alat lalu hadapkan badan ke petak tujuan dan tekan tombol aksi (bayangan petak hijau = bisa, merah = terlarang; alat tetap aktif untuk memasang beruntun). DINDING DALAM: Kayu (2× Kayu), Bambu (1× Pagar Bambu dari Crafting), Bata (3× Batu + 1× Kayu) — padat menghalangi jalan, membagi ruangan sesukamu. PINTU DALAM: pasang di dinding buatanmu (1× Kayu), bisa dilewati; tekan lagi dengan alat pintu untuk mencopotnya. LANTAI per petak: Papan Jati (1× Kayu), Bambu (1× Pagar Bambu), Batu (2× Batu), Tikar Anyam (2× Serat). ALAT BONGKAR melepas dinding/pintu/lantai dan MENGEMBALIKAN bahannya ke tas; mengganti bahan di petak yang sama juga mengembalikan bahan lama. Denah hanya di dalam tapak rumahmu (makin tinggi tahap rumah, makin luas), dinding luar & pintu utama tidak bisa diubah, petak tangga lantai 2 dijaga bebas, dan pemasangan yang memutus jalurmu ke pintu utama ditolak dengan alasan yang jelas. Denah tersimpan per lantai, terlihat pengunjung rumahmu, dan bahan denah kembali ke tas bila kavling dilepas.",req:"Rumah tahap 2+ (interior bisa dimasuki) & bahan di tas. Tanpa biaya koin.",goto:"kavling"}); }catch(e){}
+try{ var bv135=document.getElementById("bootVer122"); if(bv135&&typeof labelVersi122==="function")bv135.textContent=labelVersi122(); }catch(e){}
+
+/* ---------- katalog denah & bahan (ekonomi yang sudah ada) ---------- */
+var DENAH135_WALLS={
+  kayu:{name:"Dinding Kayu",icon:"🪵",cost:{kayu:2}},
+  bambu:{name:"Dinding Bambu",icon:"🎋",cost:{pagarBambu:1}},
+  bata:{name:"Dinding Bata",icon:"🧱",cost:{batu:3,kayu:1}}
+};
+var DENAH135_FLOORS={
+  kayu:{name:"Lantai Papan Jati",icon:"🟫",cost:{kayu:1}},
+  bambu:{name:"Lantai Bambu",icon:"🎋",cost:{pagarBambu:1}},
+  batu:{name:"Lantai Batu",icon:"🪨",cost:{batu:2}},
+  tikar:{name:"Lantai Tikar Anyam",icon:"🧺",cost:{serat:2}}
+};
+var DENAH135_DOOR={name:"Pintu Dalam",icon:"🚪",cost:{kayu:1}};
+
+/* ---------- state denah di S.home.denah135 (per lantai) ---------- */
+function denah135FloorNorm(o){
+  var r={walls:{},doors:{},floors:{}};
+  if(!o||typeof o!=="object")return r;
+  function scan(src,valid,dst){
+    if(!src||typeof src!=="object")return;
+    for(var k in src){ var m=/^(\d+),(\d+)$/.exec(k); if(!m)continue;
+      var x=+m[1],y=+m[2]; if(x<1||y<1||x>17||y>12)continue;
+      if(valid(src[k]))dst[k]=src[k]; }
+  }
+  scan(o.walls,function(v){ return !!DENAH135_WALLS[v]; },r.walls);
+  scan(o.floors,function(v){ return !!DENAH135_FLOORS[v]; },r.floors);
+  scan(o.doors,function(v){ return !!v; },r.doors);
+  for(var dk in r.doors)if(!r.walls[dk])delete r.doors[dk]; /* pintu hanya di dinding buatan */
+  return r;
+}
+function denah135Norm(o){
+  return {v:1,f1:denah135FloorNorm(o&&o.f1),f2:denah135FloorNorm(o&&o.f2)};
+}
+function denah135Count(d){
+  if(!d)return 0; var n=0;
+  ["f1","f2"].forEach(function(fl){ var f=d[fl]; if(!f)return;
+    n+=Object.keys(f.walls||{}).length+Object.keys(f.floors||{}).length; });
+  return n;
+}
+function denah135ValidShape(o){
+  return !!(o&&typeof o==="object"&&o.f1&&o.f2&&o.f1.walls&&o.f1.doors&&o.f1.floors&&o.f2.walls&&o.f2.doors&&o.f2.floors);
+}
+function denah135Ensure(){
+  if(typeof S==="undefined"||!S)return null;
+  if(!S.home)S.home={furn:[],owned:{},storage:{}};
+  if(!denah135ValidShape(S.home.denah135)){
+    /* migrasi rumah lama: denah bawaan tahapnya (kosong = tampilan lama persis) */
+    S.home.denah135=denah135Norm(S.home.denah135);
+    if(typeof HOME!=="undefined"&&HOME&&!HOME.visit){
+      HOME.denah135=S.home.denah135;
+      HOME.denah=(HOME.floor===2)?S.home.denah135.f2:S.home.denah135.f1;
+    }
+  }
+  return S.home.denah135;
+}
+function denah135Active(){
+  return (typeof HOME!=="undefined"&&HOME&&HOME.denah)?HOME.denah:null;
+}
+try{
+  var _ensureHome135=ensureHome;
+  ensureHome=function(){ var r=_ensureHome135.apply(null,arguments); try{ denah135Ensure(); }catch(e){} return r; };
+}catch(e){}
+
+/* ---------- bahan: bayar & kembalikan tepat sejumlah ---------- */
+function denah135CostText(cost){
+  var parts=[];
+  for(var k in cost)parts.push(itemName(k)+" ×"+cost[k]+" (punya "+((S&&S.bag&&S.bag[k])||0)+")");
+  return parts.join(" · ");
+}
+function denah135Afford(cost,refund){
+  for(var k in cost)if(((S&&S.bag&&S.bag[k])||0)+((refund&&refund[k])||0)<cost[k])return false;
+  return true;
+}
+function denah135Pay(cost){ for(var k in cost)consumeIng(k,cost[k]); }
+function denah135Refund(cost){ if(!cost)return; for(var k in cost)addBag(k,cost[k]); }
+
+/* ---------- jalur ke pintu utama selalu terjaga ---------- */
+function denah135SolidAt(d,x,y,extraWallKey,removeDoorKey){
+  if(x<0||y<0||x>=HOME.w||y>=HOME.h)return true;
+  if(x===HOME.doorX&&y===HOME.h-1)return false; /* pintu utama */
+  if(x===0||y===0||x===HOME.w-1||y===HOME.h-1)return true; /* dinding luar */
+  var k=x+","+y;
+  var isWall=!!((d&&d.walls[k])||k===extraWallKey);
+  var isDoor=!!(d&&d.doors[k]&&k!==removeDoorKey);
+  if(isWall&&!isDoor)return true;
+  var f=(typeof furnAtTile==="function")?furnAtTile(x,y):null;
+  if(f&&FURN[f.i]&&FURN[f.i].solid)return true;
+  return false;
+}
+function denah135Reachable(d,extraWallKey,removeDoorKey){
+  var px=Math.floor(S.x/TS), py=Math.floor((S.y+6)/TS);
+  var seen={}, q=[[px,py]]; seen[px+","+py]=1;
+  while(q.length){
+    var c=q.shift();
+    var dirs=[[1,0],[-1,0],[0,1],[0,-1]];
+    for(var i=0;i<4;i++){
+      var nx=c[0]+dirs[i][0], ny=c[1]+dirs[i][1], nk=nx+","+ny;
+      if(seen[nk])continue;
+      if(denah135SolidAt(d,nx,ny,extraWallKey,removeDoorKey))continue;
+      seen[nk]=1; q.push([nx,ny]);
+    }
+  }
+  if(!seen[HOME.doorX+","+(HOME.h-1)])return false;
+  if(HOME.f2ok&&!seen["1,1"])return false; /* tangga lantai 2 tetap terjangkau */
+  return true;
+}
+function denah135PathOk(d,extraWallKey,removeDoorKey){
+  /* bila jalur sudah terputus oleh mebel lama, denah tidak disalahkan —
+     pemain tetap bisa membongkar/memasang pintu untuk memperbaikinya */
+  if(!denah135Reachable(d,null,null))return true;
+  return denah135Reachable(d,extraWallKey,removeDoorKey);
+}
+
+/* ---------- periksa satu petak untuk satu alat (murni, tanpa efek) ---------- */
+function denah135Check(tool,x,y){
+  function no(why){ return {ok:false,why:why,label:"🚫 Tak Bisa"}; }
+  if(typeof HOME==="undefined"||!HOME)return no("📐 Denah hanya bisa diatur di dalam rumahmu.");
+  if(HOME.visit)return no("🏠 Ini rumah "+HOME.ownerName+" — denahnya hanya bisa dilihat, tidak bisa diubah.");
+  if(!tool)return no("📐 Pilih alat denah dulu dari panel 🔨 Tata.");
+  var d=denah135Active(); if(!d)return no("📐 Denah rumahmu belum siap.");
+  if(x<0||y<0||x>=HOME.w||y>=HOME.h)return no("📐 Petak itu di luar tapak rumahmu — denah hanya di dalam rumah yang sudah kamu miliki.");
+  if(x===0||y===0||x===HOME.w-1||y===HOME.h-1)
+    return no((x===HOME.doorX&&y===HOME.h-1)
+      ?"🚪 Itu pintu masuk utama rumahmu — tidak bisa diubah atau dihapus."
+      :"🧱 Itu dinding luar rumahmu — tidak bisa diubah atau dihapus. Denah bebas hanya untuk dinding dalam.");
+  var k=x+","+y;
+  var wall=d.walls[k]||null, door=!!d.doors[k], floor=d.floors[k]||null;
+  var px=Math.floor(S.x/TS), py=Math.floor((S.y+6)/TS);
+
+  if(tool.kind==="wall"){
+    var wd=DENAH135_WALLS[tool.type]; if(!wd)return no("📐 Jenis dinding tidak dikenal.");
+    if(x===HOME.doorX&&y===HOME.h-2)return no("🚪 Petak di depan pintu utama harus tetap bebas — itu titik masuk rumahmu.");
+    if(HOME.f2ok&&x===1&&y===1)return no("🪜 Petak tangga lantai 2 harus tetap bebas.");
+    if(x===px&&y===py)return no("📐 Kamu sedang berdiri di petak itu — minggir dulu, baru pasang dindingnya.");
+    var f=(typeof furnAtTile==="function")?furnAtTile(x,y):null;
+    if(f&&FURN[f.i]&&!FURN[f.i].floor&&!FURN[f.i].wall)
+      return no("🛋️ Petak itu terisi "+FURN[f.i].name+" — angkat mebelnya dulu lewat mode Tata, baru pasang dinding di sini.");
+    if(wall===tool.type)return no("🧱 Di petak itu sudah ada "+wd.name+".");
+    var refund=wall?DENAH135_WALLS[wall].cost:null;
+    if(!denah135Afford(wd.cost,refund))
+      return no("🎒 Bahan kurang untuk "+wd.name+" — perlu "+denah135CostText(wd.cost)+".");
+    if(!door&&!denah135PathOk(d,k,null))
+      return no("🚪 Dinding di situ akan memutus jalurmu ke pintu utama — kamu bisa terkunci di rumah sendiri. Sisakan celah atau beri pintu dalam dulu.");
+    return {ok:true,mode:wall?"wall-replace":"wall-new",label:(wall?"🔁 Ganti ":"🧱 Pasang ")+wd.name,
+      hint:wd.icon+" "+wd.name+" di petak ini · bahan "+denah135CostText(wd.cost)+(wall?" · bahan dinding lama kembali ke tas":"")};
+  }
+  if(tool.kind==="door"){
+    if(!wall)return no("🚪 Pintu dalam hanya bisa dipasang di dinding buatanmu sendiri — pasang dinding dulu di petak itu.");
+    if(door){
+      if(!denah135PathOk(d,null,k))
+        return no("🚪 Mencopot pintu ini akan memutus jalurmu ke pintu utama — buat jalur lain dulu.");
+      return {ok:true,mode:"door-remove",label:"🚪 Copot Pintu Dalam",
+        hint:"Pintu dicopot, dindingnya tetap berdiri · 1× Kayu kembali ke tas"};
+    }
+    if(!denah135Afford(DENAH135_DOOR.cost,null))
+      return no("🎒 Bahan kurang untuk Pintu Dalam — perlu "+denah135CostText(DENAH135_DOOR.cost)+".");
+    return {ok:true,mode:"door-add",label:"🚪 Pasang Pintu Dalam",
+      hint:"Pintu di "+DENAH135_WALLS[wall].name+" ini · bahan "+denah135CostText(DENAH135_DOOR.cost)+" · bisa dilewati"};
+  }
+  if(tool.kind==="floor"){
+    var fd=DENAH135_FLOORS[tool.type]; if(!fd)return no("📐 Jenis lantai tidak dikenal.");
+    if(wall)return no("🧱 Petak itu ada dinding dalamnya — bongkar dindingnya dulu bila ingin mengganti lantainya.");
+    if(floor===tool.type)return no("🟫 Lantai petak itu sudah "+fd.name+".");
+    var refundF=floor?DENAH135_FLOORS[floor].cost:null;
+    if(!denah135Afford(fd.cost,refundF))
+      return no("🎒 Bahan kurang untuk "+fd.name+" — perlu "+denah135CostText(fd.cost)+".");
+    return {ok:true,mode:floor?"floor-replace":"floor-new",label:(floor?"🔁 Ganti ":"🟫 Pasang ")+fd.name,
+      hint:fd.icon+" "+fd.name+" di petak ini · bahan "+denah135CostText(fd.cost)+(floor?" · bahan lantai lama kembali ke tas":"")};
+  }
+  if(tool.kind==="bongkar"){
+    if(wall)return {ok:true,mode:"bongkar-wall",label:"⛏️ Bongkar "+DENAH135_WALLS[wall].name,
+      hint:"Dinding"+(door?" & pintunya":"")+" dibongkar · semua bahannya kembali ke tas"};
+    if(floor)return {ok:true,mode:"bongkar-floor",label:"⛏️ Bongkar "+DENAH135_FLOORS[floor].name,
+      hint:"Lantai kembali ke papan bawaan · bahannya kembali ke tas"};
+    return no("⛏️ Tidak ada denah buatan di petak itu — lantainya masih papan bawaan rumah.");
+  }
+  return no("📐 Alat denah tidak dikenal.");
+}
+
+/* ---------- terapkan alat ke satu petak ---------- */
+function denah135Apply(tool,x,y){
+  var c=denah135Check(tool,x,y);
+  if(!c.ok){ try{ sfx("error"); toast(c.why,3600); }catch(e){} return false; }
+  var d=denah135Active(), k=x+","+y, msg="";
+  if(c.mode==="wall-new"||c.mode==="wall-replace"){
+    var oldWall=d.walls[k];
+    if(oldWall)denah135Refund(DENAH135_WALLS[oldWall].cost);
+    denah135Pay(DENAH135_WALLS[tool.type].cost);
+    d.walls[k]=tool.type;
+    msg=DENAH135_WALLS[tool.type].icon+" "+DENAH135_WALLS[tool.type].name+(oldWall?" menggantikan dinding lama (bahannya kembali ke tas).":" terpasang.");
+  }else if(c.mode==="door-add"){
+    denah135Pay(DENAH135_DOOR.cost); d.doors[k]=1;
+    msg="🚪 Pintu Dalam terpasang — silakan lewat.";
+  }else if(c.mode==="door-remove"){
+    delete d.doors[k]; denah135Refund(DENAH135_DOOR.cost);
+    msg="🚪 Pintu Dalam dicopot — 1× Kayu kembali ke tas, dindingnya tetap berdiri.";
+  }else if(c.mode==="floor-new"||c.mode==="floor-replace"){
+    var oldFloor=d.floors[k];
+    if(oldFloor)denah135Refund(DENAH135_FLOORS[oldFloor].cost);
+    denah135Pay(DENAH135_FLOORS[tool.type].cost);
+    d.floors[k]=tool.type;
+    msg=DENAH135_FLOORS[tool.type].icon+" "+DENAH135_FLOORS[tool.type].name+(oldFloor?" menggantikan lantai lama (bahannya kembali ke tas).":" terpasang.");
+  }else if(c.mode==="bongkar-wall"){
+    denah135Refund(DENAH135_WALLS[d.walls[k]].cost);
+    if(d.doors[k])denah135Refund(DENAH135_DOOR.cost);
+    delete d.walls[k]; delete d.doors[k];
+    msg="⛏️ Dinding dibongkar — bahannya kembali ke tas.";
+  }else if(c.mode==="bongkar-floor"){
+    denah135Refund(DENAH135_FLOORS[d.floors[k]].cost);
+    delete d.floors[k];
+    msg="⛏️ Lantai dibongkar — kembali ke papan bawaan, bahannya kembali ke tas.";
+  }
+  try{
+    sfx(c.mode.indexOf("bongkar")===0||c.mode==="door-remove"?"pop":"forge");
+    burst(x*TS+20,y*TS+16,8,"#e9b949",0.03);
+    toast(msg,2800);
+  }catch(e){}
+  try{ homeSyncPlot(); }catch(e){}
+  try{ queueSave(); refreshAction(); }catch(e){}
+  return true;
+}
+
+/* ---------- pilih alat dari panel Tata ---------- */
+function denah135SelectTool(kind,type){
+  if(typeof HOME==="undefined"||!HOME||HOME.visit)return false;
+  if(HOME.place&&typeof cancelPlace==="function")cancelPlace();
+  HOME.tata=true;
+  HOME.denahTool={kind:kind,type:type||null};
+  try{ $("sheet").classList.remove("open"); sfx("click"); }catch(e){}
+  var name=kind==="wall"?DENAH135_WALLS[type].name
+    :kind==="floor"?DENAH135_FLOORS[type].name
+    :kind==="door"?"Pintu Dalam":"Alat Bongkar Denah";
+  try{ toast("📐 Alat aktif: "+name+" — hadapkan badan ke petak tujuan (hijau = bisa, merah = terlarang), lalu tekan tombol aksi. Alat tetap aktif untuk memasang beruntun; ganti alat lewat panel 🔨 Tata.",4200); }catch(e){}
+  try{ refreshAction(); }catch(e){}
+  return true;
+}
+function denah135PanelHtml(){
+  var d=denah135Active()||{walls:{},doors:{},floors:{}};
+  var nw=Object.keys(d.walls).length, nd=Object.keys(d.doors).length, nf=Object.keys(d.floors).length;
+  var tool=(typeof HOME!=="undefined"&&HOME)?HOME.denahTool:null;
+  function row(kind,type,icon,name,desc,cost){
+    var active=tool&&tool.kind===kind&&(tool.type||null)===(type||null);
+    return '<div class="row"><div class="grow"><div class="t">'+icon+" "+name+(active?' <b>· ● alat aktif</b>':"")+'</div><div class="d">'+desc+(cost?"<br>Bahan: "+denah135CostText(cost):"")+'</div></div><button class="btn '+(active?"":"jade")+'" data-denah135="'+kind+(type?":"+type:"")+'">'+(active?"Dipakai":"Pakai")+"</button></div>";
+  }
+  var h="<h3>📐 Denah Rumah Bebas — gambar ruanganmu sendiri</h3>";
+  h+='<p class="mut">Lantai ini: <b>'+nw+" dinding dalam · "+nd+" pintu dalam · "+nf+' lantai khusus</b>. Pilih alat, hadapkan badan ke petak tujuan, tekan tombol aksi. Dinding luar & pintu utama tidak bisa diubah; pemasangan yang memutus jalanmu ke pintu akan ditolak. Melepas & mengganti mengembalikan bahan ke tas.</p>';
+  for(var wk in DENAH135_WALLS)h+=row("wall",wk,DENAH135_WALLS[wk].icon,DENAH135_WALLS[wk].name,"Dinding pembatas ruangan — padat menghalangi jalan.",DENAH135_WALLS[wk].cost);
+  h+=row("door",null,"🚪","Pintu Dalam","Pasang di dinding buatanmu agar bisa dilewati; pakai lagi di pintu yang sama untuk mencopotnya.",DENAH135_DOOR.cost);
+  for(var fk in DENAH135_FLOORS)h+=row("floor",fk,DENAH135_FLOORS[fk].icon,DENAH135_FLOORS[fk].name,"Ganti lantai satu petak ini saja.",DENAH135_FLOORS[fk].cost);
+  h+=row("bongkar",null,"⛏️","Bongkar Denah","Lepas dinding, pintu, atau lantai buatanmu — bahannya kembali ke tas.",null);
+  if(tool)h+='<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button class="btn red" data-denah135="off">✖ Selesai Denah (kembali ke tata mebel)</button></div>';
+  h+='<p class="mut">Bahan bambu memakai <b>Pagar Bambu</b> dari tab 🛠️ Crafting. Rumah tahap lebih tinggi = interior lebih luas = denah lebih bebas. Denah tersimpan per lantai dan terlihat teman yang berkunjung.</p>';
+  return h;
+}
+try{
+  var _hs135=homeSheet;
+  homeSheet=function(kind){
+    var r=_hs135.apply(null,arguments);
+    try{
+      if(kind==="tata"&&typeof HOME!=="undefined"&&HOME&&!HOME.visit){
+        var B=$("sheetBody");
+        if(B&&B.innerHTML.indexOf("denah135Panel")<0){
+          var div=document.createElement("div"); div.id="denah135Panel";
+          div.innerHTML=denah135PanelHtml(); B.appendChild(div);
+        }
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+try{
+  $("sheetBody").addEventListener("click",function(e){
+    var b=e.target&&e.target.closest?e.target.closest("[data-denah135]"):null;
+    if(!b)return;
+    e.preventDefault();
+    var v=b.getAttribute("data-denah135");
+    if(v==="off"){
+      if(typeof HOME!=="undefined"&&HOME)HOME.denahTool=null;
+      try{ sfx("click"); openSheet("tata"); }catch(e2){}
+      return;
+    }
+    var p=v.split(":");
+    denah135SelectTool(p[0],p[1]||null);
+  });
+}catch(e){}
+
+/* ---------- aksi konteks saat alat denah aktif ---------- */
+try{
+  var _cah135=currentActionHome;
+  currentActionHome=function(){
+    var a=_cah135.apply(null,arguments);
+    try{
+      if(typeof HOME!=="undefined"&&HOME&&!HOME.visit&&HOME.tata&&HOME.denahTool&&!HOME.place){
+        if(a&&a.id==="hexit")return a; /* pintu utama tetap bisa dipakai keluar */
+        var f=facedHomeTile();
+        var c=denah135Check(HOME.denahTool,f.x,f.y);
+        return {id:"denah135",label:c.ok?c.label:"🚫 Tak Bisa",
+          hint:c.ok?c.hint:c.why,
+          fn:function(){ denah135Apply(HOME.denahTool,f.x,f.y); }};
+      }
+    }catch(e){}
+    return a;
+  };
+}catch(e){}
+try{
+  var _sp135=startPlace;
+  startPlace=function(){ try{ if(typeof HOME!=="undefined"&&HOME)HOME.denahTool=null; }catch(e){} return _sp135.apply(null,arguments); };
+  var _smf135=startMoveFurn;
+  startMoveFurn=function(){ try{ if(typeof HOME!=="undefined"&&HOME)HOME.denahTool=null; }catch(e){} return _smf135.apply(null,arguments); };
+}catch(e){}
+setInterval(function(){
+  try{ if(typeof HOME!=="undefined"&&HOME&&HOME.denahTool&&(!HOME.tata||HOME.visit))HOME.denahTool=null; }catch(e){}
+},450);
+
+/* ---------- masuk rumah, ganti lantai, cermin ke kavling ---------- */
+try{
+  var _sh135=startHome;
+  startHome=function(plot,visit,furnArr){
+    var r=_sh135.apply(null,arguments);
+    try{
+      if(typeof HOME!=="undefined"&&HOME){
+        HOME.denahTool=null;
+        if(visit){
+          HOME.denah135=denah135Norm(plot&&plot.denah135);
+        }else{
+          var own=denah135Ensure();
+          /* adopsi denah dari node kavling (pindah perangkat), pola furnitur */
+          if(own&&denah135Count(own)===0&&plot&&plot.denah135&&denah135Count(denah135Norm(plot.denah135))>0){
+            S.home.denah135=denah135Norm(plot.denah135); own=S.home.denah135;
+          }
+          HOME.denah135=own;
+        }
+        HOME.denah=(HOME.floor===2&&HOME.denah135)?HOME.denah135.f2:(HOME.denah135?HOME.denah135.f1:null);
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+try{
+  var _f2s135=floor2Switch97;
+  floor2Switch97=function(up){
+    var r=_f2s135.apply(null,arguments);
+    try{ if(r&&typeof HOME!=="undefined"&&HOME&&HOME.denah135)
+      HOME.denah=(HOME.floor===2)?HOME.denah135.f2:HOME.denah135.f1; }catch(e){}
+    return r;
+  };
+}catch(e){}
+try{
+  var _hsp135=homeSyncPlot;
+  homeSyncPlot=function(){
+    var r=_hsp135.apply(null,arguments);
+    try{
+      var d=denah135Ensure();
+      if(d){
+        if(typeof myPlot!=="undefined"&&myPlot)myPlot.denah135=d;
+        if(typeof myPlotId!=="undefined"&&myPlotId&&typeof plotsNear!=="undefined"&&plotsNear[myPlotId])plotsNear[myPlotId].denah135=d;
+        if(typeof fbOk!=="undefined"&&fbOk&&typeof myPlotId!=="undefined"&&myPlotId)
+          db.ref("plots/"+myPlotId).update({denah135:d,updatedAt:nowMs()});
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+try{
+  var _rp135=releasePlot;
+  releasePlot=function(btn){
+    try{
+      if(typeof myPlot!=="undefined"&&myPlot&&btn&&btn.dataset&&btn.dataset.arm&&!(typeof S!=="undefined"&&S&&S.inHome)){
+        var d=(typeof S!=="undefined"&&S&&S.home)?S.home.denah135:null;
+        if(d){
+          ["f1","f2"].forEach(function(fl){
+            var f=d[fl]; if(!f)return;
+            for(var wk in (f.walls||{}))if(DENAH135_WALLS[f.walls[wk]])denah135Refund(DENAH135_WALLS[f.walls[wk]].cost);
+            for(var dk in (f.doors||{}))denah135Refund(DENAH135_DOOR.cost);
+            for(var fk in (f.floors||{}))if(DENAH135_FLOORS[f.floors[fk]])denah135Refund(DENAH135_FLOORS[f.floors[fk]].cost);
+          });
+          S.home.denah135=denah135Norm(null);
+        }
+      }
+    }catch(e){}
+    return _rp135.apply(null,arguments);
+  };
+}catch(e){}
+
+/* ---------- gambar lantai & dinding denah (dipanggil drawHomeInterior) ---------- */
+function denah135DrawFloor(x,y,sx,sy){
+  var d=denah135Active(); if(!d||!d.floors)return false;
+  var tp=d.floors[x+","+y]; if(!tp)return false;
+  var hh=(typeof hash2==="function")?hash2(x*3+7,y*5+11):0.5;
+  if(tp==="kayu"){ /* papan jati gelap */
+    px(sx,sy,TS,TS,hh>0.5?"#8a5a2b":"#7d5130");
+    px(sx,sy+9,TS,1.6,"rgba(60,36,14,.45)"); px(sx,sy+19,TS,1.6,"rgba(60,36,14,.4)"); px(sx,sy+29,TS,1.6,"rgba(60,36,14,.45)");
+    px(sx+((x*7+y*13)%3)*13,sy,1.6,9,"rgba(60,36,14,.4)"); px(sx+((x*5+y*11)%3)*13+6,sy+20,1.6,9,"rgba(60,36,14,.4)");
+    px(sx+6+hh*24,sy+13,3,1.6,"rgba(46,26,8,.5)");
+  }else if(tp==="bambu"){ /* bilah bambu tegak */
+    px(sx,sy,TS,TS,"#c9b458");
+    for(var i=0;i<5;i++){ px(sx+2+i*8,sy,6,TS,i%2?"#b7a24a":"#d8c56a"); px(sx+2+i*8,sy+((x+i*3+y)%3)*13+4,6,2,"rgba(120,100,30,.55)"); }
+    px(sx,sy,TS,1.6,"rgba(120,100,30,.4)");
+  }else if(tp==="batu"){ /* lempeng batu */
+    px(sx,sy,TS,TS,hh>0.5?"#9a958a":"#8f8a80");
+    px(sx,sy+19,TS,2,"rgba(70,66,58,.55)"); px(sx+19,sy,2,20,"rgba(70,66,58,.5)"); px(sx+9,sy+20,2,20,"rgba(70,66,58,.5)"); px(sx+29,sy+20,2,20,"rgba(70,66,58,.5)");
+    px(sx+4+hh*20,sy+5,3,2,"rgba(255,255,255,.28)"); px(sx+24-hh*12,sy+27,3,2,"rgba(60,56,48,.4)");
+  }else if(tp==="tikar"){ /* tikar anyam */
+    px(sx,sy,TS,TS,"#d9c08a");
+    for(var r2=0;r2<4;r2++)for(var c2=0;c2<4;c2++)
+      if((r2+c2)%2===0)px(sx+c2*10,sy+r2*10,10,10,"#c8ab6d");
+    px(sx+1,sy+1,TS-2,2,"#8a6d3b"); px(sx+1,sy+TS-3,TS-2,2,"#8a6d3b");
+    px(sx+1,sy+1,2,TS-2,"#8a6d3b"); px(sx+TS-3,sy+1,2,TS-2,"#8a6d3b");
+  }
+  return true;
+}
+function denah135DrawWall(x,y,camX,camY,t){
+  var d=denah135Active(); if(!d||!d.walls)return;
+  var k=x+","+y, tp=d.walls[k]; if(!tp)return;
+  var sx=x*TS-camX, sy=y*TS-camY, door=!!(d.doors&&d.doors[k]);
+  px(sx+1,sy+TS-5,TS-2,5,"rgba(40,24,8,.35)"); /* bayangan kaki dinding */
+  var base=tp==="kayu"?"#7a4b26":tp==="bambu"?"#a8a04c":"#a8543c";
+  var lite=tp==="kayu"?"#96662f":tp==="bambu"?"#c2ba62":"#bc6a4e";
+  var dark=tp==="kayu"?"#5d3a1e":tp==="bambu"?"#7d7738":"#7e3b28";
+  px(sx,sy-7,TS,TS+5,base);
+  px(sx,sy-7,TS,5,lite); px(sx,sy-7,TS,1.6,"rgba(255,255,255,.22)");
+  if(tp==="kayu"){
+    for(var i=1;i<4;i++)px(sx+i*10,sy-2,1.6,TS-2,"rgba(60,36,14,.5)");
+    px(sx,sy+8,TS,3,dark); px(sx,sy+26,TS,3,dark);
+  }else if(tp==="bambu"){
+    for(var j=0;j<5;j++){ px(sx+2+j*8,sy-4,5,TS+1,j%2?"#b7ae56":"#c9c06a");
+      px(sx+2+j*8,sy+9,5,2,"rgba(110,104,40,.7)"); px(sx+2+j*8,sy+24,5,2,"rgba(110,104,40,.7)"); }
+    px(sx,sy+16,TS,2.4,"#6e4423");
+  }else{ /* bata */
+    for(var r3=0;r3<4;r3++){ var yy=sy-1+r3*10;
+      px(sx,yy+8,TS,1.8,"rgba(240,220,200,.55)");
+      var off=(r3%2)?10:0;
+      for(var b3=0;b3<3;b3++)px(sx+((off+b3*14)%TS),yy,1.8,8,"rgba(240,220,200,.5)"); }
+  }
+  px(sx,sy+TS-4,TS,3,dark);
+  if(door){ /* lubang pintu + daun pintu terbuka ke samping */
+    px(sx+9,sy-2,TS-18,TS,"#2a1a0c");
+    px(sx+9,sy-2,TS-18,3,"#e9b949");
+    px(sx+7,sy-2,3,TS,"#54331a"); px(sx+TS-10,sy-2,3,TS,"#54331a");
+    px(sx+11,sy+2,7,TS-6,"#8a5a2b"); px(sx+11,sy+2,7,3,"#a8743c");
+    px(sx+16,sy+17,2.4,2.4,"#e9b949");
+    px(sx+12,sy+TS-8,TS-24,4,"#a33327"); /* keset kecil di ambang */
+  }
+}
+try{
+  var _dhi135=drawHomeInterior;
+  drawHomeInterior=function(){
+    var r=_dhi135.apply(null,arguments);
+    try{
+      if(typeof HOME!=="undefined"&&HOME&&!HOME.visit&&HOME.tata&&HOME.denahTool&&typeof lastCam!=="undefined"){
+        var gt=homeGhostTile();
+        var c=denah135Check(HOME.denahTool,gt.x,gt.y);
+        var sx=gt.x*TS-lastCam.x, sy=gt.y*TS-lastCam.y;
+        ctx.save();
+        ctx.strokeStyle=c.ok?"rgba(90,220,120,.95)":"rgba(255,80,60,.95)";
+        ctx.lineWidth=2.6;
+        ctx.strokeRect(sx+1.5,sy+1.5,TS-3,TS-3);
+        ctx.font="800 10.5px Trebuchet MS"; ctx.textAlign="center";
+        var lbl=c.ok?c.label:"🚫 Tak bisa di petak ini";
+        var lw=ctx.measureText(lbl).width+10;
+        ctx.fillStyle="rgba(20,12,4,.72)";
+        ctx.fillRect(sx+TS/2-lw/2,sy-19,lw,14);
+        ctx.fillStyle="#ffeec2"; ctx.fillText(lbl,sx+TS/2,sy-8.5);
+        ctx.restore();
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+
+window.__p135Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST135.length,
+  walls:Object.keys(DENAH135_WALLS).length===3,
+  floors:Object.keys(DENAH135_FLOORS).length===4,
+  state:typeof denah135Ensure==="function"&&typeof denah135Check==="function"&&typeof denah135Apply==="function"&&typeof denah135PathOk==="function",
+  draw:String(drawHomeInterior).indexOf("denah135Check")>=0,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 135 — uji offline (gerbang ganda PATCH 52, fbOk mati):
+   migrasi rumah lama utuh (denah bawaan kosong, furnitur/lemari
+   tidak berubah); pasang/bongkar/ganti dinding & lantai memakai
+   dan mengembalikan bahan tepat; pintu dalam hanya di dinding
+   buatan, bisa dilewati, copot mengembalikan bahan; penolakan di
+   luar tapak, dinding luar, pintu utama, titik muncul, tangga &
+   petak mebel; jalur ke pintu utama selalu terjaga (dinding yang
+   memutus ditolak, pintu membuka jalur, copot pintu penutup jalur
+   ditolak); kolisi mengikuti denah; mebel tidak bisa menimpa
+   dinding; denah ikut save & termuat kembali sama; cermin kavling
+   & kunjungan menampilkan denah kustom (hanya-lihat); panel &
+   gambar nol error; regresi 56–134 utuh. */
+window.__patch135TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch135Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevStarted, prevSheet, prevPlot, prevPlotId, prevHome;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevSheet=curSheet; prevPlot=myPlot; prevPlotId=myPlotId; prevHome=HOME; }catch(e){}
+  function finish135(){
+    try{ S=prevS; fbOk=prevFbOk; started=prevStarted; curSheet=prevSheet; myPlot=prevPlot; myPlotId=prevPlotId; HOME=prevHome;
+         try{ delete plotsNear["uji135plot"]; }catch(e2){}
+         closeSheet(); }catch(e){}
+    window.__patch135Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 135 (Denah Rumah Bebas): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    ck("versi-135",PATCH_VER===135);
+    ck("catatan-maks-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST135&&PATCH_NOTES_LATEST135.length>=1&&PATCH_NOTES_LATEST135.length<=2);
+    ck("katalog-dinding-lantai",Object.keys(DENAH135_WALLS).length===3&&Object.keys(DENAH135_FLOORS).length===4&&!!DENAH135_DOOR);
+
+    try{ fbOk=false; }catch(e){}
+    started=true;
+    var OX=900, OY=200;
+    S=defaultState(); S.name="Petani Uji135"; S.faction="Shu"; S.coins=100000; S.energy=100; S.level=6; S._loaded=true;
+    S.inHome=true; S.inDun=false; S.sleeping=false;
+    S.bag={kayu:300,batu:100,pagarBambu:10,serat:20};
+    myPlot={ownerId:PID,ownerName:"Petani Uji135",x:OX,y:OY,w:14,h:14,stage:4,updatedAt:nowMs()};
+    myPlotId="uji135plot";
+    try{ plotsNear[myPlotId]=myPlot; }catch(e){}
+
+    /* (A) migrasi rumah lama: denah bawaan kosong, isi lama utuh */
+    S.home={furn:[{i:"kasur",x:2,y:2,r:0}],owned:{kursi:1},storage:{kayu:3}};
+    ensureHome();
+    ck("migrasi-denah-bawaan-kosong",!!S.home.denah135&&denah135Count(S.home.denah135)===0);
+    ck("migrasi-isi-lama-utuh",S.home.furn.length===1&&S.home.furn[0].i==="kasur"&&S.home.owned.kursi===1&&S.home.storage.kayu===3);
+
+    /* interior tahap 4: 13x10, pintu utama x=6, tangga (1,1) */
+    HOME={w:13,h:10,stage:4,ownerId:PID,ownerName:S.name,visit:false,furn:S.home.furn,tata:true,place:null,selFurn:null,doorX:6,floor:1,f2ok:true,f2furn:[]};
+    HOME.denah135=S.home.denah135; HOME.denah=S.home.denah135.f1;
+    S.x=6*TS+20; S.y=8*TS+6; S.dir="up";
+    var d=HOME.denah;
+    var W=function(t){ return {kind:"wall",type:t}; };
+    var FL=function(t){ return {kind:"floor",type:t}; };
+    var DOOR={kind:"door",type:null}, BONG={kind:"bongkar",type:null};
+
+    /* (B) dinding kayu: pasang memotong bahan tepat, kolisi padat, bongkar mengembalikan */
+    var kayuA=S.bag.kayu;
+    ck("pasang-dinding-kayu",denah135Apply(W("kayu"),4,4)===true&&d.walls["4,4"]==="kayu");
+    ck("dinding-kayu-bahan-tepat",S.bag.kayu===kayuA-2);
+    ck("kolisi-dinding-padat",isSolidHome(4,4)===true&&isSolidHome(5,4)===false);
+    ck("bongkar-dinding-kembali-bahan",denah135Apply(BONG,4,4)===true&&!d.walls["4,4"]&&S.bag.kayu===kayuA&&isSolidHome(4,4)===false);
+
+    /* (C) dinding bambu -> ganti bata: bahan lama kembali, bahan baru terpotong */
+    var bambuA=S.bag.pagarBambu, batuA=S.bag.batu; kayuA=S.bag.kayu;
+    ck("pasang-dinding-bambu",denah135Apply(W("bambu"),4,4)===true&&S.bag.pagarBambu===bambuA-1);
+    ck("ganti-dinding-bata",denah135Apply(W("bata"),4,4)===true&&d.walls["4,4"]==="bata");
+    ck("ganti-dinding-bahan-tepat",S.bag.pagarBambu===bambuA&&S.bag.batu===batuA-3&&S.bag.kayu===kayuA-1);
+
+    /* (D) pintu dalam: hanya di dinding buatan, bisa dilewati, copot kembali bahan */
+    kayuA=S.bag.kayu;
+    ck("pintu-tanpa-dinding-ditolak",denah135Apply(DOOR,8,3)===false&&S.bag.kayu===kayuA&&!d.doors["8,3"]);
+    ck("pasang-pintu-dalam",denah135Apply(DOOR,4,4)===true&&!!d.doors["4,4"]&&S.bag.kayu===kayuA-1);
+    ck("kolisi-pintu-bisa-dilewati",isSolidHome(4,4)===false&&d.walls["4,4"]==="bata");
+    ck("copot-pintu-kembali-bahan",denah135Apply(DOOR,4,4)===true&&!d.doors["4,4"]&&S.bag.kayu===kayuA&&isSolidHome(4,4)===true);
+    ck("pasang-pintu-lagi",denah135Apply(DOOR,4,4)===true&&!!d.doors["4,4"]);
+
+    /* (E) lantai per petak: pasang, ganti, bongkar — bahan tepat */
+    batuA=S.bag.batu; var seratA=S.bag.serat;
+    ck("pasang-lantai-batu",denah135Apply(FL("batu"),5,5)===true&&d.floors["5,5"]==="batu"&&S.bag.batu===batuA-2);
+    ck("ganti-lantai-tikar",denah135Apply(FL("tikar"),5,5)===true&&d.floors["5,5"]==="tikar"&&S.bag.batu===batuA&&S.bag.serat===seratA-2);
+    ck("lantai-tidak-menghalangi",isSolidHome(5,5)===false);
+    ck("bongkar-lantai-kembali-bahan",denah135Apply(BONG,5,5)===true&&!d.floors["5,5"]&&S.bag.serat===seratA);
+    bambuA=S.bag.pagarBambu; kayuA=S.bag.kayu;
+    ck("lantai-bambu-dan-jati",denah135Apply(FL("bambu"),5,6)===true&&denah135Apply(FL("kayu"),5,7)===true
+      &&d.floors["5,6"]==="bambu"&&d.floors["5,7"]==="kayu"&&S.bag.pagarBambu===bambuA-1&&S.bag.kayu===kayuA-1);
+    ck("lantai-di-dinding-ditolak",denah135Apply(FL("batu"),4,4)===false&&!d.floors["4,4"]);
+
+    /* (F) penolakan batas aman: bahan & denah tidak berubah */
+    var bagSnap=JSON.stringify(S.bag), denahSnap=JSON.stringify(d);
+    ck("luar-tapak-ditolak",denah135Apply(W("kayu"),-1,4)===false&&denah135Apply(W("kayu"),13,4)===false&&denah135Apply(FL("batu"),4,10)===false);
+    ck("dinding-luar-ditolak",denah135Apply(W("kayu"),0,4)===false&&denah135Apply(BONG,0,4)===false&&denah135Apply(FL("batu"),12,4)===false);
+    ck("pintu-utama-ditolak",denah135Apply(W("kayu"),6,9)===false&&denah135Apply(BONG,6,9)===false);
+    ck("titik-muncul-ditolak",denah135Apply(W("kayu"),6,8)===false);
+    ck("tangga-ditolak",denah135Apply(W("kayu"),1,1)===false);
+    ck("petak-mebel-ditolak",denah135Apply(W("kayu"),2,2)===false&&denah135Apply(W("kayu"),3,3)===false);
+    ck("penolakan-tidak-mengubah-apa-pun",JSON.stringify(S.bag)===bagSnap&&JSON.stringify(d)===denahSnap);
+
+    /* (G) mebel tetap sah: tidak bisa menimpa dinding dalam, petak kosong tetap bisa */
+    ck("mebel-tidak-menimpa-dinding",homePlaceValidAt("kursi",4,4,0,null)===false);
+    ck("mebel-petak-kosong-tetap-bisa",homePlaceValidAt("kursi",8,3,0,null)===true);
+
+    /* (H) jalur pintu selalu terjaga */
+    for(var wx=1;wx<=11;wx++){ if(wx!==6)denah135Apply(W("kayu"),wx,5); }
+    ck("deret-dinding-terpasang",Object.keys(d.walls).length===11); /* 10 deret + 1 bata berpintu */
+    S.x=6*TS+20; S.y=4*TS+6; S.dir="down"; /* pemain di sisi utara deret */
+    var kayuB=S.bag.kayu;
+    ck("dinding-penutup-jalur-ditolak",denah135Apply(W("kayu"),6,5)===false&&!d.walls["6,5"]&&S.bag.kayu===kayuB);
+    ck("pintu-membuka-jalur",denah135Apply(DOOR,3,5)===true&&!!d.doors["3,5"]&&isSolidHome(3,5)===false);
+    ck("celah-terakhir-kini-boleh-ditutup",denah135Apply(W("kayu"),6,5)===true&&!!d.walls["6,5"]);
+    ck("copot-pintu-penutup-jalur-ditolak",denah135Apply(DOOR,3,5)===false&&!!d.doors["3,5"]);
+    ck("bongkar-dinding-membuka-lagi",denah135Apply(BONG,6,5)===true&&!d.walls["6,5"]);
+
+    /* (I) alat denah lewat aksi konteks mode Tata */
+    S.x=6*TS+20; S.y=8*TS+6; S.dir="up";
+    ck("pilih-alat-denah",denah135SelectTool("wall","kayu")===true&&HOME.tata===true&&HOME.denahTool.kind==="wall");
+    var act135=currentActionHome();
+    ck("aksi-konteks-denah",!!act135&&act135.id==="denah135"&&act135.label.indexOf("Dinding Kayu")>=0);
+    HOME.denahTool=null;
+
+    /* (J) denah ikut save & termuat kembali sama; cermin ke kavling */
+    homeSyncPlot();
+    ck("cermin-kavling-denah",myPlot.denah135===S.home.denah135&&plotsNear[myPlotId].denah135===S.home.denah135);
+    var snap135=JSON.parse(JSON.stringify(snapshot()));
+    ck("denah-ikut-save",!!snap135.home.denah135&&snap135.home.denah135.f1.walls["4,4"]==="bata"
+      &&!!snap135.home.denah135.f1.doors["4,4"]&&snap135.home.denah135.f1.floors["5,6"]==="bambu");
+    var muat135=denah135Norm(snap135.home.denah135);
+    ck("denah-termuat-kembali-sama",JSON.stringify(muat135)===JSON.stringify(denah135Norm(S.home.denah135)));
+
+    /* (K) kunjungan menampilkan denah kustom, hanya-lihat */
+    var plotLain={ownerId:"pemain-lain-135",ownerName:"Tetangga Uji",x:OX,y:OY,w:14,h:14,stage:4,furn:[],
+      denah135:JSON.parse(JSON.stringify(S.home.denah135))};
+    startHome(plotLain,true,[]);
+    ck("kunjungan-denah-tampil",HOME.visit===true&&!!HOME.denah&&HOME.denah.walls["4,4"]==="bata"&&!!HOME.denah.doors["4,4"]);
+    ck("kunjungan-kolisi-denah",isSolidHome(1,5)===true&&isSolidHome(3,5)===false&&isSolidHome(4,4)===false);
+    var bagC=JSON.stringify(S.bag);
+    ck("kunjungan-tidak-bisa-mengubah",denah135Apply(W("kayu"),8,3)===false&&JSON.stringify(S.bag)===bagC);
+    var drawErr=null;
+    try{ drawHomeInterior(); }catch(e){ drawErr=e; }
+    ck("gambar-kunjungan-nol-error",!drawErr);
+    exitHome(true);
+
+    /* (L) panel Tata memuat seksi denah & gambar rumah sendiri nol error */
+    HOME={w:13,h:10,stage:4,ownerId:PID,ownerName:S.name,visit:false,furn:S.home.furn,tata:true,place:null,selFurn:null,doorX:6,floor:1,f2ok:true,f2furn:[]};
+    HOME.denah135=S.home.denah135; HOME.denah=S.home.denah135.f1;
+    S.inHome=true; S.x=6*TS+20; S.y=8*TS+6; S.dir="up";
+    var panelOk=false;
+    try{ openSheet("tata"); var B=document.getElementById("sheetBody");
+      panelOk=!!(B&&B.innerHTML.indexOf("Denah Rumah Bebas")>=0&&B.innerHTML.indexOf("Dinding Bambu")>=0
+        &&B.innerHTML.indexOf("Pintu Dalam")>=0&&B.innerHTML.indexOf("Lantai Tikar Anyam")>=0&&B.innerHTML.indexOf("Bongkar Denah")>=0);
+    }catch(e){}
+    ck("panel-denah-tampil",panelOk);
+    drawErr=null;
+    try{ HOME.denahTool={kind:"wall",type:"bata"}; drawHomeInterior(); HOME.denahTool=null; }catch(e){ drawErr=e; }
+    ck("gambar-denah-nol-error",!drawErr);
+
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    ck("regresi-134-warung-kelontong",!!window.__p134Proof&&window.__p134Proof.ver===134&&window.__p134Proof.cats===true);
+    ck("regresi-119-mebel-fungsional",!!window.__p119Proof&&window.__p119Proof.ver===119&&window.__p119Proof.allFunctional===true);
+    ck("regresi-97-lantai2",!!window.__p97Proof&&window.__p97Proof.ver>=97&&typeof floor2Switch97==="function");
+    ck("bukti-135-rampung",!!window.__p135Proof&&window.__p135Proof.ver===135&&window.__p135Proof.walls===true&&window.__p135Proof.floors===true&&window.__p135Proof.state===true);
+    return finish135();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false;
+    try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
+    return finish135();
   }
 };
 </script>
