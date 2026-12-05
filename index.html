@@ -51925,6 +51925,694 @@ window.__patch99TestRun=function(){
 };
 </script>
 
+<script>
+/* ================= PATCH 100 — MODE LANDSCAPE NYAMAN =================
+   Saran pemain Pemburu Janda (diteruskan pemilik 5 Des 06:55 WIB, screenshot
+   main portrait di HP: "biar landscape-nya enak dong bg"): pemain yang
+   memutar HP ke landscape harus mendapat layar dunia yang luas & UI yang
+   tidak menutupi pandangan.
+   (1) TATA LETAK LANDSCAPE KHUSUS — murni CSS, aktif HANYA lewat media
+       query (orientation: landscape) + (max-height: 520px) khas HP miring:
+       (a) bilah menu bawah ramping (ikon & label mengecil, tinggi bilah
+           menyusut nyata → area dunia bertambah);
+       (b) kartu pemain kiri-atas ringkas (nama+level+energi sebaris,
+           jam/cuaca mengecil, baris tanggal disembunyikan — isinya sudah
+           ada di baris jam);
+       (c) tombol aksi kanan (aksi konteks/Meditasi, LONCAT, zoom kamera/
+           cari, tombol kultivasi & melayang) mengecil & menempel rapi ke
+           tepi kanan/atas tanpa menutupi tengah layar;
+       (d) joystick kiri mengecil proporsional & tetap di jangkauan jempol;
+       (e) panel/sheet di landscape: kartu lebih lebar (maks 880px),
+           tampil di tengah layar, dan panel daftar (Tas/Misi/Pasar/
+           Crafting) mengalir DUA KOLOM lewat kelas land2col100.
+       Media query TIDAK PERNAH cocok di portrait → tata letak portrait
+       tidak berubah sama sekali, dan tidak ada tombol yang hilang/diubah
+       fungsinya di mode mana pun (semua aturan hanya mengubah ukuran,
+       posisi & jarak — bukan display:none pada tombol; satu-satunya yang
+       disembunyikan adalah #dateLine yang isinya duplikat baris jam).
+   (2) PETUNJUK SEKALI TAMPIL per perangkat: pemain yang pertama kali main
+       PORTRAIT di HP melihat saran kecil "📱 Putar HP ke landscape buat
+       pandangan lebih luas" — hilang sendiri (9 dtk), bisa ditutup (✕),
+       hilang juga saat HP diputar; sesudah pernah tampil & hilang, bendera
+       localStorage k3ko_landhint100 membuatnya tak pernah muncul lagi.
+   (3) AMAN: patch ini TIDAK menyentuh kanvas sama sekali — tidak ada
+       resize(), tidak ada perubahan DPR/cap; ukuran kanvas hanya berubah
+       mengikuti rotasi asli perangkat lewat jalur resize sah PATCH 93.
+       Mode HP Ringan & Mode Lite (PATCH 88) tidak disentuh & tetap
+       dihormati (aturan landscape menang atas body.uiBig hanya untuk
+       ukuran UI di mode landscape saja). */
+PATCH_VER=100;
+var PATCH_SUBTITLE="Mode Landscape Nyaman — Dunia Lebih Luas di HP Miring";
+var PATCH_NOTES_LATEST100=[
+  "📱↔️ <b>Mode Landscape Nyaman BARU!</b> Putar HP-mu miring (landscape) buat pandangan dunia yang jauh lebih luas: bilah menu bawah jadi ramping, kartu pemain ringkas, tombol aksi mengecil & menempel ke tepi — layar isinya dunia, bukan tombol. Panel yang dibuka pun lebih lebar & daftar panjang tampil dua kolom.",
+  "👆 Saat pertama kali main portrait di HP, ada petunjuk kecil yang menyarankan memutar HP — hilang sendiri, bisa ditutup, dan tidak akan mengganggumu lagi sesudahnya.",
+  "🖼️ Mode portrait-mu TIDAK berubah sama sekali — semua tombol tetap ada & berfungsi persis seperti sebelumnya, dan Mode Lite / HP Ringan tetap dihormati di kedua arah layar."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST100; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST100); }catch(e){}
+try{
+  SYS_GUIDE.push({icon:"📱",title:"Mode Landscape Nyaman (PATCH 100)",where:"Otomatis — putar HP-mu miring (landscape) saat bermain.",how:"Begitu layar lebih lebar daripada tinggi & pendek khas HP miring, tata letak khusus landscape aktif sendiri: bilah menu bawah menyusut ramping, kartu pemain jadi sebaris ringkas, tombol aksi (termasuk LONCAT & zoom) mengecil dan menempel ke tepi kanan, joystick tetap nyaman di jempol kiri, dan panel yang dibuka tampil lebih lebar di tengah layar — daftar panjang seperti Tas, Misi, Pasar & Crafting mengalir dua kolom. Kembalikan HP ke portrait dan semua kembali persis seperti semula; tidak ada tombol yang hilang atau berubah fungsi di mode mana pun. Sekali saja, saat pertama kali main portrait di HP, muncul saran kecil untuk memutar HP — ia hilang sendiri dan tak muncul lagi.",req:"Tanpa syarat — murni tata letak tampilan; gameplay, save & angka tidak berubah.",goto:"setel"});
+}catch(e){}
+
+/* ---------- (1) CSS landscape: disuntik sebagai <style> sendiri ---------- */
+try{
+  if(!document.getElementById("land100Style")){
+    var st100=document.createElement("style"); st100.id="land100Style";
+    st100.textContent=
+    "@media (orientation: landscape) and (max-height:520px){"
+    /* (a) bilah menu bawah ramping */
+    +"#stage #menuBar{padding:5px 5px calc(3px + env(safe-area-inset-bottom));gap:2px}"
+    +"#stage #menuBar button,body.uiBig #stage #menuBar button{min-height:35px;font-size:8px;padding:2px 1px 1px;border-radius:11px;border-width:1.5px}"
+    +"#stage #menuBar button .mi,body.uiBig #stage #menuBar button .mi{font-size:15px}"
+    +"#stage #menuBar button .bdg{font-size:8.5px;padding:0 4px;top:-4px;right:-2px}"
+    /* (b) kartu pemain ringkas: nama+level+energi sebaris, jam/cuaca kecil */
+    +"#app #hud{padding:5px 6px;gap:6px}"
+    +"#app #hud .who{padding:3px 8px 3px 3px;border-radius:11px;gap:5px;max-width:66vw}"
+    +"#app #miniFace,body.uiBig #app #miniFace{width:26px;height:26px;border-radius:7px}"
+    +"#app #hud .who>div{display:flex;align-items:center;gap:6px;flex-wrap:wrap}"
+    +"#app #hud .nm,body.uiBig #app #hud .nm{font-size:12px;max-width:26vw}"
+    +"#app #hud .sub,body.uiBig #app #hud .sub{font-size:10px}"
+    +"#app #ebarWrap{width:52px;margin-top:0}"
+    +"#app #hpWrap{width:52px!important;margin-top:0!important}"
+    +"#app #hpLine{margin-top:0!important}"
+    +"#app #buffRow{margin-top:0}"
+    +"#app #clockLine{font-size:9.5px!important;margin-top:0!important}"
+    +"#app #dateLine{display:none!important}"
+    +"#app .hudbox,body.uiBig #app .hudbox{font-size:11.5px;padding:3px 9px}"
+    /* (d) joystick tetap di jangkauan jempol kiri */
+    +"#stage #joy,body.uiBig #stage #joy{width:102px;height:102px;bottom:48px;left:10px}"
+    +"#stage #joyKnob,body.uiBig #stage #joyKnob{width:46px;height:46px}"
+    /* (c) tombol aksi kanan mengecil & menempel ke tepi */
+    +"#stage #actWrap,body.uiBig #stage #actWrap{right:8px;bottom:50px}"
+    +"#stage #actBtn,body.uiBig #stage #actBtn{width:74px;height:74px;font-size:12.5px;border-width:3px;padding:4px}"
+    +"#stage #actHint,body.uiBig #stage #actHint{font-size:10px;max-width:104px;margin-top:3px;padding:2px 6px}"
+    +"#jumpBtn86{width:40px!important;height:40px!important;font-size:14px!important;margin-right:4px!important}"
+    +"#jumpBtn86 span{font-size:7.5px!important}"
+    +"#stage #zoomCtl{flex-direction:row;top:6px;right:172px;gap:5px}"
+    +"#stage #zoomCtl button,body.uiBig #stage #zoomCtl button{width:34px;height:34px;font-size:14px}"
+    +"#stage .cultBtn{width:40px;height:40px;font-size:18px;right:12px}"
+    +"#stage #mountBtn{bottom:146px}"
+    +"#stage #flyBtn{bottom:194px}"
+    +"#stage #jurusBtn{bottom:242px}"
+    +"#horseBtn{bottom:146px!important;right:12px!important;width:40px!important;height:40px!important;font-size:18px!important}"
+    +"#dunMapBtn{bottom:194px!important;right:12px!important;width:40px!important;height:40px!important;font-size:18px!important}"
+    +"#stage #tataBtn{bottom:196px;left:10px;width:50px;height:50px;font-size:17px}"
+    +"#tata60Btn{bottom:252px!important;left:10px}"
+    +"#stage #visitHome{bottom:50px;padding:7px 18px;font-size:13px}"
+    +"#afChip{bottom:102px}"
+    +"#stage #chatBox{top:48px;max-height:68%}"
+    +"#stage #toast{top:calc(52px + env(safe-area-inset-top))}"
+    +"#stage #locToast{top:42px}"
+    /* (e) panel/sheet lebih lebar, di tengah, daftar dua kolom bila cocok */
+    +".sheet{align-items:center;padding:10px}"
+    +".sheet .sheetCard{width:min(880px,97vw);max-height:94vh;border-radius:18px;border-top-width:4px;padding:12px 16px calc(12px + env(safe-area-inset-bottom))}"
+    +"#patchCard{max-width:660px;max-height:92vh}"
+    +"#storyCard{max-height:94vh}"
+    +".sheet.land2col100 #sheetBody{display:grid;grid-template-columns:1fr 1fr;gap:0 10px;align-items:start}"
+    +".sheet.land2col100 #sheetBody>*{grid-column:1/-1;min-width:0}"
+    +".sheet.land2col100 #sheetBody>.row{grid-column:auto;margin:4px 0}"
+    +"}"
+    /* petunjuk putar HP (di luar media query: tampilnya di PORTRAIT) */
+    +"#landHint100{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(88px + env(safe-area-inset-bottom));z-index:18;display:none;align-items:center;gap:8px;background:rgba(30,18,4,.9);color:#ffeec2;border:2px solid #e9b949;border-radius:999px;padding:7px 8px 7px 14px;font-size:13px;font-weight:800;box-shadow:0 6px 18px rgba(0,0,0,.35);max-width:92vw}"
+    +"#landHint100.show{display:flex}"
+    +"#landHint100 button{background:#b3372a;color:#fff;border:none;border-radius:50%;width:24px;height:24px;min-height:24px;font-size:12px;font-weight:900;padding:0;flex:none;line-height:1}";
+    document.head.appendChild(st100);
+  }
+}catch(e){}
+
+/* ---------- (2) deteksi mode & petunjuk sekali tampil ---------- */
+var LAND100={shown:false,done:false,sheetKind:"",maxH:520,_t:0};
+window.__land100=LAND100;
+/* Cermin persis media query CSS: lebih lebar dari tinggi & tinggi <= 520px.
+   Argumen opsional (w,h) untuk uji offline; tanpa argumen membaca viewport. */
+function land100Active(w,h){
+  if(w===undefined){ try{ w=window.innerWidth; h=window.innerHeight; }catch(e){ return false; } }
+  if(typeof w!=="number"||typeof h!=="number"||!isFinite(w)||!isFinite(h))return false;
+  return w>h&&h<=LAND100.maxH;
+}
+/* Portrait di HP: tegak, sisi pendek <= 620px (bukan tablet/desktop),
+   dan perangkat sentuh (pointer kasar / layar sentuh). */
+function land100PortraitPhone(w,h,coarse){
+  if(w===undefined){ try{ w=window.innerWidth; h=window.innerHeight; }catch(e){ return false; } }
+  if(typeof w!=="number"||typeof h!=="number"||!(h>w))return false;
+  if(Math.min(w,h)>620)return false;
+  if(coarse===undefined){
+    coarse=false;
+    try{ coarse=!!(window.matchMedia&&matchMedia("(pointer: coarse)").matches); }catch(e){}
+    if(!coarse){ try{ coarse=("ontouchstart" in window)||((navigator.maxTouchPoints||0)>0); }catch(e){} }
+  }
+  return !!coarse;
+}
+function land100HintSeen(){ try{ return localStorage.getItem("k3ko_landhint100")==="1"; }catch(e){ return false; } }
+function land100MarkSeen(){ try{ localStorage.setItem("k3ko_landhint100","1"); }catch(e){} }
+function land100ShowHint(){
+  var el=document.getElementById("landHint100"); if(!el)return false;
+  el.classList.add("show"); LAND100.shown=true;
+  try{ clearTimeout(LAND100._t); }catch(e){}
+  LAND100._t=setTimeout(function(){ land100HideHint(); },9000);
+  return true;
+}
+function land100HideHint(){
+  var el=document.getElementById("landHint100"); if(el)el.classList.remove("show");
+  try{ clearTimeout(LAND100._t); }catch(e){}
+  if(LAND100.shown){ LAND100.shown=false; LAND100.done=true; land100MarkSeen(); }
+}
+function land100MaybeHint(){
+  try{
+    if(LAND100.done||LAND100.shown)return;
+    if(land100HintSeen()){ LAND100.done=true; return; }
+    if(typeof started==="undefined"||!started)return;
+    if(!land100PortraitPhone())return;
+    land100ShowHint();
+  }catch(e){}
+}
+try{
+  if(!document.getElementById("landHint100")){
+    var lh100=document.createElement("div"); lh100.id="landHint100";
+    lh100.innerHTML='<span>📱 Putar HP ke landscape buat pandangan lebih luas</span><button type="button" aria-label="Tutup saran landscape">✕</button>';
+    document.body.appendChild(lh100);
+    lh100.querySelector("button").addEventListener("click",function(){ land100HideHint(); });
+  }
+}catch(e){}
+try{
+  setInterval(function(){ land100MaybeHint(); if(land100Active())land100HideHint(); },1500);
+  window.addEventListener("orientationchange",function(){ if(land100Active())land100HideHint(); },false);
+}catch(e){}
+
+/* ---------- (e2) penanda panel daftar untuk dua kolom landscape ---------- */
+var LAND100_2COL={tas:1,misi:1,pasar:1,crafting60:1};
+var _os100=null;
+try{
+  _os100=openSheet;
+  openSheet=function(kind){
+    var r=_os100.apply(null,arguments);
+    try{
+      var sh=document.getElementById("sheet");
+      if(sh){ if(LAND100_2COL[kind])sh.classList.add("land2col100"); else sh.classList.remove("land2col100"); }
+      LAND100.sheetKind=kind;
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+
+/* Bukti di dalam build: PATCH 100 terpasang. */
+window.__p100Proof={
+  ver:PATCH_VER,
+  styleInstalled:!!document.getElementById("land100Style"),
+  hintEl:!!document.getElementById("landHint100"),
+  activeFn:typeof land100Active==="function"&&typeof land100PortraitPhone==="function",
+  openSheetWrapped:(_os100!==null&&typeof openSheet==="function"&&openSheet!==_os100),
+  ts:Date.now()
+};
+</script>
+
+<script>
+/* ================= UJI PATCH 100 — MODE LANDSCAPE NYAMAN (offline, gerbang PATCH 52) =================
+   (A) versi & catatan rilis (maks 3 poin, memuat landscape);
+   (B) CSS landscape terpasang: media query orientation:landscape +
+       max-height:520px memuat aturan menuBar/HUD/actBtn/sheet; TIDAK ada
+       aturan display:none untuk tombol mana pun di dalamnya;
+   (C) fungsi deteksi: (900,380)=landscape aktif; (390,844)=tidak;
+       (1200,900)=tidak (tinggi di atas ambang HP); portrait-phone:
+       (390,844,sentuh)=ya, (844,390)=tidak, (768,1024)=tidak (tablet),
+       (390,844,tanpa sentuh)=tidak;
+   (D) portrait utuh: saat mode landscape TIDAK aktif, gaya terhitung
+       tombol menu bawah tetap nilai dasar portrait (min-height 47px);
+   (E) semua tombol menu bawah tetap ada (9 bawaan + Crafting) & tidak
+       tersembunyi; tombol aksi/LONCAT/zoom tetap ada;
+   (F) petunjuk sekali tampil: tampil → tutup → bendera perangkat tersetel
+       → tak tampil lagi; maybeHint menghormati bendera;
+   (G) patch ini tidak menyentuh kanvas: __perfDprCap & ukuran kanvas
+       tidak berubah oleh fungsi-fungsi PATCH 100;
+   (H) regresi 56–99 utuh. */
+window.__patch100TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch100Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return Promise.resolve({skipped:true});
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  function regresi100(){
+    ck("regresi-99-penjaga-teleport",!!window.__p99Proof&&window.__p99Proof.ver>=99&&window.__p99Proof.guard===true&&window.__p99Proof.doTeleportWrapped===true);
+    ck("regresi-98h-hotfix-simpan",!!window.__p98hProof&&window.__p98hProof.ver>=98&&window.__p98hProof.guard===true&&window.__p98hProof.snapshotWrapped===true);
+    ck("regresi-98-gelombang10",!!window.__p98Proof&&window.__p98Proof.ver>=98&&typeof tmapDig98==="function"&&typeof record98==="function"&&typeof calNext98==="function");
+    ck("regresi-97-gelombang9",!!window.__p97Proof&&window.__p97Proof.ver>=97&&typeof festSubmit97==="function"&&typeof floor2Build97==="function"&&typeof utangBorrow97==="function");
+    ck("regresi-96-visual-stardew",!!window.__p96Proof&&window.__p96Proof.ver>=96&&typeof decor96Build==="function");
+    ck("regresi-95-otomatis",!!window.__p95Proof&&window.__p95Proof.ver>=95&&typeof auto95Decision==="function");
+    ck("regresi-94-kostum-cewek",!!window.__p94Proof&&window.__p94Proof.ver>=94&&typeof costume94Pass==="function");
+    ck("regresi-93-layar-hijau",!!window.__p93Proof&&window.__p93Proof.ver>=93&&typeof disp93Log==="function");
+    ck("regresi-92-pagar-nyambung",!!window.__p92Proof&&window.__p92Proof.ver>=92&&typeof ff92Neighbors==="function");
+    ck("regresi-91-panel-kostum",!!window.__p91Proof&&window.__p91Proof.ver>=91&&typeof refreshLook91==="function");
+    ck("regresi-90-tata-kavling",!!window.__p90Proof&&window.__p90Proof.ver>=90&&typeof tk90SetMode==="function");
+    ck("regresi-89-eksterior",!!window.__p89Proof&&window.__p89Proof.ver>=89&&typeof drawHouseExt89==="function");
+    ck("regresi-88-app-premium-web-lite",!!window.__p88Proof&&window.__p88Proof.ver>=88&&typeof inAppShell88==="function");
+    ck("regresi-87-desain-cowok",!!window.__p87Proof&&window.__p87Proof.ver>=87&&typeof robe87Pass==="function");
+    ck("regresi-86-loncat",!!window.__p86Proof&&window.__p86Proof.ver>=86&&typeof jump86==="function");
+    ck("regresi-85-teleport-faksi",!!window.__p85Proof&&window.__p85Proof.ver>=85&&typeof tpGatePoi85==="function"&&typeof gateLanding85==="function");
+    ck("regresi-84-gelombang8-hotfix",!!window.__p84Proof&&window.__p84Proof.ver>=84&&typeof drawOreNode72==="function");
+    ck("regresi-83-gelombang7",!!window.__p83Proof&&window.__p83Proof.ver>=83&&typeof potPlant83==="function");
+    ck("regresi-82-gelombang6",!!window.__p82Proof&&window.__p82Proof.ver>=82&&typeof horseFeed82==="function");
+    ck("regresi-81-bangunan-kota",!!window.__p81Proof&&window.__p81Proof.ver>=81&&typeof kb81Plaque==="function"&&typeof kb81Teleport==="function");
+    ck("regresi-80-penataan-ui",!!window.__p80Proof&&window.__p80Proof.ver>=80&&typeof tidy80==="function");
+    ck("regresi-79-kustomisasi",!!window.__p79Proof&&typeof applyLook79==="function"&&LOOKCOST74===0);
+    ck("regresi-78-gelombang5",!!window.__p78Proof&&window.__p78Proof.ver>=78&&typeof rackPlant78==="function");
+    ck("regresi-77-kelas-komunitas",!!window.__p77Proof&&window.__p77Proof.ver>=77&&typeof setClass77==="function");
+    ck("regresi-76-penyembuhan-profil",!!window.__p76Proof&&window.__p76Proof.ver>=76&&typeof profileHeal76==="function");
+    ck("regresi-75-animasi",!!window.__p75Proof&&window.__p75Proof.ver>=75&&typeof runF75==="function");
+    ck("regresi-74-variasi-karakter",!!window.__p74Proof&&window.__p74Proof.ver>=74&&typeof applyLook74==="function");
+    ck("regresi-73-gelombang4-taman",!!window.__p73Proof&&window.__p73Proof.ver>=73&&typeof gd73CanPlace==="function");
+    ck("regresi-72-visual",!!window.__p72Proof&&window.__p72Proof.ver>=72&&typeof drawOreNode72==="function");
+    ck("regresi-71-gelombang3",!!window.__p71Proof&&window.__p71Proof.ver>=71&&typeof crossbreed71==="function");
+    ck("regresi-70-alignment3",!!window.__p70Proof&&window.__p70Proof.ver>=70&&typeof doExtort70==="function");
+    ck("regresi-69-skill-alignment",!!window.__p69Proof&&window.__p69Proof.ver>=69&&typeof learnSkill69==="function");
+    ck("regresi-68-bengkel-bijih",!!window.__p68Proof&&window.__p68Proof.ver>=68&&typeof forgeMatCount68==="function");
+    ck("regresi-67-kos-empang",!!window.__p67Proof&&window.__p67Proof.ver>=67&&typeof kosEmpangAction67==="function");
+    ck("regresi-66-interaksi",!!window.__p66Proof&&window.__p66Proof.ver>=66&&typeof tgt66Scan==="function");
+    ck("regresi-65-stabilisasi2",!!window.__p65Proof&&window.__p65Proof.ver>=65&&typeof chunk65==="function");
+    ck("regresi-64-stabilisasi",!!window.__p64Proof&&typeof bootDefer64==="function");
+    ck("regresi-63-tungku",typeof tungkuNear63==="function"&&!!window.__p63Proof);
+    ck("regresi-62-alignment",typeof alignTier62==="function"&&!!window.__p62Proof);
+    ck("regresi-61-pohon-kompos",typeof g61==="function"&&typeof doCraft61==="function"&&!!window.__p61Proof);
+    ck("regresi-60-crafting-pagar",typeof doCraft60==="function"&&typeof ff60CanPlace==="function"&&typeof ff60PlaceAt==="function");
+    ck("regresi-59-gerbang",typeof plotGateAt==="function"&&typeof plotGateTile==="function");
+    ck("regresi-58-watchdog",typeof trace58==="function"&&typeof wd58Tick==="function");
+    ck("regresi-57-penyembuh-lama",typeof plotHeal57==="function"&&typeof nameCheck57==="function");
+    ck("regresi-56-fondasi",typeof isSolid==="function"&&typeof currentAction==="function"&&typeof openSheet==="function"&&typeof drawChar==="function");
+    ck("bukti-p100-terpasang",!!window.__p100Proof&&window.__p100Proof.ver>=100&&window.__p100Proof.styleInstalled===true&&window.__p100Proof.activeFn===true&&window.__p100Proof.openSheetWrapped===true);
+  }
+  return (async function(){
+    var prevFlag=null, prevDone=false, prevShown=false, prevDpr, prevCvW=0, prevCvH=0;
+    try{ prevFlag=localStorage.getItem("k3ko_landhint100"); }catch(e){}
+    prevDone=LAND100.done; prevShown=LAND100.shown;
+    prevDpr=window.__perfDprCap;
+    try{ prevCvW=cv.width; prevCvH=cv.height; }catch(e){}
+    function finish100(){
+      try{
+        if(prevFlag===null)localStorage.removeItem("k3ko_landhint100"); else localStorage.setItem("k3ko_landhint100",prevFlag);
+      }catch(e){}
+      LAND100.done=prevDone; LAND100.shown=prevShown;
+      try{ land100HideHint(); LAND100.done=prevDone; LAND100.shown=prevShown; }catch(e){}
+      window.__patch100Test={ok:ok,parts:parts,ts:Date.now()};
+      if(window.console)console.log("[Kebun] Uji PATCH 100 Landscape: "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+      return ok;
+    }
+    try{
+      /* (A) versi & catatan rilis */
+      ck("versi-100",PATCH_VER>=100);
+      ck("catatan-rilis-maks-3-poin-landscape",PATCH_NOTES_LATEST100.length>=1&&PATCH_NOTES_LATEST100.length<=3&&PATCH_NOTES_LATEST100.join(" ").toLowerCase().indexOf("landscape")>=0);
+
+      /* (B) CSS landscape terpasang & aman */
+      var stEl=document.getElementById("land100Style");
+      var css=stEl?stEl.textContent:"";
+      ck("css-landscape-terpasang",!!stEl&&css.indexOf("@media (orientation: landscape) and (max-height:520px)")>=0);
+      ck("css-memuat-aturan-inti",css.indexOf("#menuBar")>=0&&css.indexOf("#hud .who")>=0&&css.indexOf("#actBtn")>=0&&css.indexOf("#joy")>=0&&css.indexOf(".sheetCard")>=0&&css.indexOf("land2col100")>=0);
+      var mediaPart=css.split("#landHint100")[0];
+      ck("css-tanpa-sembunyi-tombol",mediaPart.indexOf("display:none")===mediaPart.lastIndexOf("display:none")&&mediaPart.indexOf("#dateLine{display:none!important}")>=0);
+
+      /* (C) fungsi deteksi viewport */
+      ck("deteksi-landscape-hp-aktif",land100Active(900,380)===true&&land100Active(844,390)===true);
+      ck("deteksi-portrait-tidak-aktif",land100Active(390,844)===false&&land100Active(380,900)===false);
+      ck("deteksi-landscape-tinggi-ditolak",land100Active(1200,900)===false&&land100Active(1024,768)===false);
+      ck("deteksi-portrait-hp",land100PortraitPhone(390,844,true)===true);
+      ck("deteksi-portrait-hp-tolak-landscape",land100PortraitPhone(844,390,true)===false);
+      ck("deteksi-portrait-hp-tolak-tablet",land100PortraitPhone(768,1024,true)===false);
+      ck("deteksi-portrait-hp-tolak-tanpa-sentuh",land100PortraitPhone(390,844,false)===false);
+
+      /* (D) portrait utuh saat landscape tidak aktif */
+      if(!land100Active()){
+        var mbBtn=document.querySelector("#menuBar button");
+        if(mbBtn){ var cs=getComputedStyle(mbBtn); ck("portrait-gaya-menu-dasar-utuh",cs.minHeight==="47px"||cs.minHeight==="58px"); }
+        else ck("portrait-gaya-menu-dasar-utuh",false);
+      } else ck("portrait-gaya-menu-dasar-utuh",true); /* env sedang landscape: lewati */
+
+      /* (E) semua tombol tetap ada & tidak tersembunyi */
+      var mb=document.getElementById("menuBar");
+      var btns=mb?mb.querySelectorAll("button"):[];
+      ck("semua-tombol-menu-ada("+btns.length+")",btns.length>=10&&!!document.getElementById("craft60Btn")&&!!document.getElementById("chatBtn")&&!!document.getElementById("radioBtn"));
+      var allVis=true;
+      for(var bi=0;bi<btns.length;bi++){ if(getComputedStyle(btns[bi]).display==="none")allVis=false; }
+      ck("tombol-menu-tidak-ada-yang-disembunyikan",allVis);
+      ck("tombol-aksi-loncat-zoom-ada",!!document.getElementById("actBtn")&&!!document.getElementById("jumpBtn86")&&!!document.getElementById("zoomIn")&&!!document.getElementById("zoomOut")&&!!document.getElementById("joy"));
+
+      /* (F) petunjuk sekali tampil */
+      try{ localStorage.removeItem("k3ko_landhint100"); }catch(e){}
+      LAND100.done=false; LAND100.shown=false;
+      var hel=document.getElementById("landHint100");
+      ck("petunjuk-tampil",land100ShowHint()===true&&!!hel&&hel.classList.contains("show")&&LAND100.shown===true);
+      land100HideHint();
+      ck("petunjuk-tutup-bendera-tersetel",!hel.classList.contains("show")&&land100HintSeen()===true&&LAND100.done===true);
+      LAND100.done=false; LAND100.shown=false;
+      land100MaybeHint();
+      ck("petunjuk-tak-pernah-muncul-lagi",LAND100.done===true&&!hel.classList.contains("show"));
+
+      /* (G) kanvas tak tersentuh */
+      ck("kanvas-dpr-tidak-berubah",window.__perfDprCap===prevDpr&&cv.width===prevCvW&&cv.height===prevCvH);
+
+      regresi100();
+      return finish100();
+    }catch(e){
+      parts.push("error:"+(e&&e.message)); ok=false; regresi100(); return finish100();
+    }
+  })();
+};
+</script>
+
+<script>
+/* ================= PATCH 101 — KARTU PAMER BISA DISIMPAN DI APLIKASI =================
+   Laporan pemilik 5 Des 06:55 WIB: di aplikasi/APK, tombol unduh Kartu
+   Pamer (PATCH 50) tidak bekerja — WebView Android tidak menangani unduhan
+   blob/tautan <a download>, dan Web Share API berkas umumnya tidak
+   tersedia di WebView polos.
+   (1) Di cangkang app (deteksi yang sama dengan PATCH 88: inAppShell88 /
+       INAPP88): jalur simpan Kartu Pamer DIGANTI — sesudah kartu digambar,
+       PNG kartu tampil sebagai gambar layar-penuh di overlay dalam game
+       (elemen <img> biasa berisi data-URL, supaya menu tekan-lama Android
+       menawarkan "Simpan/Unduh gambar") dengan petunjuk yang jelas, plus
+       tombol "Bagikan" yang mencoba Web Share berkas bila tersedia dan
+       jatuh diam ke overlay yang sama bila gagal/ditolak. Jalur unduh
+       blob/tautan download lama TIDAK dipakai di mode app — pembungkus
+       share50DoShare & share50Download di bawah mengalihkan keduanya ke
+       overlay selama mode app aktif.
+   (2) Di browser biasa: perilaku PATCH 50 utuh persis (Web Share +
+       fallback unduh PNG + salin teks) — pembungkus hanya meneruskan.
+   (3) Pola yang sama diterapkan ke unduhan gambar lain dengan jalur yang
+       sama: Jepret Mode Foto (data-fotoshot, <a download> dari kanvas
+       dunia) — di mode app kliknya dicegat di fase capture dan gambar
+       ditampilkan di overlay yang sama; di browser jalur lama utuh.
+       Audit jalur unduh gambar dalam game: hanya dua itu yang memakai
+       <a download>/blob gambar (Kartu Pamer & Jepret Foto) — keduanya
+       tercakup patch ini. */
+PATCH_VER=101;
+var PATCH_SUBTITLE="Kartu Pamer di Aplikasi — Simpan Gambar Tanpa Unduhan";
+var PATCH_NOTES_LATEST101=[
+  "📸 <b>Kartu Pamer di APLIKASI sudah bisa disimpan!</b> Tombol unduh lama memang tidak jalan di dalam aplikasi — sekarang sesudah menekan Bagikan, kartumu tampil layar-penuh: <b>tekan & tahan gambarnya</b>, lalu pilih Simpan/Unduh gambar. Ada juga tombol Bagikan di sana bila aplikasimu mendukungnya.",
+  "📱↔️ <b>Mode Landscape Nyaman:</b> putar HP miring buat pandangan dunia yang jauh lebih luas — menu bawah ramping, kartu pemain ringkas, tombol aksi menempel ke tepi, panel lebih lebar & dua kolom. Mode portrait tidak berubah sama sekali.",
+  "🌐 Main di browser? Semua tetap seperti biasa: Kartu Pamer tetap dibagikan & diunduh PNG seperti sebelumnya — dan Jepret Mode Foto kini juga bisa disimpan dari aplikasi dengan cara tekan-&-tahan yang sama."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST101; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST101); }catch(e){}
+try{
+  SYS_GUIDE.push({icon:"📸",title:"Simpan Kartu Pamer di Aplikasi (PATCH 101)",where:"📸 Kartu Pamer → tombol 📤 Bagikan Kartu Ini (di dalam aplikasi Android).",how:"Di dalam aplikasi, unduhan berkas memang tidak didukung WebView — jadi kartumu kini ditampilkan layar-penuh sebagai gambar biasa. Tekan & TAHAN gambarnya, lalu pilih “Simpan gambar” / “Unduh gambar” pada menu yang muncul: kartu tersimpan ke galeri HP-mu. Teks ajakannya otomatis tersalin juga, tinggal tempel saat mengirim ke grup. Tombol 📤 Bagikan di layar yang sama tetap mencoba lembar bagikan asli bila aplikasimu mendukungnya; bila tidak, kamu tetap di layar gambar itu. Di browser, cara lama (bagikan langsung / unduh PNG) tidak berubah. Jepret Mode Foto memakai cara simpan yang sama di aplikasi.",req:"Tanpa syarat — gambar digambar & disimpan dari perangkatmu sendiri.",goto:"profil"});
+}catch(e){}
+
+/* ---------- deteksi cangkang app: persis PATCH 88 ---------- */
+var SHARE101={overlayShown:0,shareTries:0,shareOk:0,lastPath:"",kind:""};
+window.__share101=SHARE101;
+function share101InApp(){
+  try{ if(typeof INAPP88!=="undefined")return !!INAPP88; }catch(e){}
+  try{ if(typeof inAppShell88==="function")return inAppShell88(); }catch(e){}
+  return false;
+}
+/* ---------- overlay gambar layar-penuh ---------- */
+function share101Overlay(){
+  var ov=document.getElementById("share101Ov");
+  if(ov)return ov;
+  ov=document.createElement("div"); ov.id="share101Ov";
+  ov.style.cssText="display:none;position:fixed;inset:0;z-index:85;background:rgba(10,8,4,.93);flex-direction:column;align-items:center;justify-content:center;padding:16px;gap:10px;overflow-y:auto";
+  ov.innerHTML='<div id="share101Title" style="color:#ffeec2;font-weight:900;font-size:16.5px;text-align:center">📸 Simpan Kartu Pamer</div>'
+    +'<img id="share101Img" alt="Gambar Kebun Tiga Kerajaan yang bisa disimpan" style="max-width:min(92vw,430px);max-height:60vh;width:auto;height:auto;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.55);background:#fdf6e3">'
+    +'<div id="share101Note" style="color:#ffeec2;font-size:13.5px;text-align:center;max-width:450px;line-height:1.55"></div>'
+    +'<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button class="btn jade" data-share101="share" style="padding:11px 18px;font-size:14.5px">📤 Bagikan</button><button class="btn" data-share101="close" style="padding:11px 18px;font-size:14.5px">✕ Tutup</button></div>';
+  document.body.appendChild(ov);
+  ov.addEventListener("click",function(e){ if(e.target===ov)share101Hide(); });
+  return ov;
+}
+function share101ShowImage(url,kind){
+  if(!url)return false;
+  var ov=share101Overlay(); if(!ov)return false;
+  var img=document.getElementById("share101Img"); if(img)img.src=url;
+  var t=document.getElementById("share101Title"), n=document.getElementById("share101Note");
+  var sb=ov.querySelector("[data-share101='share']");
+  if(kind==="foto"){
+    if(t)t.textContent="📸 Simpan Foto";
+    if(n)n.innerHTML="👆 <b>Tekan & tahan gambar di atas</b>, lalu pilih <b>“Simpan gambar” / “Unduh gambar”</b> — fotomu tersimpan ke galeri HP.";
+    if(sb)sb.style.display="none";
+  } else {
+    if(t)t.textContent="📸 Simpan Kartu Pamer";
+    if(n)n.innerHTML="👆 <b>Tekan & tahan gambar di atas</b>, lalu pilih <b>“Simpan gambar” / “Unduh gambar”</b> — kartumu tersimpan ke galeri HP. Teks ajakannya sudah tersalin juga, tinggal tempel saat mengirim ke grup. Tombol 📤 Bagikan tetap bisa dicoba bila aplikasimu mendukungnya.";
+    if(sb)sb.style.display="";
+  }
+  ov.style.display="flex";
+  SHARE101.overlayShown++; SHARE101.lastPath="overlay101"; SHARE101.kind=kind||"kartu";
+  return true;
+}
+function share101ShowCard(){
+  var cvv=(typeof SHARE50!=="undefined")?SHARE50.canvas:null;
+  if(!cvv)return false;
+  var url=null;
+  try{ url=cvv.toDataURL("image/png"); }catch(e){}
+  if(!url){
+    try{ share50Copy(SHARE50.lastText||share50Text()); }catch(e){}
+    try{ toast("📸 Gambar kartu tak bisa dibuat di perangkat ini — teks ajakannya sudah tersalin, tempel & kirim ke grup ya."); }catch(e){}
+    return false;
+  }
+  try{ share50Copy(SHARE50.lastText||share50Text()); }catch(e){}
+  return share101ShowImage(url,"kartu");
+}
+function share101Hide(){
+  var ov=document.getElementById("share101Ov");
+  if(ov)ov.style.display="none";
+}
+/* Tombol Bagikan di overlay: coba Web Share berkas; gagal/ditolak → tetap
+   di overlay (itulah jatuhnya), sukses → overlay tertutup. */
+function share101TryShare(){
+  SHARE101.shareTries++;
+  var cvv=(typeof SHARE50!=="undefined")?SHARE50.canvas:null;
+  var text=(typeof SHARE50!=="undefined"&&SHARE50.lastText)?SHARE50.lastText:((typeof share50Text==="function")?share50Text():"");
+  function fail(){
+    try{ toast("📤 Bagikan tak tersedia di aplikasi ini — tekan & tahan gambarnya untuk menyimpan ya."); }catch(e){}
+    return "overlay101";
+  }
+  return new Promise(function(res){
+    if(!cvv||!cvv.toBlob||typeof navigator==="undefined"||!navigator.canShare||!navigator.share){ res(fail()); return; }
+    try{
+      cvv.toBlob(function(blob){
+        if(!blob){ res(fail()); return; }
+        var file=null;
+        try{ file=new File([blob],"kartu-pamer-kebun-tiga-kerajaan.png",{type:"image/png"}); }catch(e){}
+        if(!file){ res(fail()); return; }
+        var data={files:[file],title:"Kartu Pamer — Kebun Tiga Kerajaan",text:text};
+        var can=false; try{ can=!!navigator.canShare(data); }catch(e){}
+        if(!can){ res(fail()); return; }
+        navigator.share(data).then(function(){
+          SHARE101.shareOk++; share101Hide();
+          try{ toast("📸 Terkirim! Makasih sudah pamer 😄"); }catch(e){}
+          res("share");
+        }).catch(function(err){
+          if(err&&err.name==="AbortError"){ res("share"); return; } /* pemain membatalkan sendiri — tetap di overlay */
+          res(fail());
+        });
+      },"image/png");
+    }catch(e){ res(fail()); }
+  });
+}
+try{
+  document.addEventListener("click",function(e){
+    var b=e.target&&e.target.closest?e.target.closest("[data-share101]"):null;
+    if(!b)return;
+    var act=b.getAttribute("data-share101");
+    try{ sfx("click"); }catch(e2){}
+    if(act==="close")share101Hide();
+    else if(act==="share")share101TryShare();
+  },true);
+}catch(e){}
+
+/* ---------- pengalihan jalur di mode app (browser: teruskan utuh) ---------- */
+var _share50DoShare101=null, _share50Download101=null;
+try{
+  _share50DoShare101=share50DoShare;
+  share50DoShare=function(){
+    if(share101InApp()){
+      if(typeof SHARE50==="undefined"||!SHARE50.canvas){
+        try{ toast("Kartunya belum siap — buka lagi pratinjaunya ya."); }catch(e){}
+        return Promise.resolve("none");
+      }
+      share101ShowCard();
+      return Promise.resolve("overlay101");
+    }
+    return _share50DoShare101.apply(null,arguments);
+  };
+}catch(e){}
+try{
+  _share50Download101=share50Download;
+  share50Download=function(cvv){
+    if(share101InApp()){
+      if(cvv&&(typeof SHARE50!=="undefined"))SHARE50.canvas=cvv;
+      share101ShowCard();
+      return;
+    }
+    return _share50Download101.apply(null,arguments);
+  };
+}catch(e){}
+/* Jepret Mode Foto: jalur <a download> yang sama — di app dicegat di fase
+   capture sebelum penangan bawaan fotoBar; di browser tak disentuh. */
+try{
+  document.addEventListener("click",function(e){
+    var b=e.target&&e.target.closest?e.target.closest("[data-fotoshot]"):null;
+    if(!b)return;
+    if(!share101InApp())return; /* browser: jalur unduh lama utuh */
+    e.preventDefault(); e.stopPropagation();
+    var url=null;
+    try{ url=cv.toDataURL("image/png"); }catch(err){}
+    if(url&&share101ShowImage(url,"foto")){
+      try{ toast("📸 Foto tampil layar-penuh — tekan & tahan gambarnya untuk menyimpan ke galeri."); }catch(e2){}
+    } else {
+      try{ toast("📸 Foto gagal dibuat di perangkat ini 😢"); }catch(e2){}
+    }
+  },true);
+}catch(e){}
+
+/* Bukti di dalam build: PATCH 101 terpasang. */
+window.__p101Proof={
+  ver:PATCH_VER,
+  inApp:share101InApp(),
+  overlayFn:typeof share101ShowCard==="function"&&typeof share101ShowImage==="function"&&typeof share101TryShare==="function",
+  doShareWrapped:(_share50DoShare101!==null&&typeof share50DoShare==="function"&&share50DoShare!==_share50DoShare101),
+  downloadWrapped:(_share50Download101!==null&&typeof share50Download==="function"&&share50Download!==_share50Download101),
+  ts:Date.now()
+};
+</script>
+
+<script>
+/* ================= UJI PATCH 101 — KARTU PAMER DI APLIKASI (offline, gerbang PATCH 52) =================
+   (A) versi & catatan rilis (maks 3 poin, memuat unduh/simpan di aplikasi);
+   (B) deteksi app PATCH 88 utuh: UA WebView → app; UA browser → bukan;
+   (C) mode BROWSER: jalur PATCH 50 utuh — Web Share berkas tersedia →
+       "share"; tak tersedia → "download" lewat klik tautan seperti lama;
+   (D) mode APP: share50DoShare → "overlay101", overlay tampil & <img>
+       berisi data-URL PNG kartu; share50Download TIDAK mengklik tautan
+       unduh sama sekali (overlay yang tampil); tombol Bagikan overlay
+       tanpa Web Share → tetap di overlay ("overlay101");
+   (E) regresi 56–100 utuh. Semua stub & status dipulihkan; fbOk=false. */
+window.__patch101TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch101Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return Promise.resolve({skipped:true});
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  function regresi101(){
+    ck("regresi-100-landscape",!!window.__p100Proof&&window.__p100Proof.ver>=100&&window.__p100Proof.styleInstalled===true&&typeof land100Active==="function"&&typeof land100PortraitPhone==="function");
+    ck("regresi-99-penjaga-teleport",!!window.__p99Proof&&window.__p99Proof.ver>=99&&window.__p99Proof.guard===true&&window.__p99Proof.doTeleportWrapped===true);
+    ck("regresi-98h-hotfix-simpan",!!window.__p98hProof&&window.__p98hProof.ver>=98&&window.__p98hProof.guard===true&&window.__p98hProof.snapshotWrapped===true);
+    ck("regresi-98-gelombang10",!!window.__p98Proof&&window.__p98Proof.ver>=98&&typeof tmapDig98==="function"&&typeof record98==="function"&&typeof calNext98==="function");
+    ck("regresi-97-gelombang9",!!window.__p97Proof&&window.__p97Proof.ver>=97&&typeof festSubmit97==="function"&&typeof floor2Build97==="function"&&typeof utangBorrow97==="function");
+    ck("regresi-96-visual-stardew",!!window.__p96Proof&&window.__p96Proof.ver>=96&&typeof decor96Build==="function");
+    ck("regresi-95-otomatis",!!window.__p95Proof&&window.__p95Proof.ver>=95&&typeof auto95Decision==="function");
+    ck("regresi-94-kostum-cewek",!!window.__p94Proof&&window.__p94Proof.ver>=94&&typeof costume94Pass==="function");
+    ck("regresi-93-layar-hijau",!!window.__p93Proof&&window.__p93Proof.ver>=93&&typeof disp93Log==="function");
+    ck("regresi-92-pagar-nyambung",!!window.__p92Proof&&window.__p92Proof.ver>=92&&typeof ff92Neighbors==="function");
+    ck("regresi-91-panel-kostum",!!window.__p91Proof&&window.__p91Proof.ver>=91&&typeof refreshLook91==="function");
+    ck("regresi-90-tata-kavling",!!window.__p90Proof&&window.__p90Proof.ver>=90&&typeof tk90SetMode==="function");
+    ck("regresi-89-eksterior",!!window.__p89Proof&&window.__p89Proof.ver>=89&&typeof drawHouseExt89==="function");
+    ck("regresi-88-app-premium-web-lite",!!window.__p88Proof&&window.__p88Proof.ver>=88&&typeof inAppShell88==="function"&&typeof setDisp88==="function");
+    ck("regresi-87-desain-cowok",!!window.__p87Proof&&window.__p87Proof.ver>=87&&typeof robe87Pass==="function");
+    ck("regresi-86-loncat",!!window.__p86Proof&&window.__p86Proof.ver>=86&&typeof jump86==="function");
+    ck("regresi-85-teleport-faksi",!!window.__p85Proof&&window.__p85Proof.ver>=85&&typeof tpGatePoi85==="function"&&typeof gateLanding85==="function");
+    ck("regresi-84-gelombang8-hotfix",!!window.__p84Proof&&window.__p84Proof.ver>=84&&typeof drawOreNode72==="function");
+    ck("regresi-83-gelombang7",!!window.__p83Proof&&window.__p83Proof.ver>=83&&typeof potPlant83==="function");
+    ck("regresi-82-gelombang6",!!window.__p82Proof&&window.__p82Proof.ver>=82&&typeof horseFeed82==="function");
+    ck("regresi-81-bangunan-kota",!!window.__p81Proof&&window.__p81Proof.ver>=81&&typeof kb81Plaque==="function"&&typeof kb81Teleport==="function");
+    ck("regresi-80-penataan-ui",!!window.__p80Proof&&window.__p80Proof.ver>=80&&typeof tidy80==="function");
+    ck("regresi-79-kustomisasi",!!window.__p79Proof&&typeof applyLook79==="function"&&LOOKCOST74===0);
+    ck("regresi-78-gelombang5",!!window.__p78Proof&&window.__p78Proof.ver>=78&&typeof rackPlant78==="function");
+    ck("regresi-77-kelas-komunitas",!!window.__p77Proof&&window.__p77Proof.ver>=77&&typeof setClass77==="function");
+    ck("regresi-76-penyembuhan-profil",!!window.__p76Proof&&window.__p76Proof.ver>=76&&typeof profileHeal76==="function");
+    ck("regresi-75-animasi",!!window.__p75Proof&&window.__p75Proof.ver>=75&&typeof runF75==="function");
+    ck("regresi-74-variasi-karakter",!!window.__p74Proof&&window.__p74Proof.ver>=74&&typeof applyLook74==="function");
+    ck("regresi-73-gelombang4-taman",!!window.__p73Proof&&window.__p73Proof.ver>=73&&typeof gd73CanPlace==="function");
+    ck("regresi-72-visual",!!window.__p72Proof&&window.__p72Proof.ver>=72&&typeof drawOreNode72==="function");
+    ck("regresi-71-gelombang3",!!window.__p71Proof&&window.__p71Proof.ver>=71&&typeof crossbreed71==="function");
+    ck("regresi-70-alignment3",!!window.__p70Proof&&window.__p70Proof.ver>=70&&typeof doExtort70==="function");
+    ck("regresi-69-skill-alignment",!!window.__p69Proof&&window.__p69Proof.ver>=69&&typeof learnSkill69==="function");
+    ck("regresi-68-bengkel-bijih",!!window.__p68Proof&&window.__p68Proof.ver>=68&&typeof forgeMatCount68==="function");
+    ck("regresi-67-kos-empang",!!window.__p67Proof&&window.__p67Proof.ver>=67&&typeof kosEmpangAction67==="function");
+    ck("regresi-66-interaksi",!!window.__p66Proof&&window.__p66Proof.ver>=66&&typeof tgt66Scan==="function");
+    ck("regresi-65-stabilisasi2",!!window.__p65Proof&&window.__p65Proof.ver>=65&&typeof chunk65==="function");
+    ck("regresi-64-stabilisasi",!!window.__p64Proof&&typeof bootDefer64==="function");
+    ck("regresi-63-tungku",typeof tungkuNear63==="function"&&!!window.__p63Proof);
+    ck("regresi-62-alignment",typeof alignTier62==="function"&&!!window.__p62Proof);
+    ck("regresi-61-pohon-kompos",typeof g61==="function"&&typeof doCraft61==="function"&&!!window.__p61Proof);
+    ck("regresi-60-crafting-pagar",typeof doCraft60==="function"&&typeof ff60CanPlace==="function"&&typeof ff60PlaceAt==="function");
+    ck("regresi-59-gerbang",typeof plotGateAt==="function"&&typeof plotGateTile==="function");
+    ck("regresi-58-watchdog",typeof trace58==="function"&&typeof wd58Tick==="function");
+    ck("regresi-57-penyembuh-lama",typeof plotHeal57==="function"&&typeof nameCheck57==="function");
+    ck("regresi-56-fondasi",typeof isSolid==="function"&&typeof currentAction==="function"&&typeof openSheet==="function"&&typeof drawChar==="function");
+    ck("bukti-p101-terpasang",!!window.__p101Proof&&window.__p101Proof.ver>=101&&window.__p101Proof.overlayFn===true&&window.__p101Proof.doShareWrapped===true&&window.__p101Proof.downloadWrapped===true);
+  }
+  function setNav(k,v){
+    try{ Object.defineProperty(navigator,k,{value:v,configurable:true,writable:true}); }catch(e){ try{ navigator[k]=v; }catch(e2){} }
+  }
+  function delNav(k){ try{ delete navigator[k]; }catch(e){} }
+  return (async function(){
+    var prevS, prevFbOk, prevInApp, prevShare, prevCanShare, prevAClick, prevCanvas, prevToast;
+    try{ prevS=S; prevFbOk=fbOk; prevInApp=INAPP88; prevCanvas=SHARE50.canvas; prevToast=toast; }catch(e){}
+    prevShare=("share" in navigator)?navigator.share:undefined;
+    prevCanShare=("canShare" in navigator)?navigator.canShare:undefined;
+    prevAClick=HTMLAnchorElement.prototype.click;
+    var dlClicks=0, shareCalls=0;
+    function finish101(){
+      try{ S=prevS; fbOk=prevFbOk; INAPP88=prevInApp; SHARE50.canvas=prevCanvas; toast=prevToast; }catch(e){}
+      if(prevShare===undefined)delNav("share"); else setNav("share",prevShare);
+      if(prevCanShare===undefined)delNav("canShare"); else setNav("canShare",prevCanShare);
+      HTMLAnchorElement.prototype.click=prevAClick;
+      try{ share101Hide(); }catch(e){}
+      window.__patch101Test={ok:ok,parts:parts,ts:Date.now()};
+      if(window.console)console.log("[Kebun] Uji PATCH 101 Kartu App: "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+      return ok;
+    }
+    try{
+      /* (A) versi & catatan rilis */
+      ck("versi-101",PATCH_VER===101);
+      ck("catatan-rilis-maks-3-poin-app",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST101&&PATCH_NOTES_LATEST101.length>=1&&PATCH_NOTES_LATEST101.length<=3&&PATCH_NOTES_LATEST101[0].indexOf("APLIKASI")>=0);
+
+      /* (B) deteksi app PATCH 88 */
+      ck("deteksi-ua-webview-app",inAppShell88("Mozilla/5.0 (Linux; Android 13; SM-A145F; wv) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")===true);
+      ck("deteksi-ua-browser-bukan-app",inAppShell88("Mozilla/5.0 (Linux; Android 13; SM-A145F) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")===false);
+      ck("share101inapp-mengikuti-inapp88",share101InApp()===!!INAPP88);
+
+      /* fixture: kanvas kartu kecil + penahan unduhan */
+      try{ fbOk=false; }catch(e){}
+      toast=function(){};
+      var tcv=document.createElement("canvas"); tcv.width=80; tcv.height=100;
+      var tg=tcv.getContext("2d"); tg.fillStyle="#7cb657"; tg.fillRect(0,0,80,100);
+      SHARE50.canvas=tcv; SHARE50.lastText="teks uji 101";
+      HTMLAnchorElement.prototype.click=function(){ dlClicks++; };
+
+      /* (C) mode BROWSER: jalur lama utuh */
+      INAPP88=false;
+      setNav("canShare",function(){ return true; });
+      setNav("share",function(){ shareCalls++; return Promise.resolve(); });
+      var rShare=await share50DoShare();
+      ck("browser-webshare-utuh",rShare==="share"&&shareCalls===1&&dlClicks===0);
+      delNav("share"); delNav("canShare");
+      var rDl=await share50DoShare();
+      ck("browser-fallback-unduh-utuh",rDl==="download"&&dlClicks===1);
+
+      /* (D) mode APP: overlay menggantikan unduhan */
+      INAPP88=true; dlClicks=0;
+      var rOv=await share50DoShare();
+      var ov=document.getElementById("share101Ov");
+      var img=document.getElementById("share101Img");
+      ck("app-doshare-jadi-overlay",rOv==="overlay101"&&!!ov&&ov.style.display==="flex"&&dlClicks===0);
+      ck("app-overlay-img-dataurl-png",!!img&&typeof img.src==="string"&&img.src.indexOf("data:image/png")===0);
+      share50Download(tcv);
+      ck("app-download-tak-klik-tautan",dlClicks===0&&ov.style.display==="flex");
+      delNav("share"); delNav("canShare");
+      var rTry=await share101TryShare();
+      ck("app-bagikan-tanpa-webshare-tetap-overlay",rTry==="overlay101"&&ov.style.display==="flex");
+      share101Hide();
+      ck("app-overlay-bisa-ditutup",ov.style.display==="none");
+
+      regresi101();
+      return finish101();
+    }catch(e){
+      parts.push("error:"+(e&&e.message)); ok=false; regresi101(); return finish101();
+    }
+  })();
+};
+</script>
+
 
 </body>
 </html>
