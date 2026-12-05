@@ -93,6 +93,21 @@ _main dari WA, progres sama dengan versi web_
 • *kebun jual semua* — jual semua hasil tani & ikan
 • *kebun beli <nama> [jumlah]* — beli benih/barang toko
 • *kebun harian* — klaim hadiah login harian
+• *kebun trade* — tawaran trade masuk (buat/terima/tolak ada di dalamnya)
+• *kebun kos* — info kos • *kebun kos ambil* — ambil sewa
+
+🔨 *Lanjutan*
+• *kebun craft <resep> [jml]* — buat barang dari resep
+• *kebun kontes* — rekor kontes • *kebun kontes <tanaman>* — serahkan ke kontes
+• *kebun kasus* — status kasus • *kebun kasus <nama>* — tuduh tersangka
+• *kebun keluarga* • *kebun dungeon* • *kebun pencapaian*
+• *kebun misi klaim* — klaim hadiah misi yang tuntas
+
+⚔️ *Gelombang Terakhir*
+• *kebun perang benteng/duel* — perang serikat
+• *kebun ganti kostum/topi <nama>* — ganti penampilan
+• *kebun ekspedisi* — dungeon & kapal otomatis + klaim hasil
+• *kebun denah <1/2/3>* — terapkan preset denah rumah
 
 🌱 *Kebun & Dunia*
 • *kebun* — status ladang
@@ -465,6 +480,7 @@ async function prosesKebun(kirim, nomor, teksMentah) {
       return true;
     }
     case 'misi': {
+      if (sisa === 'klaim') { await antreAksi(kirim, playerId, 'misi_klaim', {}, 'Klaim hadiah misi'); return true; }
       const { save: svM } = await bacaProfil(playerId);
       const m = (svM.mission && typeof svM.mission === 'object') ? svM.mission : null;
       if (!m || !m.label) { await kirim('📜 Nggak ada misi cerita yang lagi aktif. Cek panel Misi di game buat misi lainnya ya.'); return true; }
@@ -489,6 +505,124 @@ async function prosesKebun(kirim, nomor, teksMentah) {
       return true;
     }
     case 'harian': await antreAksi(kirim, playerId, 'klaim_harian', {}, 'Klaim hadiah harian'); return true;
+    case 'trade': {
+      if (!sisa) {
+        const semua = await get('trade106/trades').catch(() => null);
+        const masuk = [];
+        if (semua && typeof semua === 'object') {
+          for (const [oid, o] of Object.entries(semua)) {
+            if (!o || typeof o !== 'object') continue;
+            const tujuan = o.to || o.toId || o.target || o.toName || '';
+            if (tujuan === playerId || tujuan === akun.name) masuk.push({ oid, o });
+          }
+        }
+        if (!masuk.length) {
+          await kirim('🤝 *TRADE ANTAR PEMAIN*\nNggak ada tawaran trade yang masuk buatmu.\n\nBuat tawaran: *kebun trade buat <nama> <itemku> <jml> <itemdia> <jml>*\nContoh: kebun trade buat Budi lobak 5 padi 3\n(semua lewat escrow game — barang baru pindah sesudah dua pihak setuju)');
+          return true;
+        }
+        const barisTr = masuk.slice(0, 8).map(({ oid, o }) => {
+          const dari = o.fromName || o.from || 'pemain';
+          const beri = o.giveItem ? `${o.giveItem} ×${o.giveQty || 1}` : (o.give || '-');
+          const minta = o.wantItem ? `${o.wantItem} ×${o.wantQty || 1}` : (o.want || '-');
+          return `• ID ${oid}\n  Dari: ${dari} — dia beri: ${beri} • minta: ${minta}`;
+        });
+        await kirim(`🤝 *TAWARAN TRADE MASUK* (${masuk.length})\n` + barisTr.join('\n') + '\n\nTerima: *kebun trade terima <ID>* • Tolak: *kebun trade tolak <ID>*');
+        return true;
+      }
+      const bagianTr = String(sisa).trim().split(/\s+/);
+      if (bagianTr[0] === 'terima' && bagianTr[1]) { await antreAksi(kirim, playerId, 'trade_terima', { offerId: bagianTr[1] }, 'Terima trade'); return true; }
+      if (bagianTr[0] === 'tolak' && bagianTr[1]) { await antreAksi(kirim, playerId, 'trade_tolak', { offerId: bagianTr[1] }, 'Tolak trade'); return true; }
+      if (bagianTr[0] === 'buat' && bagianTr.length >= 6) {
+        const [, namaT, itemKu, qtyKu, itemDia, qtyDia] = bagianTr;
+        if (!/^\d+$/.test(qtyKu) || !/^\d+$/.test(qtyDia)) { await kirim('🤝 Jumlahnya pakai angka ya. Contoh: *kebun trade buat Budi lobak 5 padi 3*'); return true; }
+        await antreAksi(kirim, playerId, 'trade_buat', { toName: namaT, giveItem: itemKu.toLowerCase(), giveQty: Number(qtyKu), wantItem: itemDia.toLowerCase(), wantQty: Number(qtyDia) }, `Buat trade ke ${namaT}`);
+        return true;
+      }
+      await kirim('🤝 Format trade:\n• *kebun trade* — tawaran masuk\n• *kebun trade buat <nama> <itemku> <jml> <itemdia> <jml>*\n• *kebun trade terima <ID>* / *tolak <ID>*');
+      return true;
+    }
+    case 'kos': {
+      if (sisa === 'ambil') { await antreAksi(kirim, playerId, 'kos_ambil', {}, 'Ambil sewa kos'); return true; }
+      const { save: svK } = await bacaProfil(playerId);
+      const inn = (svK.inn && typeof svK.inn === 'object') ? svK.inn : null;
+      let infoKos = '';
+      if (inn && Number(inn.room) > 0) {
+        const sisaSewa = Number(inn.until) > Date.now() ? Math.ceil((Number(inn.until) - Date.now()) / 3600000) : 0;
+        infoKos = `\n🚪 Kamu lagi menyewa kamar ${inn.room}${sisaSewa ? ` (sisa ±${sisaSewa} jam)` : ' (masa sewanya habis — perpanjang di game ya)'}`;
+      }
+      await kirim(`🏠 *KOS*${infoKos}\nAmbil sewa kos milikmu: *kebun kos ambil*\n(aturan kos asli game yang berlaku — belum punya kos/belum ada sewa = ditolak dengan alasan jelas)`);
+      return true;
+    }
+    case 'keluarga': {
+      const { save: svF } = await bacaProfil(playerId);
+      const mr = (svF.marry && typeof svF.marry === 'object') ? svF.marry : null;
+      if (!mr || !mr.status || mr.status === 'single') { await kirim('💍 Kamu masih lajang. Cari jodoh & lamar lewat panel Pernikahan di game ya.'); return true; }
+      await kirim(`💍 *KELUARGA*\nStatus: ${mr.status}\nPasangan: ${mr.name || '-'}\n\nUrusan keluarga lengkap (anak, hadiah pasangan) lewat panel Keluarga di game ya.`);
+      return true;
+    }
+    case 'dungeon': {
+      const { save: svD } = await bacaProfil(playerId);
+      const dn = (svD.dun && typeof svD.dun === 'object') ? svD.dun : null;
+      if (!dn || !dn.unlocked) { await kirim('🏰 Dungeon belum terbuka buatmu — selesaikan syaratnya di game dulu ya (tiket masuk dari misi ikan Legenda).'); return true; }
+      await kirim(`🏰 *DUNGEON*\nLantai terdalam: *${dn.maxFloor || 0}*\nMonster kalah: ${dn.kills || 0} • Bos kalah: ${dn.bossKills || 0}\n\nDungeon dimainkan langsung di game (real-time) — dari WA kamu bisa pantau progresnya di sini.`);
+      return true;
+    }
+    case 'kontes': {
+      if (sisa) { await antreAksi(kirim, playerId, 'kontes', { item: String(sisa).toLowerCase() }, `Serahkan ${sisa} ke kontes`); return true; }
+      const { save: svKt } = await bacaProfil(playerId);
+      const kp = (svKt.g100 && typeof svKt.g100 === 'object' && svKt.g100.kp141) || {};
+      await kirim(`🏆 *KONTES PANEN*\nIkut: ${kp.ikut || 0}× • Juara: ${kp.juara || 0}× • Podium: ${kp.podium || 0}×\n\nSerahkan hasil tani terbaikmu pas Festival Panen: *kebun kontes <nama tanaman>*`);
+      return true;
+    }
+    case 'kasus': {
+      if (sisa) { await antreAksi(kirim, playerId, 'kasus_tuduh', { suspect: String(sisa) }, `Tuduh ${sisa}`); return true; }
+      const { save: svKs } = await bacaProfil(playerId);
+      const ks = (svKs.g100 && typeof svKs.g100 === 'object' && svKs.g100.kasus139) || {};
+      await kirim(`🔍 *KASUS MISTERI DESA*\nKasus terpecahkan: ${ks.solvedTotal || 0} (sempurna: ${ks.perfectTotal || 0})\nSisa kesempatan pekan ini: ${ks.tries !== undefined ? ks.tries : '-'}\n\nKumpulkan petunjuk di game, lalu tuduh: *kebun kasus <nama tersangka>*`);
+      return true;
+    }
+    case 'craft': {
+      if (!sisa) { await kirim('🔨 Mau buat apa? Contoh: *kebun craft pagar bambu* • *kebun craft pil qi 3* (nama resep sesuai Bengkel/Crafting di game)'); return true; }
+      const bagianC = String(sisa).trim().split(/\s+/);
+      const qtyC = /^\d+$/.test(bagianC[bagianC.length - 1]) && bagianC.length > 1 ? Number(bagianC.pop()) : 1;
+      await antreAksi(kirim, playerId, 'craft', { recipe: bagianC.join(' ').toLowerCase(), qty: qtyC }, `Craft ${bagianC.join(' ')} ×${qtyC}`);
+      return true;
+    }
+    case 'pencapaian': {
+      const { save: svA } = await bacaProfil(playerId);
+      const ach = (svA.g100 && typeof svA.g100 === 'object' && svA.g100.ach) || {};
+      const jumlah = Object.values(ach).filter((v) => v).length;
+      await kirim(`🎖️ *PENCAPAIAN*\nKamu sudah membuka *${jumlah} pencapaian*.\nGelar aktif: ${svA.title || '-'}\n\nDaftar lengkapnya ada di panel Pencapaian dalam game ya.`);
+      return true;
+    }
+    case 'perang': {
+      if (sisa === 'benteng') { await antreAksi(kirim, playerId, 'perang_serang', { mode: 'benteng' }, 'Serang benteng'); return true; }
+      if (sisa === 'duel') { await antreAksi(kirim, playerId, 'perang_serang', { mode: 'duel' }, 'Duel penjaga panji'); return true; }
+      await kirim('⚔️ *PERANG SERIKAT*\n• *kebun perang benteng* — serang benteng lawan\n• *kebun perang duel* — duel penjaga panji (dilanjutkan di panel Serikat)\nHanya bisa pas fase perang & selama jatah aksimu masih ada — aturan asli game.');
+      return true;
+    }
+    case 'ganti': {
+      const bagianG = String(sisa || '').trim().split(/\s+/);
+      const jenisG = (bagianG[0] || '').toLowerCase();
+      const namaG = bagianG.slice(1).join(' ');
+      if ((jenisG !== 'kostum' && jenisG !== 'topi') || !namaG) { await kirim('👕 Contoh: *kebun ganti kostum hanfu* • *kebun ganti topi santa* (hanya yang sudah kamu miliki)'); return true; }
+      await antreAksi(kirim, playerId, 'ganti', { jenis: jenisG, nama: namaG.toLowerCase() }, `Ganti ${jenisG} ${namaG}`);
+      return true;
+    }
+    case 'ekspedisi': {
+      const bE = String(sisa || '').trim().split(/\s+/).filter(Boolean);
+      if (bE[0] === 'dungeon' && /^\d+$/.test(bE[1] || '')) { await antreAksi(kirim, playerId, 'ekspedisi_dungeon', { lantai: Number(bE[1]) }, `Ekspedisi dungeon s/d lantai ${bE[1]}`); return true; }
+      if (bE[0] === 'ambil' && bE[1] === 'kapal') { await antreAksi(kirim, playerId, 'ekspedisi_kapal_ambil', {}, 'Ambil hasil ekspedisi kapal'); return true; }
+      if (bE[0] === 'ambil') { await antreAksi(kirim, playerId, 'ekspedisi_ambil', {}, 'Ambil hasil ekspedisi dungeon'); return true; }
+      if (bE[0] === 'kapal' && bE.length > 1) { await antreAksi(kirim, playerId, 'ekspedisi_kapal', { pulau: bE.slice(1).join(' ').toLowerCase() }, `Ekspedisi kapal ke ${bE.slice(1).join(' ')}`); return true; }
+      await kirim('🧭 *EKSPEDISI*\n• *kebun ekspedisi dungeon <lantai>* — kirim ekspedisi dungeon\n• *kebun ekspedisi ambil* — klaim hasil dungeon\n• *kebun ekspedisi kapal <nama pulau>* — kirim perahu (pulau yang sudah pernah dikunjungi)\n• *kebun ekspedisi ambil kapal* — klaim hasil kapal');
+      return true;
+    }
+    case 'denah': {
+      if (!sisa) { await kirim('🏠 Terapkan preset denah rumah: *kebun denah 1* (Keluarga Hangat) • *kebun denah 2* (Paviliun Cendekia) • *kebun denah 3* (Aula Pendekar)\nBahan dicek & dipotong persis aturan denah di web.'); return true; }
+      await antreAksi(kirim, playerId, 'denah', { preset: String(sisa).toLowerCase() }, `Terapkan denah ${sisa}`);
+      return true;
+    }
     case 'upeti': await antreAksi(kirim, playerId, 'upeti', {}, 'Klaim upeti'); return true;
     case 'mancing': await mulaiMancing(kirim, nomor, playerId); return true;
     case 'tarik': await tarikMancing(kirim, nomor, playerId); return true;
