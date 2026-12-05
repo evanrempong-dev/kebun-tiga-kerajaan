@@ -68984,5 +68984,486 @@ window.__patch136TestRun=function(){
   }
 };
 </script>
+<script>
+"use strict";
+/* ================= PATCH 137 — EMPANG SERIUS =================
+   Terinspirasi Juragan Empang (daftar inspirasi resmi pemilik
+   5 Des): empang/kolam ikan yang sudah ada (PATCH 20 + indukan &
+   lapak PATCH 22) diperdalam jadi manajemen empang beneran.
+   (1) BIBIT IKAN: pilih jenis ikan air tawar yang sudah ada
+       (Ikan Mas Kecil / Lele Sungai / Ikan Gurame / Ikan Pike
+       Yangtze — Koi Legenda tidak dijual jadi bibit), beda harga
+       bibit, lama tumbuh & harga jual. Bibit bisa dibeli pakai
+       koin ATAU memakai ikan sejenis dari tas. Jumlah tebar
+       dibatasi KAPASITAS empang; empang bisa DIPERBESAR
+       (tingkat 1–4, kapasitas 12/24/40/64 ekor).
+   (2) KUALITAS AIR & PAKAN: kualitas air 0–100 menurun seiring
+       waktu & kepadatan ikan. Dirawat dengan GANTI AIR/
+       BERSIHKAN (8 ⚡ energi, jeda 5 menit, kualitas kembali
+       100) dan BERI PAKAN dari bahan ekonomi game (padi, lobak,
+       beri, umpan, Pakan Premium — tumbuh ×1,5 selama kenyang).
+       Kualitas air memengaruhi kecepatan tumbuh (≥70: ×1,15 ·
+       40–69: ×1 · 25–39: ×0,6 · <25: ×0,3) dan RISIKO MATI:
+       ikan hanya bisa mati bila kualitas air di bawah 25,
+       peluangnya naik makin keruh airnya. Kematian DICATAT
+       jujur (total + kejadian terakhir beserta sebabnya tampil
+       di panel) — tidak ada ikan hilang diam-diam.
+   (3) PANEN MASSAL: semua ikan yang cukup umur (tumbuh 100%)
+       dipanen sekaligus dari panel empang, DITIMBANG totalnya,
+       ikan terberatnya menyambung rekor ikan terberat yang
+       sudah ada, lalu masuk tas untuk dijual / dimasak /
+       ditaruh di warung.
+   State diperluas di g.empang yang sudah ada (water, batches,
+   lv, fedUntil, deadTotal, lastDead, lastHarvest, lastTick) —
+   empang lama bermigrasi dengan kualitas air penuh (100) &
+   tanpa ikan bibit; benih lama (stockT) dan indukan/lapak
+   tetap jalan seperti sebelumnya. */
+PATCH_VER=137;
+PATCH_SUBTITLE="Empang Serius — pilih bibit ikan, jaga kualitas air & pakan, panen massal ditimbang";
+var PATCH_NOTES_LATEST137=[
+ "🐟 <b>Empangmu kini empang beneran!</b> Di panel 🏠 Kavling → 🌊 Empang Serius, pilih <b>bibit ikan</b> yang mau ditebar — Ikan Mas Kecil, Lele Sungai, Ikan Gurame, sampai Ikan Pike Yangtze — beda harga bibit, lama tumbuh & harga jualnya. Bibit bisa dibeli pakai koin atau memakai ikan sejenis dari tasmu. Jumlah tebar dibatasi <b>kapasitas empang</b>, dan empang bisa <b>diperbesar</b> sampai muat 64 ekor.",
+ "💧 Jaga <b>kualitas air</b> empangmu: air makin keruh seiring waktu & kepadatan ikan — <b>ganti air</b> dan <b>beri pakan</b> (padi, lobak, beri, umpan, Pakan Premium) supaya ikan tumbuh cepat. Air di bawah 25 berbahaya: ikan bisa mati, dan kematiannya tercatat jujur di panel. Ikan yang cukup umur <b>dipanen massal sekaligus & ditimbang</b> — ikan terberatnya bisa memecahkan rekor ikan terberatmu, hasilnya masuk tas untuk dijual, dimasak, atau ditaruh di warung!"
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST137; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST137); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🐟",title:"Empang Serius (PATCH 137)",where:"Panel 🏠 Kavling → seksi 🌊 Empang Serius (muncul sesudah Empang dibangun, tahap rumah 2+).",how:"BIBIT: pilih jenis ikan air tawar — Ikan Mas Kecil (bibit 6 🪙, tumbuh ±8 mnt, jual 15 🪙), Lele Sungai (10 🪙, ±12 mnt, 24 🪙), Ikan Gurame (24 🪙, ±20 mnt, 55 🪙), Ikan Pike Yangtze (60 🪙, ±35 mnt, 140 🪙). Tebar ×1/×5/×10, dibeli pakai koin atau memakai ikan sejenis dari tas. KAPASITAS empang tingkat 1 = 12 ekor, bisa diperbesar ke 24/40/64 ekor (kayu+batu+koin). KUALITAS AIR 0–100 turun seiring waktu & kepadatan: ≥70 tumbuh ×1,15, 40–69 normal, 25–39 ×0,6, di bawah 25 ×0,3 DAN ikan berisiko mati (makin keruh makin besar peluangnya; kematian tercatat di panel beserta sebabnya). GANTI AIR/BERSIHKAN: 8 ⚡ energi, kualitas kembali 100, jeda 5 menit. PAKAN: padi/lobak/beri/umpan (kenyang 15 mnt) atau Pakan Premium (30 mnt) sebanyak 1 per 10 ikan — selama kenyang tumbuh ×1,5. PANEN MASSAL: semua ikan tumbuh 100% dipanen sekaligus, ditimbang totalnya, ikan terberat menyambung rekor ikan terberatmu, hasil masuk tas untuk dijual/dimasak/ditaruh di warung. Benih cara lama & indukan/lapak tetap jalan.",req:"Empang sudah dibangun (rumah tahap 2+, 🪵12 🪨20 🪙400).",goto:"kavling"}); }catch(e){}
+try{ var bv137=document.getElementById("bootVer122"); if(bv137&&typeof labelVersi122==="function")bv137.textContent=labelVersi122(); }catch(e){}
+
+/* ---------- katalog bibit & aturan murni ---------- */
+var EMP137={
+  caps:[0,12,24,40,64],
+  upCost:{2:{kayu:10,batu:10,coins:500},3:{kayu:20,batu:18,coins:1200},4:{kayu:35,batu:30,coins:2500}},
+  cleanEnergy:8, cleanCdMs:300000,
+  species:{
+    ikan0:{seed:6, growMin:8},
+    ikan1:{seed:10,growMin:12},
+    ikan2:{seed:24,growMin:20},
+    ikan3:{seed:60,growMin:35}
+  },
+  feeds:{padi:15,lobak:15,beri:15,umpan:15,pakanPro:30} /* menit kenyang */
+};
+function emp137Cap(e){ var lv=(e&&e.lv)||1; if(lv<1)lv=1; if(lv>4)lv=4; return EMP137.caps[lv]; }
+function emp137FishCount(e){ var n=0; if(e&&Array.isArray(e.batches))e.batches.forEach(function(b){ n+=Math.max(0,Math.floor(b.n)||0); }); return n; }
+function emp137MatureCount(e){ var n=0; if(e&&Array.isArray(e.batches))e.batches.forEach(function(b){ if((b.prog||0)>=1)n+=Math.max(0,Math.floor(b.n)||0); }); return n; }
+function emp137WaterFactor(w){ return w>=70?1.15:(w>=40?1:(w>=25?0.6:0.3)); }
+/* peluang mati per ekor per menit — HANYA bila kualitas < 25 */
+function emp137DeathP(w){ if(w>=25)return 0; return ((25-Math.max(0,w))/25)*0.01; }
+/* penurunan kualitas air per menit: waktu + kepadatan */
+function emp137DecayPerMin(e){
+  var fish=emp137FishCount(e); if(fish<=0)return 0.02;
+  return 0.1+0.9*Math.min(1,fish/Math.max(1,emp137Cap(e)));
+}
+/* migrasi empang lama: kualitas penuh, tanpa ikan bibit;
+   field lama (built/stockT) tidak disentuh */
+function emp137Ensure(e,now){
+  if(!e||typeof e!=="object")return null;
+  if(typeof e.water!=="number"||!isFinite(e.water))e.water=100;
+  e.water=Math.max(0,Math.min(100,e.water));
+  if(!Array.isArray(e.batches))e.batches=[];
+  e.batches=e.batches.filter(function(b){ return b&&EMP137.species[b.id]&&(Math.floor(b.n)||0)>0; });
+  e.batches.forEach(function(b){ b.n=Math.floor(b.n); b.prog=Math.max(0,Math.min(1,+b.prog||0)); });
+  if(!(e.lv>=1))e.lv=1; if(e.lv>4)e.lv=4;
+  if(typeof e.lastTick!=="number"||!isFinite(e.lastTick))e.lastTick=(typeof now==="number"?now:Date.now());
+  if(typeof e.fedUntil!=="number")e.fedUntil=0;
+  if(typeof e.cleanCdUntil!=="number")e.cleanCdUntil=0;
+  if(!(e.deadTotal>=0))e.deadTotal=0;
+  if(!(e.harvestedTotal>=0))e.harvestedTotal=0;
+  return e;
+}
+function emp137St(now){
+  var g=(typeof fixG==="function")?fixG():null;
+  if(!g||!g.empang||!g.empang.built)return null;
+  return emp137Ensure(g.empang,now);
+}
+/* simulasi waktu: kualitas turun, ikan tumbuh, kematian hanya
+   dari aturan kualitas <25. Langkah 1 menit, maks 24 jam per
+   panggilan (sisanya dilompat — ikan sudah matang/air mentok).
+   Mengembalikan ringkasan {dead, minutes}. */
+function emp137Tick(e,now,rng){
+  if(!e)return {dead:0,minutes:0};
+  emp137Ensure(e,now);
+  rng=(typeof rng==="function")?rng:Math.random;
+  var elapsed=Math.floor((now-e.lastTick)/60000);
+  if(elapsed<=0)return {dead:0,minutes:0};
+  var steps=Math.min(elapsed,1440), dead=0, t0=e.lastTick;
+  for(var m=0;m<steps;m++){
+    var stepT=t0+(m+1)*60000;
+    e.water=Math.max(0,e.water-emp137DecayPerMin(e));
+    var wf=emp137WaterFactor(e.water), fed=(e.fedUntil>stepT)?1.5:1;
+    var dp=emp137DeathP(e.water);
+    for(var i=e.batches.length-1;i>=0;i--){
+      var b=e.batches[i], sp=EMP137.species[b.id];
+      if(b.prog<1)b.prog=Math.min(1,b.prog+(wf*fed)/sp.growMin);
+      if(dp>0&&b.n>0){
+        var d=0; for(var f=0;f<b.n;f++)if(rng()<dp)d++;
+        if(d>0){ b.n-=d; dead+=d; }
+      }
+      if(b.n<=0)e.batches.splice(i,1);
+    }
+  }
+  e.lastTick=(elapsed>1440)?now:(t0+steps*60000);
+  if(dead>0){
+    e.deadTotal+=dead;
+    e.lastDead={n:dead,at:now,water:Math.round(e.water),
+      reason:"kualitas air di bawah 25 (air keruh)"};
+  }
+  return {dead:dead,minutes:steps};
+}
+function emp137TickNow(){
+  var e=emp137St(); if(!e)return null;
+  var r=emp137Tick(e,Date.now());
+  if(r&&r.dead>0){
+    try{ toast("⚠️ "+r.dead+" ikan empangmu mati karena kualitas air terlalu rendah ("+Math.round(e.water)+"/100). Ganti air & kurangi kepadatan ya — catatan kematiannya ada di panel Empang.",5200); sfx("error"); }catch(err){}
+    try{ queueSave(); }catch(err){}
+  }
+  return r;
+}
+/* ---------- aksi pemain ---------- */
+function emp137Stock(id,n,src,now){
+  var e=emp137St(now); if(!e)return {ok:false,why:"Empang belum dibangun."};
+  var sp=EMP137.species[id]; if(!sp)return {ok:false,why:"Jenis bibit tidak dikenal."};
+  n=Math.floor(+n)||0; if(n<=0)return {ok:false,why:"Jumlah bibit tidak sah."};
+  emp137Tick(e,now||Date.now());
+  var room=emp137Cap(e)-emp137FishCount(e);
+  if(n>room)return {ok:false,why:"Kapasitas empang tidak cukup: sisa ruang "+Math.max(0,room)+" ekor (isi "+emp137FishCount(e)+"/"+emp137Cap(e)+"). Perbesar empang atau panen dulu."};
+  if(src==="tas"){
+    if((S.bag[id]||0)<n)return {ok:false,why:"Ikan "+itemName(id)+" di tas kurang (punya "+(S.bag[id]||0)+", butuh "+n+")."};
+    addBag(id,-n);
+  }else{
+    var cost=sp.seed*n;
+    if(S.coins<cost)return {ok:false,why:"Koin kurang: bibit "+n+" ekor = "+cost+" 🪙 (koinmu "+S.coins+")."};
+    S.coins-=cost;
+  }
+  var merged=false;
+  for(var i=0;i<e.batches.length;i++){
+    if(e.batches[i].id===id&&Math.abs((e.batches[i].prog||0)-0)<0.1){ e.batches[i].n+=n; merged=true; break; }
+  }
+  if(!merged)e.batches.push({id:id,n:n,prog:0,at:now||Date.now()});
+  return {ok:true,n:n,id:id};
+}
+function emp137Feed(itemId,now){
+  var e=emp137St(now); if(!e)return {ok:false,why:"Empang belum dibangun."};
+  var mins=EMP137.feeds[itemId]; if(!mins)return {ok:false,why:"Bahan itu bukan pakan ikan."};
+  emp137Tick(e,now||Date.now());
+  var fish=emp137FishCount(e);
+  if(fish<=0)return {ok:false,why:"Empang kosong — tebar bibit dulu sebelum memberi pakan."};
+  var need=Math.max(1,Math.ceil(fish/10));
+  if((S.bag[itemId]||0)<need)return {ok:false,why:"Pakan kurang: butuh "+need+"× "+(itemId==="pakanPro"?"🌽 Pakan Premium":itemName(itemId))+" untuk "+fish+" ikan (punya "+(S.bag[itemId]||0)+")."};
+  addBag(itemId,-need);
+  var base=Math.max(now||Date.now(),e.fedUntil||0);
+  e.fedUntil=base+mins*60000;
+  return {ok:true,need:need,mins:mins,fedUntil:e.fedUntil};
+}
+function emp137Clean(now){
+  var e=emp137St(now); if(!e)return {ok:false,why:"Empang belum dibangun."};
+  now=now||Date.now(); emp137Tick(e,now);
+  if(now<(e.cleanCdUntil||0))return {ok:false,why:"Air baru saja diganti — tunggu ±"+Math.ceil((e.cleanCdUntil-now)/60000)+" menit lagi."};
+  if((S.energy||0)<EMP137.cleanEnergy)return {ok:false,why:"Energi kurang: ganti air butuh "+EMP137.cleanEnergy+" ⚡ (energimu "+Math.floor(S.energy||0)+")."};
+  S.energy-=EMP137.cleanEnergy;
+  e.water=100; e.cleanCdUntil=now+EMP137.cleanCdMs; e.lastTick=now;
+  return {ok:true,water:100};
+}
+function emp137Upgrade(now){
+  var e=emp137St(now); if(!e)return {ok:false,why:"Empang belum dibangun."};
+  if(e.lv>=4)return {ok:false,why:"Empang sudah tingkat terbesar (64 ekor)."};
+  var c=EMP137.upCost[e.lv+1];
+  if((S.bag.kayu||0)<c.kayu||(S.bag.batu||0)<c.batu||S.coins<c.coins)
+    return {ok:false,why:"Bahan/koin kurang untuk memperbesar empang (🪵"+c.kayu+" 🪨"+c.batu+" 🪙"+c.coins+")."};
+  addBag("kayu",-c.kayu); addBag("batu",-c.batu); S.coins-=c.coins;
+  e.lv++;
+  return {ok:true,lv:e.lv,cap:emp137Cap(e)};
+}
+/* panen massal: HANYA ikan cukup umur (prog>=1), ditimbang,
+   terberat menyambung rekor heaviestFish, hasil masuk tas */
+function emp137Harvest(now,rng){
+  var e=emp137St(now); if(!e)return {ok:false,why:"Empang belum dibangun."};
+  now=now||Date.now(); rng=(typeof rng==="function")?rng:Math.random;
+  emp137Tick(e,now,rng);
+  var got={}, totalN=0, totalKg=0, heaviest=0, heaviestId=null;
+  var bonus=(e.water>=70)?1.1:1;
+  for(var i=e.batches.length-1;i>=0;i--){
+    var b=e.batches[i];
+    if((b.prog||0)<1||b.n<=0)continue;
+    var idx=+b.id.slice(4), f=(typeof FISH!=="undefined")?FISH[idx]:null;
+    var w0=f?f.w[0]:0.2, w1=f?f.w[1]:1.2;
+    for(var k=0;k<b.n;k++){
+      var kg=(w0+(w1-w0)*rng())*bonus;
+      totalKg+=kg; if(kg>heaviest){ heaviest=kg; heaviestId=b.id; }
+    }
+    got[b.id]=(got[b.id]||0)+b.n; totalN+=b.n;
+    e.batches.splice(i,1);
+  }
+  if(totalN<=0)return {ok:false,why:"Belum ada ikan yang cukup umur untuk dipanen (tumbuh 100%)."};
+  totalKg=Math.round(totalKg*100)/100; heaviest=Math.round(heaviest*100)/100;
+  for(var gid in got)addBag(gid,got[gid]);
+  if(S.stats){ S.stats.fish=(S.stats.fish||0)+totalN; }
+  var newRec=false;
+  if(S.stats&&heaviest>(S.stats.heaviestFish||0)){
+    S.stats.heaviestFish=heaviest; newRec=true;
+    try{ profileWrite(true); }catch(err){}
+  }
+  e.harvestedTotal+=totalN;
+  e.lastHarvest={n:totalN,kg:totalKg,heaviest:heaviest,at:now,got:got};
+  return {ok:true,n:totalN,kg:totalKg,heaviest:heaviest,heaviestId:heaviestId,got:got,newRec:newRec};
+}
+/* ---------- panel empang di Kavling ---------- */
+var EMP137_QTY=5;
+function emp137WaterLabel(w){
+  return w>=70?"💧 Jernih":(w>=40?"🟢 Baik":(w>=25?"🟡 Keruh — tumbuh melambat":"🔴 BERBAHAYA — ikan bisa mati!"));
+}
+function emp137Html(){
+  var e=emp137St(); if(!e)return "";
+  emp137TickNow();
+  var fish=emp137FishCount(e), cap=emp137Cap(e), mature=emp137MatureCount(e);
+  var w=Math.round(e.water), now=Date.now();
+  var h="<h3>🌊 Empang Serius — Bibit, Air & Panen Massal</h3>";
+  var barCol=w>=70?"#4db2ff":(w>=40?"#57b25e":(w>=25?"#e0a83c":"#e2543e"));
+  h+='<div class="row"><div class="grow"><div class="t">🐟 Isi empang: '+fish+" / "+cap+" ekor (tingkat "+e.lv+")"
+    +(mature>0?' · <b>'+mature+" siap panen</b>":"")+'</div>'
+    +'<div class="d">Kualitas air: <b>'+w+"/100 — "+emp137WaterLabel(w)+"</b>"
+    +(e.fedUntil>now?' · 🍽️ Kenyang ±'+Math.ceil((e.fedUntil-now)/60000)+" mnt lagi (tumbuh ×1,5)":"")
+    +"<br>Air menurun seiring waktu & kepadatan. Di bawah 25 ikan berisiko mati; ≥70 tumbuh lebih cepat & hasil lebih berat.</div>"
+    +'<div style="height:9px;border-radius:5px;background:rgba(0,0,0,.18);overflow:hidden;margin-top:4px"><div style="height:100%;width:'+w+"%;background:"+barCol+'"></div></div></div>'
+    +'<div style="display:flex;gap:4px;flex-wrap:wrap">'
+    +'<button class="btn alt" data-emp137="clean"'+((now>=(e.cleanCdUntil||0)&&(S.energy||0)>=EMP137.cleanEnergy)?"":" disabled")+">💧 Ganti Air ("+EMP137.cleanEnergy+" ⚡)</button>"
+    +(mature>0?'<button class="btn jade" data-emp137="harvest">🎣 Panen Massal ('+mature+" ekor)</button>":"")
+    +"</div></div>";
+  if(e.batches.length){
+    h+='<div class="row"><div class="grow"><div class="t">🌱 Ikan yang sedang tumbuh</div><div class="d">'
+      +e.batches.map(function(b){
+        var pct=Math.round((b.prog||0)*100);
+        return itemName(b.id)+" ×"+b.n+" — "+(pct>=100?"<b>siap panen</b>":pct+"% tumbuh");
+      }).join(" · ")+"</div></div></div>";
+  }
+  /* catatan jujur kematian & panen terakhir */
+  if(e.deadTotal>0||e.lastHarvest){
+    var note=[];
+    if(e.lastHarvest)note.push("Panen terakhir: <b>"+e.lastHarvest.n+" ekor · "+e.lastHarvest.kg+" kg</b> (terberat "+e.lastHarvest.heaviest+" kg)");
+    if(e.deadTotal>0)note.push("Ikan mati tercatat: <b>"+e.deadTotal+" ekor</b>"
+      +(e.lastDead?" — terakhir "+e.lastDead.n+" ekor, sebab: "+esc(e.lastDead.reason):""));
+    h+='<div class="row"><div class="grow"><div class="d">📒 '+note.join(" · ")+"</div></div></div>";
+  }
+  /* pilihan jumlah tebar */
+  h+='<div class="row"><div class="grow"><div class="t">🐟 Tebar Bibit Ikan</div><div class="d">Beli bibit pakai koin, atau pakai ikan sejenis dari tasmu. Sisa ruang: <b>'+Math.max(0,cap-fish)+" ekor</b>.</div></div>"
+    +'<div style="display:flex;gap:4px;flex-wrap:wrap">'
+    +[1,5,10].map(function(q){ return '<button class="chip'+(EMP137_QTY===q?" sel":"")+'" data-emp137="qty:'+q+'">×'+q+"</button>"; }).join("")
+    +"</div></div>";
+  Object.keys(EMP137.species).forEach(function(id){
+    var sp=EMP137.species[id], idx=+id.slice(4), f=FISH[idx];
+    var room=cap-fish, inBag=S.bag[id]||0;
+    h+='<div class="row"><div class="grow"><div class="t">'+itemName(id)+'</div><div class="d">Bibit '+sp.seed
+      +" 🪙/ekor · tumbuh ±"+sp.growMin+" mnt · jual "+f.sell+" 🪙/ekor · di tas: "+inBag+"</div></div>"
+      +'<div style="display:flex;gap:4px;flex-wrap:wrap">'
+      +'<button class="chip" data-emp137="stock:'+id+':koin"'+((room>=EMP137_QTY&&S.coins>=sp.seed*EMP137_QTY)?"":" disabled")+">Tebar ×"+EMP137_QTY+" ("+(sp.seed*EMP137_QTY)+" 🪙)</button>"
+      +'<button class="chip" data-emp137="stock:'+id+':tas"'+((room>=EMP137_QTY&&inBag>=EMP137_QTY)?"":" disabled")+">Dari Tas ×"+EMP137_QTY+"</button>"
+      +"</div></div>";
+  });
+  /* pakan dari bahan ekonomi game */
+  var feedNeed=Math.max(1,Math.ceil(fish/10));
+  h+='<div class="row"><div class="grow"><div class="t">🍽️ Beri Pakan</div><div class="d">'
+    +(fish>0?("Butuh <b>"+feedNeed+"×</b> bahan untuk "+fish+" ikan — selama kenyang tumbuh ×1,5 (Pakan Premium 30 mnt, lainnya 15 mnt).")
+            :"Empang kosong — tebar bibit dulu.")
+    +'</div></div><div style="display:flex;gap:4px;flex-wrap:wrap">'
+    +Object.keys(EMP137.feeds).map(function(fid){
+      var label=fid==="pakanPro"?"🌽 Pakan Premium":itemName(fid);
+      return '<button class="chip" data-emp137="feed:'+fid+'"'+((fish>0&&(S.bag[fid]||0)>=feedNeed)?"":" disabled")+">"+label+" ("+(S.bag[fid]||0)+")</button>";
+    }).join("")+"</div></div>";
+  /* perbesar empang */
+  if(e.lv<4){
+    var c=EMP137.upCost[e.lv+1];
+    var canUp=(S.bag.kayu||0)>=c.kayu&&(S.bag.batu||0)>=c.batu&&S.coins>=c.coins;
+    h+='<div class="row"><div class="grow"><div class="t">🏗️ Perbesar Empang → tingkat '+(e.lv+1)+'</div><div class="d">Kapasitas '+cap+" → <b>"+EMP137.caps[e.lv+1]+" ekor</b>. Biaya: 🪵 "+c.kayu+" · 🪨 "+c.batu+" · 🪙 "+c.coins+"</div></div>"
+      +'<button class="btn alt" data-emp137="upgrade"'+(canUp?"":" disabled")+">Perbesar</button></div>";
+  }else{
+    h+='<p class="mut">🏗️ Empang tingkat terbesar — kapasitas 64 ekor.</p>';
+  }
+  return h;
+}
+try{
+  var _openSheet137=openSheet;
+  openSheet=function(kind){
+    var r=_openSheet137.apply(null,arguments);
+    try{
+      if(kind==="kavling"){
+        var B=document.getElementById("sheetBody");
+        if(B&&B.innerHTML.indexOf("empangSerius137")<0){
+          var html137=emp137Html();
+          if(html137)B.innerHTML+='<div id="empangSerius137">'+html137+"</div>";
+        }
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+document.addEventListener("click",function(ev){
+  var t=ev.target&&ev.target.closest?ev.target:null; if(!t||!t.closest)return;
+  var b=t.closest("[data-emp137]"); if(!b||b.disabled)return;
+  ev.preventDefault();
+  var p=String(b.getAttribute("data-emp137")).split(":"), act=p[0], res=null;
+  if(act==="qty"){ EMP137_QTY=Math.max(1,parseInt(p[1],10)||1); openSheet("kavling"); return; }
+  else if(act==="stock")res=emp137Stock(p[1],EMP137_QTY,p[2]);
+  else if(act==="feed")res=emp137Feed(p[1]);
+  else if(act==="clean")res=emp137Clean();
+  else if(act==="upgrade")res=emp137Upgrade();
+  else if(act==="harvest")res=emp137Harvest();
+  if(!res)return;
+  if(!res.ok){ toast("🌊 "+res.why,4200); try{ sfx("error"); }catch(e){} return; }
+  try{
+    if(act==="stock"){ sfx("pop"); toast("🐟 Bibit "+itemName(res.id)+" ×"+res.n+" ditebar ke empang! Jaga kualitas air & beri pakan supaya cepat besar."); }
+    else if(act==="feed"){ sfx("pop"); toast("🍽️ Ikan diberi pakan ("+res.need+"×) — kenyang "+res.mins+" menit, tumbuh ×1,5!"); }
+    else if(act==="clean"){ sfx("splash"); toast("💧 Air empang diganti & dibersihkan — kualitas kembali 100/100 jernih!"); }
+    else if(act==="upgrade"){ sfx("forge"); toast("🏗️ Empang diperbesar ke tingkat "+res.lv+" — kapasitas kini "+res.cap+" ekor!"); }
+    else if(act==="harvest"){
+      sfx("splash"); gainXp(10+res.n);
+      toast("🎣 Panen massal empang: "+Object.keys(res.got).map(function(k){ return itemName(k)+" ×"+res.got[k]; }).join(" · ")
+        +" — total <b>"+res.kg+" kg</b>, terberat "+res.heaviest+" kg"
+        +(res.newRec?" 🏆 REKOR IKAN TERBERAT BARU!":"")+" Masuk tas: jual, masak, atau taruh di warung!",5600);
+    }
+  }catch(e){}
+  queueSave(); openSheet("kavling");
+},false);
+/* simulasi berkala saat bermain (kematian terumumkan jujur) */
+try{ setInterval(function(){ try{ if(typeof started!=="undefined"&&started&&typeof S!=="undefined"&&S)emp137TickNow(); }catch(e){} },60000); }catch(e){}
+
+window.__p137Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST137.length,
+  species:Object.keys(EMP137.species).length,
+  caps:EMP137.caps.slice(1),
+  stock:typeof emp137Stock==="function",
+  tick:typeof emp137Tick==="function",
+  harvest:typeof emp137Harvest==="function",
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 137 — uji offline (gerbang ganda PATCH 52, fbOk mati):
+   tebar mengurangi koin/barang tepat & menolak melebihi
+   kapasitas, pertumbuhan mengikuti waktu & kualitas air,
+   kematian hanya dari aturan kualitas <25 & tercatat, panen
+   memindahkan ikan tepat sejumlah yang dewasa + timbangan &
+   rekor, migrasi empang lama utuh, regresi 56–136 utuh. */
+window.__patch137TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch137Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevStarted, prevSheet, prevPlot, prevPlotId;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevSheet=curSheet; prevPlot=myPlot; prevPlotId=myPlotId; }catch(e){}
+  function finish137(){
+    try{ S=prevS; fbOk=prevFbOk; started=prevStarted; curSheet=prevSheet; myPlot=prevPlot; myPlotId=prevPlotId; closeSheet(); }catch(e){}
+    window.__patch137Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 137 (Empang Serius): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    ck("versi-137",PATCH_VER===137);
+    ck("catatan-maks-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST137&&PATCH_NOTES_LATEST137.length>=1&&PATCH_NOTES_LATEST137.length<=2);
+    try{ fbOk=false; }catch(e){}
+    started=true;
+    var T0=1700000000000;
+    S=defaultState(); S.name="Petani Uji137"; S.faction="Shu"; S.coins=5000; S.energy=100; S.level=6; S._loaded=true;
+    S.bag={kayu:99,batu:99,padi:10,ikan1:4};
+    myPlot={ownerId:PID,ownerName:"Petani Uji137",x:1000,y:1000,w:14,h:14,stage:3};
+    var g=fixG();
+
+    /* (A) migrasi empang lama: kualitas penuh, tanpa bibit,
+       field lama utuh */
+    g.empang={built:T0-86400000,stockT:T0-300000};
+    var e=emp137St(T0);
+    ck("migrasi-kualitas-penuh",e.water===100&&e.batches.length===0&&e.lv===1&&emp137Cap(e)===12);
+    ck("migrasi-field-lama-utuh",e.built===T0-86400000&&e.stockT===T0-300000);
+
+    /* (B) tebar: koin & barang berkurang tepat */
+    var r1=emp137Stock("ikan0",5,"koin",T0);
+    ck("tebar-koin-tepat",r1.ok&&S.coins===5000-5*6&&emp137FishCount(e)===5);
+    var r2=emp137Stock("ikan1",4,"tas",T0);
+    ck("tebar-dari-tas-tepat",r2.ok&&!(S.bag.ikan1>0)&&emp137FishCount(e)===9&&S.coins===4970);
+    /* melebihi kapasitas ditolak tanpa potong apa pun */
+    var r3=emp137Stock("ikan2",4,"koin",T0);
+    ck("tebar-melebihi-kapasitas-ditolak",!r3.ok&&emp137FishCount(e)===9&&S.coins===4970);
+    var r4=emp137Stock("ikan2",3,"koin",T0);
+    ck("tebar-pas-kapasitas-boleh",r4.ok&&emp137FishCount(e)===12&&S.coins===4970-3*24);
+    /* koin/barang kurang ditolak */
+    S.coins=10;
+    ck("tebar-koin-kurang-ditolak",!emp137Stock("ikan3",1,"koin",T0).ok&&S.coins===10);
+    S.coins=5000;
+    ck("tebar-tas-kurang-ditolak",!emp137Stock("ikan3",1,"tas",T0).ok);
+
+    /* (C) pertumbuhan mengikuti waktu & kualitas air:
+       air jernih (≥70, ×1,15) lebih cepat dari air keruh */
+    e.batches=[{id:"ikan0",n:2,prog:0,at:T0}]; e.water=100; e.lastTick=T0; e.fedUntil=0;
+    emp137Tick(e,T0+4*60000,function(){ return 0.99; });
+    var progJernih=e.batches[0].prog;
+    ck("tumbuh-air-jernih-cepat",progJernih>0.5&&progJernih<=1);
+    e.batches=[{id:"ikan0",n:2,prog:0,at:T0}]; e.water=30; e.lastTick=T0;
+    emp137Tick(e,T0+4*60000,function(){ return 0.99; });
+    ck("tumbuh-air-keruh-lambat",e.batches[0].prog<progJernih&&e.batches[0].prog>0);
+    ck("kualitas-turun-kepadatan",e.water<30);
+    /* pakan mempercepat tumbuh & mengurangi bahan tepat */
+    e.batches=[{id:"ikan1",n:10,prog:0,at:T0}]; e.water=60; e.lastTick=T0; e.fedUntil=0;
+    var padi0=S.bag.padi;
+    var rf=emp137Feed("padi",T0);
+    ck("pakan-bahan-tepat",rf.ok&&rf.need===1&&S.bag.padi===padi0-1&&e.fedUntil===T0+15*60000);
+    emp137Tick(e,T0+6*60000,function(){ return 0.99; });
+    ck("pakan-mempercepat-tumbuh",e.batches[0].prog>=0.74); /* 6/12 ×1,5 = 0,75 */
+
+    /* (D) kematian HANYA dari kualitas <25, tercatat jujur */
+    ck("aturan-mati-hanya-air-buruk",emp137DeathP(100)===0&&emp137DeathP(25)===0&&emp137DeathP(24)>0&&emp137DeathP(0)>emp137DeathP(24));
+    e.batches=[{id:"ikan0",n:10,prog:0.5,at:T0}]; e.water=80; e.lastTick=T0; e.deadTotal=0; delete e.lastDead;
+    var rd1=emp137Tick(e,T0+10*60000,function(){ return 0; }); /* rng selalu "mati" */
+    ck("air-baik-tidak-ada-yang-mati",rd1.dead===0&&emp137FishCount(e)===10&&e.deadTotal===0);
+    e.water=10; e.lastTick=T0+10*60000;
+    var rd2=emp137Tick(e,T0+11*60000,function(){ return 0; });
+    ck("air-buruk-ikan-mati-tercatat",rd2.dead===10&&emp137FishCount(e)===0&&e.deadTotal===10
+      &&e.lastDead&&e.lastDead.n===10&&/kualitas air/.test(e.lastDead.reason));
+
+    /* (E) ganti air: energi tepat, kualitas 100, jeda dijaga */
+    e.water=20; e.lastTick=T0; e.cleanCdUntil=0; S.energy=50;
+    var rc=emp137Clean(T0);
+    ck("ganti-air-tepat",rc.ok&&e.water===100&&S.energy===50-EMP137.cleanEnergy);
+    ck("ganti-air-jeda-dijaga",!emp137Clean(T0+60000).ok&&S.energy===42);
+
+    /* (F) panen massal: tepat yang dewasa, ditimbang, rekor */
+    e.batches=[{id:"ikan2",n:3,prog:1,at:T0},{id:"ikan0",n:2,prog:0.4,at:T0}];
+    e.water=90; e.lastTick=T0; e.fedUntil=0;
+    S.bag={}; S.stats.fish=0; S.stats.heaviestFish=0;
+    var rh=emp137Harvest(T0,function(){ return 0.5; });
+    ck("panen-tepat-yang-dewasa",rh.ok&&rh.n===3&&(S.bag.ikan2||0)===3&&!(S.bag.ikan0>0)
+      &&emp137FishCount(e)===2&&e.batches[0].id==="ikan0");
+    ck("panen-ditimbang",rh.kg>0&&rh.heaviest>0&&rh.kg>=rh.heaviest&&e.lastHarvest&&e.lastHarvest.n===3);
+    ck("panen-menyambung-rekor",S.stats.heaviestFish===rh.heaviest&&S.stats.fish===3);
+    ck("panen-tanpa-dewasa-ditolak",!emp137Harvest(T0,function(){ return 0.5; }).ok);
+
+    /* (G) perbesar empang: kapasitas naik, biaya tepat */
+    S.bag={kayu:20,batu:20}; S.coins=1000; e.lv=1;
+    var ru=emp137Upgrade(T0);
+    ck("perbesar-kapasitas-naik",ru.ok&&e.lv===2&&emp137Cap(e)===24
+      &&S.bag.kayu===10&&S.bag.batu===10&&S.coins===500);
+
+    /* (H) panel empang tampil di Kavling */
+    openSheet("kavling");
+    var B=document.getElementById("sheetBody");
+    ck("panel-empang-serius-tampil",!!B&&B.innerHTML.indexOf("Empang Serius")>=0
+      &&B.innerHTML.indexOf("Kualitas air")>=0&&B.innerHTML.indexOf("Tebar Bibit")>=0
+      &&B.innerHTML.indexOf("Beri Pakan")>=0);
+
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    ck("regresi-136-perang-serikat",!!window.__p136Proof&&window.__p136Proof.ver===136&&window.__p136Proof.schedule===true);
+    ck("regresi-135-denah",!!window.__p135Proof&&window.__p135Proof.ver===135&&window.__p135Proof.walls===true);
+    ck("regresi-134-warung-kelontong",!!window.__p134Proof&&window.__p134Proof.ver===134&&window.__p134Proof.cats===true);
+    ck("bukti-137-rampung",!!window.__p137Proof&&window.__p137Proof.ver===137&&window.__p137Proof.species===4
+      &&window.__p137Proof.stock===true&&window.__p137Proof.harvest===true);
+    return finish137();
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
+    return finish137();
+  }
+};
+</script>
 </body>
 </html>
