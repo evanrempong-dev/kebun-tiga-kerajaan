@@ -73337,5 +73337,723 @@ window.__patch142TestRun=function(){
   }
 };
 </script>
+<script>
+/* ================= PATCH 143 — KETURUNAN & GENERASI =================
+   Terinspirasi Elnea Kingdom (saran pemain, disetujui pemilik 5 Des):
+   pernikahan PATCH 27 diperdalam jadi siklus hidup keluarga.
+   (1) ANAK: pasangan menikah (pemain–NPC / pemain–pemain) bisa
+       menyambut anak sesudah syarat waktu & hubungan terpenuhi —
+       nama dipilih pemain dari daftar nama tema, anak tampil kecil
+       di rumah keluarga & tercatat di panel 👶 Keluarga.
+   (2) TUMBUH: Balita → Anak → Remaja → Dewasa mengikuti hari game
+       (1 musim game = 14 hari game). Remaja/dewasa membantu 1× per
+       hari game (menyiram / memberi makan ternak / menjaga warung)
+       dengan aturan yang TIDAK menggandakan hasil: siraman sama
+       seperti siraman pemain, pakan ternak tetap terpakai dari tas,
+       jaga warung hanya menambah kesabaran antrean. Anak dewasa
+       jadi warga mandiri ber-peran & berjadwal di desa.
+   (3) WARGA BERGENERASI: 4 rumah tangga warga Desa Awal punya anak
+       yang tumbuh & berganti generasi secara deterministik dari
+       nomor hari game (sama untuk semua pemain, tanpa save baru,
+       entitas dibatasi & di-culling jarak), dan warga NPC menua
+       bertahap (tanda usia di panel dialog + rambut memutih bagi
+       sesepuh). Pola ringan mengikuti jadwal NPC PATCH 120.
+   Batas: maks 3 anak per keluarga, jeda antar-anak 14 hari game.
+   Data di S.family (ikut snapshot) + ringkasan profil publik;
+   pasangan lama tanpa anak tetap sah (migrasi = keluarga kosong).
+   Anak pasangan antar-pemain diberitahukan lewat kotak marryBox
+   yang sudah ada (tanpa node/rules baru) agar tercatat di kedua
+   orang tua dengan id & nama yang sama. */
+PATCH_VER=143;
+PATCH_SUBTITLE="Keturunan & Generasi — anak tumbuh besar, warga desa menua & bergenerasi";
+var PATCH_NOTES_LATEST143=[
+ "👶 <b>Keluargamu bisa bertambah!</b> Pasangan yang sudah menikah (dengan warga desa maupun pemain lain) kini bisa menyambut <b>anak</b> — pilih namanya dari daftar nama tema di panel <b>👶 Keluarga</b> (dari panel 💍 Pernikahan). Anakmu tampil di rumah, tumbuh <b>Balita → Anak → Remaja → Dewasa</b> seiring musim game, dan yang sudah remaja/dewasa bisa membantu menyiram, memberi makan ternak, atau menjaga warung sekali sehari. Anak dewasa menjadi warga mandiri ber-peran di desa!",
+ "🏘️ <b>Desa terasa hidup lintas waktu:</b> rumah tangga warga Desa Awal kini punya anak yang ikut tumbuh dan berganti generasi, dan warga desa menua bertahap — usia mereka terbaca di panel dialog, rambut sesepuh memutih. Semua berjalan ringan & sama untuk semua pemain."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST143; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST143); }catch(e){}
+try{ SYS_GUIDE.push({icon:"👶",title:"Keturunan & Generasi (PATCH 143)",where:"Panel 👶 Keluarga (tombolnya di panel 💍 Pernikahan & 📜 Misi) · anak tampil di dalam rumahmu · anak dewasa & anak warga berkeliaran di Desa Awal.",how:"SYARAT ANAK: sudah resmi menikah (upacara Aula Besar) minimal 7 hari game; pasangan warga desa hatinya 90+ poin, pasangan pemain minimal 14 hari game menikah; rumah kavling tahap 2+; maks 3 anak, jeda antar-anak 14 hari game. Pilih nama dari daftar tema lalu tekan Sambut — anak lahir sebagai Balita di rumahmu (pasangan antar-pemain: anak yang sama tercatat di kedua orang tua). TUMBUH mengikuti hari game (1 musim = 14 hari game): Balita <1 musim, Anak 1–2 musim, Remaja 2–4 musim, Dewasa 4 musim+. BANTUAN: anak Remaja/Dewasa bisa diminta membantu 1× per hari game dari panel Keluarga — 💧 menyiram petak kering (Remaja 4 / Dewasa 8 petak, sama seperti siramanmu), 🐓 memberi makan ternak lapar (pakan tetap terpakai dari tasmu), 🍜 menjaga warung (pelanggan lebih sabar hari itu). Anak Dewasa jadi warga mandiri: siang beraktivitas sesuai perannya di desa, malam pulang. WARGA DESA: 4 rumah tangga Desa Awal punya anak yang tumbuh & bergenerasi, dan usia warga terbaca di panel dialog mereka.",req:"Menikah resmi + rumah tahap 2+ untuk menyambut anak. Keluarga lama tanpa anak tetap sah.",goto:"keluarga"}); }catch(e){}
+try{ var bv143=document.getElementById("bootVer122"); if(bv143&&typeof labelVersi122==="function")bv143.textContent=labelVersi122(); }catch(e){}
+
+/* ---------- konstanta & state keluarga ---------- */
+var FAM143={
+  maxKids:3, seasonDays:14, marryDays:7, marryDaysPlayer:14,
+  heartMin:90, gapDays:14, minStage:2,
+  stages:[
+    {id:"balita",name:"Balita",icon:"👶",min:0,scale:0.55},
+    {id:"anak",name:"Anak",icon:"🧒",min:14,scale:0.72},
+    {id:"remaja",name:"Remaja",icon:"🧑",min:28,scale:0.88},
+    {id:"dewasa",name:"Dewasa",icon:"🌾",min:56,scale:1.0}
+  ],
+  names:["Persik","Bambu","Sutra","Giok","Teratai","Rembulan","Bintang","Melati",
+         "Cendana","Fajar","Senja","Intan","Awan","Sungai","Padi","Lentera"],
+  roles:[
+    {id:"petani",name:"Petani Muda",icon:"🌾",dx:-6,dy:10},
+    {id:"warung",name:"Penjaga Warung",icon:"🍜",dx:9,dy:12},
+    {id:"mancing",name:"Pemancing",icon:"🎣",dx:-13,dy:14},
+    {id:"kios",name:"Penjaga Kios",icon:"🧺",dx:8,dy:8},
+    {id:"pengrajin",name:"Pengrajin Muda",icon:"🔨",dx:20,dy:2}
+  ]
+};
+function fam143Def(){ return {kids:[],lastBirthDay:-9999,warungGuardDay:-1}; }
+function fam143(){
+  if(!S||typeof S!=="object")return fam143Def();
+  if(!S.family||typeof S.family!=="object")S.family=fam143Def();
+  var f=S.family;
+  if(!Array.isArray(f.kids))f.kids=[];
+  f.kids=f.kids.filter(function(k){ return k&&typeof k==="object"&&k.name; }).slice(0,FAM143.maxKids);
+  f.kids.forEach(function(k){
+    if(typeof k.bornDay!=="number")k.bornDay=(typeof gameDayNum==="function")?gameDayNum():0;
+    if(typeof k.helpDay!=="number")k.helpDay=-1;
+    if(typeof k.shirt!=="number")k.shirt=0;
+  });
+  if(typeof f.lastBirthDay!=="number")f.lastBirthDay=f.kids.length?Math.max.apply(null,f.kids.map(function(k){return k.bornDay;})):-9999;
+  if(typeof f.warungGuardDay!=="number")f.warungGuardDay=-1;
+  return f;
+}
+try{ var _ds143=defaultState; defaultState=function(){ var s=_ds143(); s.family=fam143Def(); return s; }; }catch(e){}
+try{
+  var _snap143=snapshot;
+  snapshot=function(){ var s=_snap143.apply(null,arguments);
+    try{ if(s&&typeof S!=="undefined"&&S)s.family=fam143(); }catch(e){}
+    return s; };
+}catch(e){}
+
+/* ---------- umur & tahap tumbuh ---------- */
+function fam143AgeDays(kid,day){
+  var d=(typeof day==="number")?day:gameDayNum();
+  return Math.max(0,d-(kid&&typeof kid.bornDay==="number"?kid.bornDay:d));
+}
+function fam143StageOf(ageDays){
+  var st=FAM143.stages[0];
+  for(var i=0;i<FAM143.stages.length;i++)if(ageDays>=FAM143.stages[i].min)st=FAM143.stages[i];
+  return st;
+}
+function fam143Stage(kid,day){ return fam143StageOf(fam143AgeDays(kid,day)); }
+function fam143NextStage(kid,day){
+  var age=fam143AgeDays(kid,day);
+  for(var i=0;i<FAM143.stages.length;i++)
+    if(age<FAM143.stages[i].min)return {stage:FAM143.stages[i],inDays:FAM143.stages[i].min-age};
+  return null;
+}
+function fam143Role(kid){
+  if(kid&&kid.role)for(var i=0;i<FAM143.roles.length;i++)if(FAM143.roles[i].id===kid.role)return FAM143.roles[i];
+  return FAM143.roles[0];
+}
+function fam143MarriedDays(m,now){
+  if(!m||!m.since)return 0;
+  var t=(typeof now==="number")?now:nowMs();
+  return Math.max(0,(t-m.since)*4/86400000); /* 1 hari game = 6 jam nyata */
+}
+/* syarat menyambut anak — alasan jujur per syarat yang belum terpenuhi */
+function fam143Check(day,now){
+  var d=(typeof day==="number")?day:gameDayNum();
+  var f=fam143(), m=(typeof M27==="function")?M27():{status:"single"};
+  var reasons=[], md=fam143MarriedDays(m,now);
+  if(m.status!=="married")reasons.push("Belum resmi menikah — gelar upacara di 🏛️ Aula Besar dulu.");
+  else{
+    var need=(m.kind==="player")?FAM143.marryDaysPlayer:FAM143.marryDays;
+    if(md<need)reasons.push("Usia pernikahan baru "+Math.floor(md)+" hari game — perlu minimal "+need+" hari game.");
+    if(m.kind==="npc"){
+      var pts=(S&&S.hearts&&S.hearts[m.name])||0;
+      if(pts<FAM143.heartMin)reasons.push("Hati "+m.name+" "+pts+"/100 — perlu "+FAM143.heartMin+"+ poin (beri hadiah kesukaannya).");
+    }
+  }
+  var stage=(typeof myPlot!=="undefined"&&myPlot)?(myPlot.stage||0):0;
+  if(stage<FAM143.minStage)reasons.push("Rumah kavling tahap "+stage+" — perlu tahap "+FAM143.minStage+"+ agar anak punya kamar di rumah keluarga.");
+  if(f.kids.length>=FAM143.maxKids)reasons.push("Keluargamu sudah punya "+FAM143.maxKids+" anak — batas keluarga tercapai.");
+  else if(f.kids.length&&d-f.lastBirthDay<FAM143.gapDays)
+    reasons.push("Anak bungsu masih sangat kecil — tunggu "+(FAM143.gapDays-(d-f.lastBirthDay))+" hari game lagi.");
+  return {ok:reasons.length===0,reasons:reasons,marriedDays:md,kids:f.kids.length};
+}
+function fam143KidId(name,bornDay){
+  return "k"+bornDay+"_"+Math.abs(Math.floor(hash2(bornDay*7+name.length,name.charCodeAt(0)*31+143)*1e9));
+}
+function fam143HaveChild(name,day,now){
+  var d=(typeof day==="number")?day:gameDayNum();
+  var t=(typeof now==="number")?now:nowMs();
+  if(FAM143.names.indexOf(name)<0){ try{ toast("👶 Pilih nama anak dari daftar nama tema ya."); sfx("error"); }catch(e){} return null; }
+  var chk=fam143Check(d,t);
+  if(!chk.ok){ try{ toast("👶 Belum bisa menyambut anak: "+chk.reasons[0],4600); sfx("error"); }catch(e){} return null; }
+  var f=fam143(), m=M27();
+  var seed=Math.floor(hash2(d*13+f.kids.length*7+name.length,143)*1000);
+  var kid={id:fam143KidId(name,d)+"_"+f.kids.length,name:name,
+    gender:seed%2?"cewek":"cowok",bornTs:t,bornDay:d,
+    shirt:seed%8,role:FAM143.roles[seed%FAM143.roles.length].id,
+    helpDay:-1,parentKind:m.kind||"",parentName:m.name||""};
+  f.kids.push(kid); f.lastBirthDay=d;
+  try{ sfx("levelup"); burst(S.x,S.y-24,18,"#ffb3c8",0.05); }catch(e){}
+  try{ toast("👶🎉 Selamat! "+name+" lahir ke keluarga "+S.name+" & "+(m.name||"pasanganmu")+"! Ia kini tinggal di rumahmu — rawat ia tumbuh musim demi musim.",5600); }catch(e){}
+  try{ if(typeof record98==="function")record98("👶","Kelahiran "+name,S.name+" dan "+(m.name||"pasangannya")+" menyambut anak mereka, "+name+", ke rumah keluarga. Desa ikut bersukacita."); }catch(e){}
+  /* pasangan antar-pemain: anak yang sama tercatat di kedua orang tua */
+  try{
+    if(m.kind==="player"&&typeof fbOk!=="undefined"&&fbOk&&m.pid){
+      db.ref("marryBox/"+m.pid).push({type:"anak143",from:PID,fromName:S.name,ts:t,kid:kid});
+      db.ref("marriages/"+pairKey(PID,m.pid)).update({kids:f.kids.length});
+    }
+  }catch(e){}
+  try{ queueSave(); profileWrite(true); }catch(e){}
+  return kid;
+}
+/* terima pemberitahuan anak dari pasangan pemain (kotak marryBox lama) */
+function fam143ProcessBox(){
+  try{
+    if(typeof marryBoxCache27==="undefined"||!S||!S.name)return 0;
+    var m=(typeof M27==="function")?M27():null;
+    var added=0;
+    for(var key in marryBoxCache27){
+      var e=marryBoxCache27[key];
+      if(!e||e.type!=="anak143"||!e.kid)continue;
+      if(m&&m.kind==="player"&&e.from===m.pid&&m.status==="married"){
+        var f=fam143();
+        var exists=f.kids.some(function(k){ return k.id===e.kid.id; });
+        if(!exists&&f.kids.length<FAM143.maxKids){
+          f.kids.push(e.kid);
+          if(e.kid.bornDay>f.lastBirthDay)f.lastBirthDay=e.kid.bornDay;
+          added++;
+          try{ toast("👶🎉 Selamat! Anakmu bersama "+(e.fromName||m.name)+", "+e.kid.name+", lahir ke keluarga kalian!",5600); sfx("levelup"); }catch(err){}
+          try{ queueSave(); profileWrite(true); }catch(err){}
+        }
+      }
+      try{ if(typeof marryRemoveBox27==="function")marryRemoveBox27(key); }catch(err){}
+    }
+    return added;
+  }catch(e){ return 0; }
+}
+try{ setInterval(function(){ try{ fam143ProcessBox(); }catch(e){} },20000); }catch(e){}
+
+/* ---------- bantuan anak remaja/dewasa (1×/hari game, tanpa duplikasi) ---------- */
+function kid143ById(id){ var ks=fam143().kids; for(var i=0;i<ks.length;i++)if(ks[i].id===id)return ks[i]; return null; }
+function kidHelp143(id,task,day){
+  var d=(typeof day==="number")?day:gameDayNum();
+  var kid=kid143ById(id);
+  if(!kid)return {ok:false,msg:"Anak tidak ditemukan."};
+  var st=fam143Stage(kid,d);
+  if(st.id!=="remaja"&&st.id!=="dewasa")
+    return {ok:false,msg:kid.name+" masih "+st.name+" — bantuan baru bisa saat Remaja."};
+  if(kid.helpDay===d)
+    return {ok:false,msg:kid.name+" sudah membantu hari ini — biar ia beristirahat."};
+  var cap=(st.id==="dewasa")?8:4, done=0, msg="";
+  if(task==="siram"){
+    var t=nowMs();
+    for(var k in (S.plots||{})){
+      if(done>=cap)break;
+      var p=S.plots[k];
+      if(p&&p.crop&&(!p.wetUntil||p.wetUntil<=t)){
+        try{ cropTick(p,t); }catch(e){}
+        p.wetUntil=t+90000; p.lastTick=t; /* persis siraman pemain: 90 detik basah */
+        done++;
+      }
+    }
+    if(!done)return {ok:false,msg:"Tidak ada tanaman kering yang perlu disiram."};
+    msg="💧 "+kid.name+" menyiram "+done+" petak tanaman keringmu.";
+  }else if(task==="ternak"){
+    var capFeed=(st.id==="dewasa")?4:2, now=nowMs();
+    var pets=(Array.isArray(S.pets)?S.pets:[]);
+    for(var i=0;i<pets.length&&done<capFeed;i++){
+      var pet=pets[i], def=(typeof PET_DEFS!=="undefined")?PET_DEFS[pet.t]:null;
+      if(!def)continue;
+      if(now<pet.fedUntil&&!pet.hurt)continue; /* hanya yang lapar/terluka */
+      var food=null;
+      if((S.bag[def.feed]||0)>0)food=def.feed;
+      else{ for(var cid in CROPS){ if((S.bag[cid]||0)>0){ food=cid; break; } }
+            if(!food&&(S.bag.beri||0)>0)food="beri"; }
+      if(!food)continue;
+      addBag(food,-1); /* pakan tetap terpakai — tidak ada produksi gratis */
+      var wasStarving=now>=pet.fedUntil;
+      pet.fedUntil=now+6*3600000; if(wasStarving)pet.prodT=now;
+      if(pet.hurt)pet.hurt=false;
+      done++;
+    }
+    if(!done)return {ok:false,msg:"Tidak ada ternak lapar, atau pakan di tasmu habis."};
+    msg="🐓 "+kid.name+" memberi makan "+done+" ternakmu (pakan dari tas).";
+    try{ if(typeof petSyncPlot==="function")petSyncPlot(); }catch(e){}
+  }else if(task==="warung"){
+    var w=(typeof warung115St==="function")?warung115St():null;
+    if(!w||!w.built)return {ok:false,msg:"Warungmu belum dibangun."};
+    fam143().warungGuardDay=d;
+    try{
+      if(typeof W115Q!=="undefined")W115Q.forEach(function(c){
+        c.pat=Math.round(c.pat*1.5); c.left=Math.min(c.pat,c.left+45000); done++;
+      });
+    }catch(e){}
+    msg="🍜 "+kid.name+" menjaga warung hari ini — pelanggan lebih sabar menunggu.";
+  }else return {ok:false,msg:"Tugas tidak dikenal."};
+  kid.helpDay=d;
+  try{ toast(msg,4200); sfx("pop"); queueSave(); }catch(e){}
+  return {ok:true,msg:msg,done:done};
+}
+/* jaga warung: pelanggan yang datang hari itu lebih sabar (bukan penjualan gratis) */
+try{
+  var _wSpawn143=warung115Spawn;
+  warung115Spawn=function(){
+    var r=_wSpawn143.apply(null,arguments);
+    try{
+      if(r&&typeof W115Q!=="undefined"&&W115Q.length&&
+         fam143().warungGuardDay===gameDayNum()){
+        var c=W115Q[W115Q.length-1];
+        c.pat=Math.round(c.pat*1.5); c.left=c.pat;
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+
+/* ---------- warga desa bergenerasi (deterministik, tanpa save) ---------- */
+var VIL143=[
+  {a:"Pak Dedi",b:"Bu Tini",dx:-10,dy:6,shirt:2,off:0},
+  {a:"Lao Chen",b:"A-Mei",dx:14,dy:8,shirt:5,off:28},
+  {a:"Pak Umar",b:"Bu Ratna",dx:-18,dy:-2,shirt:1,off:56},
+  {a:"A-Gui",b:"Xiao Hua",dx:6,dy:-10,shirt:0,off:84}
+];
+var VIL143_CYCLE=112; /* 8 musim: lahir → dewasa → merantau, generasi berikut lahir */
+function vil143Household(i,day){
+  var h=VIL143[i]; if(!h)return null;
+  var d=(typeof day==="number")?day:gameDayNum();
+  var rel=d-h.off;
+  var gen=Math.floor(rel/VIL143_CYCLE);
+  var age=rel-gen*VIL143_CYCLE;
+  var seed=Math.floor(hash2(i*31+gen*7+3,143)*1000);
+  return {i:i,a:h.a,b:h.b,dx:h.dx,dy:h.dy,shirt:h.shirt,gen:gen,ageDays:age,
+    kidName:FAM143.names[seed%FAM143.names.length],
+    gender:seed%2?"cewek":"cowok",kidShirt:seed%8,
+    stage:fam143StageOf(age)};
+}
+function vil143All(day){
+  var out=[];
+  for(var i=0;i<VIL143.length;i++)out.push(vil143Household(i,day));
+  return out;
+}
+/* ---------- penuaan warga NPC ---------- */
+var NPC_AGE143={"Huang Zhong":67,"Kakek Dongeng":74,"Bibi Lan":58,"Hua Tuo":63,
+  "Guru Awan Putih":71,"Liu Bei":47,"Zhuge Liang":39,"Guan Yu":45,"Zhang Fei":43,
+  "Zhou Yu":34,"Sun Shangxiang":26,"Xiahou Dun":41,"Utusan Kekaisaran":38,
+  "Bibi Rong":61,"Nenek Sui":69,"Pemburu Tua":64,"Pak Tua Kali":66,
+  "Nelayan Tua Muara":62,"Nenek Sinar":70,"Pak Beku":68,"Mbah Joyo":72};
+function npcAge143(name,day){
+  var d=(typeof day==="number")?day:gameDayNum();
+  var base=NPC_AGE143[name];
+  if(typeof base!=="number"){
+    var h=0; for(var i=0;i<String(name).length;i++)h+=String(name).charCodeAt(i)*(i+3);
+    base=24+(h%26);
+  }
+  var years=base+Math.max(0,Math.floor(d/56)); /* 1 tahun game = 4 musim = 56 hari game */
+  var label=years>=65?"Sesepuh":(years>=50?"Paruh Baya":(years>=35?"Dewasa":"Muda"));
+  return {years:years,label:label,gray:years>=60};
+}
+/* rambut memutih sesepuh (hanya objek NPC: punya hx/hy, bukan pemain) */
+try{
+  var _drawChar143=drawChar;
+  drawChar=function(cx,by,dir,g,o){
+    try{
+      if(g&&g.name&&typeof g.hx==="number"&&o&&npcAge143(g.name).gray){
+        o=Object.assign({},o,{hair:"#d8d4c8"});
+      }
+    }catch(e){}
+    return _drawChar143(cx,by,dir,g,o);
+  };
+}catch(e){}
+
+/* ---------- gambar: anak di rumah + anak dewasa & warga di desa ---------- */
+function fam143DrawKid(sx,sy,kid,scale,dir){
+  ctx.save(); ctx.translate(sx,sy+14); ctx.scale(1.16*scale,1.16*scale);
+  try{ drawChar(0,0,dir||"down",{name:kid.name},
+    {shirt:kid.shirt||0,faction:"Shu",hat:false,hair:"#2a2018",outfit:"petani",
+     hatId:"none",acc:"none",look:{gender:kid.gender||"cowok",hair:1,skin:0,hairCol:0}}); }catch(e){}
+  ctx.restore();
+}
+try{
+  var _drawHome143=drawHomeInterior;
+  drawHomeInterior=function(){
+    _drawHome143.apply(null,arguments);
+    try{
+      if(typeof HOME==="undefined"||!HOME||HOME.visit||!S)return;
+      var f=fam143(); if(!f.kids.length)return;
+      var h=gameHourFloat();
+      var rw=HOME.w*TS, rh=HOME.h*TS;
+      var camX=rw<=VWv?(rw-VWv)/2:clamp(CAM.x-VWv/2,0,rw-VWv);
+      var camY=rh<=VHv?(rh-VHv)/2:clamp(CAM.y-VHv/2,0,rh-VHv);
+      f.kids.forEach(function(kid,i){
+        var st=fam143Stage(kid);
+        if(st.id==="dewasa"&&h>=7&&h<17)return; /* siang beraktivitas di desa */
+        var kx=(2+i*2)*TS+20+Math.sin(nowMs()/900+i*2.1)*3;
+        var ky=(HOME.h-3)*TS+20+Math.cos(nowMs()/1100+i*1.7)*2;
+        fam143DrawKid(kx-camX,ky-camY,kid,st.scale,"down");
+        drawNameTag(kx-camX,ky-34*st.scale-camY,st.icon+" "+kid.name,st.name,"",999999);
+      });
+    }catch(e){}
+  };
+}catch(e){}
+try{
+  var _drawWorld143=drawWorld;
+  drawWorld=function(){
+    var r=_drawWorld143.apply(null,arguments);
+    try{
+      if(typeof S==="undefined"||!S||S.inHome||S.inDun||S.inAula||S.inScene)return r;
+      var camX=lastCam.x, camY=lastCam.y, h=gameHourFloat(), t=nowMs();
+      function near(px,py){ return Math.abs(px-S.x)<20*TS&&Math.abs(py-S.y)<16*TS; }
+      /* anak dewasa pemain: jadwal peran di Desa Awal siang hari */
+      if(h>=7&&h<17)fam143().kids.forEach(function(kid,i){
+        if(fam143Stage(kid).id!=="dewasa")return;
+        var role=fam143Role(kid);
+        var px=(SX+role.dx)*TS+20+Math.sin(t/2400+i*2.4)*26;
+        var py=(SY+role.dy)*TS+20+Math.cos(t/3000+i*1.9)*14;
+        if(!near(px,py))return;
+        fam143DrawKid(px-camX,py-camY,kid,1,Math.sin(t/2400+i)>0?"right":"left");
+        if(Math.abs(px-S.x)<6*TS)
+          drawNameTag(px-camX,py-40-camY,kid.name,role.icon+" "+role.name,"",999999);
+      });
+      /* rumah tangga warga: orang tua + anak yang tumbuh (maks 4 keluarga) */
+      if(h>=6&&h<20)vil143All().forEach(function(hh){
+        var hx=(SX+hh.dx)*TS+20, hy=(SY+hh.dy)*TS+20;
+        if(!near(hx,hy))return;
+        [[hh.a,-16],[hh.b,16]].forEach(function(pr,j){
+          var px=hx+pr[1]+Math.sin(t/2600+hh.i*3+j*2)*6, py=hy+Math.cos(t/3100+j)*4;
+          ctx.save(); ctx.translate(px-camX,py+14-camY); ctx.scale(1.16,1.16);
+          try{ drawChar(0,0,"down",{name:pr[0]},{shirt:(hh.shirt+j)%8,faction:"Shu",hat:false,hair:"#2a2018",outfit:"petani",hatId:"none",acc:"none"}); }catch(e){}
+          ctx.restore();
+          if(Math.abs(px-S.x)<5*TS)drawNameTag(px-camX,py-40-camY,pr[0],"Warga Desa Awal","",999999);
+        });
+        var kx=hx+Math.sin(t/1700+hh.i*2.7)*34, ky=hy+26+Math.cos(t/2100+hh.i)*10;
+        fam143DrawKid(kx-camX,ky-camY,{name:hh.kidName,shirt:hh.kidShirt,gender:hh.gender},hh.stage.scale,"down");
+        if(Math.abs(kx-S.x)<6*TS)
+          drawNameTag(kx-camX,ky-34*hh.stage.scale-camY,hh.stage.icon+" "+hh.kidName,
+            "Anak "+hh.a+" & "+hh.b+" · "+hh.stage.name,"",999999);
+      });
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+
+/* ---------- panel keluarga ---------- */
+function fam143KidHtml(kid,day){
+  var st=fam143Stage(kid,day), nx=fam143NextStage(kid,day);
+  var age=fam143AgeDays(kid,day), role=fam143Role(kid);
+  var h='<div class="row"><div class="grow"><div class="t">'+st.icon+' '+esc(kid.name)+' · '+st.name+'</div>'
+    +'<div class="d">Umur '+age+' hari game ('+(Math.floor(age/FAM143.seasonDays))+' musim)'
+    +(nx?(' · jadi '+nx.stage.name+' dalam '+nx.inDays+' hari game'):' · warga mandiri: '+role.icon+' '+role.name+' (siang di Desa Awal, malam pulang)')
+    +(kid.parentName?('<br>Anak '+esc(S.name)+' & '+esc(kid.parentName)):'')
+    +'</div></div></div>';
+  if(st.id==="remaja"||st.id==="dewasa"){
+    if(kid.helpDay===day)h+='<p class="mut">✓ '+esc(kid.name)+' sudah membantu hari ini.</p>';
+    else h+='<div style="display:flex;gap:6px;flex-wrap:wrap;margin:-2px 0 10px">'
+      +'<button class="btn jade" data-fam143="help:'+kid.id+':siram">💧 Minta Siram</button>'
+      +'<button class="btn" data-fam143="help:'+kid.id+':ternak">🐓 Beri Makan Ternak</button>'
+      +'<button class="btn" data-fam143="help:'+kid.id+':warung">🍜 Jaga Warung</button></div>';
+  }
+  return h;
+}
+function fam143Html(){
+  var f=fam143(), m=(typeof M27==="function")?M27():{status:"single"};
+  var day=gameDayNum(), chk=fam143Check(day);
+  var h="<h2>👶 Keluarga & Keturunan</h2>";
+  if(m.status==="married")
+    h+='<div class="row"><div class="grow"><div class="t">💒 '+esc(S.name)+' & '+esc(m.name)+'</div>'
+      +'<div class="d">Menikah '+Math.floor(chk.marriedDays)+' hari game · '+f.kids.length+'/'+FAM143.maxKids+' anak'
+      +(m.kind==="npc"?(' · hati '+esc(m.name)+' '+(((S.hearts||{})[m.name])||0)+'/100'):'')
+      +'</div></div></div>';
+  else
+    h+='<p class="mut">Keluarga dimulai dari pernikahan — buka panel 💍 Pernikahan untuk jalan menuju pelaminan (warga desa atau pemain lain).</p>';
+  if(f.kids.length){
+    h+="<h3>👨‍👩‍👧 Anak-Anakmu</h3>";
+    f.kids.forEach(function(kid){ h+=fam143KidHtml(kid,day); });
+    h+='<p class="mut">Anak tinggal di rumahmu & tumbuh mengikuti hari game (1 musim = 14 hari game). Remaja/Dewasa bisa membantu 1× per hari game — siraman & pakan memakai aturan yang sama seperti aksimu sendiri, tidak ada hasil ganda.</p>';
+  }
+  h+="<h3>🍼 Menyambut Anak</h3>";
+  if(chk.ok){
+    h+='<p class="mut">Semua syarat terpenuhi! Pilih nama tema untuk anakmu:</p>'
+      +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">'
+      +FAM143.names.map(function(nm){
+          return '<button class="btn jade" data-fam143="name:'+nm+'">👶 '+nm+'</button>';
+        }).join("")+'</div>';
+  }else{
+    h+='<div class="row"><div class="grow"><div class="d">'
+      +chk.reasons.map(function(r){ return "• "+esc(r); }).join("<br>")
+      +'</div></div></div>';
+  }
+  h+="<h3>🏘️ Keluarga Warga Desa Awal</h3>";
+  vil143All(day).forEach(function(hh){
+    h+='<div class="row"><div class="grow"><div class="t">'+esc(hh.a)+' & '+esc(hh.b)+'</div>'
+      +'<div class="d">'+hh.stage.icon+' Anak mereka, <b>'+esc(hh.kidName)+'</b>, kini '+hh.stage.name
+      +' ('+hh.ageDays+' hari game) — generasi ke-'+(hh.gen+1)+' keluarga ini.</div></div></div>';
+  });
+  h+='<p class="mut">Warga desa menua & bergenerasi seiring waktu game — usia tiap warga terbaca saat kamu bicara dengannya.</p>';
+  return h;
+}
+try{
+  var _esh143=extraSheetHtml;
+  extraSheetHtml=function(kind){ if(kind==="keluarga")return fam143Html(); return _esh143(kind); };
+}catch(e){}
+try{
+  var _os143=openSheet;
+  openSheet=function(kind){
+    _os143(kind);
+    try{
+      var B=document.getElementById("sheetBody"); if(!B)return;
+      if(kind==="nikah"&&!B.querySelector("[data-fam143-open]")){
+        var f=fam143();
+        B.insertAdjacentHTML("beforeend",
+          '<h3>👶 Keluarga & Keturunan</h3>'
+          +'<button class="btn jade" data-fam143-open="1" style="width:100%;padding:11px">👶 Panel Keluarga'
+          +(f.kids.length?(' — '+f.kids.length+' anak'):'')+'</button>'
+          +'<p class="mut">Pasangan menikah bisa menyambut anak, melihatnya tumbuh Balita → Dewasa, dan meminta bantuannya saat remaja/dewasa.</p>');
+      }else if(kind==="misi"&&!B.querySelector("[data-fam143-open]")){
+        B.insertAdjacentHTML("beforeend",
+          '<h3>👶 Keluarga & Keturunan</h3>'
+          +'<button class="btn jade" data-fam143-open="1" style="width:100%;padding:11px">👶 Panel Keluarga</button>');
+      }else if(kind==="npc"&&typeof curNpc!=="undefined"&&curNpc&&!B.querySelector("[data-fam143-age]")){
+        var ag=npcAge143(curNpc.name);
+        B.insertAdjacentHTML("beforeend",
+          '<div class="row" data-fam143-age="1"><div class="grow"><div class="d">🎂 Usia ±'+ag.years
+          +' tahun · '+ag.label+' — warga menua seiring waktu game, desa hidup lintas generasi.</div></div></div>');
+      }else if(kind==="warga"&&typeof curWargaId!=="undefined"&&curWargaId&&curWargaId!==PID
+               &&!B.querySelector("[data-fam143-warga]")){
+        var pr=(typeof profilesCache!=="undefined")?(profilesCache[curWargaId]||{}):{};
+        if(pr.kidCount143>0)
+          B.insertAdjacentHTML("beforeend",
+            '<div class="row" data-fam143-warga="1"><div class="grow"><div class="t">👶 Keluarga</div>'
+            +'<div class="d">'+pr.kidCount143+' anak'+(pr.kidNames143?(': '+esc(pr.kidNames143)):'')+'</div></div></div>');
+      }
+    }catch(e){}
+  };
+}catch(e){}
+document.addEventListener("click",function(e){
+  try{
+    var t=e.target&&e.target.closest?e.target.closest("[data-fam143],[data-fam143-open]"):null;
+    if(!t)return;
+    if(t.hasAttribute("data-fam143-open")){ openSheet("keluarga"); return; }
+    var v=t.getAttribute("data-fam143")||"";
+    if(v.indexOf("name:")===0){
+      var kid=fam143HaveChild(v.slice(5));
+      if(kid)openSheet("keluarga");
+    }else if(v.indexOf("help:")===0){
+      var parts=v.split(":");
+      var res=kidHelp143(parts[1],parts[2]);
+      if(!res.ok){ try{ toast(res.msg,4200); sfx("error"); }catch(err){} }
+      openSheet("keluarga");
+    }
+  }catch(err){}
+},false);
+/* ringkasan keluarga di profil publik */
+var _pwT143=0;
+try{
+  var _pw143=profileWrite;
+  profileWrite=function(force){
+    _pw143(force);
+    try{
+      if(typeof fbOk==="undefined"||!fbOk||!S||!S.name)return;
+      var t=nowMs(); if(!force&&t-_pwT143<20000)return; _pwT143=t;
+      var f=fam143();
+      db.ref("profiles/"+PID).update({
+        kidCount143:f.kids.length,
+        kidNames143:f.kids.map(function(k){ return k.name; }).join(", ")
+      });
+    }catch(e){}
+  };
+}catch(e){}
+
+window.__patch143={check:fam143Check,haveChild:fam143HaveChild,help:kidHelp143,
+  stage:fam143Stage,stageOf:fam143StageOf,ageDays:fam143AgeDays,fam:fam143,
+  village:vil143All,household:vil143Household,npcAge:npcAge143,html:fam143Html,
+  processBox:fam143ProcessBox,CONST:FAM143};
+window.__p143Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST143.length,
+  maxKids:FAM143.maxKids,
+  stages:FAM143.stages.map(function(s){ return s.id; }).join(",")==="balita,anak,remaja,dewasa",
+  names:FAM143.names.length,
+  village:VIL143.length,
+  deterministic:JSON.stringify(vil143All(500))===JSON.stringify(vil143All(500)),
+  aging:npcAge143("Huang Zhong",0).years<npcAge143("Huang Zhong",560).years,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 143 — uji offline (gerbang ganda PATCH 52, fbOk mati kecuali
+   mock lokal): syarat anak (nikah/waktu/hati/rumah/batas/jeda),
+   pertumbuhan tahap mengikuti hari game, bantuan anak tidak
+   menggandakan hasil (pakan terpakai, siraman 90 dtk, 1×/hari),
+   warga NPC bergenerasi deterministik & terbatas, penuaan warga,
+   migrasi pasangan lama tanpa anak utuh, regresi 56–142. */
+window.__patch143TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch143Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS,prevFbOk,prevStarted,prevSheet,prevToast,prevPlot,prevPid,prevDb,prevBox;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevSheet=curSheet;
+       prevToast=toast; prevPlot=myPlot; prevPid=PID; prevDb=db;
+       prevBox=marryBoxCache27; }catch(e){}
+  function finish143(){
+    try{ S=prevS; fbOk=prevFbOk; started=prevStarted; curSheet=prevSheet;
+         toast=prevToast; myPlot=prevPlot; PID=prevPid; db=prevDb;
+         marryBoxCache27=prevBox; closeSheet(); }catch(e){}
+    window.__patch143Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 143 (Keturunan & Generasi): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    toast=function(){};
+    try{ fbOk=false; }catch(e){}
+    started=true;
+    ck("versi-143",PATCH_VER===143);
+    ck("catatan-maks-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST143&&PATCH_NOTES_LATEST143.length===2);
+    ck("label-versi-2-patch-143",typeof labelVersi122==="function"&&labelVersi122()==="Versi 2 · Patch 143");
+
+    /* fixture: pasangan lama menikah NPC, TANPA field family (migrasi) */
+    var NOW=1800000000000, DAY=1000;
+    S=defaultState(); S.name="Petani Uji143"; S.faction="Shu";
+    S.coins=5000; S.energy=100; S.level=8; S._loaded=true;
+    delete S.family;
+    S.marry={status:"married",kind:"npc",name:"Sun Shangxiang",pid:"",
+      since:NOW-30*86400000/4,giftDay:"",events:{},divorceAt:0,
+      pendingOut:"",pendingTs:0,lastPropTs:0}; /* menikah 30 hari game */
+    S.hearts={"Sun Shangxiang":95};
+    myPlot={ownerId:"uji143",x:SX,y:SY,w:14,h:14,stage:3};
+    ck("migrasi-pasangan-lama-utuh",fam143().kids.length===0&&M27().status==="married"&&M27().name==="Sun Shangxiang");
+    ck("snapshot-muat-keluarga",!!snapshot().family&&Array.isArray(snapshot().family.kids));
+
+    /* syarat anak: semua terpenuhi → boleh */
+    ck("syarat-terpenuhi",fam143Check(DAY,NOW).ok===true);
+    /* belum menikah → ditolak */
+    var mBak=JSON.parse(JSON.stringify(S.marry));
+    S.marry.status="engaged";
+    ck("tunangan-ditolak",fam143Check(DAY,NOW).ok===false);
+    S.marry.status="married";
+    /* usia pernikahan kurang → ditolak */
+    S.marry.since=NOW-3*86400000/4;
+    ck("nikah-terlalu-baru-ditolak",fam143Check(DAY,NOW).ok===false);
+    S.marry.since=mBak.since;
+    /* hati kurang → ditolak */
+    S.hearts["Sun Shangxiang"]=80;
+    ck("hati-kurang-ditolak",fam143Check(DAY,NOW).ok===false);
+    S.hearts["Sun Shangxiang"]=95;
+    /* rumah tahap kurang → ditolak */
+    myPlot.stage=1;
+    ck("rumah-kurang-ditolak",fam143Check(DAY,NOW).ok===false);
+    myPlot.stage=3;
+    /* nama di luar daftar → ditolak, tidak ada anak lahir */
+    ck("nama-di-luar-daftar-ditolak",fam143HaveChild("NamaBebas",DAY,NOW)===null&&fam143().kids.length===0);
+
+    /* anak pertama lahir */
+    var kid=fam143HaveChild("Persik",DAY,NOW);
+    ck("anak-lahir",!!kid&&kid.name==="Persik"&&fam143().kids.length===1&&kid.bornDay===DAY);
+    ck("anak-balita",fam143Stage(kid,DAY).id==="balita");
+    /* jeda antar-anak */
+    ck("jeda-antar-anak",fam143Check(DAY+7,NOW).ok===false&&fam143Check(DAY+14,NOW).ok===true);
+
+    /* pertumbuhan tahap mengikuti hari game */
+    ck("tumbuh-anak",fam143Stage(kid,DAY+14).id==="anak"&&fam143Stage(kid,DAY+27).id==="anak");
+    ck("tumbuh-remaja",fam143Stage(kid,DAY+28).id==="remaja"&&fam143Stage(kid,DAY+55).id==="remaja");
+    ck("tumbuh-dewasa",fam143Stage(kid,DAY+56).id==="dewasa"&&fam143Stage(kid,DAY+500).id==="dewasa");
+    ck("tahap-berikutnya",fam143NextStage(kid,DAY).stage.id==="anak"&&fam143NextStage(kid,DAY).inDays===14&&fam143NextStage(kid,DAY+56)===null);
+    ck("peran-dewasa-valid",FAM143.roles.some(function(r){ return r.id===kid.role; }));
+
+    /* bantuan: balita/anak belum bisa */
+    ck("balita-belum-bisa-bantu",kidHelp143(kid.id,"siram",DAY).ok===false);
+    ck("anak-belum-bisa-bantu",kidHelp143(kid.id,"siram",DAY+14).ok===false);
+    /* siram remaja: hanya petak kering, maks 4, basah 90 dtk */
+    S.plots={};
+    for(var i=0;i<6;i++)S.plots[i+",0"]={tilled:true,crop:"lobak",growAccum:0,wetUntil:0,lastTick:Date.now(),wilted:false};
+    S.plots["9,0"]={tilled:true,crop:"lobak",growAccum:0,wetUntil:Date.now()+60000,lastTick:Date.now(),wilted:false};
+    var rSiram=kidHelp143(kid.id,"siram",DAY+28);
+    var basah=0; for(var k in S.plots)if(S.plots[k].wetUntil>Date.now())basah++;
+    ck("remaja-siram-maks-4",rSiram.ok&&rSiram.done===4&&basah===5);
+    var wetMax=Math.max.apply(null,Object.keys(S.plots).map(function(kk){ return S.plots[kk].wetUntil; }));
+    ck("siraman-tidak-menggandakan",wetMax<=Date.now()+91000);
+    ck("bantu-sekali-sehari",kidHelp143(kid.id,"siram",DAY+28).ok===false);
+    /* ternak: pakan terpakai dari tas, hanya yang lapar */
+    S.bag={padi:5};
+    S.pets=[{t:"ayam",seed:1,born:0,fedUntil:0,prodT:0,pending:0,hurt:false},
+            {t:"ayam",seed:2,born:0,fedUntil:Date.now()+3600000,prodT:0,pending:0,hurt:false}];
+    var rTernak=kidHelp143(kid.id,"ternak",DAY+29);
+    ck("ternak-diberi-makan",rTernak.ok&&rTernak.done===1&&S.pets[0].fedUntil>Date.now());
+    ck("pakan-terpakai-tidak-gratis",S.bag.padi===4);
+    /* ternak tanpa pakan → gagal & jatah hari tidak hangus */
+    S.bag={}; S.pets[0].fedUntil=0;
+    ck("tanpa-pakan-gagal",kidHelp143(kid.id,"ternak",DAY+30).ok===false&&kid.helpDay===DAY+29);
+    /* warung: jaga = kesabaran naik, bukan penjualan */
+    S.warung115={built:1,open:true,lv:1,xp:0,rating:4,stock:{},served:0,earned:0,lost:0};
+    var rWarung=kidHelp143(kid.id,"warung",DAY+30);
+    ck("jaga-warung",rWarung.ok&&fam143().warungGuardDay===DAY+30&&S.coins===5000);
+    S.warung115.built=0;
+    ck("warung-belum-dibangun-gagal",kidHelp143(kid.id,"warung",DAY+31).ok===false);
+
+    /* batas 3 anak */
+    fam143HaveChild("Bambu",DAY+14,NOW);
+    fam143HaveChild("Giok",DAY+28,NOW);
+    ck("tiga-anak",fam143().kids.length===3);
+    ck("anak-keempat-ditolak",fam143Check(DAY+60,NOW).ok===false&&fam143HaveChild("Awan",DAY+60,NOW)===null&&fam143().kids.length===3);
+
+    /* pasangan antar-pemain: syarat 14 hari + pemberitahuan kotak masuk */
+    S.family=fam143Def();
+    S.marry={status:"married",kind:"player",name:"Pasangan Uji",pid:"pasangan143",
+      since:NOW-10*86400000/4,giftDay:"",events:{},divorceAt:0,pendingOut:"",pendingTs:0,lastPropTs:0};
+    ck("pemain-10-hari-ditolak",fam143Check(DAY,NOW).ok===false);
+    S.marry.since=NOW-20*86400000/4;
+    ck("pemain-20-hari-boleh",fam143Check(DAY,NOW).ok===true);
+    var kidP=fam143HaveChild("Teratai",DAY,NOW);
+    ck("anak-pemain-lahir",!!kidP&&fam143().kids.length===1);
+    /* sisi pasangan menerima anak yang sama, tanpa duplikat */
+    S.family=fam143Def();
+    marryBoxCache27={k1:{type:"anak143",from:"pasangan143",fromName:"Pasangan Uji",ts:NOW,kid:kidP}};
+    ck("pasangan-menerima-anak-sama",fam143ProcessBox()===1&&fam143().kids.length===1&&fam143().kids[0].id===kidP.id);
+    marryBoxCache27={k2:{type:"anak143",from:"pasangan143",fromName:"Pasangan Uji",ts:NOW,kid:kidP}};
+    ck("anak-tidak-dobel",fam143ProcessBox()===0&&fam143().kids.length===1);
+
+    /* warga bergenerasi: deterministik, terbatas, tahap berputar */
+    var v1=vil143All(500), v2=vil143All(500);
+    ck("warga-deterministik",JSON.stringify(v1)===JSON.stringify(v2)&&v1.length===4);
+    var tahapSet={};
+    for(var d=0;d<VIL143_CYCLE;d+=7)tahapSet[vil143Household(0,d).stage.id]=1;
+    ck("warga-melewati-semua-tahap",!!(tahapSet.balita&&tahapSet.anak&&tahapSet.remaja&&tahapSet.dewasa));
+    ck("warga-generasi-berganti",vil143Household(0,0).gen===0&&vil143Household(0,VIL143_CYCLE).gen===1&&vil143Household(0,VIL143_CYCLE).ageDays===0);
+    var entitasMaks=0;
+    for(var d2=0;d2<1000;d2+=13)entitasMaks=Math.max(entitasMaks,vil143All(d2).length);
+    ck("entitas-warga-terbatas",entitasMaks===4);
+
+    /* penuaan warga NPC */
+    ck("warga-menua",npcAge143("Huang Zhong",0).years===67&&npcAge143("Huang Zhong",560).years===77);
+    ck("label-usia",npcAge143("Sun Shangxiang",0).label==="Muda"&&npcAge143("Huang Zhong",0).label==="Sesepuh"&&npcAge143("Huang Zhong",0).gray===true);
+
+    /* panel keluarga & sisipan panel nikah */
+    var html=fam143Html();
+    ck("panel-keluarga",html.indexOf("Keluarga & Keturunan")>0&&html.indexOf("Teratai")>0&&html.indexOf("Keluarga Warga Desa Awal")>0);
+    var panelOk=false;
+    try{
+      openSheet("nikah");
+      var B=document.getElementById("sheetBody");
+      panelOk=!!(B&&B.querySelector("[data-fam143-open]"));
+      openSheet("keluarga");
+      panelOk=panelOk&&B.innerHTML.indexOf("Panel Keluarga")<0&&B.innerHTML.indexOf("Teratai")>0;
+    }catch(e3){ panelOk=false; }
+    ck("panel-terbuka",panelOk);
+
+    /* regresi 56–142 */
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    ck("regresi-142-sprite",!!window.__p142Proof&&window.__p142Proof.ver===142&&window.__p142Proof.sprites===21);
+    ck("regresi-141-kontes-panen",!!window.__p141Proof&&window.__p141Proof.ver===141&&window.__p141Proof.schedule===true);
+    ck("regresi-140-kota-satelit",!!window.__p140Proof&&window.__p140Proof.ver===140&&window.__p140Proof.tiers===true);
+    ck("regresi-139-kasus-misteri",!!window.__p139Proof&&window.__p139Proof.ver===139&&window.__p139Proof.cases>=6);
+    ck("regresi-138-upeti-offline",!!window.__p138Proof&&window.__p138Proof.ver===138&&window.__p138Proof.capHours===8);
+    ck("regresi-137-empang-serius",!!window.__p137Proof&&window.__p137Proof.ver===137&&window.__p137Proof.species===4);
+    ck("regresi-136-perang-serikat",!!window.__p136Proof&&window.__p136Proof.ver===136&&window.__p136Proof.schedule===true);
+    ck("regresi-135-denah",!!window.__p135Proof&&window.__p135Proof.ver===135&&window.__p135Proof.walls===true);
+    ck("regresi-134-warung-kelontong",!!window.__p134Proof&&window.__p134Proof.ver===134&&window.__p134Proof.cats===true);
+    ck("regresi-133-pasar-malam",typeof pm133DrawStall==="function"&&PM133_VENDORS.length===6);
+    ck("bukti-143-rampung",!!window.__p143Proof&&window.__p143Proof.ver===143&&
+      window.__p143Proof.maxKids===3&&window.__p143Proof.stages===true&&
+      window.__p143Proof.deterministic===true&&window.__p143Proof.aging===true);
+    return finish143();
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
+    return finish143();
+  }
+};
+</script>
 </body>
 </html>
