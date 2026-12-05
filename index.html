@@ -4364,6 +4364,12 @@ document.addEventListener("keydown",function(e){ if(evInField(e)){ for(var k in 
 document.addEventListener("keyup",function(e){ keys[e.key.toLowerCase()]=false; if(evInField(e))return; if(e.key===" ")actRelease(); });
 window.addEventListener("blur",function(){ for(var k in keys)keys[k]=false; });
 var joy=$("joy"), knob=$("joyKnob"), joyId=null;
+/* PATCH 123: deadzone analog diperkecil (0.12 → 0.07) & kurva respons
+   progresif — geser sedikit jalan pelan, geser penuh lari seperti dulu
+   (mag(1)=1 persis, jadi kecepatan maksimum & keyboard tidak berubah;
+   dulu mag minimum dipaksa 0.3 sehingga sentuhan kecil langsung melonjak). */
+var JOY_DEAD123=0.07;
+function joyMag123(len){ return Math.pow(clamp((len-JOY_DEAD123)/(1-JOY_DEAD123),0,1),1.3); }
 function joySet(cx,cy){
   var r=joy.getBoundingClientRect(), cxp=r.left+r.width/2, cyp=r.top+r.height/2;
   var dx=cx-cxp, dy=cy-cyp, len=Math.hypot(dx,dy), max=r.width/2-8;
@@ -5105,14 +5111,15 @@ function loop(ts){
   var vx=joyVec.x, vy=joyVec.y;
   if(keys["w"]||keys["arrowup"])vy-=1; if(keys["s"]||keys["arrowdown"])vy+=1;
   if(keys["a"]||keys["arrowleft"])vx-=1; if(keys["d"]||keys["arrowright"])vx+=1;
-  /* GERAK HALUS: deadzone kecil (0.12), kecepatan analog mengikuti kemiringan stik,
-     akselerasi & berhenti meluncur lembut, arah hadap berhisteresis (tidak patah),
-     tabrakan per-sumbu dengan kecepatan dibatalkan agar tidak nyangkut. */
-  var len=Math.hypot(vx,vy), DEAD=0.12, TSP=0.168*(typeof cultSpeedMult==="function"?cultSpeedMult():1)*(typeof roadSpeedMult==="function"?roadSpeedMult():1)*(typeof slowFactorNow==="function"?slowFactorNow():1); /* +bonus jalan/jembatan/plaza (Infrastruktur) · ×faktor LAMBAT dungeon (zona lumpur/lem/kabut, racun, lubang jebakan) */
+  /* GERAK HALUS: deadzone kecil (PATCH 123: 0.07) + kurva progresif joyMag123,
+     kecepatan analog mengikuti kemiringan stik, akselerasi & berhenti meluncur
+     lembut, arah hadap berhisteresis (tidak patah), tabrakan per-sumbu dengan
+     kecepatan dibatalkan agar tidak nyangkut. */
+  var len=Math.hypot(vx,vy), DEAD=JOY_DEAD123, TSP=0.168*(typeof cultSpeedMult==="function"?cultSpeedMult():1)*(typeof roadSpeedMult==="function"?roadSpeedMult():1)*(typeof slowFactorNow==="function"?slowFactorNow():1); /* +bonus jalan/jembatan/plaza (Infrastruktur) · ×faktor LAMBAT dungeon (zona lumpur/lem/kabut, racun, lubang jebakan) */
   var want=len>DEAD&&!S.sleeping;
   if(S._vx===undefined){ S._vx=0; S._vy=0; }
   var tvx=0, tvy=0;
-  if(want){ var mlen=Math.max(1,len), mag=clamp((len-DEAD)/(1-DEAD),0.3,1);
+  if(want){ var mlen=Math.max(1,len), mag=joyMag123(len); /* PATCH 123: kurva progresif, tanpa lantai 0.3 */
     tvx=vx/mlen*TSP*mag; tvy=vy/mlen*TSP*mag;
     if(Math.abs(vx)>Math.abs(vy)*1.18)S.dir=vx>0?"right":"left";
     else if(Math.abs(vy)>Math.abs(vx)*1.18)S.dir=vy>0?"down":"up"; }
@@ -59462,6 +59469,292 @@ window.__patch122TestRun=function(){
   fbOk=fbBak; started=stBak; curSheet=sheetBak;
   try{ closeSheet(); }catch(e){}
   try{ if(!ovBak)$("patchOv").classList.remove("open"); }catch(e){}
+  var pass=parts.every(function(x){ return x.pass; });
+  return {pass:pass,parts:parts};
+};
+</script>
+
+<script>
+/* ============================================================
+   PATCH 123 — ANALOG MELAYANG: JARI TAK LAGI TERLEPAS
+   (saran pemain diteruskan pemilik 5 Des 09:14: "untuk analog
+   nya respon nya kurang, melepas terus dari layar")
+   Akar masalah lama: analog hanya menerima sentuhan yang
+   mendarat TEPAT di lingkaran kecilnya (124px) dengan pusat
+   tetap — jempol yang mendarat sedikit di luar lingkaran tidak
+   menggerakkan apa pun, dan jempol yang bergeser jauh terasa
+   "lepas" karena pusatnya tertinggal.
+   Perbaikan:
+   (1) ZONA TANGKAP LEBAR + POINTER CAPTURE: sentuhan (bukan
+       mouse) yang dimulai di separuh kiri-bawah layar permainan
+       — di atas canvas/analog, BUKAN di atas tombol/panel —
+       ditangkap penuh dan dilacak di mana pun jari bergeser
+       sampai benar-benar diangkat. Knob visual berhenti di tepi
+       radiusnya, tetapi vektor gerak tidak putus.
+   (2) PUSAT MELAYANG MENGEJAR JARI: bila jari bergeser melewati
+       radius analog, pusat analog bergeser mengejar sejauh
+       kelebihannya (fungsi kontinu dari posisi jari, jadi
+       halus tanpa lompatan) — jempol tidak pernah kehabisan
+       area dan membalik arah tetap responsif. Sentuhan yang
+       dimulai jauh dari rumah analog memunculkan analog tepat
+       di bawah jempol; yang dimulai dekat rumah memakai pusat
+       rumah seperti dulu. Saat jari diangkat, analog meluncur
+       pulang ke rumahnya.
+   (3) RESPONS: deadzone 0.12→0.07 & kurva progresif joyMag123
+       (di inti gerak) — geser sedikit jalan pelan, geser penuh
+       lari seperti sekarang. Pelepasan hanya pada pointerup /
+       pointercancel sungguhan (atau kehilangan fokus jendela),
+       tidak pernah karena jari keluar elemen — tidak ada
+       handler pointerleave/out sama sekali.
+   (4) TIDAK MENGUBAH kontrol lain: mouse/desktop persis seperti
+       dulu (handler lama #joy tetap melayani mouse), keyboard
+       utuh, tombol aksi/LONCAT di kanan bisa ditekan bersamaan
+       (sentuhan yang dimulai di atas tombol/panel/menu bukan
+       milik analog), mode landscape PATCH 100 utuh (ukuran &
+       rumah analog dibaca dari rect berjalan, bukan angka
+       tetap). Jari kedua di zona analog ditelan agar tidak
+       merebut analog atau memicu ketuk/cubit canvas.
+   ============================================================ */
+PATCH_VER=123;
+PATCH_SUBTITLE="Analog Melayang — Tak Lagi Terlepas";
+PATCH_NOTES_LATEST123=[
+ "🕹️ <b>Analog diperbaiki!</b> Sentuh area kiri bawah layar untuk bergerak — analog kini mengikuti jempolmu, jadi karakter tidak lagi berhenti mendadak saat jarimu bergeser keluar lingkaran.",
+ "🚶 <b>Respons lebih halus:</b> geser sedikit untuk jalan pelan, geser penuh untuk lari. Gerakan hanya berhenti saat jarimu benar-benar diangkat dari layar."
+];
+PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST123; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST123);
+try{ SYS_GUIDE.push({icon:"🕹️",title:"Analog Melayang (PATCH 123)",where:"Area kiri bawah layar permainan.",how:"Sentuh area kiri bawah untuk bergerak: analog mengikuti jempolmu dan pusatnya mengejar bila jarimu bergeser jauh, jadi gerakan tidak putus. Geser sedikit untuk jalan pelan, geser penuh untuk lari; angkat jari untuk berhenti. Tombol aksi & loncat di kanan tetap bisa ditekan bersamaan.",req:"Tidak ada syarat.",goto:"setel"}); }catch(e){}
+
+var JOY123={id:null,active:false,ox:0,oy:0,homeX:0,homeY:0,maxR:54,scale:1,claims:0,chases:0};
+window.__joy123=JOY123;
+
+try{
+  var st123=document.createElement("style"); st123.id="joy123Style";
+  st123.textContent="#joy{touch-action:none;-webkit-touch-callout:none}"
+    +"#joy.joy123on{border-color:rgba(255,240,200,.95);background:radial-gradient(circle at 38% 32%,rgba(150,104,50,.55),rgba(43,29,10,.55))}"
+    +"#joy.joy123on #joyKnob{background:rgba(255,243,207,.96)}";
+  document.head.appendChild(st123);
+}catch(e){}
+
+/* Zona analog: separuh kiri, bagian bawah layar permainan. */
+function joy123Zone(x,y){
+  var st=$("stage"); if(!st)return false;
+  var r=st.getBoundingClientRect();
+  return x>=r.left&&x<r.left+r.width*0.5&&y>=r.top+r.height*0.38&&y<=r.bottom;
+}
+/* Hanya permukaan dunia/analog yang boleh diklaim — sentuhan yang
+   dimulai di atas tombol, menu, chat, atau panel bukan milik analog. */
+function joy123TargetOk(t){
+  return !!(t&&(t.id==="cv"||t.id==="joy"||t.id==="joyKnob"||t.id==="stage"));
+}
+function joy123Measure(){
+  var r=joy.getBoundingClientRect();
+  JOY123.homeX=r.left+r.width/2; JOY123.homeY=r.top+r.height/2;
+  JOY123.maxR=Math.max(30,r.width/2-8);
+  JOY123.scale=joy.offsetWidth?(r.width/joy.offsetWidth):1;
+}
+function joy123Render(dx,dy){
+  var sr=$("stage").getBoundingClientRect();
+  joy.style.left=((JOY123.ox-sr.left)-joy.offsetWidth/2)+"px";
+  joy.style.top=((JOY123.oy-sr.top)-joy.offsetHeight/2)+"px";
+  var s=JOY123.scale||1;
+  knob.style.transform="translate(calc(-50% + "+(dx/s)+"px),calc(-50% + "+(dy/s)+"px))";
+}
+function joy123Update(x,y){
+  var dx=x-JOY123.ox, dy=y-JOY123.oy;
+  var len=Math.hypot(dx,dy), maxR=JOY123.maxR;
+  if(len>maxR){
+    /* Pusat mengejar jari sejauh kelebihannya: jarak jari–pusat
+       kembali tepat maxR, vektor tetap penuh searah geseran. */
+    var ex=(len-maxR)/len;
+    JOY123.ox+=dx*ex; JOY123.oy+=dy*ex; JOY123.chases++;
+    dx=x-JOY123.ox; dy=y-JOY123.oy;
+  }
+  joyVec.x=dx/maxR; joyVec.y=dy/maxR;
+  joy123Render(dx,dy);
+}
+function joy123Claim(e){
+  /* Bila analog sedang meluncur pulang, kembalikan dulu ke rumah
+     agar pengukuran pusat rumah akurat. */
+  joy.style.transition=""; knob.style.transition="";
+  joy.style.left=""; joy.style.top="";
+  joy123Measure();
+  var dh=Math.hypot(e.clientX-JOY123.homeX,e.clientY-JOY123.homeY);
+  if(dh<=JOY123.maxR*1.45){ JOY123.ox=JOY123.homeX; JOY123.oy=JOY123.homeY; }
+  else { JOY123.ox=e.clientX; JOY123.oy=e.clientY; }
+  JOY123.id=e.pointerId; JOY123.active=true; JOY123.claims++;
+  /* joyId lama sengaja dibiarkan null: handler lama #joy hanya
+     melayani mouse dan tidak boleh ikut campur sentuhan ini. */
+  joy.classList.add("joy123on");
+  try{ joy.setPointerCapture(e.pointerId); }catch(err){}
+  joy123Update(e.clientX,e.clientY);
+}
+function joy123Release(e){
+  if(!JOY123.active||(e&&e.pointerId!==undefined&&e.pointerId!==JOY123.id))return;
+  JOY123.active=false; JOY123.id=null;
+  joyVec.x=0; joyVec.y=0;
+  joy.classList.remove("joy123on");
+  knob.style.transition="transform .16s ease";
+  knob.style.transform="translate(-50%,-50%)";
+  joy.style.transition="left .18s ease, top .18s ease";
+  joy.style.left=""; joy.style.top="";
+  setTimeout(function(){ if(!JOY123.active){ joy.style.transition=""; knob.style.transition=""; } },220);
+}
+try{
+  var stage123=$("stage");
+  if(stage123){
+    /* Capture: mendahului handler lama #joy & ketuk/cubit canvas,
+       khusus untuk sentuhan yang memang milik analog. */
+    stage123.addEventListener("pointerdown",function(e){
+      if(e.pointerType==="mouse")return; /* desktop persis seperti dulu */
+      if(!joy123TargetOk(e.target))return; /* tombol/panel bukan milik analog */
+      if(!joy123Zone(e.clientX,e.clientY))return;
+      if(document.body&&(document.body.classList.contains("photo36")||document.body.classList.contains("foto")))return;
+      e.preventDefault(); e.stopPropagation();
+      if(JOY123.active)return; /* jari kedua di zona analog: telan, jangan rebut */
+      try{ if(typeof musicStart==="function")musicStart(); }catch(err){}
+      joy123Claim(e);
+    },true);
+  }
+  /* Lacak di window: jari boleh bergeser ke mana pun di layar. */
+  window.addEventListener("pointermove",function(e){
+    if(!JOY123.active||e.pointerId!==JOY123.id)return;
+    e.preventDefault();
+    joy123Update(e.clientX,e.clientY);
+  },{capture:true,passive:false});
+  window.addEventListener("pointerup",joy123Release,true);
+  window.addEventListener("pointercancel",joy123Release,true);
+  /* Pengaman anti-nyangkut: kehilangan fokus jendela mengakhiri
+     aliran sentuhan sama seperti pointercancel sungguhan. */
+  window.addEventListener("blur",function(){ joy123Release(null); });
+}catch(e){}
+
+window.__p123Proof={
+  ver:PATCH_VER,
+  zone:typeof joy123Zone==="function"&&typeof joy123Claim==="function",
+  curve:typeof joyMag123==="function"&&joyMag123(0)===0&&joyMag123(1)===1&&joyMag123(0.5)>0&&joyMag123(0.5)<0.5,
+  dead:(typeof JOY_DEAD123!=="undefined"&&JOY_DEAD123<0.12),
+  notes:PATCH_NOTES_LATEST123.length<=2
+};
+</script>
+<script>
+"use strict";
+/* PATCH 123 — uji offline: rangkaian peristiwa sentuh disimulasikan
+   (mulai di analog → geser jauh keluar lingkaran → vektor tetap
+   terbaca & arah benar, pusat mengejar; mulai di zona kiri-bawah
+   jauh dari rumah → analog muncul di jempol; keluar elemen tidak
+   melepas; angkat jari berhenti; tombol kanan & mouse tidak
+   diklaim; jari kedua tidak merebut), regresi 56–122. */
+window.__patch123TestRun=function(){
+  if(!suite52Allowed())return {pass:false,reason:"dev gate"};
+  var parts=[]; function ck(n,c){ parts.push({name:n,pass:!!c}); }
+  var fbBak=fbOk; fbOk=false;
+  function pev(type,x,y,id,target,ptype){
+    var e;
+    try{ e=new PointerEvent(type,{bubbles:true,cancelable:true,clientX:x,clientY:y,pointerId:id,pointerType:ptype||"touch",isPrimary:true}); }
+    catch(err){ e=new Event(type,{bubbles:true,cancelable:true}); e.clientX=x; e.clientY=y; e.pointerId=id; e.pointerType=ptype||"touch"; }
+    (target||window).dispatchEvent(e); return e;
+  }
+  function snapHome(){
+    var j=$("joy"), k=$("joyKnob");
+    j.style.transition=""; j.style.left=""; j.style.top=""; j.classList.remove("joy123on");
+    k.style.transition=""; k.style.transform="translate(-50%,-50%)";
+    JOY123.active=false; JOY123.id=null; joyVec.x=0; joyVec.y=0;
+  }
+  try{
+    ck("versi-123",PATCH_VER===123);
+    ck("catatan-maks-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST123&&PATCH_NOTES_LATEST123.length>=1&&PATCH_NOTES_LATEST123.length<=2);
+    ck("label-versi-2-patch-123",typeof labelVersi122==="function"&&labelVersi122()==="Versi 2 · Patch 123");
+    ck("deadzone-lebih-kecil",JOY_DEAD123<0.12&&joyMag123(JOY_DEAD123)===0&&joyMag123(0.05)===0);
+    ck("kurva-progresif",joyMag123(0.25)>0&&joyMag123(0.25)<0.25&&joyMag123(0.5)>joyMag123(0.25)&&joyMag123(0.5)<0.5&&joyMag123(1)===1);
+    ck("kurva-monoton",joyMag123(0.2)<joyMag123(0.4)&&joyMag123(0.4)<joyMag123(0.8)&&joyMag123(0.8)<1);
+
+    var joyEl=$("joy"), cvEl=$("cv"), stageEl=$("stage");
+    snapHome();
+    var sr=stageEl.getBoundingClientRect(), jr=joyEl.getBoundingClientRect();
+    var hx=jr.left+jr.width/2, hy=jr.top+jr.height/2;
+
+    /* (A) mulai di analog → geser jauh keluar lingkaran */
+    pev("pointerdown",hx,hy,11,joyEl);
+    ck("sentuh-di-analog-ditangkap",JOY123.active===true&&JOY123.id===11);
+    pev("pointermove",hx+300,hy-200,11,joyEl);
+    var magA=Math.hypot(joyVec.x,joyVec.y);
+    ck("geser-jauh-vektor-tetap-penuh",magA>0.95&&magA<=1.01);
+    ck("geser-jauh-arah-benar",joyVec.x>0&&joyVec.y<0&&Math.abs((joyVec.y/joyVec.x)-(-200/300))<0.05);
+    ck("pusat-mengejar-jari",JOY123.ox>hx+50&&JOY123.oy<hy-30&&JOY123.chases>0);
+    var vxA=joyVec.x, vyA=joyVec.y;
+    pev("pointerout",hx+300,hy-200,11,joyEl);
+    pev("pointerleave",hx+300,hy-200,11,joyEl);
+    ck("keluar-elemen-tidak-melepas",JOY123.active===true&&joyVec.x===vxA&&joyVec.y===vyA);
+    pev("pointermove",hx+520,hy-200,11,joyEl);
+    ck("geser-lebih-jauh-masih-terbaca",JOY123.active===true&&Math.hypot(joyVec.x,joyVec.y)>0.95&&joyVec.x>0);
+    pev("pointerup",hx+520,hy-200,11,joyEl);
+    ck("angkat-jari-gerak-berhenti",JOY123.active===false&&joyVec.x===0&&joyVec.y===0);
+
+    /* (B) mulai di zona kiri-bawah jauh dari rumah → analog di jempol */
+    snapHome();
+    sr=stageEl.getBoundingClientRect(); jr=joyEl.getBoundingClientRect();
+    hx=jr.left+jr.width/2; hy=jr.top+jr.height/2;
+    var zx=sr.left+sr.width*0.30, zy=sr.top+sr.height*0.55;
+    ck("titik-uji-di-zona-analog",joy123Zone(zx,zy)===true&&Math.hypot(zx-hx,zy-hy)>JOY123.maxR*1.45);
+    pev("pointerdown",zx,zy,12,cvEl);
+    ck("sentuh-zona-ditangkap-di-jempol",JOY123.active===true&&Math.abs(JOY123.ox-zx)<1&&Math.abs(JOY123.oy-zy)<1&&joyVec.x===0&&joyVec.y===0);
+    pev("pointermove",zx+20,zy,12,cvEl);
+    ck("geser-sedikit-vektor-kecil",joyVec.x>0.1&&joyVec.x<0.6&&Math.abs(joyVec.y)<0.01);
+    pev("pointermove",zx+400,zy,12,cvEl);
+    ck("geser-penuh-vektor-penuh-pusat-mengejar",joyVec.x>0.95&&JOY123.ox>zx+100);
+    pev("pointerup",zx+400,zy,12,cvEl);
+    ck("lepas-zona-berhenti",JOY123.active===false&&joyVec.x===0&&joyVec.y===0);
+
+    /* (C) sentuhan yang dimulai di tombol kanan bukan milik analog */
+    snapHome();
+    var ab=$("actBtn"), abr=ab.getBoundingClientRect();
+    pev("pointerdown",abr.left+abr.width/2,abr.top+abr.height/2,13,ab);
+    ck("tombol-aksi-tidak-menggerakkan",JOY123.active===false&&joyVec.x===0&&joyVec.y===0);
+    pev("pointerup",abr.left+abr.width/2,abr.top+abr.height/2,13,ab);
+    var jb=document.getElementById("jumpBtn86");
+    ck("tombol-loncat-utuh",!!jb);
+    if(jb){ var jbr=jb.getBoundingClientRect();
+      pev("pointerdown",jbr.left+jbr.width/2,jbr.top+jbr.height/2,14,jb);
+      ck("tombol-loncat-tidak-menggerakkan",JOY123.active===false&&joyVec.x===0&&joyVec.y===0);
+      pev("pointerup",jbr.left+jbr.width/2,jbr.top+jbr.height/2,14,jb);
+    }
+
+    /* (D) mouse/desktop tidak berubah: canvas tidak diklaim,
+       seret mouse di analog lama tetap bekerja */
+    snapHome();
+    jr=joyEl.getBoundingClientRect(); hx=jr.left+jr.width/2; hy=jr.top+jr.height/2;
+    pev("pointerdown",hx,hy,15,cvEl,"mouse");
+    ck("mouse-di-canvas-tidak-diklaim",JOY123.active===false);
+    pev("pointerdown",hx+30,hy,16,joyEl,"mouse");
+    ck("mouse-di-analog-lama-bekerja",JOY123.active===false&&joyVec.x>0.3);
+    pev("pointerup",hx+30,hy,16,joyEl,"mouse");
+    ck("mouse-lepas-berhenti",joyVec.x===0&&joyVec.y===0);
+
+    /* (E) jari kedua di zona analog tidak merebut */
+    snapHome();
+    jr=joyEl.getBoundingClientRect(); hx=jr.left+jr.width/2; hy=jr.top+jr.height/2;
+    pev("pointerdown",hx,hy,21,joyEl);
+    pev("pointermove",hx+40,hy,21,joyEl);
+    var vxE=joyVec.x;
+    pev("pointerdown",hx+10,hy-120,22,cvEl);
+    pev("pointermove",hx-200,hy-120,22,cvEl);
+    ck("jari-kedua-tidak-merebut",JOY123.active===true&&JOY123.id===21&&joyVec.x===vxE);
+    pev("pointerup",hx-200,hy-120,22,cvEl);
+    ck("jari-kedua-angkat-analog-tetap",JOY123.active===true&&joyVec.x===vxE);
+    pev("pointerup",hx+40,hy,21,joyEl);
+    ck("jari-utama-angkat-berhenti",JOY123.active===false&&joyVec.x===0&&joyVec.y===0);
+
+    ck("bukti-123-rampung",!!window.__p123Proof&&window.__p123Proof.ver===123&&window.__p123Proof.curve===true&&window.__p123Proof.dead===true);
+    try{ window.__regresiChain(ck); }catch(e){ ck("rantai-regresi-error",false); }
+    try{ var P=window.__p122Proof||{}; ck("bukti-122-utuh",P.ver===122&&P.formula===true); }catch(e){ ck("bukti-122-utuh",false); }
+    try{ var P2=window.__p121Proof||{}; ck("bukti-121-utuh",P2.ver===121&&P2.imgEmbedded===true); }catch(e){ ck("bukti-121-utuh",false); }
+    try{ var P3=window.__p120Proof||{}; ck("bukti-120-utuh",P3.ver===120&&P3.agents===true); }catch(e){ ck("bukti-120-utuh",false); }
+    try{ var P4=window.__p119Proof||{}; ck("bukti-119-utuh",P4.ver===119&&P4.allFunctional===true); }catch(e){ ck("bukti-119-utuh",false); }
+    try{ var P5=window.__p115Proof||{}; ck("bukti-115-utuh",P5.ver===115); }catch(e){ ck("bukti-115-utuh",false); }
+    ck("landscape-100-utuh",typeof land100Active==="function"&&land100Active(800,360)===true&&land100Active(360,800)===false);
+  }catch(e){ parts.push({name:"exception: "+((e&&e.message)||e),pass:false}); }
+  try{ snapHome(); }catch(e){}
+  fbOk=fbBak;
   var pass=parts.every(function(x){ return x.pass; });
   return {pass:pass,parts:parts};
 };
