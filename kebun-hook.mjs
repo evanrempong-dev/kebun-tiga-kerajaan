@@ -84,9 +84,15 @@ _main dari WA, progres sama dengan versi web_
 🏡 *Punya Kamu*
 • *kebun ternak* — daftar hewanmu
 • *kebun bisnis* — gedung bisnis & hasilnya
-• *kebun bank* — saldo tabungan di bank
-• *kebun warung* — keadaan warungmu
+• *kebun bank* — tabungan (nabung/tarik: *kebun bank nabung 5000*)
+• *kebun warung* — keadaan warungmu (*kebun warung buka/tutup*)
 • *kebun serikat* — info serikatmu
+
+🛒 *Pasar*
+• *kebun jual <nama> [jumlah]* — jual hasil dari tas
+• *kebun jual semua* — jual semua hasil tani & ikan
+• *kebun beli <nama> [jumlah]* — beli benih/barang toko
+• *kebun harian* — klaim hadiah login harian
 
 🌱 *Kebun & Dunia*
 • *kebun* — status ladang
@@ -269,17 +275,19 @@ async function prosesKebun(kirim, nomor, teksMentah) {
       const level = ambil(profil, ['level', 'lvl'], ambil(save, ['level', 'lvl'], '-'));
       const koin = ambil(profil, ['coins', 'coin', 'koin'], ambil(save, ['coins', 'coin', 'koin'], '-'));
       const gelar = ambil(profil, ['title', 'gelar'], ambil(save, ['title', 'gelar'], '-'));
+      const energi = ambil(save, ['energy', 'energi', 'stamina'], '-');
       const cult = (save && typeof save.cult === 'object' && save.cult) || {};
       const alam = cult.realm !== undefined ? cult.realm : ambil(profil, ['realm', 'alam'], ambil(save, ['realm', 'alam', 'cultivationRealm'], '-'));
       const qi = cult.qi !== undefined ? cult.qi : ambil(save, ['qi', 'Qi'], ambil(profil, ['qi'], '-'));
-      await kirim(`👤 *PROFIL*\nNama: *${nama}*\nFaksi: ${faksi}\nLevel: ${level}\nKoin: ${fmt(koin)}\nGelar: ${gelar}\nAlam kultivasi: ${alam}\nQi: ${fmt(qi)}`);
+      await kirim(`👤 *PROFIL*\nNama: *${nama}*\nFaksi: ${faksi}\nLevel: ${level}\nKoin: ${fmt(koin)}\n⚡ Energi: ${fmt(energi)}\nGelar: ${gelar}\nAlam kultivasi: ${alam}\nQi: ${fmt(qi)}`);
       return true;
     }
     case 'saldo': {
       const { profil, save } = await bacaProfil(playerId);
       const koin = ambil(save, ['coins', 'coin', 'koin'], ambil(profil, ['coins', 'coin', 'koin'], 0));
       const qi = (save && save.cult && save.cult.qi !== undefined) ? save.cult.qi : ambil(save, ['qi', 'Qi'], 0);
-      await kirim(`💰 *SALDO*\nKoin: *${fmt(koin)}*\nQi: *${fmt(qi)}*`);
+      const energiS = ambil(save, ['energy', 'energi', 'stamina'], '-');
+      await kirim(`💰 *SALDO*\nKoin: *${fmt(koin)}*\nQi: *${fmt(qi)}*\n⚡ Energi: ${fmt(energiS)}`);
       return true;
     }
     case 'tas': {
@@ -425,17 +433,23 @@ async function prosesKebun(kirim, nomor, teksMentah) {
       return true;
     }
     case 'bank': {
+      const mNabung = /^nabung\s+(\d+)$/.exec(sisa || '');
+      const mTarik = /^tarik\s+(\d+)$/.exec(sisa || '');
+      if (mNabung) { await antreAksi(kirim, playerId, 'bank_nabung', { amount: Number(mNabung[1]) }, `Nabung ${fmt(mNabung[1])} koin`); return true; }
+      if (mTarik) { await antreAksi(kirim, playerId, 'bank_tarik', { amount: Number(mTarik[1]) }, `Tarik ${fmt(mTarik[1])} koin`); return true; }
       const { save: svBk } = await bacaProfil(playerId);
       const bank = (svBk.g100 && typeof svBk.g100 === 'object' && svBk.g100.bank) || null;
       const saldoBank = bank && bank.bal !== undefined ? Number(bank.bal) || 0 : 0;
       const koinBk = ambil(svBk, ['coins'], 0);
-      await kirim(`🏦 *BANK*\nTabungan: *${fmt(saldoBank)} koin*\nKoin di tangan: ${fmt(koinBk)} koin\n\nNabung & investasi tetap lewat Bank di dalam game ya.`);
+      await kirim(`🏦 *BANK*\nTabungan: *${fmt(saldoBank)} koin*\nKoin di tangan: ${fmt(koinBk)} koin\n\nSetor: *kebun bank nabung <jumlah>*\nTarik: *kebun bank tarik <jumlah>*\nInvestasi tetap lewat Bank di dalam game ya.`);
       return true;
     }
     case 'warung': {
       const { save: svW } = await bacaProfil(playerId);
       const w = (svW.warung115 && typeof svW.warung115 === 'object') ? svW.warung115 : null;
       if (!w || !w.built) { await kirim('🍜 Kamu belum memiliki warung. Bangun warung pertamamu di game ya.'); return true; }
+      if (sisa === 'buka') { await antreAksi(kirim, playerId, 'warung_buka', {}, 'Buka warung'); return true; }
+      if (sisa === 'tutup') { await antreAksi(kirim, playerId, 'warung_tutup', {}, 'Tutup warung'); return true; }
       const kel = w.kel134 || {};
       const pras = w.pras144 || {};
       await kirim(`🍜 *WARUNGMU* Lv.${w.lv || 1}\nStatus: ${w.open ? 'BUKA 🟢' : 'tutup 🔴'}\nRating: ⭐ ${w.rating || '-'} • Reputasi: ${kel.rep || '-'}/5\nPesanan selesai: ${kel.ordersDone || 0} • Total pendapatan: ${fmt(w.earned || 0)} koin\nMode prasmanan: ${pras.mode || 'biasa'} • pelanggan terlayani: ${pras.served || 0}`);
@@ -457,6 +471,24 @@ async function prosesKebun(kirim, nomor, teksMentah) {
       await kirim(`📜 *MISI CERITA*\n*${m.title || 'Misi'}*\n${m.label}\nProgres: *${m.prog || 0}/${m.need || '?'}*${m.done ? ' ✅ SELESAI' : ''}\nHadiah: ${fmt(m.reward || 0)} koin`);
       return true;
     }
+    case 'jual': {
+      if (!sisa) { await kirim('🛒 Mau jual apa? Contoh: *kebun jual lobak* (semua stok) • *kebun jual lobak 5* • *kebun jual semua*'); return true; }
+      if (String(sisa).toLowerCase() === 'semua') { await antreAksi(kirim, playerId, 'jual_semua', {}, 'Jual semua hasil'); return true; }
+      const bagianJ = String(sisa).trim().split(/\s+/);
+      const qtyJ = /^\d+$/.test(bagianJ[bagianJ.length - 1]) && bagianJ.length > 1 ? Number(bagianJ.pop()) : 'all';
+      const itemJ = bagianJ.join(' ').toLowerCase();
+      await antreAksi(kirim, playerId, 'jual', { item: itemJ, qty: qtyJ }, `Jual ${itemJ}${qtyJ === 'all' ? ' (semua)' : ' ×' + qtyJ}`);
+      return true;
+    }
+    case 'beli': {
+      if (!sisa) { await kirim('🛍️ Mau beli apa? Contoh: *kebun beli padi* • *kebun beli padi 5* (nama sesuai katalog toko/benih di game)'); return true; }
+      const bagianB = String(sisa).trim().split(/\s+/);
+      const qtyB = /^\d+$/.test(bagianB[bagianB.length - 1]) && bagianB.length > 1 ? Number(bagianB.pop()) : 1;
+      const itemB = bagianB.join(' ').toLowerCase();
+      await antreAksi(kirim, playerId, 'beli', { item: itemB, qty: qtyB }, `Beli ${itemB} ×${qtyB}`);
+      return true;
+    }
+    case 'harian': await antreAksi(kirim, playerId, 'klaim_harian', {}, 'Klaim hadiah harian'); return true;
     case 'upeti': await antreAksi(kirim, playerId, 'upeti', {}, 'Klaim upeti'); return true;
     case 'mancing': await mulaiMancing(kirim, nomor, playerId); return true;
     case 'tarik': await tarikMancing(kirim, nomor, playerId); return true;
