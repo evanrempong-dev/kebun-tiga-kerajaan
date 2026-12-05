@@ -82208,10 +82208,16 @@ function wa156PollActions(){
         }).then(function(res){
           if(!res||!res.committed)return null;
           var entry=(res.snapshot&&res.snapshot.val())||v[k];
-          var out=wa156ApplyAction(String(entry.type||""),entry.args);
-          doneN++; WA156.stats.actions++;
-          return db.ref("waActions/"+PID+"/"+k).update({
-            status:out.ok?"done":"fail", result:out.result, doneAt:wa156Now()
+          /* PATCH 157: aksi boleh async (klaim_harian memakai
+             p35ClaimLogin asli yang bertransaksi server) —
+             status/result ditulis sesudah hasilnya pasti. */
+          return Promise.resolve(wa156ApplyAction(String(entry.type||""),entry.args)).then(function(out){
+            doneN++; WA156.stats.actions++;
+            return db.ref("waActions/"+PID+"/"+k).update({
+              status:out&&out.ok?"done":"fail",
+              result:(out&&out.result)||"⚠️ Aksi WA gagal diterapkan dengan aman.",
+              doneAt:wa156Now()
+            });
           });
         }).catch(function(){ return null; });
       });
@@ -82577,6 +82583,558 @@ window.__patch156TestRun=function(){
   })();
 };
 </script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 157 — PERLUASAN AKSI WHATSAPP
+   (mandat pemilik 5 Des 22:52 WIB: "semua fitur di web harus
+   ada juga di WA" — putaran main dari chat dilengkapi:
+   panen/mancing dapat hasil, kini hasil itu bisa DIJUAL,
+   koinnya bisa dibelanjakan, ditabung, warung dibuka/ditutup,
+   dan hadiah login harian diklaim, semua dari WhatsApp.)
+   Jenis aksi waActions BARU (protokol PATCH 156 tidak berubah:
+   {type,args,ts,status:"pending"} -> "done"/"fail" + result):
+     jual {item,qty}        qty "all" = semua stok item itu
+     jual_semua             hasil tani & ikan di tas
+     beli {item,qty}        katalog toko NPC (benih & barang umum)
+     klaim_harian           Hadiah Login Beruntun hari ini
+     bank_nabung {amount}   setor tabungan Bank Desa
+     bank_tarik {amount}    tarik tabungan Bank Desa
+     warung_buka            buka warung pemain
+     warung_tutup           tutup warung pemain
+   Semua memakai fungsi, harga & aturan ASLI game:
+   jual = priceOf x sellMult persis tombol "Jual Semua Isi Tas"
+   Pasar NPC (mantou/umpan/masakan/item ter-pin tidak terjual);
+   beli = harga benih CROPS[].buy (+aturan benih musiman) &
+   katalog GOODS/mantou Pasar NPC, batas 12 slot tas sama;
+   klaim_harian = p35ClaimLogin() asli (streak, hadiah &
+   penjaga anti-dobel server yang sama; pemroses antrean kini
+   menunggu Promise-nya sebelum menulis status/result);
+   bank = bankAccrue() + g100.bank.bal persis panel Bank Desa;
+   warung = warung115Toggle() asli persis saklar panel Warung.
+   Tidak ada jalur pintas ekonomi: harga, syarat & hasil sama
+   seperti pemain menekan sendiri di web.
+   ============================================================ */
+PATCH_VER=157;
+PATCH_SUBTITLE="Perluasan Aksi WhatsApp — Jual, Beli, Bank, Warung & Klaim Harian dari WA";
+var PATCH_NOTES_LATEST157=[
+  "📱 <b>WhatsApp makin lengkap!</b> Selain panen, siram, tanam, tambang, pakan, ambil bisnis, panen empang & upeti, kini dari chat WA kamu juga bisa <b>jual hasil</b> (per item atau semua hasil tani & ikan sekaligus), <b>beli benih & barang toko</b>, <b>klaim hadiah Login Beruntun harian</b>, <b>nabung & tarik di Bank Desa</b>, serta <b>buka/tutup warungmu</b> — harga, syarat & hasilnya sama persis seperti di web ini.",
+  "💰 Harga jual dari WA mengikuti harga Pasar NPC termasuk bonus faksi & buff yang sedang aktif; masakan, mantou, umpan & barang ter-pin tetap tidak ikut terjual — itu bekalmu, sama seperti di web."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST157; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST157); }catch(e){}
+try{ SYS_GUIDE.push({icon:"📱",title:"Aksi WhatsApp Lanjutan (PATCH 157)",where:"Chat bot WA Kebun (sesudah 📱 Sambung WhatsApp di Setelan/Profil).",how:"JUAL: perintah jual <barang> <jumlah> (atau jual <barang> semua) menjual isi tas ke Pasar NPC dengan harga asli game termasuk bonus faksi/buff; jual semua menjual seluruh hasil tani & ikan di tas sekaligus dan menyebut barang yang dilewati (masakan, mantou, umpan & barang ter-pin tidak terjual). BELI: beli <barang> <jumlah> dari katalog toko NPC — benih tanaman (termasuk aturan benih musiman), susu, telur, madu, umpan, serat & mantou — dengan harga asli dan batas 12 slot tas yang sama. KLAIM HARIAN: mengklaim Hadiah Login Beruntun hari ini memakai aturan streak yang sama; bila sudah diklaim, bot membalas alasannya. BANK: nabung/tarik sejumlah koin di Bank Desa (bunga 1% per hari game tetap berjalan). WARUNG: buka/tutup warungmu dari chat; pelanggan tetap datang selama kamu berada di sekitar kavling seperti biasa. Setiap perintah dibalas hasil spesifiknya — atau alasan gagalnya, misalnya koin tidak cukup.",req:"Akun tersambung WhatsApp & game web pernah dibuka agar antrean aksi diterapkan.",goto:"setel"}); }catch(e){}
+try{ var bv157=document.getElementById("bootVer122"); if(bv157&&typeof labelVersi122==="function")bv157.textContent=labelVersi122(); }catch(e){}
+
+var WA157_ACTIONS=["jual","jual_semua","beli","klaim_harian","bank_nabung","bank_tarik","warung_buka","warung_tutup"];
+try{ WA157_ACTIONS.forEach(function(t){ if(WA156_ACTIONS.indexOf(t)<0)WA156_ACTIONS.push(t); }); }catch(e){}
+
+function wa157Done(result){ return {ok:true,result:result}; }
+function wa157Fail(result){ return {ok:false,result:result}; }
+function wa157Name(id){
+  try{ return itemName(id); }catch(e){ return String(id); }
+}
+function wa157Norm(s){ return String(s==null?"":s).toLowerCase().replace(/[^a-z0-9]/g,""); }
+/* Kenali barang dari id ("lobak", "ikan0") maupun nama tampilan
+   ("Lobak", "Ikan Mas Kecil", "benih lobak") — bot boleh kirim
+   salah satunya. Mengembalikan id tas asli atau null. */
+function wa157ResolveItem(raw){
+  var q=wa157Norm(raw);
+  if(!q)return null;
+  if(q.indexOf("benih")===0&&q.length>5)q=q.slice(5);
+  var cands=[], seen={};
+  function add(id){ if(id&&!seen[id]){ seen[id]=1; cands.push(id); } }
+  try{ Object.keys(S.bag||{}).forEach(add); }catch(e){}
+  try{ Object.keys(CROPS||{}).forEach(add); }catch(e){}
+  try{ Object.keys(GOODS||{}).forEach(add); }catch(e){}
+  add("mantou");
+  try{ Object.keys(WA156_KNOWN_ITEMS||{}).forEach(add); }catch(e){}
+  try{ Object.keys(FOODS||{}).forEach(add); }catch(e){}
+  try{ for(var i=0;i<FISH.length;i++)add("ikan"+i); }catch(e){}
+  var j,id;
+  for(j=0;j<cands.length;j++)if(cands[j]===raw)return cands[j];
+  for(j=0;j<cands.length;j++){ id=cands[j]; if(wa157Norm(id)===q)return id; }
+  for(j=0;j<cands.length;j++){
+    id=cands[j];
+    if(wa157Norm(wa157Name(id))===q)return id;
+    try{ if(CROPS[id]&&wa157Norm(CROPS[id].name)===q)return id; }catch(e){}
+    try{ if(GOODS[id]&&wa157Norm(GOODS[id].name)===q)return id; }catch(e){}
+    try{ if(FOODS[id]&&wa157Norm(FOODS[id].name)===q)return id; }catch(e){}
+    try{
+      if(/^ikan\d+$/.test(id)&&FISH[+id.slice(4)]&&wa157Norm(FISH[+id.slice(4)].name)===q)return id;
+    }catch(e){}
+  }
+  return null;
+}
+/* Harga jual Pasar NPC asli; 0 = tidak bisa dijual. */
+function wa157Price(id){
+  try{
+    if(/^ikan\d+$/.test(id)&&!(typeof FISH!=="undefined"&&FISH[+id.slice(4)]))return 0;
+    var p=priceOf(id);
+    return (typeof p==="number"&&isFinite(p)&&p>0)?p:0;
+  }catch(e){ return 0; }
+}
+/* Alasan tidak bisa dijual, persis pengecualian tombol
+   "Jual Semua Isi Tas" Pasar NPC; null = bisa dijual. */
+function wa157UnsellableWhy(id){
+  if(id==="mantou"||id==="umpan")return "itu bekalmu (mantou/umpan tidak dijual di Pasar NPC)";
+  try{ if(typeof FOODS!=="undefined"&&FOODS[id])return "masakan tidak dijual di Pasar NPC — itu bekalmu"; }catch(e){}
+  try{ if(window.p36IsPinned&&p36IsPinned(id))return "barang itu ter-pin di tasmu — lepas pin-nya dulu di web bila mau dijual"; }catch(e){}
+  if(wa157Price(id)<=0)return "Pasar NPC tidak membeli barang itu";
+  return null;
+}
+function wa157Qty(args){
+  var raw=(args.qty!==undefined)?args.qty:((args.jumlah!==undefined)?args.jumlah:args.n);
+  if(raw===undefined||raw===null||raw==="")return {qty:1};
+  if(typeof raw==="string"&&/^(all|semua)$/i.test(raw.trim()))return {all:true};
+  var n=Math.floor(+raw);
+  if(!(n>0))return {err:"Jumlah harus angka positif (atau \"all\" untuk semua stok)."};
+  return {qty:n};
+}
+/* Kredit hasil penjualan persis tombol Jual Semua Pasar NPC:
+   koin, statistik, EXP & hook turnamen yang sama. */
+function wa157CreditSale(total,soldN){
+  S.coins+=total;
+  if(S.stats){ S.stats.earned=(S.stats.earned||0)+total; S.stats.sold=(S.stats.sold||0)+soldN; }
+  try{ gainXp(Math.min(30,Math.floor(total/20))); }catch(e){}
+  try{ if(typeof tourSellHook==="function")tourSellHook(total); }catch(e){}
+  try{ checkTitles(); }catch(e){}
+  try{ sfx("coin"); }catch(e){}
+}
+
+function wa157Jual(args){
+  var raw=args.item||args.barang||args.nama||"";
+  var id=wa157ResolveItem(raw);
+  if(!id)return wa157Fail("❓ Barang tidak dikenal: "+(String(raw||"(kosong)"))+". Contoh: jual lobak 5, atau jual ikan0 all.");
+  var why=wa157UnsellableWhy(id);
+  if(why)return wa157Fail("🚫 Barang tidak bisa dijual: "+wa157Name(id)+" — "+why+".");
+  var stock=(S.bag&&S.bag[id])||0;
+  if(stock<=0)return wa157Fail("🎒 Kamu tidak punya "+wa157Name(id)+" di tas.");
+  var q=wa157Qty(args);
+  if(q.err)return wa157Fail("❓ "+q.err);
+  var qty=q.all?stock:q.qty;
+  if(qty>stock)return wa157Fail("🎒 Stok "+wa157Name(id)+" di tas hanya ×"+stock+", tidak bisa jual ×"+qty+".");
+  var total=Math.round(wa157Price(id)*qty*sellMult());
+  addBag(id,-qty);
+  wa157CreditSale(total,qty);
+  return wa157Done("💰 Terjual "+wa157Name(id)+" ×"+qty+" ke Pasar NPC: +"+wa156Fmt(total)
+    +" 🪙 (harga satuan ±"+wa156Fmt(Math.round(wa157Price(id)*sellMult()))+" 🪙). Saldo koin sekarang "
+    +wa156Fmt(S.coins)+" 🪙"+(stock-qty>0?(", sisa "+wa157Name(id)+" di tas ×"+(stock-qty)):"")+".");
+}
+
+function wa157IsCropOrFish(id){
+  try{ if(typeof CROPS!=="undefined"&&CROPS[id])return true; }catch(e){}
+  if(/^ikan\d+$/.test(id))return !!(typeof FISH!=="undefined"&&FISH[+id.slice(4)]);
+  return id==="ikanbulan"||id==="belutlentera";
+}
+function wa157JualSemua(){
+  var total=0, soldN=0, kinds=[], skipped=[];
+  Object.keys(S.bag||{}).forEach(function(id){
+    var n=S.bag[id]||0;
+    if(n<=0)return;
+    if(wa157IsCropOrFish(id)&&!wa157UnsellableWhy(id)){
+      var sub=Math.round(wa157Price(id)*n*sellMult());
+      total+=sub; soldN+=n;
+      kinds.push(wa157Name(id)+" ×"+n+" ("+wa156Fmt(sub)+" 🪙)");
+    }else{
+      skipped.push(wa157Name(id)+" ×"+n);
+    }
+  });
+  if(!kinds.length)
+    return wa157Fail("🌾 Tidak ada hasil tani/ikan yang bisa dijual di tasmu."
+      +(skipped.length?(" Isi tas saat ini dilewati semua: "+skipped.join(", ")+"."):" Tasmu kosong — panen/mancing dulu ya."));
+  Object.keys(S.bag||{}).forEach(function(id){
+    if((S.bag[id]||0)>0&&wa157IsCropOrFish(id)&&!wa157UnsellableWhy(id))delete S.bag[id];
+  });
+  wa157CreditSale(total,soldN);
+  return wa157Done("💰 Jual semua hasil tani & ikan: +"+wa156Fmt(total)+" 🪙 dari "+kinds.length
+    +" jenis item — "+kinds.join(" · ")+"."
+    +(skipped.length?(" Dilewati (tidak ikut terjual): "+skipped.join(", ")+"."):"")
+    +" Saldo koin sekarang "+wa156Fmt(S.coins)+" 🪙.");
+}
+
+function wa157Beli(args){
+  var raw=args.item||args.barang||args.nama||"";
+  var id=wa157ResolveItem(raw);
+  var q=wa157Qty(args);
+  if(q.err)return wa157Fail("❓ "+q.err);
+  if(q.all)return wa157Fail("❓ Jumlah beli harus angka, misalnya: beli lobak 5.");
+  var qty=q.qty;
+  if(qty>999)return wa157Fail("❓ Jumlah beli kebanyakan (maks 999 sekali perintah).");
+  /* katalog toko NPC asli: benih CROPS, barang GOODS, mantou */
+  var isSeed=false, price=0, label="";
+  try{
+    if(id&&typeof CROPS!=="undefined"&&CROPS[id]){
+      var c=CROPS[id];
+      if(c.onlySeason25&&c.season!==seasonNow())
+        return wa157Fail("🍂 Benih "+c.name+" itu MUSIMAN — hanya dijual di Musim "+c.season
+          +". Sekarang Musim "+seasonNow()+".");
+      isSeed=true; price=c.buy; label=c.icon+" Benih "+c.name;
+    }
+  }catch(e){}
+  if(!isSeed&&id==="mantou"){ price=30; label=wa157Name(id); }
+  if(!isSeed&&price<=0){
+    try{ if(id&&typeof GOODS!=="undefined"&&GOODS[id]){ price=GOODS[id].price; label=GOODS[id].icon+" "+GOODS[id].name; } }catch(e){}
+  }
+  if(!id||price<=0)
+    return wa157Fail("🛒 Barang tidak ada di katalog toko NPC: "+(String(raw||"(kosong)"))
+      +". Yang dijual: benih tanaman (lobak, padi, jahe, teh, semangka, labu, terong, dst.), susu, telur, madu, umpan, serat & mantou.");
+  var total=price*qty;
+  if(S.coins<total)
+    return wa157Fail("🪙 Koin tidak cukup: "+label+" ×"+qty+" butuh "+wa156Fmt(total)
+      +" 🪙, koinmu "+wa156Fmt(S.coins)+" 🪙.");
+  if(!isSeed&&bagCount()>=12&&!(S.bag&&S.bag[id]))
+    return wa157Fail("🎒 Tas penuh (12 slot) — jual dulu sebagian isi tasmu, baru beli "+label+".");
+  S.coins-=total;
+  if(isSeed){ if(!S.seeds)S.seeds={}; S.seeds[id]=(S.seeds[id]||0)+qty; }
+  else addBag(id,qty);
+  try{ sfx("coin"); }catch(e){}
+  return wa157Done("🛒 Beli "+label+" ×"+qty+" seharga "+wa156Fmt(total)+" 🪙 (satuan "
+    +wa156Fmt(price)+" 🪙). "+(isSeed?("Benihmu sekarang ×"+(S.seeds[id]||0)+".")
+      :("Di tas sekarang ×"+((S.bag&&S.bag[id])||0)+"."))
+    +" Sisa koin "+wa156Fmt(S.coins)+" 🪙.");
+}
+
+function wa157KlaimHarian(){
+  var p=null;
+  try{ p=(typeof p35==="function")?p35():null; }catch(e){}
+  if(!p||typeof p35ClaimLogin!=="function")
+    return wa157Fail("🎁 Hadiah harian belum tersedia untuk akun ini.");
+  try{ p35LoginTouch(); }catch(e){}
+  var today=p35TodayStr();
+  if(p.login.claimed===today)
+    return wa157Fail("🎁 Hadiah harian sudah diklaim hari ini (streak "+(p.login.streak||1)
+      +" hari) — kembali besok untuk streak berikutnya!");
+  var idx=p35LoginDayIdx(p), rw=LOGIN_RW35[idx], streak=p.login.streak||1;
+  /* fungsi klaim ASLI: streak, hadiah & penjaga anti-dobel
+     server yang sama persis seperti tombol di panel Harian */
+  return Promise.resolve(p35ClaimLogin()).then(function(ok){
+    if(!ok)return wa157Fail("🎁 Hadiah harian sudah diklaim hari ini (mungkin dari perangkat lain) — kembali besok ya.");
+    return wa157Done("🎁 Hadiah Login Beruntun hari ke-"+(idx+1)+" (streak "+streak+" hari) diklaim: +"
+      +wa156Fmt(rw.c)+" 🪙"+(rw.xp?(" · +"+rw.xp+" EXP"):"")
+      +(rw.item?(" · +"+(rw.n||1)+" "+wa157Name(rw.item)):"")
+      +". Saldo koin sekarang "+wa156Fmt(S.coins)+" 🪙.");
+  }).catch(function(){
+    return wa157Fail("🎁 Klaim hadiah harian gagal — periksa sambungan lalu coba lagi.");
+  });
+}
+
+function wa157Bank(args,deposit){
+  var raw=(args.amount!==undefined)?args.amount:((args.jumlah!==undefined)?args.jumlah:args.n);
+  var all=(typeof raw==="string"&&/^(all|semua)$/i.test(raw.trim()));
+  var amt=all?null:Math.floor(+raw);
+  if(!all&&!(amt>0))
+    return wa157Fail("🏦 Jumlah harus angka positif, misalnya: "+(deposit?"nabung 500":"tarik 500")+".");
+  try{ bankAccrue(); }catch(e){}
+  var g=null;
+  try{ g=gNorm(); }catch(e){}
+  if(!g)return wa157Fail("🏦 Bank Desa belum tersedia untuk akun ini.");
+  if(!g.bank||typeof g.bank!=="object")g.bank={bal:0,day:(typeof gameDayNum==="function"?gameDayNum():0)};
+  if(deposit){
+    if(all)amt=S.coins;
+    if(amt<=0)return wa157Fail("🏦 Tidak ada koin untuk ditabung — koin di tanganmu 0 🪙.");
+    if(amt>S.coins)
+      return wa157Fail("🪙 Koin tidak cukup untuk ditabung: mau nabung "+wa156Fmt(amt)
+        +" 🪙, koin di tanganmu "+wa156Fmt(S.coins)+" 🪙.");
+    g.bank.bal+=amt; S.coins-=amt;
+    try{ sfx("coin"); }catch(e){}
+    return wa157Done("🏦 Nabung "+wa156Fmt(amt)+" 🪙 ke Bank Desa. Saldo tabungan sekarang "
+      +wa156Fmt(g.bank.bal)+" 🪙, koin di tangan "+wa156Fmt(S.coins)+" 🪙. Bunga 1% per hari game tetap berjalan.");
+  }
+  if(all)amt=g.bank.bal;
+  if(amt<=0)return wa157Fail("🏦 Saldo tabunganmu kosong — belum ada yang bisa ditarik.");
+  if(amt>g.bank.bal)
+    return wa157Fail("🏦 Saldo tabungan tidak cukup: mau tarik "+wa156Fmt(amt)
+      +" 🪙, saldo tabunganmu "+wa156Fmt(g.bank.bal)+" 🪙.");
+  g.bank.bal-=amt; S.coins+=amt;
+  try{ sfx("coin"); }catch(e){}
+  return wa157Done("🏦 Tarik "+wa156Fmt(amt)+" 🪙 dari Bank Desa. Koin di tangan sekarang "
+    +wa156Fmt(S.coins)+" 🪙, sisa tabungan "+wa156Fmt(g.bank.bal)+" 🪙.");
+}
+
+function wa157Warung(openIt){
+  var w=null;
+  try{ w=(typeof warung115St==="function")?warung115St():null; }catch(e){}
+  if(!w||!w.built)
+    return wa157Fail("🍜 Kamu belum memiliki warung — bangun dulu warungmu di kavling lewat web, baru bisa dibuka/ditutup dari WA.");
+  if(!!w.open===!!openIt)
+    return wa157Done(openIt?"🍜 Warungmu sudah dalam keadaan BUKA — pelanggan datang selama kamu berada di sekitar kavling."
+      :"🌙 Warungmu sudah dalam keadaan TUTUP.");
+  /* saklar ASLI panel Warung (termasuk cermin kavling & antrean) */
+  var ok=false;
+  try{ ok=(typeof warung115Toggle==="function")&&warung115Toggle(); }catch(e){}
+  if(!ok||!!w.open!==!!openIt)
+    return wa157Fail("🍜 Status warung gagal diubah — coba lagi dari panel Warung di web.");
+  var stock=0;
+  try{ Object.keys(w.stock||{}).forEach(function(k){ stock+=w.stock[k]||0; }); }catch(e){}
+  return wa157Done(openIt
+    ?("🍜 Warung BUKA! Stok hidanganmu "+stock+" porsi — pelanggan akan datang selama kamu berada di sekitar kavling."
+      +(stock<=0?" Masak dulu menu dari panel Warung di web biar ada yang bisa dilayani.":""))
+    :"🌙 Warung TUTUP. Stok hidanganmu ("+stock+" porsi) tersimpan aman untuk sesi buka berikutnya.");
+}
+
+/* Perluas pemroses PATCH 156: jenis baru ditangani di sini,
+   jenis lama diteruskan ke fungsi aslinya tanpa perubahan. */
+var _waApply156=wa156ApplyAction;
+wa156ApplyAction=function(type,args){
+  args=(args&&typeof args==="object")?args:{};
+  try{
+    if(type==="jual")return wa157Jual(args);
+    if(type==="jual_semua")return wa157JualSemua();
+    if(type==="beli")return wa157Beli(args);
+    if(type==="klaim_harian")return wa157KlaimHarian();
+    if(type==="bank_nabung")return wa157Bank(args,true);
+    if(type==="bank_tarik")return wa157Bank(args,false);
+    if(type==="warung_buka")return wa157Warung(true);
+    if(type==="warung_tutup")return wa157Warung(false);
+  }catch(err){
+    return wa157Fail("⚠️ Aksi WA gagal diterapkan dengan aman ("+((err&&err.message)||err)+"). Coba lagi dari web bila perlu.");
+  }
+  if(WA156_ACTIONS.indexOf(type)>=0)return _waApply156(type,args);
+  return wa157Fail("❓ Perintah WA tidak dikenal: "+String(type||"(kosong)")
+    +". Yang didukung: panen, siram, tanam, upeti, tambang, pakan, ambil_bisnis, panen_empang, "
+    +"jual, jual_semua, beli, klaim_harian, bank_nabung, bank_tarik, warung_buka, warung_tutup.");
+};
+/* menu Sambung WhatsApp menyebut perintah baru juga */
+try{
+  var _waBox156=wa156BoxHtml;
+  wa156BoxHtml=function(){
+    return _waBox156().replace("(panen, siram, tanam, tambang, pakan, ambil bisnis, panen empang, upeti)",
+      "(panen, siram, tanam, tambang, pakan, ambil bisnis, panen empang, upeti, jual, jual semua, beli, klaim harian, nabung/tarik bank, buka/tutup warung)");
+  };
+}catch(e){}
+try{
+  if(window.__patch156){
+    window.__patch156.applyAction=wa156ApplyAction;
+    window.__patch156.actions=WA156_ACTIONS.slice();
+    window.__patch156.boxHtml=wa156BoxHtml;
+  }
+}catch(e){}
+
+window.__patch157={applyAction:wa156ApplyAction,actions:WA157_ACTIONS.slice(),
+  jual:wa157Jual,jualSemua:wa157JualSemua,beli:wa157Beli,klaimHarian:wa157KlaimHarian,
+  bank:wa157Bank,warung:wa157Warung,resolveItem:wa157ResolveItem};
+window.__p157Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST157.length,
+  jual:typeof wa157Jual==="function"&&WA156_ACTIONS.indexOf("jual")>=0,
+  jualSemua:typeof wa157JualSemua==="function"&&WA156_ACTIONS.indexOf("jual_semua")>=0,
+  beli:typeof wa157Beli==="function"&&WA156_ACTIONS.indexOf("beli")>=0,
+  klaimHarian:typeof wa157KlaimHarian==="function"&&WA156_ACTIONS.indexOf("klaim_harian")>=0
+    &&typeof p35ClaimLogin==="function",
+  bank:typeof wa157Bank==="function"&&WA156_ACTIONS.indexOf("bank_nabung")>=0
+    &&WA156_ACTIONS.indexOf("bank_tarik")>=0&&typeof bankAccrue==="function",
+  warung:typeof wa157Warung==="function"&&WA156_ACTIONS.indexOf("warung_buka")>=0
+    &&WA156_ACTIONS.indexOf("warung_tutup")>=0&&typeof warung115Toggle==="function",
+  hargaAsli:typeof priceOf==="function"&&typeof sellMult==="function"
+    &&typeof CROPS!=="undefined"&&CROPS.lobak.buy>0&&typeof GOODS!=="undefined"&&GOODS.susu.price>0,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 157 — uji offline (gerbang ganda PATCH 52, db mock lokal,
+   fbOk hanya menunjuk mock: TIDAK menyentuh Firebase produksi):
+   jual per item & all dengan harga asli, barang tak terjual
+   ditolak, jual_semua hanya hasil tani/ikan + yang dilewati
+   disebut, beli benih/barang katalog + koin kurang + barang
+   palsu, klaim_harian sekali lalu fail jelas, bank nabung/
+   tarik dua arah, warung belum punya/buka/tutup, antrean
+   waActions menulis done/fail + result, regresi 156 utuh. */
+window.__patch157TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch157Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={};
+  try{
+    prev.fbOk=fbOk; prev.db=db; prev.started=started; prev.S=S;
+    prev.startedSeen=WA156.startedSeen;
+  }catch(e){}
+  function finish157(){
+    try{
+      WA156.startedSeen=prev.startedSeen;
+      WA156.busyInbox=false; WA156.busyAct=false;
+      fbOk=prev.fbOk; db=prev.db; started=prev.started; S=prev.S;
+      try{ closeSheet(); }catch(e){}
+    }catch(e){}
+    window.__patch157Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 157 (Perluasan Aksi WhatsApp): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  (async function(){
+    try{
+      var tree157={};
+      function get157(path){ var cur=tree157,a=path.split("/");
+        for(var i=0;i<a.length;i++){ if(cur===null||typeof cur!=="object")return null;
+          cur=cur[a[i]]; if(cur===undefined)return null; } return cur; }
+      function set157(path,v){ var a=path.split("/"),cur=tree157;
+        for(var i=0;i<a.length-1;i++){ if(typeof cur[a[i]]!=="object"||cur[a[i]]===null)cur[a[i]]={}; cur=cur[a[i]]; }
+        if(v===null||v===undefined)delete cur[a[a.length-1]];
+        else cur[a[a.length-1]]=JSON.parse(JSON.stringify(v)); }
+      function ref157(path){
+        return {
+          once:function(){ return Promise.resolve({val:function(){ var v=get157(path);
+            return v===undefined?null:JSON.parse(JSON.stringify(v)); }}); },
+          set:function(v){ set157(path,v); return Promise.resolve(); },
+          update:function(o){ for(var k in o)set157(path+"/"+k,o[k]); return Promise.resolve(); },
+          remove:function(){ set157(path,null); return Promise.resolve(); },
+          push:function(v){ var key="k"+Math.random().toString(36).slice(2,9);
+            set157(path+"/"+key,v); var pr=Promise.resolve(); pr.key=key; return pr; },
+          transaction:function(fn,cb){ var cur=get157(path);
+            var cc=(cur===undefined||cur===null)?null:JSON.parse(JSON.stringify(cur));
+            var nv=fn(cc);
+            if(nv===undefined){ if(cb)cb(null,false); return Promise.resolve({committed:false,snapshot:{val:function(){ return cc; }}}); }
+            set157(path,nv); if(cb)cb(null,true);
+            return Promise.resolve({committed:true,snapshot:{val:function(){ return JSON.parse(JSON.stringify(nv)); }}}); },
+          on:function(){ return ref157(path); }
+        };
+      }
+      db={ref:function(p){ return ref157(p||""); }};
+      fbOk=true; started=true; WA156.startedSeen=true;
+
+      ck("versi-157",PATCH_VER===157);
+      ck("catatan-maks-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST157&&PATCH_NOTES_LATEST157.length===2);
+      ck("label-versi-2-patch-157",typeof labelVersi122!=="function"||labelVersi122()==="Versi 2 · Patch 157");
+      ck("bukti-157-rampung",!!window.__p157Proof&&window.__p157Proof.ver===157
+        &&window.__p157Proof.jual===true&&window.__p157Proof.jualSemua===true
+        &&window.__p157Proof.beli===true&&window.__p157Proof.klaimHarian===true
+        &&window.__p157Proof.bank===true&&window.__p157Proof.warung===true
+        &&window.__p157Proof.hargaAsli===true);
+      ck("delapan-jenis-aksi-baru-terdaftar",
+        ["jual","jual_semua","beli","klaim_harian","bank_nabung","bank_tarik","warung_buka","warung_tutup"]
+          .every(function(t){ return WA156_ACTIONS.indexOf(t)>=0; }));
+
+      S=defaultState(); S.name="Petani Uji157"; S.faction="Wei"; S._loaded=true;
+      S.coins=1000; S.energy=100;
+      S.bag={lobak:5,ikan0:2,mantou:1,kayu:3};
+      S.seeds={lobak:1}; S.selSeed="lobak";
+      S.x=SX*TS+20; S.y=SY*TS+20;
+      try{ checkTitles(); }catch(e){}
+
+      /* jual per item: harga asli priceOf x sellMult */
+      var expJual=Math.round(priceOf("lobak")*2*sellMult());
+      var rJual=wa156ApplyAction("jual",{item:"lobak",qty:2});
+      ck("jual-harga-asli",rJual.ok===true&&S.coins===1000+expJual&&(S.bag.lobak||0)===3
+        &&rJual.result.indexOf("Terjual")>=0);
+      /* jual nama tampilan + qty all */
+      var expAll=Math.round(priceOf("ikan0")*2*sellMult());
+      var coinsA=S.coins;
+      var rJualAll=wa156ApplyAction("jual",{item:"Ikan Mas Kecil",qty:"all"});
+      ck("jual-qty-all-nama-tampilan",rJualAll.ok===true&&S.coins===coinsA+expAll&&!S.bag.ikan0);
+      /* barang tak terjual & stok kurang: fail spesifik, tas utuh */
+      var rMantou=wa156ApplyAction("jual",{item:"mantou",qty:"all"});
+      ck("jual-mantou-ditolak",rMantou.ok===false
+        &&rMantou.result.indexOf("tidak bisa dijual")>=0&&(S.bag.mantou||0)===1);
+      var rStok=wa156ApplyAction("jual",{item:"lobak",qty:99});
+      ck("jual-melebihi-stok-fail",rStok.ok===false&&(S.bag.lobak||0)===3);
+      var rPalsu=wa156ApplyAction("jual",{item:"barangPalsu99",qty:1});
+      ck("jual-barang-palsu-fail",rPalsu.ok===false);
+
+      /* jual_semua: hanya hasil tani & ikan, sisanya disebut */
+      S.bag={lobak:3,ikan1:2,mantou:1,kayu:3,umpan:2};
+      var expSemua=Math.round(priceOf("lobak")*3*sellMult())+Math.round(priceOf("ikan1")*2*sellMult());
+      var coinsS=S.coins;
+      var rSemua=wa156ApplyAction("jual_semua",{});
+      ck("jual-semua-hasil-tani-ikan",rSemua.ok===true&&S.coins===coinsS+expSemua
+        &&!S.bag.lobak&&!S.bag.ikan1&&(S.bag.mantou||0)===1&&(S.bag.kayu||0)===3&&(S.bag.umpan||0)===2
+        &&rSemua.result.indexOf("2 jenis item")>=0
+        &&rSemua.result.indexOf("Dilewati")>=0&&rSemua.result.indexOf("Mantou")>=0
+        &&rSemua.result.indexOf("Kayu")>=0);
+      var rSemua2=wa156ApplyAction("jual_semua",{});
+      ck("jual-semua-kosong-fail",rSemua2.ok===false&&S.coins===coinsS+expSemua);
+
+      /* beli: benih & barang katalog harga asli */
+      var coinsB=S.coins;
+      var rBeliBenih=wa156ApplyAction("beli",{item:"benih lobak",qty:3});
+      ck("beli-benih-katalog",rBeliBenih.ok===true&&S.coins===coinsB-CROPS.lobak.buy*3
+        &&(S.seeds.lobak||0)===4);
+      var coinsB2=S.coins;
+      var rBeliSusu=wa156ApplyAction("beli",{item:"susu",qty:2});
+      ck("beli-barang-umum-katalog",rBeliSusu.ok===true&&S.coins===coinsB2-GOODS.susu.price*2
+        &&(S.bag.susu||0)===2);
+      var rBeliPalsu=wa156ApplyAction("beli",{item:"kayu",qty:1});
+      ck("beli-di-luar-katalog-fail",rBeliPalsu.ok===false
+        &&rBeliPalsu.result.indexOf("katalog")>=0);
+      var coinsB3=S.coins;
+      var rBeliMahal=wa156ApplyAction("beli",{item:"mantou",qty:999});
+      ck("beli-koin-kurang-fail",rBeliMahal.ok===false
+        &&rBeliMahal.result.indexOf("Koin tidak cukup")>=0&&S.coins===coinsB3);
+
+      /* klaim_harian: fungsi asli, sekali lalu fail jelas */
+      var p157=p35(); p157.login={last:"",streak:0,claimed:""};
+      var coinsK=S.coins;
+      var rKlaim=await wa156ApplyAction("klaim_harian",{});
+      ck("klaim-harian-berhasil",rKlaim.ok===true&&S.coins===coinsK+LOGIN_RW35[0].c
+        &&p157.login.claimed===p35TodayStr()&&rKlaim.result.indexOf("Login Beruntun")>=0);
+      var rKlaim2=await wa156ApplyAction("klaim_harian",{});
+      ck("klaim-harian-dua-kali-fail",rKlaim2.ok===false
+        &&rKlaim2.result.indexOf("sudah diklaim hari ini")>=0&&S.coins===coinsK+LOGIN_RW35[0].c);
+
+      /* bank dua arah memakai g100.bank.bal asli */
+      var coinsN=S.coins;
+      var rNabung=wa156ApplyAction("bank_nabung",{amount:200});
+      ck("bank-nabung",rNabung.ok===true&&S.coins===coinsN-200
+        &&S.g100.bank.bal===200);
+      var rNabungLebih=wa156ApplyAction("bank_nabung",{amount:999999});
+      ck("bank-nabung-melebihi-koin-fail",rNabungLebih.ok===false
+        &&rNabungLebih.result.indexOf("Koin tidak cukup")>=0&&S.g100.bank.bal===200);
+      var rTarik=wa156ApplyAction("bank_tarik",{amount:50});
+      ck("bank-tarik",rTarik.ok===true&&S.coins===coinsN-150&&S.g100.bank.bal===150);
+      var rTarikLebih=wa156ApplyAction("bank_tarik",{amount:999999});
+      ck("bank-tarik-melebihi-saldo-fail",rTarikLebih.ok===false
+        &&rTarikLebih.result.indexOf("Saldo tabungan tidak cukup")>=0&&S.g100.bank.bal===150);
+
+      /* warung: belum punya -> fail jelas; sesudah dibangun buka/tutup */
+      delete S.warung115;
+      var rWarung0=wa156ApplyAction("warung_buka",{});
+      ck("warung-belum-punya-fail",rWarung0.ok===false
+        &&rWarung0.result.indexOf("belum memiliki warung")>=0);
+      S.warung115={built:Date.now(),open:false,lv:1,xp:0,rating:4,stock:{tehherbal:2},served:0,earned:0,lost:0};
+      var rBuka=wa156ApplyAction("warung_buka",{});
+      ck("warung-buka",rBuka.ok===true&&S.warung115.open===true
+        &&rBuka.result.indexOf("BUKA")>=0);
+      var rBukaLagi=wa156ApplyAction("warung_buka",{});
+      ck("warung-buka-lagi-idempoten",rBukaLagi.ok===true&&S.warung115.open===true);
+      var rTutup=wa156ApplyAction("warung_tutup",{});
+      ck("warung-tutup",rTutup.ok===true&&S.warung115.open===false);
+
+      /* antrean waActions: done/fail + result tertulis (termasuk async) */
+      S.bag.kayu=3;
+      var expKayu=Math.round(priceOf("kayu")*3*sellMult());
+      var coinsQ=S.coins;
+      set157("waActions/"+PID,{
+        q1:{type:"jual",args:{item:"kayu",qty:"all"},ts:1,status:"pending"},
+        q2:{type:"klaim_harian",args:{},ts:2,status:"pending"},
+        q3:{type:"terbang",args:{},ts:3,status:"pending"}
+      });
+      var nAct=await wa156PollActions();
+      var q1=get157("waActions/"+PID+"/q1"), q2=get157("waActions/"+PID+"/q2"),
+          q3=get157("waActions/"+PID+"/q3");
+      ck("antrean-done-fail-result",nAct===3&&q1.status==="done"&&!!q1.result
+        &&S.coins===coinsQ+expKayu&&!S.bag.kayu
+        &&q2.status==="fail"&&q2.result.indexOf("sudah diklaim")>=0
+        &&q3.status==="fail"&&q3.result.indexOf("jual_semua")>=0);
+      var nAct2=await wa156PollActions();
+      ck("antrean-tidak-dikerjakan-ulang",nAct2===0&&S.coins===coinsQ+expKayu);
+
+      /* regresi 156 & sebelumnya */
+      if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+      ck("regresi-156-jembatan-wa",!!window.__p156Proof&&window.__p156Proof.ver===156
+        &&window.__p156Proof.actions===true&&window.__p156Proof.dynasty===true);
+      ck("regresi-155-natal",!!window.__p155Proof&&window.__p155Proof.ver===155);
+      return finish157();
+    }catch(err){
+      parts.push("error:"+(err&&err.message)); ok=false;
+      try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
+      return finish157();
+    }
+  })();
+};
+</script>
 </body>
+
 
 </html>
