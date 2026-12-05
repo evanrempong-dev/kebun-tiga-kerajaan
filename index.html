@@ -78635,5 +78635,917 @@ window.__patch150TestRun=function(){
   })();
 };
 </script>
+<script>
+/* ============================================================
+   PATCH 151 — PANGGUNG ACARA DESA AWAL
+   Tuan rumah acara admin (19:00) di Plaza Desa Awal. Semua
+   lapisan ini HANYA hidup selama node adminEvent125 aktif &
+   belum kedaluwarsa; di luar acara plaza kembali persis normal
+   (dekorasi = lapisan gambar prosedural, tapak/kolisi/bangunan
+   tidak disentuh, tanpa atlas baru — Mode Lite lebih sederhana).
+
+   SKEMA TAMBAHAN di node adminEvent125 (opsional, untuk Panel
+   Admin; semua waktu epoch ms/detik seperti PATCH 125):
+     id: "admin-abuse-20261205",   // identitas acara (klaim &
+                                   // plafon mini-game per id ini;
+                                   // tanpa id = per tanggal acara)
+     gift: { coins:300, items:{pilqi:2, umpanPro:3} },
+                                   // hadiah klaim sekali; kosong/
+                                   // true = bawaan di atas; false =
+                                   // tanpa hadiah. Plafon keras:
+                                   // koin ≤5.000, item ≤20/jenis,
+                                   // hanya item daftar putih.
+     game: { perCatch:5, sessionCap:100, totalCap:300,
+             duration:30 },        // detik; false = tanpa mini-
+                                   // game. Plafon keras di kode.
+     stage:false                   // matikan dekorasi saja
+   Klaim hadiah & total mini-game tercatat di server pada
+   eventStage151/{idAcara}/{playerId} lewat transaksi (pola
+   Paket Maaf) + cermin di save (S.g100.ev151) — ganti perangkat
+   tidak bisa dobel; bila node server belum terjangkau/rules
+   belum diterbitkan, cermin save tetap mengunci klaim dan
+   catatan server ditulis menyusul.
+   ============================================================ */
+PATCH_VER=151;
+PATCH_SUBTITLE="Panggung Acara Desa Awal — Dekorasi, Hadiah & Tangkap Koin Terbang";
+var PATCH_NOTES_LATEST151=[
+  "🎉 <b>PLAZA DESA AWAL BERDANDAN UNTUK ACARA!</b> Saat acara admin berjalan, plaza dipenuhi rangkaian lampion & umbul-umbul warna faksi, karpet panggung merah di tengah plaza, papan acara, dan kembang api berkala di langit. Datanglah ke panggungnya — ada <b>🎁 Hadiah Acara</b> untuk tiap pemain (sekali klaim, tercatat di server).",
+  "🎯 <b>Mini-game baru di panggung: Tangkap Koin Terbang!</b> Selama 30 detik koin-koin beterbangan di area panggung — ketuk atau tabrak untuk mengumpulkannya. Ada batas per sesi & total per acara, jadi semua kebagian. Di luar acara plaza kembali tenang seperti biasa."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST151; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST151); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🎉",title:"Panggung Acara Desa Awal (PATCH 151)",where:"Plaza Desa Awal, hanya selama acara admin aktif — papan acara di sisi timur karpet panggung (tombol aksi 🎉 Panggung Acara saat dekat).",how:"DEKORASI: lampion & umbul-umbul warna faksi mengelilingi plaza, karpet panggung + papan acara di tengah-selatan plaza, kembang api berkala di langit (Mode Lite: dekorasi lebih sederhana & kembang api lebih jarang). HADIAH ACARA: klaim sekali per pemain dari papan/panggung selama acara (bawaan 300 koin + 2 Pil Qi + 3 Umpan Premium, atau isi yang diatur admin); tercatat di server + save, ganti perangkat tidak bisa dobel. MINI-GAME 🎯 Tangkap Koin Terbang: 30 detik, ketuk/tabrak koin yang beterbangan di area panggung (+5 koin per tangkapan, maks 100 per sesi dan 300 total per acara per pemain, tercatat). Semua mati sendiri saat acara berakhir; tapak & bangunan plaza tidak berubah.",req:"Sedang ada acara admin aktif & berada di Plaza Desa Awal."}); }catch(e){}
+try{ var bv151=document.getElementById("bootVer122"); if(bv151&&typeof labelVersi122==="function")bv151.textContent=labelVersi122(); }catch(e){}
+try{
+  if(typeof RTDB_RULES==="string"&&RTDB_RULES.indexOf('"eventStage151"')<0)
+    RTDB_RULES=RTDB_RULES.replace('    "dmSeen":','    "eventStage151": { "$ev": { "$pid": { ".read": true, ".write": true } } },\n    "dmSeen":');
+}catch(e){}
+
+var EV151={on:false,key:"",until:0,title:"🎉 Acara Admin",decor:true,
+  giftOn:true,gift:{coins:300,items:{pilqi:2,umpanPro:3}},
+  gameOn:true,gameCfg:{perCatch:5,sessionCap:100,totalCap:300,duration:30},
+  claimed:false,busy:false,checkedKey:"",checkingKey:"",credited:{},hintedKey:"",
+  panelOpen:false,stats:{applies:0,claims:0,sessions:0,catches:0,decorDraws:0,fireworks:0},
+  game:{on:false,coins:[],caught:0,earned:0,allowance:0,endsAt:0,lastSpawn:0,lastStep:0,hudAt:0}};
+window.__ev151=EV151;
+var EV151_BOARD={x:SX+5,y:SY+4};
+var EV151_CARPET={x0:SX-4,y0:SY+3,x1:SX+3,y1:SY+5};
+var EV151_GIFT_ITEMS={pilqi:1,umpanPro:1,umpan:1,kayu:1,batu:1,herba:1,bunga:1,madu:1,susu:1,telur:1,mantou:1,persik:1,jamur:1};
+var EV151_FAC=["#3f7a3a","#33549e","#a03a30","#e9b949"]; /* Shu hijau · Wei biru · Wu merah · emas */
+function ev151Lite(){ try{ return typeof lite150==="function"&&lite150(); }catch(e){ return false; } }
+function ev151Reduced(){ try{ return !!(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches); }catch(e){ return false; } }
+function ev151Now(){ try{ return typeof ev125Now==="function"?ev125Now():Date.now(); }catch(e){ return Date.now(); } }
+function ev151UntilOf(v){ try{ return typeof ev125Until==="function"?ev125Until(v):0; }catch(e){ return 0; } }
+function ev151Active(){ return !!(EV151.on&&(!EV151.until||EV151.until>ev151Now())); }
+function ev151KeySan(s){ return String(s==null?"":s).replace(/[^A-Za-z0-9_-]/g,"-").slice(0,64)||"acara-umum"; }
+function ev151DateKey(ms){ var d=new Date(ms||Date.now());
+  function p2(n){ return (n<10?"0":"")+n; }
+  return "acara-"+d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate()); }
+function ev151GiftNorm(g){
+  var def={coins:300,items:{pilqi:2,umpanPro:3}};
+  if(g===undefined||g===null||g===true)return def;
+  if(typeof g!=="object"||Array.isArray(g))return def;
+  var hasCoins=(g.coins!==undefined||g.amount!==undefined||g.jumlah!==undefined||g.koin!==undefined);
+  var src=(g.items&&typeof g.items==="object"&&!Array.isArray(g.items))?g.items
+        :((g.item&&typeof g.item==="object"&&!Array.isArray(g.item))?g.item:null);
+  var items={},anyItem=false,k;
+  if(src)for(k in src){ if(EV151_GIFT_ITEMS[k]){ var n=Math.floor(+src[k]||0); if(n>0){ items[k]=Math.min(n,20); anyItem=true; } } }
+  ["pilqi","umpanPro"].forEach(function(id){ if(g[id]!==undefined&&EV151_GIFT_ITEMS[id]){ var n=Math.floor(+g[id]||0); if(n>0){ items[id]=Math.min(n,20); anyItem=true; } } });
+  if(!hasCoins&&!anyItem)return def; /* gift:{} = bawaan */
+  var coins=hasCoins?Math.floor(+(g.coins!==undefined?g.coins:(g.amount!==undefined?g.amount:(g.jumlah!==undefined?g.jumlah:g.koin)))||0):0;
+  var out={coins:Math.max(0,Math.min(coins,5000)),items:{}};
+  var cnt=0; for(k in items){ if(cnt>=4)break; out.items[k]=items[k]; cnt++; }
+  return out;
+}
+function ev151GameNorm(g){
+  var def={perCatch:5,sessionCap:100,totalCap:300,duration:30};
+  if(!g||typeof g!=="object"||Array.isArray(g))return def;
+  function cl(v,d,lo,hi){ var n=Math.floor(+v); return isFinite(n)&&n>0?Math.max(lo,Math.min(n,hi)):d; }
+  return {perCatch:cl(g.perCatch!==undefined?g.perCatch:g.perTangkap,def.perCatch,1,20),
+    sessionCap:cl(g.sessionCap!==undefined?g.sessionCap:g.maksSesi,def.sessionCap,5,200),
+    totalCap:cl(g.totalCap!==undefined?g.totalCap:g.maksTotal,def.totalCap,5,1000),
+    duration:cl(g.duration!==undefined?g.duration:g.durasi,def.duration,10,60)};
+}
+function ev151Norm(raw){
+  var now=ev151Now();
+  EV151.stats.applies++;
+  if(!raw||typeof raw!=="object"||Array.isArray(raw)||raw.active===false||raw.aktif===false){
+    EV151.on=false; EV151.until=0; return EV151;
+  }
+  var comps=[],hasComp=false,anyLive=false,anyIndef=false,maxUntil=0;
+  function comp(v){
+    if(v===undefined||v===null||v===false)return;
+    hasComp=true;
+    var u=ev151UntilOf(v);
+    if(u>0){ if(u>maxUntil)maxUntil=u; if(u>now)anyLive=true; }
+    else { anyLive=true; anyIndef=true; }
+    comps.push(v);
+  }
+  var banner=(raw.banner!==undefined?raw.banner:raw.pengumuman);
+  comp(banner);
+  var bs=(raw.buffs!==undefined?raw.buffs:raw.buff);
+  if(Array.isArray(bs))bs.forEach(function(e){ comp(e); });
+  else if(bs&&typeof bs==="object"){ if(bs.type||bs.jenis)comp(bs); else for(var k in bs)comp(bs[k]); }
+  comp(raw.panen2x); comp(raw.jualMahal);
+  comp(raw.rain!==undefined?raw.rain:(raw.coinRain!==undefined?raw.coinRain:(raw.hujanKoin!==undefined?raw.hujanKoin:raw.hujan)));
+  comp(raw.invite!==undefined?raw.invite:(raw.panggil!==undefined?raw.panggil:(raw.plazaInvite!==undefined?raw.plazaInvite:raw.undangan)));
+  var giftRaw=(raw.gift!==undefined?raw.gift:raw.hadiah);
+  if(giftRaw!==false)comp(giftRaw);
+  var gameRaw=(raw.game!==undefined?raw.game:(raw.miniGame!==undefined?raw.miniGame:raw.permainan));
+  if(gameRaw!==false)comp(gameRaw);
+  var explicit=ev151UntilOf(raw.until!==undefined?raw.until:(raw.end!==undefined?raw.end:raw.sampai));
+  if(explicit>maxUntil)maxUntil=explicit;
+  var on=anyLive||explicit>now||(!hasComp&&explicit===0&&Object.keys(raw).length>0);
+  EV151.on=!!on;
+  EV151.until=anyIndef?0:maxUntil;
+  if(!EV151.on)EV151.until=0;
+  var giftId=(giftRaw&&typeof giftRaw==="object")?giftRaw.id:null;
+  var rawId=raw.id||raw.eventId||raw.acaraId||giftId;
+  EV151.key=ev151KeySan(rawId||ev151DateKey(EV151.until||now));
+  var bt="";
+  if(banner&&typeof banner==="object")bt=String(banner.title||banner.judul||"").slice(0,90);
+  EV151.title=bt||String(raw.title||raw.judul||"🎉 Acara Admin").slice(0,90);
+  EV151.decor=!(raw.stage===false||raw.dekor===false||raw.decor===false);
+  EV151.giftOn=giftRaw!==false;
+  EV151.gift=ev151GiftNorm(giftRaw);
+  EV151.gameOn=gameRaw!==false;
+  EV151.gameCfg=ev151GameNorm(gameRaw);
+  /* keadaan klaim mengikuti catatan lokal acara ini */
+  var rec=ev151Rec(false);
+  EV151.claimed=!!(rec&&rec.gift);
+  return EV151;
+}
+/* ---------- catatan per pemain: cermin save + node server ---------- */
+function ev151Rec(create){
+  try{
+    if(typeof S==="undefined"||!S)return null;
+    if(!S.g100||typeof S.g100!=="object")S.g100={};
+    if(!S.g100.ev151||typeof S.g100.ev151!=="object")S.g100.ev151={events:{}};
+    var box=S.g100.ev151;
+    if(!box.events||typeof box.events!=="object")box.events={};
+    var key=EV151.key||"acara-umum";
+    if(!box.events[key]&&create)box.events[key]={gift:0,gameCoins:0,sessions:0,last:0};
+    var rec=box.events[key]||null;
+    if(rec&&create){
+      var keys=Object.keys(box.events);
+      if(keys.length>12){ keys.sort(function(a,b){ return (box.events[a].last||0)-(box.events[b].last||0); });
+        for(var i=0;i<keys.length-12;i++)if(keys[i]!==key)delete box.events[keys[i]]; }
+    }
+    return rec;
+  }catch(e){ return null; }
+}
+function ev151ServerPath(){ return "eventStage151/"+ev151KeySan(EV151.key)+"/"+PID; }
+function ev151MergeServer(v){
+  if(!v||typeof v!=="object")return false;
+  var rec=ev151Rec(true); if(!rec)return false;
+  var changed=false;
+  if(v.giftTs&&!rec.gift){ rec.gift=+v.giftTs||ev151Now(); changed=true; }
+  if((+v.gameCoins||0)>(rec.gameCoins||0)){ rec.gameCoins=Math.floor(+v.gameCoins); changed=true; }
+  if((+v.sessions||0)>(rec.sessions||0)){ rec.sessions=Math.floor(+v.sessions); changed=true; }
+  if(rec.gift)EV151.claimed=true;
+  if(changed){ rec.last=ev151Now(); try{ queueSave(); }catch(e){} ev151Render(); }
+  return changed;
+}
+function ev151ServerCheck(){
+  if(!ev151Active()||typeof fbOk==="undefined"||!fbOk||typeof db==="undefined"||!db||typeof PID==="undefined"||!PID)return;
+  if(EV151.checkedKey===EV151.key||EV151.checkingKey===EV151.key)return;
+  EV151.checkingKey=EV151.key;
+  var key=EV151.key;
+  try{
+    db.ref(ev151ServerPath()).once("value").then(function(snap){
+      if(EV151.key!==key)return;
+      EV151.checkedKey=key; EV151.checkingKey="";
+      var v=snap?snap.val():null;
+      if(v)ev151MergeServer(v);
+      else { var rec=ev151Rec(false);
+        if(rec&&(rec.gift||rec.gameCoins>0))ev151ServerWrite(); /* klaim luring dikunci menyusul */ }
+      ev151Render();
+    }).catch(function(){ EV151.checkingKey=""; });
+  }catch(e){ EV151.checkingKey=""; }
+}
+function ev151ServerWrite(){
+  if(typeof fbOk==="undefined"||!fbOk||typeof db==="undefined"||!db||typeof PID==="undefined"||!PID)return;
+  var rec=ev151Rec(false); if(!rec)return;
+  var mine={giftTs:rec.gift||0,gameCoins:rec.gameCoins||0,sessions:rec.sessions||0,
+    name:(typeof S!=="undefined"&&S&&S.name)||"",ts:ev151Now()};
+  try{
+    db.ref(ev151ServerPath()).transaction(function(cur){
+      cur=(cur&&typeof cur==="object")?cur:{};
+      return {giftTs:cur.giftTs||mine.giftTs||0,
+        gameCoins:Math.max(+cur.gameCoins||0,mine.gameCoins),
+        sessions:Math.max(+cur.sessions||0,mine.sessions),
+        name:mine.name||cur.name||"",ts:mine.ts};
+    },function(){});
+  }catch(e){}
+}
+function ev151GiftDesc(){
+  var g=EV151.gift,parts=[];
+  if(g.coins>0)parts.push("+"+g.coins+" 🪙");
+  for(var k in g.items){ var nm=k; try{ nm=itemName(k); }catch(e){}
+    parts.push("+"+g.items[k]+" "+nm); }
+  return parts.join(" · ")||"hadiah acara";
+}
+function ev151Credit(){
+  if(EV151.credited[EV151.key]){ EV151.claimed=true; EV151.busy=false; ev151Render(); return false; }
+  var rec=ev151Rec(true); if(!rec){ EV151.busy=false; return false; }
+  if(rec.gift){ EV151.claimed=true; EV151.busy=false; ev151Render(); return false; }
+  EV151.credited[EV151.key]=1;
+  rec.gift=ev151Now(); rec.last=ev151Now();
+  var g=EV151.gift;
+  S.coins=(S.coins||0)+g.coins;
+  if(S.stats)S.stats.earned=(S.stats.earned||0)+g.coins;
+  for(var k in g.items)addBag(k,g.items[k]);
+  EV151.claimed=true; EV151.busy=false; EV151.stats.claims++;
+  try{ sfx("levelup"); burst(S.x,S.y-20,ev151Lite()?8:18,"#ffd94d",0.04);
+    addFloat(S.x,S.y-56,"🎁 Hadiah Acara!","#ffd94d"); }catch(e){}
+  toast("🎁 HADIAH ACARA masuk ke Tas & saldo: "+ev151GiftDesc()+". Selamat berpesta di plaza! 🎉",5600);
+  try{ refreshHud(); }catch(e){}
+  queueSave(); try{ saveNow(); }catch(e){}
+  ev151ServerWrite(); ev151Render();
+  return true;
+}
+function ev151Claim(){
+  if(EV151.busy||EV151.claimed||!EV151.giftOn)return false;
+  if(!ev151Active()){ toast("🎉 Acaranya sudah selesai — hadiah acara hanya selama acara berjalan.",3600); ev151Render(); return false; }
+  if(typeof started==="undefined"||!started||typeof S==="undefined"||!S||!S.name)return false;
+  if(typeof ev125InPlaza==="function"&&!ev125InPlaza()){
+    toast("🎁 Hadiah Acara diklaim di papan/panggung Plaza Desa Awal — datang ke plaza dulu ya!",4200); return false; }
+  var rec=ev151Rec(false);
+  if(rec&&rec.gift){ EV151.claimed=true; ev151Render();
+    toast("🎁 Hadiah Acara ini sudah pernah kamu klaim. Selamat menikmati acaranya! 🎉",4200); return false; }
+  EV151.busy=true; ev151Render();
+  if(typeof fbOk!=="undefined"&&fbOk&&typeof db!=="undefined"&&db&&typeof PID!=="undefined"&&PID){
+    var key=EV151.key;
+    try{
+      db.ref(ev151ServerPath()).transaction(function(cur){
+        cur=(cur&&typeof cur==="object")?cur:{};
+        if(cur.giftTs)return; /* sudah tercatat: batalkan (anti dobel antar perangkat) */
+        return {giftTs:ev151Now(),gameCoins:+cur.gameCoins||0,sessions:+cur.sessions||0,
+          name:S.name,ts:ev151Now()};
+      },function(err,committed){
+        if(EV151.key!==key){ EV151.busy=false; return; }
+        if(err){ /* node server belum terjangkau: cermin save mengunci klaim,
+                    catatan server ditulis menyusul (pola Paket Maaf) */
+          EV151.checkedKey=""; ev151Credit(); return; }
+        if(!committed){
+          var r2=ev151Rec(true); if(r2){ r2.gift=r2.gift||ev151Now(); r2.last=ev151Now(); }
+          EV151.claimed=true; EV151.busy=false; queueSave(); ev151Render();
+          toast("🎁 Hadiah Acara ini sudah pernah kamu klaim sebelumnya. Selamat menikmati acaranya! 🎉",4600);
+          return;
+        }
+        EV151.checkedKey=key; ev151Credit();
+      });
+      return true;
+    }catch(e){ /* jatuh ke jalur lokal */ }
+  }
+  return ev151Credit();
+}
+/* ---------- panel papan acara ---------- */
+var EV151_EL=null;
+function ev151Els(){
+  if(EV151_EL)return EV151_EL;
+  try{
+    var host=document.getElementById("stage")||document.body;
+    var panel=document.createElement("div"); panel.id="ev151Panel";
+    panel.style.cssText="display:none;position:absolute;left:50%;transform:translateX(-50%);bottom:calc(118px + env(safe-area-inset-bottom));z-index:12;width:min(92vw,440px);box-sizing:border-box;"
+      +"background:linear-gradient(180deg,#fff8e1,#ffeec2);border:3px solid #b8860b;border-radius:16px;box-shadow:0 10px 28px rgba(0,0,0,.45);padding:12px 14px;color:#4a3205;text-align:center";
+    var title=document.createElement("div");
+    title.style.cssText="font-size:16px;font-weight:900;line-height:1.3";
+    var sub=document.createElement("div");
+    sub.style.cssText="font-size:12.5px;font-weight:700;color:#8a6d1a;margin-top:2px";
+    var giftBtn=document.createElement("button"); giftBtn.type="button";
+    giftBtn.style.cssText="font:inherit;font-weight:900;font-size:14.5px;width:100%;padding:11px;margin-top:10px;border-radius:12px;border:2px solid #7a5a10;background:#2e7d6b;color:#fff;cursor:pointer";
+    giftBtn.addEventListener("click",function(){ ev151Claim(); });
+    var gameBtn=document.createElement("button"); gameBtn.type="button";
+    gameBtn.style.cssText="font:inherit;font-weight:900;font-size:14.5px;width:100%;padding:11px;margin-top:8px;border-radius:12px;border:2px solid #7a2a1e;background:#c0392b;color:#fff;cursor:pointer";
+    gameBtn.addEventListener("click",function(){ ev151GameStart(); });
+    var close=document.createElement("button"); close.type="button"; close.textContent="Tutup";
+    close.style.cssText="font:inherit;font-weight:800;font-size:13px;padding:8px 16px;margin-top:8px;border-radius:10px;border:2px solid #b8a888;background:#fffdf4;color:#6b543a;cursor:pointer";
+    close.addEventListener("click",function(){ ev151ClosePanel(); });
+    panel.appendChild(title); panel.appendChild(sub);
+    panel.appendChild(giftBtn); panel.appendChild(gameBtn); panel.appendChild(close);
+    host.appendChild(panel);
+    var hud=document.createElement("div"); hud.id="ev151Hud";
+    hud.style.cssText="display:none;position:absolute;left:50%;transform:translateX(-50%);bottom:calc(118px + env(safe-area-inset-bottom));z-index:12;pointer-events:none;"
+      +"background:rgba(58,42,18,.92);border:2px solid #ffd94d;border-radius:999px;color:#ffeec2;font-size:13.5px;font-weight:900;padding:7px 16px;box-shadow:0 4px 14px rgba(0,0,0,.4);white-space:nowrap";
+    host.appendChild(hud);
+    EV151_EL={panel:panel,title:title,sub:sub,giftBtn:giftBtn,gameBtn:gameBtn,hud:hud};
+  }catch(e){ EV151_EL=null; }
+  return EV151_EL;
+}
+function ev151FmtLeft(ms){
+  var s=Math.max(0,Math.ceil(ms/1000)),m=Math.floor(s/60),d=s%60;
+  return m+":"+(d<10?"0":"")+d;
+}
+function ev151Render(){
+  var el=ev151Els(); if(!el)return;
+  var active=ev151Active();
+  if(!active)EV151.panelOpen=false;
+  el.panel.style.display=(EV151.panelOpen&&active&&!EV151.game.on)?"block":"none";
+  el.hud.style.display=EV151.game.on?"block":"none";
+  if(!EV151.panelOpen||!active)return;
+  var rec=ev151Rec(false), total=rec?(rec.gameCoins||0):0, cfg=EV151.gameCfg;
+  el.title.textContent="🎉 Panggung Acara — "+EV151.title.replace(/^🎉\s*/,"");
+  el.sub.textContent=EV151.until?("Acara berakhir dalam "+ev151FmtLeft(EV151.until-ev151Now())+" · kumpul di plaza!")
+    :"Acara sedang berjalan · kumpul di plaza!";
+  el.giftBtn.style.display=EV151.giftOn?"block":"none";
+  el.giftBtn.disabled=!!EV151.claimed||!!EV151.busy;
+  el.giftBtn.textContent=EV151.claimed?"✅ Hadiah Acara Sudah Diklaim"
+    :(EV151.busy?"⏳ Memproses klaim…":"🎁 Klaim Hadiah Acara ("+ev151GiftDesc()+")");
+  el.giftBtn.style.opacity=el.giftBtn.disabled?"0.65":"1";
+  el.gameBtn.style.display=EV151.gameOn?"block":"none";
+  var capped=total>=cfg.totalCap;
+  el.gameBtn.disabled=capped||EV151.game.on;
+  el.gameBtn.textContent=capped?("🎯 Tangkap Koin Terbang — plafon acara tercapai ("+total+"/"+cfg.totalCap+" 🪙)")
+    :("🎯 Tangkap Koin Terbang "+cfg.duration+" dtk (+"+cfg.perCatch+" 🪙/tangkapan · totalmu "+total+"/"+cfg.totalCap+")");
+  el.gameBtn.style.opacity=el.gameBtn.disabled?"0.65":"1";
+}
+function ev151OpenPanel(){
+  if(!ev151Active()){ toast("🎉 Belum ada acara di plaza — panggung menyala saat acara admin berjalan.",3600); return false; }
+  if(typeof ev125InPlaza==="function"&&!ev125InPlaza()){
+    toast("🎉 Panggung Acara ada di Plaza Desa Awal — datang ke plaza untuk hadiah & mini-game!",4200); return false; }
+  EV151.panelOpen=true; ev151ServerCheck(); ev151Render();
+  return true;
+}
+function ev151ClosePanel(){ EV151.panelOpen=false; ev151Render(); }
+/* ---------- mini-game Tangkap Koin Terbang ---------- */
+function ev151GameStart(){
+  if(EV151.game.on||!EV151.gameOn)return false;
+  if(!ev151Active()){ toast("🎉 Acaranya sudah selesai — mini-game hanya selama acara berjalan.",3600); ev151Render(); return false; }
+  if(typeof started==="undefined"||!started||typeof S==="undefined"||!S||!S.name)return false;
+  if(typeof ev125InPlaza==="function"&&!ev125InPlaza()){
+    toast("🎯 Tangkap Koin Terbang dimainkan di panggung Plaza Desa Awal!",4200); return false; }
+  var rec=ev151Rec(true), cfg=EV151.gameCfg;
+  var total=rec?(rec.gameCoins||0):0;
+  if(total>=cfg.totalCap){
+    toast("🎯 Plafon Tangkap Koin acara ini sudah tercapai ("+total+"/"+cfg.totalCap+" 🪙). Terima kasih sudah meramaikan plaza! 🎉",4800);
+    ev151Render(); return false; }
+  ev151ServerCheck();
+  var g=EV151.game, now=Date.now();
+  g.on=true; g.coins=[]; g.caught=0; g.earned=0;
+  g.allowance=Math.min(cfg.sessionCap,cfg.totalCap-total);
+  g.endsAt=now+cfg.duration*1000; g.lastSpawn=0; g.lastStep=now; g.hudAt=0;
+  EV151.stats.sessions++;
+  ev151Render(); ev151Hud(true);
+  toast("🎯 TANGKAP KOIN TERBANG! Ketuk atau tabrak koin emas di area panggung — "+cfg.duration+" detik, maks +"+g.allowance+" 🪙 sesi ini!",4600);
+  try{ sfx("pop"); }catch(e){}
+  return true;
+}
+function ev151Hud(force){
+  var el=ev151Els(); if(!el)return;
+  var g=EV151.game;
+  el.hud.style.display=g.on?"block":"none";
+  if(!g.on)return;
+  var now=Date.now();
+  if(!force&&now-g.hudAt<200)return;
+  g.hudAt=now;
+  var rec=ev151Rec(false), total=rec?(rec.gameCoins||0):0;
+  el.hud.textContent="🎯 "+ev151FmtLeft(g.endsAt-now)+" · 🪙 +"+g.earned+"/"+g.allowance
+    +" · total acara "+total+"/"+EV151.gameCfg.totalCap;
+}
+function ev151SpawnCoin(now){
+  var lite=ev151Lite();
+  var x0=(EV151_CARPET.x0+0.4)*TS, x1=(EV151_CARPET.x1+0.6)*TS;
+  var y0=(EV151_CARPET.y0-0.3)*TS, y1=(EV151_CARPET.y1+0.7)*TS;
+  EV151.game.coins.push({
+    x:x0+Math.random()*(x1-x0), y:y0+Math.random()*(y1-y0),
+    vx:(Math.random()*36-18), vy:(Math.random()*16-8),
+    born:now, life:2600, ph:Math.random()*6.28, r:lite?10:11});
+}
+function ev151CatchCoin(idx){
+  var g=EV151.game;
+  if(!g.on||idx<0||idx>=g.coins.length)return false;
+  var coin=g.coins[idx];
+  g.coins.splice(idx,1);
+  if(g.earned>=g.allowance)return true;
+  var amt=Math.min(EV151.gameCfg.perCatch,g.allowance-g.earned);
+  if(amt<=0)return true;
+  g.caught++; g.earned+=amt; EV151.stats.catches++;
+  var rec=ev151Rec(true);
+  if(rec){ rec.gameCoins=(rec.gameCoins||0)+amt; rec.last=ev151Now(); }
+  S.coins=(S.coins||0)+amt;
+  if(S.stats)S.stats.earned=(S.stats.earned||0)+amt;
+  try{ sfx("coin"); addFloat(coin.x,coin.y-18,"+"+amt+" 🪙","#ffd94d");
+    if(!ev151Lite())burst(coin.x,coin.y,6,"#ffd94d",0.03); }catch(e){}
+  queueSave();
+  if(g.caught%5===0)ev151ServerWrite();
+  ev151Hud(true);
+  return true;
+}
+function ev151TapWorld(wx,wy){
+  var g=EV151.game;
+  if(!g.on)return false;
+  var best=-1,bd=1e18;
+  for(var i=0;i<g.coins.length;i++){
+    var d=Math.hypot(g.coins[i].x-wx,g.coins[i].y-wy);
+    if(d<bd){ bd=d; best=i; }
+  }
+  if(best>=0&&bd<=36)return ev151CatchCoin(best);
+  return false;
+}
+function ev151GameEnd(reason){
+  var g=EV151.game;
+  if(!g.on)return false;
+  g.on=false; g.coins=[];
+  var rec=ev151Rec(true);
+  if(rec){ rec.sessions=(rec.sessions||0)+1; rec.last=ev151Now(); }
+  queueSave(); try{ saveNow(); }catch(e){}
+  ev151ServerWrite(); ev151Hud(true);
+  var total=rec?(rec.gameCoins||0):0;
+  toast("🎯 Tangkap Koin Terbang selesai: +"+g.earned+" 🪙 dari "+g.caught
+    +" tangkapan (total acara "+total+"/"+EV151.gameCfg.totalCap+")."+(reason==="jauh"?" Kamu meninggalkan area panggung.":""),5200);
+  try{ refreshHud(); }catch(e){}
+  if(ev151Active()&&typeof ev125InPlaza==="function"&&ev125InPlaza())EV151.panelOpen=true;
+  ev151Render();
+  return true;
+}
+function ev151GameStep(now){
+  var g=EV151.game;
+  if(!g.on)return;
+  now=now||Date.now();
+  if(!ev151Active()){ ev151GameEnd("selesai"); return; }
+  if(now>=g.endsAt){ ev151GameEnd("waktu"); return; }
+  if(typeof S!=="undefined"&&S){
+    var cx=(SX+0.5)*TS, cy=(SY+0.5)*TS;
+    if(Math.hypot(S.x-cx,S.y-cy)>13*TS){ ev151GameEnd("jauh"); return; }
+  }
+  var dt=Math.min(100,Math.max(0,now-(g.lastStep||now)))/1000;
+  g.lastStep=now;
+  var lite=ev151Lite();
+  if(now-g.lastSpawn>=(lite?950:650)&&g.coins.length<(lite?4:6)&&g.endsAt-now>400){
+    g.lastSpawn=now; ev151SpawnCoin(now);
+  }
+  for(var i=g.coins.length-1;i>=0;i--){
+    var c=g.coins[i];
+    c.x+=c.vx*dt; c.y+=c.vy*dt;
+    if(c.x<(EV151_CARPET.x0-0.2)*TS||c.x>(EV151_CARPET.x1+1.2)*TS)c.vx*=-1;
+    if(c.y<(EV151_CARPET.y0-0.8)*TS||c.y>(EV151_CARPET.y1+1.2)*TS)c.vy*=-1;
+    if(now-c.born>c.life){ g.coins.splice(i,1); continue; }
+    if(typeof S!=="undefined"&&S&&Math.hypot(c.x-S.x,c.y-(S.y-6))<=34)ev151CatchCoin(i);
+  }
+  ev151Hud(false);
+}
+/* ---------- dekorasi plaza (prosedural, tanpa atlas) ---------- */
+function ev151NearPlaza(tiles){
+  if(typeof S==="undefined"||!S||S.inDun||S.inHome||S.inScene||S.inAula)return false;
+  return Math.abs(S.x-(SX+0.5)*TS)<=(tiles||20)*TS&&Math.abs(S.y-(SY+0.5)*TS)<=(tiles||20)*TS;
+}
+function ev151DrawDecor(camX,camY,t){
+  if(!ev151Active()||!EV151.decor)return 0;
+  if(typeof S==="undefined"||!S||S.inDun||S.inHome||S.inScene||S.inAula)return 0;
+  var lite=ev151Lite(), drawn=0;
+  var px0=(SX-8)*TS-camX, py0=(SY-7)*TS-camY, px1=(SX+10)*TS-camX, py1=(SY+7)*TS-camY;
+  if(px1<-60||px0>VWv+60||py1<-80||py0>VHv+60)return 0;
+  EV151.stats.decorDraws++;
+  var sway=ev151Reduced()?0:Math.sin(t/620)*1.6;
+  /* (a) karpet panggung merah berbingkai emas */
+  var cx=(EV151_CARPET.x0)*TS-camX, cy=(EV151_CARPET.y0)*TS-camY;
+  var cw=(EV151_CARPET.x1-EV151_CARPET.x0+1)*TS, ch=(EV151_CARPET.y1-EV151_CARPET.y0+1)*TS;
+  ctx.fillStyle="rgba(50,20,8,.28)"; ctx.fillRect(cx+4,cy+6,cw,ch);
+  px(cx,cy,cw,ch,"#a5271f"); px(cx,cy,cw,5,"#c0392b");
+  ctx.strokeStyle="#e9b949"; ctx.lineWidth=3; ctx.strokeRect(cx+4,cy+4,cw-8,ch-8);
+  ctx.strokeStyle="rgba(255,217,77,.55)"; ctx.lineWidth=1.4; ctx.strokeRect(cx+11,cy+11,cw-22,ch-22);
+  drawn++;
+  if(!lite){
+    ctx.fillStyle="rgba(255,217,77,.42)";
+    for(var dx=0;dx<7;dx++)for(var dy=0;dy<2;dy++){
+      var mx=cx+34+dx*(cw-68)/6, my=cy+30+dy*(ch-60);
+      ctx.beginPath(); ctx.moveTo(mx,my-8); ctx.lineTo(mx+8,my); ctx.lineTo(mx,my+8); ctx.lineTo(mx-8,my); ctx.closePath(); ctx.fill(); drawn++;
+    }
+  }
+  /* medali emas tengah karpet: titik kumpul acara */
+  ctx.strokeStyle="rgba(255,217,77,.85)"; ctx.lineWidth=2.6;
+  ctx.beginPath(); ctx.ellipse(cx+cw/2,cy+ch/2,lite?30:38,lite?15:19,0,0,7); ctx.stroke();
+  ctx.strokeStyle="rgba(255,243,207,.6)"; ctx.lineWidth=1.4;
+  ctx.beginPath(); ctx.ellipse(cx+cw/2,cy+ch/2,lite?22:29,lite?10.5:14,0,0,7); ctx.stroke();
+  ctx.fillStyle="#ffeec2"; ctx.font="900 "+(lite?13:16)+"px Trebuchet MS"; ctx.textAlign="center";
+  ctx.fillText("漢",cx+cw/2,cy+ch/2+(lite?4.5:5.5));
+  drawn++;
+  /* rumbai tepi selatan karpet */
+  ctx.fillStyle="#e9b949";
+  var fringeStep=lite?26:17;
+  for(var fx=cx+8;fx<cx+cw-8;fx+=fringeStep){
+    ctx.beginPath(); ctx.moveTo(fx,cy+ch); ctx.lineTo(fx+7,cy+ch); ctx.lineTo(fx+3.5,cy+ch+8); ctx.closePath(); ctx.fill();
+  }
+  drawn++;
+  /* (b) latar panggung: tiang + kain spanduk + untaian panji */
+  var poleH=lite?30:36;
+  px(cx+6,cy-poleH,5,poleH+8,"#5d3a1e"); px(cx+cw-11,cy-poleH,5,poleH+8,"#5d3a1e");
+  px(cx+3,cy-poleH-6,11,7,"#e9b949"); px(cx+cw-14,cy-poleH-6,11,7,"#e9b949");
+  px(cx+8,cy-poleH+2,cw-16,22,"#8f1d1d");
+  px(cx+8,cy-poleH+2,cw-16,3,"#e9b949"); px(cx+8,cy-poleH+21,cw-16,3,"#e9b949");
+  ctx.fillStyle="#fff3cf"; ctx.font="900 "+(lite?12:14)+"px Trebuchet MS"; ctx.textAlign="center";
+  ctx.fillText("🎉 ACARA DESA 🎉",cx+cw/2,cy-poleH+17);
+  drawn++;
+  var panjiN=lite?8:13;
+  for(var pi=0;pi<panjiN;pi++){
+    var pf=pi/(panjiN-1), pxx=cx+16+pf*(cw-32);
+    var pyy=cy-poleH+26+Math.sin(pf*Math.PI)*6;
+    ctx.fillStyle=EV151_FAC[pi%4];
+    ctx.beginPath(); ctx.moveTo(pxx-6,pyy); ctx.lineTo(pxx+6,pyy); ctx.lineTo(pxx,pyy+11); ctx.closePath(); ctx.fill(); drawn++;
+  }
+  /* (c) papan pengumuman acara di timur karpet */
+  var bx=EV151_BOARD.x*TS-camX, by=EV151_BOARD.y*TS-camY;
+  ctx.fillStyle="rgba(50,35,8,.22)"; ctx.beginPath(); ctx.ellipse(bx+20,by+40,30,5.5,0,0,7); ctx.fill();
+  px(bx+4,by+8,5,32,"#5d3a1e"); px(bx+31,by+8,5,32,"#5d3a1e");
+  px(bx-12,by-26,64,42,"#6e4423"); px(bx-12,by-26,64,5,"#8a5a2b");
+  px(bx-8,by-21,56,32,"#fff3cf");
+  px(bx-8,by-21,56,11,"#c0392b");
+  ctx.fillStyle="#fff3cf"; ctx.font="900 9.5px Trebuchet MS"; ctx.textAlign="center";
+  ctx.fillText("🎉 ACARA",bx+20,by-12.5);
+  ctx.fillStyle="#4a3205"; ctx.font="900 10.5px Trebuchet MS";
+  ctx.fillText(EV151.giftOn?"🎁 HADIAH":"🎯 KOIN",bx+20,by+1);
+  ctx.fillText(EV151.gameOn?"🎯 KOIN TERBANG":"🎉 PESTA",bx+20,by+12);
+  /* lampion kecil di sisi papan */
+  [-18,52].forEach(function(off,i){
+    var lx=bx+off, ly=by-18+sway*(i?-1:1);
+    px(lx+3,ly-8,2,8,"#5d3a1e");
+    ctx.fillStyle=i?"#e9b949":"#e2543e";
+    ctx.beginPath(); ctx.ellipse(lx+4,ly+4,7,8.5,0,0,7); ctx.fill();
+    px(lx-1,ly-4.5,10,2.4,"#e9b949"); px(lx-1,ly+11,10,2.4,"#e9b949");
+    drawn++;
+  });
+  drawn++;
+  if(ev151NearPlaza(8)){
+    var lbl="🎉 Panggung Acara";
+    ctx.font="800 11px Trebuchet MS";
+    var lw=ctx.measureText(lbl).width+14;
+    ctx.fillStyle="rgba(58,20,8,.78)"; ctx.fillRect(bx+20-lw/2,by-52,lw,17);
+    ctx.strokeStyle="#ffd94d"; ctx.lineWidth=1.4; ctx.strokeRect(bx+20-lw/2,by-52,lw,17);
+    ctx.fillStyle="#ffeec2"; ctx.fillText(lbl,bx+20,by-40);
+    drawn++;
+  }
+  /* (d) umbul-umbul warna faksi di tepi plaza */
+  var umbStep=lite?3:2, ui=0;
+  function umbul(tx,ty){
+    var ux=tx*TS+18-camX, uy=ty*TS+34-camY;
+    px(ux,uy-36,3,36,"#5d3a1e");
+    var wv=sway*0.8;
+    ctx.fillStyle=EV151_FAC[ui%4]; ui++;
+    ctx.beginPath(); ctx.moveTo(ux+3,uy-36); ctx.lineTo(ux+19+wv,uy-30); ctx.lineTo(ux+3,uy-22); ctx.closePath(); ctx.fill();
+    px(ux+1,uy-39,5,4,"#e9b949");
+    drawn++;
+  }
+  for(var tx=SX-7;tx<=SX+8;tx+=umbStep){ umbul(tx,SY-5); umbul(tx,SY+5); }
+  if(!lite)for(var ty=SY-3;ty<=SY+3;ty+=2){ umbul(SX-7,ty); umbul(SX+8,ty); }
+  /* (e) rangkaian lampion mengelilingi plaza */
+  function stringLanterns(xa,ya,xb,yb,n){
+    var ax=xa*TS+20-camX, ay=ya*TS-6-camY, bxx=xb*TS+20-camX, byy=yb*TS-6-camY;
+    var sag=Math.min(46,Math.hypot(bxx-ax,byy-ay)*0.09);
+    ctx.strokeStyle="rgba(74,50,32,.75)"; ctx.lineWidth=1.6;
+    ctx.beginPath(); ctx.moveTo(ax,ay);
+    ctx.quadraticCurveTo((ax+bxx)/2,(ay+byy)/2+sag*2,bxx,byy); ctx.stroke();
+    for(var i=1;i<n;i++){
+      var f=i/n;
+      var qx=(1-f)*(1-f)*ax+2*(1-f)*f*(ax+bxx)/2+f*f*bxx;
+      var qy=(1-f)*(1-f)*ay+2*(1-f)*f*((ay+byy)/2+sag*2)+f*f*byy;
+      var ly=qy+9+sway*(i%2?0.6:-0.6);
+      px(qx-0.8,qy,1.6,5,"#5d3a1e");
+      if(!lite){ ctx.fillStyle="rgba(255,190,80,.20)";
+        ctx.beginPath(); ctx.arc(qx,ly,13,0,7); ctx.fill(); }
+      ctx.fillStyle=EV151_FAC[i%4]==="#e9b949"?"#f4a950":EV151_FAC[i%4];
+      ctx.beginPath(); ctx.ellipse(qx,ly,6.4,7.6,0,0,7); ctx.fill();
+      px(qx-4.4,ly-8.2,8.8,2.2,"#e9b949"); px(qx-4.4,ly+6.2,8.8,2.2,"#e9b949");
+      drawn++;
+    }
+  }
+  var ln=lite?6:9;
+  stringLanterns(SX-7,SY-5,SX+8,SY-5,ln);
+  stringLanterns(SX-7,SY+5,SX+8,SY+5,ln);
+  if(!lite){
+    stringLanterns(SX-7,SY-5,SX-7,SY+5,7);
+    stringLanterns(SX+8,SY-5,SX+8,SY+5,7);
+  }
+  return drawn;
+}
+function ev151DrawFx(camX,camY,t){
+  if(!ev151Active())return 0;
+  if(typeof S==="undefined"||!S||S.inDun||S.inHome||S.inScene||S.inAula)return 0;
+  var drawn=0, lite=ev151Lite();
+  /* kembang api berkala: satu ledakan tiap jeda, tanpa hujan partikel */
+  if(EV151.decor&&!ev151Reduced()&&ev151NearPlaza(20)){
+    var period=lite?10000:6000, bucket=Math.floor(t/period), phase=t%period;
+    if(phase<1300){
+      var h1=(typeof hash2==="function")?hash2(bucket,151):0.5;
+      var h2=(typeof hash2==="function")?hash2(bucket,307):0.5;
+      var fx=(SX-6+h1*14)*TS-camX, fy=(SY-3.5)*TS-h2*70-camY;
+      if(fx>-120&&fx<VWv+120&&fy>-140&&fy<VHv+60){
+        var prog=phase/1300, rad=8+prog*(lite?44:68), alpha=Math.max(0,1-prog);
+        var col=EV151_FAC[bucket%4]==="#3f7a3a"?"#7ac74f":(EV151_FAC[bucket%4]==="#33549e"?"#7fb2e0":(EV151_FAC[bucket%4]==="#a03a30"?"#ff7a5c":"#ffd94d"));
+        var spokes=lite?8:12;
+        ctx.strokeStyle=col; ctx.globalAlpha=alpha*0.85; ctx.lineWidth=2;
+        ctx.beginPath();
+        for(var i=0;i<spokes;i++){
+          var a=i/spokes*Math.PI*2+bucket;
+          ctx.moveTo(fx+Math.cos(a)*rad*0.35,fy+Math.sin(a)*rad*0.35);
+          ctx.lineTo(fx+Math.cos(a)*rad,fy+Math.sin(a)*rad+prog*prog*16);
+        }
+        ctx.stroke();
+        ctx.fillStyle=col;
+        for(var j=0;j<spokes;j++){
+          var a2=j/spokes*Math.PI*2+bucket;
+          ctx.beginPath();
+          ctx.arc(fx+Math.cos(a2)*rad,fy+Math.sin(a2)*rad+prog*prog*16,lite?2:2.6,0,7);
+          ctx.fill(); drawn++;
+        }
+        ctx.globalAlpha=1;
+        if(EV151._fwBucket!==bucket){ EV151._fwBucket=bucket; EV151.stats.fireworks++; }
+        drawn++;
+      }
+    }
+  }
+  /* koin mini-game di atas panggung */
+  if(EV151.game.on){
+    ev151GameStep(Date.now());
+    var coins=EV151.game.coins;
+    for(var ci=0;ci<coins.length;ci++){
+      var c=coins[ci];
+      var bobY=Math.sin(t/240+c.ph)*4;
+      var sx=c.x-camX, sy=c.y+bobY-camY;
+      if(sx<-40||sx>VWv+40||sy<-40||sy>VHv+40)continue;
+      ctx.fillStyle="rgba(50,35,8,.25)";
+      ctx.beginPath(); ctx.ellipse(sx,sy+c.r+7,c.r*0.8,3.4,0,0,7); ctx.fill();
+      ctx.fillStyle="#ffd94d"; ctx.strokeStyle="#b8860b"; ctx.lineWidth=2.2;
+      ctx.beginPath(); ctx.arc(sx,sy,c.r,0,7); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle="rgba(184,134,11,.8)"; ctx.lineWidth=1.4;
+      ctx.beginPath(); ctx.arc(sx,sy,c.r*0.66,0,7); ctx.stroke();
+      px(sx-2.6,sy-2.6,5.2,5.2,"#b8860b");
+      if(!lite){ ctx.fillStyle="rgba(255,255,255,.9)";
+        px(sx-c.r*0.55,sy-c.r*0.6,3,3,"rgba(255,255,255,.9)"); }
+      drawn++;
+    }
+  }
+  return drawn;
+}
+/* ---------- kait ke mesin yang sudah ada ---------- */
+try{
+  var _ev125Apply151=ev125Apply;
+  ev125Apply=function(raw){
+    ev151Norm(raw);
+    var r=_ev125Apply151(raw);
+    try{
+      if(ev151Active()){ ev151ServerCheck(); ev151Render(); }
+      else { EV151.panelOpen=false; if(EV151.game.on)ev151GameEnd("selesai"); ev151Render(); }
+    }catch(e){}
+    return r;
+  };
+  window.__ev125Apply=ev125Apply;
+}catch(e){}
+try{
+  var _drawLanterns151=drawLanterns;
+  drawLanterns=function(camX,camY,t){
+    var r=_drawLanterns151.apply(null,arguments);
+    try{ ev151DrawDecor(camX,camY,t); }catch(e){}
+    return r;
+  };
+}catch(e){}
+try{
+  var _drawWorld151=drawWorld;
+  drawWorld=function(){
+    var r=_drawWorld151.apply(null,arguments);
+    try{
+      if(ev151Active()&&typeof S!=="undefined"&&S&&!S.inDun&&!S.inHome&&!S.inScene&&!S.inAula)
+        ev151DrawFx(lastCam.x,lastCam.y,nowMs());
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+try{
+  var _currentAction151=currentAction;
+  currentAction=function(){
+    var a=_currentAction151.apply(null,arguments);
+    try{
+      if(!ev151Active()||typeof S==="undefined"||!S||S.inDun||S.inHome||S.inScene||S.inAula)return a;
+      var bx=(EV151_BOARD.x+0.5)*TS, by=(EV151_BOARD.y+0.5)*TS;
+      var dBoard=Math.hypot(S.x-bx,S.y-by);
+      var tx=Math.floor(S.x/TS), ty=Math.floor((S.y+6)/TS);
+      var onCarpet=tx>=EV151_CARPET.x0&&tx<=EV151_CARPET.x1&&ty>=EV151_CARPET.y0&&ty<=EV151_CARPET.y1;
+      var stageAct={id:"stage151",label:"🎉 Panggung Acara",
+        hint:"Papan acara plaza — 🎁 Hadiah Acara & 🎯 Tangkap Koin Terbang selama acara",
+        fn:function(){ ev151OpenPanel(); }};
+      if(dBoard<=2.6*TS&&(!a||(a.id!=="talk"&&a.id!=="build"))){
+        PROX_MARK={x:EV151_BOARD.x,y:EV151_BOARD.y}; return stageAct;
+      }
+      if(onCarpet&&(!a||a.id==="fountain"||a.id==="fest"||a.id==="med")){
+        PROX_MARK={x:EV151_BOARD.x,y:EV151_BOARD.y}; return stageAct;
+      }
+    }catch(e){}
+    return a;
+  };
+}catch(e){}
+try{
+  if(typeof cv!=="undefined"&&cv&&cv.addEventListener){
+    cv.addEventListener("pointerdown",function(e){
+      try{
+        if(!e.isPrimary||!ev151Active())return;
+        var r=cv.getBoundingClientRect();
+        var wx=(e.clientX-r.left)/ZOOM+lastCam.x, wy=(e.clientY-r.top)/ZOOM+lastCam.y;
+        if(EV151.game.on){ ev151TapWorld(wx,wy); return; }
+        var bx=(EV151_BOARD.x+0.5)*TS, by=(EV151_BOARD.y+0.5)*TS;
+        if(Math.hypot(wx-bx,wy-by)<=1.3*TS&&typeof ev125InPlaza==="function"&&ev125InPlaza())
+          ev151OpenPanel();
+      }catch(err){}
+    },false);
+  }
+}catch(e){}
+/* denyut berkala: kedaluwarsa, hitung mundur panel, petunjuk sekali */
+function ev151Tick(){
+  try{
+    if(EV151.on&&!ev151Active()){
+      EV151.on=false; EV151.panelOpen=false;
+      if(EV151.game.on)ev151GameEnd("selesai");
+      ev151Render(); return;
+    }
+    if(!ev151Active())return;
+    if(EV151.game.on)ev151GameStep(Date.now());
+    if(EV151.panelOpen)ev151Render();
+    if(typeof started!=="undefined"&&started&&typeof S!=="undefined"&&S&&S.name
+      &&EV151.hintedKey!==EV151.key&&typeof ev125InPlaza==="function"&&ev125InPlaza()){
+      EV151.hintedKey=EV151.key;
+      toast("🎉 Panggung Acara menyala di plaza! Tekan tombol aksi 🎉 Panggung Acara di papan acara untuk 🎁 Hadiah Acara & 🎯 Tangkap Koin Terbang!",5600);
+      ev151ServerCheck();
+    }
+  }catch(e){}
+}
+try{ setInterval(ev151Tick,400); }catch(e){}
+window.__patch151={state:EV151,active:ev151Active,norm:ev151Norm,claim:ev151Claim,
+  openPanel:ev151OpenPanel,gameStart:ev151GameStart,gameEnd:ev151GameEnd,
+  tapWorld:ev151TapWorld,drawDecor:ev151DrawDecor,drawFx:ev151DrawFx,
+  mergeServer:ev151MergeServer,rec:ev151Rec,giftDesc:ev151GiftDesc};
+window.__p151Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST151.length,
+  decor:typeof ev151DrawDecor==="function"&&typeof ev151DrawFx==="function",
+  gift:ev151GiftNorm(null).coins===300&&ev151GiftNorm(null).items.pilqi===2
+    &&ev151GiftNorm(null).items.umpanPro===3
+    &&ev151GiftNorm({coins:999999,items:{pilqi:99,asing:5}}).coins===5000
+    &&ev151GiftNorm({coins:999999,items:{pilqi:99,asing:5}}).items.pilqi===20
+    &&ev151GiftNorm({coins:999999,items:{pilqi:99,asing:5}}).items.asing===undefined,
+  game:ev151GameNorm(null).duration===30&&ev151GameNorm(null).totalCap===300
+    &&ev151GameNorm({totalCap:99999}).totalCap===1000,
+  rules:typeof RTDB_RULES==="string"&&RTDB_RULES.indexOf('"eventStage151"')>0,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 151 — uji offline (gerbang ganda PATCH 52, fbOk dipaksa
+   mati: node fixture diterapkan langsung, TIDAK menyentuh
+   Firebase produksi): dekorasi hanya saat acara aktif & hilang
+   sesudahnya/kedaluwarsa, klaim hadiah sekali per pemain lintas
+   sesi (cermin save + gabungan catatan server), mini-game
+   berplafon sesi/total & tercatat, Lite ringan tanpa atlas baru,
+   tapak identik, regresi 56–150 utuh. */
+window.__patch151TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch151Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={};
+  try{
+    prev.fbOk=fbOk; prev.started=started; prev.S=S; prev.eff=EFF88; prev.visq=VISQ;
+    prev.offset=EV125.offset; prev.hinted=EV151.hintedKey;
+  }catch(e){}
+  function finish151(){
+    try{
+      if(EV151.game.on){ EV151.game.on=false; EV151.game.coins=[]; }
+      ev125Apply(null);
+      EV151.panelOpen=false; EV151.hintedKey=prev.hinted;
+      fbOk=prev.fbOk; started=prev.started; S=prev.S;
+      EFF88=prev.eff; VISQ=prev.visq; EV125.offset=prev.offset;
+      ev151Render();
+    }catch(e){}
+    window.__patch151Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 151 (Panggung Acara Desa Awal): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    fbOk=false;
+    ck("versi-151",PATCH_VER===151);
+    ck("catatan-maks-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST151&&PATCH_NOTES_LATEST151.length===2);
+    ck("label-versi-2-patch-151",typeof labelVersi122!=="function"||labelVersi122()==="Versi 2 · Patch 151");
+    ck("bukti-151-rampung",!!window.__p151Proof&&window.__p151Proof.ver===151&&
+      window.__p151Proof.decor===true&&window.__p151Proof.gift===true&&
+      window.__p151Proof.game===true&&window.__p151Proof.rules===true);
+    var tapak151=JSON.stringify(BUILDINGS.map(function(b){
+      return [b.x,b.y,b.w,b.h,b.kind,b.door?b.door.x+","+b.door.y:""]; }));
+    var buildSet151=Object.keys(BUILD_SET).length;
+    S=defaultState(); S.name="Petani Uji151"; S.faction="Shu"; S._loaded=true;
+    S.coins=1000; S.energy=100; S.bag={}; started=true;
+    S.x=(SX+2)*TS+20; S.y=(SY+4)*TS+10; /* di karpet panggung */
+    S.inDun=false; S.inHome=false; S.inScene=false; S.inAula=false;
+    var now=Date.now();
+    /* di luar acara: plaza normal, tanpa dekorasi/panel/aksi panggung */
+    ev125Apply(null);
+    ck("tanpa-acara-tidak-aktif",!ev151Active());
+    ck("tanpa-acara-tanpa-dekorasi",ev151DrawDecor(S.x-400,S.y-300,now)===0&&ev151DrawFx(S.x-400,S.y-300,now)===0);
+    var aOff=currentAction();
+    ck("tanpa-acara-tanpa-aksi-panggung",!aOff||aOff.id!=="stage151");
+    ck("tanpa-acara-panel-menolak",ev151OpenPanel()===false&&!EV151.panelOpen);
+    /* acara aktif: dekorasi tampil, panel & aksi panggung hidup */
+    ev125Apply({id:"uji151",banner:{id:"b151",title:"🎉 ADMIN ABUSE!",text:"Kumpul di plaza!",until:now+600000},
+      buffs:{panen2x:{until:now+600000}},invite:{id:"k151",text:"Ke plaza!",until:now+600000}});
+    ck("acara-aktif",ev151Active()&&EV151.key==="uji151"&&EV151.gift.coins===300);
+    var decorN=ev151DrawDecor(S.x-400,S.y-300,now);
+    ck("dekorasi-tampil-saat-acara",decorN>20);
+    var effBak151=EFF88, visqBak151=VISQ; EFF88="premium"; VISQ=1;
+    var tFw151=Math.ceil(Date.now()/6000)*6000+120;
+    ck("kembang-api-berkala-tergambar",ev151DrawFx(S.x-450,S.y-320,tFw151)>0);
+    EFF88=effBak151; VISQ=visqBak151;
+    var aOn=currentAction();
+    ck("aksi-panggung-di-karpet",!!aOn&&aOn.id==="stage151");
+    ck("panel-terbuka-di-plaza",ev151OpenPanel()===true&&EV151.panelOpen&&
+      document.getElementById("ev151Panel").style.display==="block");
+    /* klaim hadiah bawaan: tepat sekali */
+    var c0=S.coins;
+    ck("klaim-hadiah-pertama",ev151Claim()===true&&S.coins===c0+300&&
+      (S.bag.pilqi||0)===2&&(S.bag.umpanPro||0)===3&&EV151.claimed);
+    ck("klaim-hadiah-tidak-dobel",ev151Claim()===false&&S.coins===c0+300&&(S.bag.pilqi||0)===2);
+    /* lintas sesi: cermin save (g100) tetap mengunci walau state sesi segar */
+    var savedG100=JSON.stringify(S.g100);
+    EV151.claimed=false; EV151.credited={}; EV151.checkedKey="";
+    S.coins=c0; S.bag={}; S.g100=JSON.parse(savedG100);
+    ev125Apply({id:"uji151",banner:{title:"🎉 ADMIN ABUSE!",text:"Kumpul!",until:Date.now()+600000}});
+    ck("klaim-terkunci-lintas-sesi",EV151.claimed===true&&ev151Claim()===false&&S.coins===c0);
+    /* catatan server dari perangkat lain ikut mengunci */
+    ev125Apply({id:"uji151b",banner:{title:"🎉 ACARA LAIN",text:"x",until:Date.now()+600000}});
+    ck("acara-baru-belum-klaim",!EV151.claimed);
+    ev151MergeServer({giftTs:Date.now(),gameCoins:120,sessions:2});
+    ck("gabungan-server-mengunci",EV151.claimed===true&&ev151Claim()===false&&
+      ev151Rec(false).gameCoins===120&&ev151Rec(false).sessions===2);
+    /* hadiah khusus admin + plafon keras + item asing dibuang */
+    ev125Apply({id:"uji151c",banner:{title:"🎉 ACARA",text:"x",until:Date.now()+600000},
+      gift:{coins:999999,items:{pilqi:99,asing:5,umpanPro:1}}});
+    ck("hadiah-admin-berplafon",EV151.gift.coins===5000&&EV151.gift.items.pilqi===20&&
+      EV151.gift.items.umpanPro===1&&EV151.gift.items.asing===undefined);
+    var c1=S.coins;
+    ck("klaim-hadiah-admin",ev151Claim()===true&&S.coins===c1+5000&&(S.bag.pilqi||0)===20);
+    /* mini-game: mulai, tangkap ketuk + tabrak, plafon total tercatat */
+    ev125Apply({id:"uji151d",banner:{title:"🎉 ACARA",text:"x",until:Date.now()+600000}});
+    S.x=(SX+2)*TS+20; S.y=(SY+4)*TS+10;
+    ck("mini-game-mulai",ev151GameStart()===true&&EV151.game.on&&EV151.game.allowance===100);
+    ev151SpawnCoin(Date.now());
+    var coin0=EV151.game.coins[0];
+    ck("tangkap-dengan-ketuk",ev151TapWorld(coin0.x,coin0.y)===true&&EV151.game.earned===5);
+    ev151SpawnCoin(Date.now());
+    var coin1=EV151.game.coins[EV151.game.coins.length-1];
+    coin1.x=S.x; coin1.y=S.y-6;
+    EV151.game.lastSpawn=Date.now()+100000; /* kunci spawn: uji tabrak deterministik */
+    ev151GameStep(Date.now()+50);
+    ck("tangkap-dengan-tabrak",EV151.game.earned===10&&EV151.game.caught===2);
+    ck("mini-game-tercatat",ev151Rec(false).gameCoins===10);
+    ev151GameEnd("uji");
+    ck("mini-game-selesai-tercatat-sesi",!EV151.game.on&&ev151Rec(false).sessions===1);
+    /* plafon total: sisa 10 dari 300 → sesi hanya boleh +10, lalu terkunci */
+    var recD=ev151Rec(true); recD.gameCoins=290;
+    ck("sesi-dibatasi-sisa-plafon",ev151GameStart()===true&&EV151.game.allowance===10);
+    for(var gi=0;gi<4;gi++){ ev151SpawnCoin(Date.now());
+      var gc=EV151.game.coins[EV151.game.coins.length-1];
+      ev151TapWorld(gc.x,gc.y); }
+    ck("plafon-total-tidak-terlampaui",EV151.game.earned===10&&ev151Rec(false).gameCoins===300);
+    ev151GameEnd("uji");
+    ck("plafon-penuh-menolak-sesi-baru",ev151GameStart()===false&&!EV151.game.on);
+    /* Lite: dekorasi tetap tampil tapi lebih sederhana, tanpa atlas baru */
+    ev125Apply({id:"uji151e",banner:{title:"🎉 ACARA",text:"x",until:Date.now()+600000}});
+    EFF88="premium"; VISQ=1;
+    var decorPremium=ev151DrawDecor(S.x-400,S.y-300,Date.now());
+    EFF88="lite"; VISQ=0;
+    var decorLite=ev151DrawDecor(S.x-400,S.y-300,Date.now());
+    ck("lite-dekorasi-lebih-sederhana",decorLite>10&&decorLite<decorPremium);
+    ck("lite-tanpa-atlas-baru",typeof ENV142!=="undefined"&&typeof ENV145!=="undefined"&&
+      document.querySelectorAll("img[src*='151']").length===0);
+    EFF88=prev.eff; VISQ=prev.visq;
+    /* kedaluwarsa & node mati: semua hilang, plaza normal lagi */
+    ev125Apply({id:"uji151f",banner:{title:"🎉 SELESAI",text:"x",until:Date.now()-1000}});
+    ck("acara-kedaluwarsa-mati",!ev151Active()&&ev151DrawDecor(S.x-400,S.y-300,Date.now())===0);
+    ev125Apply({id:"uji151g",banner:{title:"🎉 ACARA",text:"x",until:Date.now()+600000}});
+    ck("acara-hidup-lagi",ev151Active());
+    ev125Apply(null);
+    ck("node-mati-dekorasi-hilang",!ev151Active()&&ev151DrawDecor(S.x-400,S.y-300,Date.now())===0&&
+      document.getElementById("ev151Panel").style.display==="none");
+    var aOff2=currentAction();
+    ck("node-mati-aksi-panggung-hilang",!aOff2||aOff2.id!=="stage151");
+    /* tapak/kolisi tidak berubah */
+    ck("tapak-identik",JSON.stringify(BUILDINGS.map(function(b){
+      return [b.x,b.y,b.w,b.h,b.kind,b.door?b.door.x+","+b.door.y:""]; }))===tapak151&&
+      Object.keys(BUILD_SET).length===buildSet151);
+    /* regresi 56–150 */
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    ck("regresi-150-diet",!!window.__p150Proof&&window.__p150Proof.ver===150&&
+      window.__p150Proof.atlas===true&&window.__p150Proof.dpr===true);
+    ck("regresi-149-penala",!!window.__p149Proof&&window.__p149Proof.ver===149);
+    ck("regresi-125-kit-acara",!!window.__p125Proof&&window.__p125Proof.ver===125&&
+      window.__p125Proof.banner===true&&window.__p125Proof.rain===true);
+    return finish151();
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
+    return finish151();
+  }
+};
+</script>
 </body>
+
 </html>
