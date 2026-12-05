@@ -1,0 +1,433 @@
+// kebun-hook.mjs — Modul Kebun Tiga Kerajaan untuk bot The Dynasty (yang lama).
+// Dipasang ke bot Dynasty yang SUDAH jalan (satu proses, satu nomor, tanpa
+// pairing baru). Cara pasang: jalankan pasang-kebun.cjs — ia menyisipkan
+//   import { handleKebunMessage } from './kebun-hook.mjs';
+//   if (await handleKebunMessage(sock, msg)) return;
+// ke dalam handler pesan Bot PC, TEPAT SEBELUM handleGameMessage dipanggil.
+//
+// Perintah Kebun (chat pribadi saja; grup Dynasty tidak disentuh):
+//   sambung <kode>            — hubungkan akun (kode dari dalam game)
+//   kebun                     — menu Kebun
+//   kebun profil | saldo | tas | kebun | tanam <nama> | siram | panen
+//   kebun tambang | pakan | ambil | empang | upeti | mancing | tarik
+//   kebun kultivasi | klaim | online | peringkat | acara | cuaca
+//   kebun transfer            — cek status transfer progres Dynasty -> Kebun
+//   tarik                     — (saat sesi mancing aktif) tarik kail
+//
+// ATURAN KEAMANAN: modul ini TIDAK PERNAH menulis node saves/profiles.
+// Menulis hanya ke waLinks, waInbox, waActions (+ hapus waLinkCodes).
+
+const BASE = 'https://kebun-3-kerajaan-default-rtdb.asia-southeast1.firebasedatabase.app';
+
+function url(path) {
+  const clean = String(path || '').replace(/^\/+|\/+$/g, '');
+  return `${BASE}/${clean}.json`;
+}
+async function req(method, path, body) {
+  const opts = { method, headers: {} };
+  if (body !== undefined) {
+    opts.headers['Content-Type'] = 'application/json';
+    opts.body = JSON.stringify(body);
+  }
+  const res = await fetch(url(path), opts);
+  if (!res.ok) throw new Error(`RTDB ${method} ${path} gagal (${res.status})`);
+  const teks = await res.text();
+  if (!teks) return null;
+  try { return JSON.parse(teks); } catch (_) { return teks; }
+}
+const get = (p) => req('GET', p);
+const put = (p, d) => req('PUT', p, d);
+const post = (p, d) => req('POST', p, d);
+const del = (p) => req('DELETE', p);
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const acak = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+const fmt = (n) => {
+  const v = Number(n);
+  return Number.isFinite(v) ? v.toLocaleString('id-ID') : '-';
+};
+const ambil = (obj, keys, def) => {
+  if (!obj || typeof obj !== 'object') return def;
+  for (const k of keys) {
+    if (obj[k] !== undefined && obj[k] !== null) return obj[k];
+  }
+  return def;
+};
+
+const sesiMancing = new Map();
+const cooldownKultivasi = new Map();
+
+const IKAN = [
+  { nama: 'Ikan Mas', min: 0.3, max: 2.5, hargaKg: 60 },
+  { nama: 'Lele', min: 0.2, max: 1.8, hargaKg: 45 },
+  { nama: 'Nila', min: 0.2, max: 1.5, hargaKg: 50 },
+  { nama: 'Mujair', min: 0.2, max: 1.2, hargaKg: 40 },
+  { nama: 'Patin', min: 0.5, max: 4.0, hargaKg: 70 },
+  { nama: 'Gurame', min: 0.4, max: 3.0, hargaKg: 90 },
+  { nama: 'Gabus', min: 0.3, max: 2.0, hargaKg: 80 },
+  { nama: 'Bawal', min: 0.3, max: 1.6, hargaKg: 55 },
+  { nama: 'Koi Cantik', min: 0.2, max: 1.0, hargaKg: 150 },
+  { nama: 'Arwana Muda', min: 0.5, max: 2.2, hargaKg: 400 },
+];
+
+const MENU = `🌾 *KEBUN TIGA KERAJAAN* 🌾
+_main dari WA, progres sama dengan versi web_
+
+📱 *Akun*
+• *sambung <kode>* — hubungkan akun (kode dari dalam game)
+• *kebun profil* — info akunmu
+• *kebun saldo* — koin & Qi
+• *kebun tas* — isi tas
+• *kebun transfer* — cek status transfer Dynasty -> Kebun
+
+🌱 *Kebun & Dunia*
+• *kebun tanam <nama>* • *kebun siram* • *kebun panen*
+• *kebun tambang* • *kebun pakan* • *kebun empang* • *kebun ambil*
+• *kebun upeti*
+
+🎣 *Main di WA*
+• *kebun mancing* — lempar kail, balas *tarik* pas ikan menggigit!
+• *kebun kultivasi* — meditasi, tambah Qi (jeda 60 detik)
+
+🎁 *Lainnya*
+• *kebun klaim* • *kebun online* • *kebun peringkat* • *kebun acara* • *kebun cuaca*`;
+
+async function akunSaya(nomor) {
+  const link = await get(`waLinks/${nomor}`);
+  if (!link || !link.playerId) return null;
+  return link;
+}
+async function bacaProfil(playerId) {
+  const [profil, save] = await Promise.all([
+    get(`profiles/${playerId}`).catch(() => null),
+    get(`saves/${playerId}`).catch(() => null),
+  ]);
+  return { profil: profil || {}, save: save || {} };
+}
+async function setorInbox(playerId, entri) {
+  await post(`waInbox/${playerId}`, Object.assign({ src: 'wa', ts: Date.now() }, entri));
+}
+async function antreAksi(kirim, playerId, type, args, label) {
+  const res = await post(`waActions/${playerId}`, { type, args: args || {}, ts: Date.now(), status: 'pending' });
+  const key = res && res.name;
+  if (!key) throw new Error('Gagal membuat antrean aksi.');
+  await kirim(`⏳ *${label}* lagi antre, diterapkan game sebentar...`);
+  (async () => {
+    const batas = Date.now() + 90000;
+    while (Date.now() < batas) {
+      await sleep(5000);
+      let entri = null;
+      try { entri = await get(`waActions/${playerId}/${key}`); } catch (_) {}
+      if (!entri) return;
+      if (entri.status === 'done' || entri.status === 'fail') {
+        const hasil = entri.result || (entri.status === 'done' ? 'Berhasil! ✅' : 'Gagal dilakukan. ❌');
+        await kirim(entri.status === 'done' ? `✅ *${label}* selesai: ${hasil}` : `❌ *${label}* gagal: ${hasil}`).catch(() => {});
+        await del(`waActions/${playerId}/${key}`).catch(() => {});
+        return;
+      }
+    }
+    await kirim(`⌛ *${label}* masih antre. Game akan menerapkannya — buka versi web sebentar buat memicunya.`).catch(() => {});
+  })().catch(() => {});
+}
+
+function bersihkanSesiMancing(nomor) {
+  const s = sesiMancing.get(nomor);
+  if (s) {
+    if (s.timer1) clearTimeout(s.timer1);
+    if (s.timer2) clearTimeout(s.timer2);
+    sesiMancing.delete(nomor);
+  }
+}
+async function mulaiMancing(kirim, nomor, playerId) {
+  if (sesiMancing.has(nomor)) {
+    await kirim('🎣 Kamu lagi mancing! Tunggu ikannya menggigit, lalu balas *tarik*.');
+    return;
+  }
+  const sesi = { tahap: 'lempar', timer1: null, timer2: null };
+  sesiMancing.set(nomor, sesi);
+  await kirim('🎣 Kamu melempar kail ke sungai... tunggu sampai ikan menggigit, lalu balas *tarik*!');
+  sesi.timer1 = setTimeout(async () => {
+    const s = sesiMancing.get(nomor);
+    if (!s || s.tahap !== 'lempar') return;
+    s.tahap = 'gigit';
+    try { await kirim('🐟 *IKAN MENGGIGIT!* Cepat balas *tarik* sekarang!'); } catch (_) {}
+    s.timer2 = setTimeout(async () => {
+      const s2 = sesiMancing.get(nomor);
+      if (!s2 || s2.tahap !== 'gigit') return;
+      bersihkanSesiMancing(nomor);
+      try { await kirim('💨 Yah, telat — ikannya lepas! Coba *kebun mancing* lagi ya.'); } catch (_) {}
+    }, 10000);
+  }, acak(3000, 8000));
+}
+async function tarikMancing(kirim, nomor, playerId) {
+  const s = sesiMancing.get(nomor);
+  if (!s) {
+    await kirim('🎣 Kamu belum mancing. Ketik *kebun mancing* dulu buat melempar kail.');
+    return;
+  }
+  if (s.tahap === 'lempar') {
+    bersihkanSesiMancing(nomor);
+    await kirim('😱 Terlalu cepat! Ikan kaget dan kabur. Ketik *kebun mancing* lagi ya.');
+    return;
+  }
+  bersihkanSesiMancing(nomor);
+  const ikan = IKAN[acak(0, IKAN.length - 1)];
+  const berat = Math.round((ikan.min + Math.random() * (ikan.max - ikan.min)) * 100) / 100;
+  const nilai = Math.max(5, Math.round(berat * ikan.hargaKg));
+  await setorInbox(playerId, { kind: 'coin', amount: nilai });
+  await kirim(
+    `🎉 *DAPAT!* Kamu menangkap *${ikan.nama}* seberat *${berat} kg*!\n` +
+    `💰 Nilai jualnya *${fmt(nilai)} koin* — sudah disetor, otomatis masuk pas kamu buka game.`
+  );
+}
+
+async function prosesKebun(kirim, nomor, teksMentah) {
+  const teks = String(teksMentah || '').trim();
+  if (!teks) return;
+  const kata = teks.split(/\s+/);
+  const cmd = (kata[0] || '').toLowerCase().replace(/^[!/.#]/, '');
+
+  // sambung <kode> — perintah bebas
+  if (cmd === 'sambung' || cmd === 'link') {
+    const kode = (kata[1] || '').trim();
+    if (!kode) {
+      await kirim('📱 Cara sambung: buka game versi web → menu Sambung WhatsApp → dapat kode. Lalu kirim ke sini: *sambung <kode>*');
+      return;
+    }
+    const data = await get(`waLinkCodes/${encodeURIComponent(kode)}`);
+    if (!data || !data.playerId) {
+      await kirim('❌ Kode tidak ditemukan. Cek lagi kodenya di dalam game ya.');
+      return;
+    }
+    if (data.exp && Date.now() > Number(data.exp)) {
+      await del(`waLinkCodes/${encodeURIComponent(kode)}`).catch(() => {});
+      await kirim('⌛ Kode sudah kedaluwarsa. Minta kode baru di dalam game ya.');
+      return;
+    }
+    await put(`waLinks/${nomor}`, { playerId: data.playerId, name: data.name || '', linkedAt: Date.now() });
+    await del(`waLinkCodes/${encodeURIComponent(kode)}`).catch(() => {});
+    await kirim(`✅ *Tersambung!* Akun WA ini sekarang terhubung ke pemain *${data.name || data.playerId}*.\nKetik *kebun* buat lihat semua perintah. Selamat berkebun! 🌾`);
+    return;
+  }
+
+  // tarik bare (hanya saat sesi mancing aktif)
+  if (cmd === 'tarik' && sesiMancing.has(nomor)) {
+    const akun = await akunSaya(nomor);
+    if (!akun) { await kirim('🔒 Sambungkan akun dulu: *sambung <kode>*'); return; }
+    await tarikMancing(kirim, nomor, akun.playerId);
+    return;
+  }
+
+  // Wajib diawali "kebun"
+  if (cmd !== 'kebun') return false;
+  const sub = (kata[1] || '').toLowerCase();
+  const sisa = teks.split(/\s+/).slice(2).join(' ').trim();
+
+  if (!sub || sub === 'menu' || sub === 'bantuan' || sub === 'help') {
+    await kirim(MENU);
+    return true;
+  }
+
+  // kebun transfer — cek status transfer Dynasty -> Kebun (tanpa klaim dari sini;
+  // klaimnya di dalam game, sekali per nomor, anti-dobel).
+  if (sub === 'transfer') {
+    const impor = await get(`dynastyImport/${nomor}`);
+    const akun = await akunSaya(nomor);
+    if (!impor) {
+      await kirim('🏯 *TRANSFER DYNASTY*\nNomor ini tidak ditemukan di data pemain The Dynasty.\n\nKalau kamu pemain Dynasty lama tapi nomornya beda, kabari admin ya.');
+      return true;
+    }
+    const status = impor.claimed
+      ? `✅ Sudah diklaim${impor.claimedBy ? ` (akun: ${impor.claimedBy})` : ''} — progres Dynasty kamu sudah pindah ke Kebun.`
+      : `⏳ BELUM diklaim — buka game Kebun → menu 🏯 Transfer Dynasty buat klaim (sekali saja).\n\nData kamu: *${impor.name || '-'}* — Tower Lt.${impor.tower || 0}, Alam ${impor.realm || 0}.\nHadiah klaim: gelar *Veteran Dynasty* + koin Tower×10 (maks 10.000) + Qi + mebel *Panji Dynasty*.${akun ? '' : '\n\n⚠️ Sebelum klaim, sambungkan dulu akunmu: *sambung <kode>* (kode dari dalam game).'}`;
+    await kirim(`🏯 *TRANSFER DYNASTY*\n${status}`);
+    return true;
+  }
+
+  // Sesudah ini wajib sudah sambung
+  const akun = await akunSaya(nomor);
+  if (!akun) {
+    await kirim('🔒 Kamu belum menyambungkan akun. Buka game versi web → menu Sambung WhatsApp → kirim ke sini: *sambung <kode>*');
+    return true;
+  }
+  const playerId = akun.playerId;
+
+  switch (sub) {
+    case 'profil': {
+      const { profil, save } = await bacaProfil(playerId);
+      const nama = ambil(profil, ['name', 'nama'], ambil(save, ['name', 'nama'], akun.name || '-'));
+      const faksi = ambil(profil, ['faction', 'faksi'], ambil(save, ['faction', 'faksi'], '-'));
+      const level = ambil(profil, ['level', 'lvl'], ambil(save, ['level', 'lvl'], '-'));
+      const koin = ambil(profil, ['coins', 'coin', 'koin'], ambil(save, ['coins', 'coin', 'koin'], '-'));
+      const gelar = ambil(profil, ['title', 'gelar'], ambil(save, ['title', 'gelar'], '-'));
+      const alam = ambil(profil, ['realm', 'alam'], ambil(save, ['realm', 'alam', 'cultivationRealm'], '-'));
+      const qi = ambil(save, ['qi', 'Qi'], ambil(profil, ['qi'], '-'));
+      await kirim(`👤 *PROFIL*\nNama: *${nama}*\nFaksi: ${faksi}\nLevel: ${level}\nKoin: ${fmt(koin)}\nGelar: ${gelar}\nAlam kultivasi: ${alam}\nQi: ${fmt(qi)}`);
+      return true;
+    }
+    case 'saldo': {
+      const { profil, save } = await bacaProfil(playerId);
+      const koin = ambil(save, ['coins', 'coin', 'koin'], ambil(profil, ['coins', 'coin', 'koin'], 0));
+      const qi = ambil(save, ['qi', 'Qi'], 0);
+      await kirim(`💰 *SALDO*\nKoin: *${fmt(koin)}*\nQi: *${fmt(qi)}*`);
+      return true;
+    }
+    case 'tas': {
+      const { save } = await bacaProfil(playerId);
+      const tas = ambil(save, ['inv', 'tas', 'items', 'inventory'], null);
+      if (!tas) {
+        await kirim('🎒 Tasmu belum terbaca dari data game (mungkin masih kosong). Buka versi web buat lihat detail tas ya.');
+        return true;
+      }
+      let daftar = [];
+      if (Array.isArray(tas)) {
+        daftar = tas.filter(Boolean).map((it) => {
+          if (typeof it === 'string') return `• ${it}`;
+          const nm = ambil(it, ['name', 'nama', 'id', 'itemId'], 'item');
+          const qty = ambil(it, ['qty', 'jumlah', 'count', 'n'], 1);
+          return `• ${nm} ×${fmt(qty)}`;
+        });
+      } else if (typeof tas === 'object') {
+        daftar = Object.entries(tas).map(([k, v]) => {
+          if (v && typeof v === 'object') {
+            const qty = ambil(v, ['qty', 'jumlah', 'count', 'n'], 1);
+            return `• ${k} ×${fmt(qty)}`;
+          }
+          return `• ${k} ×${fmt(v)}`;
+        });
+      }
+      if (!daftar.length) { await kirim('🎒 Tasmu kosong. Ayo bertani/mancing dulu! 🌾'); return true; }
+      await kirim(`🎒 *ISI TAS* (${daftar.length} jenis)\n` + daftar.slice(0, 30).join('\n') + (daftar.length > 30 ? '\n…dan lainnya.' : ''));
+      return true;
+    }
+    case 'kebun': {
+      const { save } = await bacaProfil(playerId);
+      const tanaman = ambil(save, ['crops', 'tanaman', 'plants', 'plots', 'farm'], null);
+      let ringkasan = '';
+      if (Array.isArray(tanaman)) ringkasan = `\n🌱 Tanaman tercatat: *${tanaman.filter(Boolean).length}* petak.`;
+      else if (tanaman && typeof tanaman === 'object') ringkasan = `\n🌱 Petak tercatat: *${Object.keys(tanaman).length}*.`;
+      await kirim(`🌾 *STATUS KEBUN*${ringkasan}\n\nMau ngapain?\n• *kebun tanam <nama>* • *kebun siram* • *kebun panen*`);
+      return true;
+    }
+    case 'tanam': {
+      if (!sisa) { await kirim('🌱 Mau tanam apa? Contoh: *kebun tanam padi*'); return true; }
+      await antreAksi(kirim, playerId, 'tanam', { crop: sisa }, `Tanam ${sisa}`);
+      return true;
+    }
+    case 'siram': await antreAksi(kirim, playerId, 'siram', {}, 'Siram tanaman'); return true;
+    case 'panen': await antreAksi(kirim, playerId, 'panen', {}, 'Panen'); return true;
+    case 'tambang': await antreAksi(kirim, playerId, 'tambang', {}, 'Menambang'); return true;
+    case 'pakan': await antreAksi(kirim, playerId, 'pakan', {}, 'Beri pakan'); return true;
+    case 'ambil': await antreAksi(kirim, playerId, 'ambil_bisnis', {}, 'Ambil hasil bisnis'); return true;
+    case 'empang': await antreAksi(kirim, playerId, 'panen_empang', {}, 'Panen empang'); return true;
+    case 'upeti': await antreAksi(kirim, playerId, 'upeti', {}, 'Klaim upeti'); return true;
+    case 'mancing': await mulaiMancing(kirim, nomor, playerId); return true;
+    case 'tarik': await tarikMancing(kirim, nomor, playerId); return true;
+    case 'kultivasi': {
+      const terakhir = cooldownKultivasi.get(nomor) || 0;
+      const sisaCd = 60000 - (Date.now() - terakhir);
+      if (sisaCd > 0) {
+        await kirim(`🧘 Kamu masih menenangkan Qi... tunggu *${Math.ceil(sisaCd / 1000)} detik* lagi ya.`);
+        return true;
+      }
+      cooldownKultivasi.set(nomor, Date.now());
+      const qi = acak(5, 15);
+      await setorInbox(playerId, { kind: 'qi', amount: qi });
+      await kirim(`🧘 *MEDITASI SELESAI*\nKamu bermeditasi dengan tenang di bawah pohon desa...\n✨ Qi bertambah *+${qi}* — disetor ke game, masuk pas kamu buka game.\n_(Jeda kultivasi: 60 detik)_`);
+      return true;
+    }
+    case 'klaim': {
+      const inbox = await get(`waInbox/${playerId}`);
+      const jumlah = inbox ? Object.keys(inbox).length : 0;
+      if (!jumlah) await kirim('🎁 Belum ada hadiah WA yang menunggu. Main *kebun mancing* atau *kebun kultivasi* dulu yuk!');
+      else await kirim(`🎁 Ada *${jumlah} hadiah* dari WA yang menunggu diklaim game. Buka versi web sebentar — hadiahnya masuk otomatis! ✨`);
+      return true;
+    }
+    case 'online': {
+      const semua = await get('profiles');
+      const sekarang = Date.now();
+      const aktif = Object.values(semua || {}).filter((p) => p && p.lastSeen && sekarang - Number(p.lastSeen) <= 120000);
+      if (!aktif.length) { await kirim('🌙 Belum ada pemain lain yang online detik ini. Kamu termasuk yang paling rajin! 💪'); return true; }
+      const nama = aktif.slice(0, 10).map((p) => `• ${p.name || 'Pemain'}`).join('\n');
+      await kirim(`🟢 *${aktif.length} pemain online* sekarang:\n${nama}`);
+      return true;
+    }
+    case 'peringkat': {
+      const semua = await get('profiles');
+      const daftar = Object.values(semua || {})
+        .filter((p) => p && (p.name || p.level !== undefined))
+        .sort((a, b) => {
+          const lv = Number(b.level || 0) - Number(a.level || 0);
+          if (lv !== 0) return lv;
+          return Number(b.coins || b.coin || 0) - Number(a.coins || a.coin || 0);
+        })
+        .slice(0, 10);
+      if (!daftar.length) { await kirim('🏆 Peringkat belum tersedia.'); return true; }
+      const baris = daftar.map((p, i) => `${i + 1}. *${p.name || 'Pemain'}* — Lv.${p.level || '-'} • ${fmt(p.coins ?? p.coin ?? 0)} koin`).join('\n');
+      await kirim(`🏆 *10 PEMAIN TERATAS*\n${baris}`);
+      return true;
+    }
+    case 'acara': {
+      const ev = await get('adminEvent125');
+      if (!ev || !ev.active) { await kirim('🎉 Belum ada acara yang lagi jalan. Tunggu pengumuman dari admin ya!'); return true; }
+      let teks = '🎉 *ACARA LAGI JALAN!*\n';
+      if (ev.banner && ev.banner.text) {
+        if (ev.banner.title) teks += `\n*${ev.banner.title}*\n`;
+        teks += `${ev.banner.text}\n`;
+      }
+      if (ev.buffs && typeof ev.buffs === 'object') {
+        const buffAktif = Object.keys(ev.buffs).filter((k) => {
+          const b = ev.buffs[k];
+          return b && (!b.until || Number(b.until) > Date.now());
+        });
+        if (buffAktif.length) teks += `\n✨ Buff aktif: ${buffAktif.join(', ')}`;
+      }
+      await kirim(teks.trim());
+      return true;
+    }
+    case 'cuaca':
+    case 'musim': {
+      const meta = await get('meta').catch(() => null);
+      const { save } = await bacaProfil(playerId);
+      const cuaca = ambil(meta, ['cuaca', 'weather'], ambil(save, ['cuaca', 'weather'], null));
+      const musim = ambil(meta, ['musim', 'season'], ambil(save, ['musim', 'season'], null));
+      if (!cuaca && !musim) { await kirim('🌦️ Info cuaca/musim belum tersedia dari data game saat ini. Cek langsung di versi web ya!'); return true; }
+      await kirim(`🌦️ *CUACA & MUSIM*\nCuaca: ${cuaca || '-'}\nMusim: ${musim || '-'}`);
+      return true;
+    }
+    default:
+      await kirim(`🤔 Perintah Kebun *${sub}* belum aku kenal. Ketik *kebun* buat lihat semua perintah ya.`);
+      return true;
+  }
+}
+
+/**
+ * Titik masuk dari bot Dynasty. Dipanggil di handler pesan Bot PC SEBELUM
+ * handleGameMessage. Mengembalikan true bila pesan adalah perintah Kebun
+ * (sudah dibalas — jangan diteruskan ke handler Dynasty), false bila bukan.
+ * Hanya chat pribadi; grup dibiarkan lewat ke handler Dynasty.
+ */
+export async function handleKebunMessage(sock, msg) {
+  try {
+    const jid = msg?.key?.remoteJid;
+    if (!jid || !jid.endsWith('@s.whatsapp.net')) return false;
+    if (msg?.key?.fromMe) return false;
+    const m = msg.message;
+    const rawText = m?.conversation || m?.extendedTextMessage?.text || '';
+    if (!rawText.trim()) return false;
+    const kata0 = rawText.trim().split(/\s+/)[0].toLowerCase().replace(/^[!/.#]/, '');
+    if (kata0 !== 'kebun' && kata0 !== 'sambung' && kata0 !== 'link' && kata0 !== 'tarik') return false;
+    const nomor = jid.replace(/\D/g, '');
+    const kirim = async (teks) => {
+      try { await sock.sendMessage(jid, { text: teks }); } catch (_) {}
+    };
+    const hasil = await prosesKebun(kirim, nomor, rawText);
+    return hasil !== false;
+  } catch (err) {
+    console.error('[kebun-hook] error:', err && err.message ? err.message : err);
+    try {
+      await sock.sendMessage(msg.key.remoteJid, { text: '😅 Waduh, ada gangguan sebentar di modul Kebun. Coba lagi ya!' });
+    } catch (_) {}
+    return true;
+  }
+}
