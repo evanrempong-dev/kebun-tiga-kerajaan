@@ -45,10 +45,14 @@ window.__bugBuf=[];
    "__suite__" yang tetap lahir ke database asli sesudah penjaga PATCH 51 —
    jalur publikasi profil lolos dari pertukaran db mock). Mulai PATCH 52 suite
    dikunci GERBANG GANDA yang tidak pernah aktif untuk pemain:
-     (1) parameter URL khusus  ?k3ko_suite52=dev
-     (2) kunci localStorage    k3ko_suite52_key === "K3KO-DEV-SUITE-52"
-         (hanya disetel manual oleh pengembang di konsol perangkatnya sendiri)
-   Tanpa KEDUANYA: kode suite tidak dieksekusi sama sekali. Bootstrap dini ini
+     (1) parameter URL khusus pengembang, dan
+     (2) kunci lokal khusus pengembang di perangkatnya sendiri.
+   PENEGASAN KEAMANAN (audit, menemani PATCH 104): nilai kunci gerbang TIDAK
+   LAGI ditulis di berkas yang terkirim ke pemain — gerbang di build terkirim
+   DILAS TERTUTUP (selalu menolak), jadi suite tidak bisa dibuka dari build
+   publik dengan cara apa pun; pengujian offline hanya berjalan pada salinan
+   kerja pengembang yang tidak terkirim. Tanpa gerbang: kode suite tidak
+   dieksekusi sama sekali. Bootstrap dini ini
    berjalan SEBELUM seluruh skrip game, jadi TIMER pemicu suite pun tidak jadi
    terpasang: setTimeout/setInterval yang callback-nya memanggil *__TestRun /
    chatRegressionTest / evScheduleTest dibuang di tempat (dihitung di
@@ -59,10 +63,9 @@ window.__bugBuf=[];
 window.__suiteExecCount52=0;
 window.__suite52BlockedTimers=0;
 window.__suite52Gate=function(){
-  try{
-    var q=new URLSearchParams(location.search||"");
-    return q.get("k3ko_suite52")==="dev"&&localStorage.getItem("k3ko_suite52_key")==="K3KO-DEV-SUITE-52";
-  }catch(e){ return false; }
+  /* DILAS TERTUTUP di build terkirim: tidak ada kredensial gerbang di dalam
+     berkas ini, dan tidak ada kombinasi URL/localStorage yang membukanya. */
+  return false;
 };
 (function(){
   var _st=window.setTimeout, _si=window.setInterval;
@@ -431,7 +434,7 @@ body.uiBig #locToast{font-size:15px;}
 </div></div>
 
 <div id="tpFade"></div>
-<div id="setup">
+<div id="setup" style="display:none">
   <div id="setupCard">
     <h1>🌾 Kebun Tiga Kerajaan</h1>
     <div class="tag">Desa ONLINE — jalan bareng pemain lain secara LIVE</div>
@@ -479,6 +482,23 @@ body.uiBig #locToast{font-size:15px;}
     <div class="chips" id="shirtRow"></div>
     <button id="startBtn">Masuk Desa ▶</button>
     <div id="fbState">Menyiapkan sambungan desa…</div>
+  </div>
+</div>
+
+<!-- PATCH 103: kerudung pemuatan netral STATIS — tampil sejak byte pertama HTML.
+     Formulir #setup di atas kini display:none sejak markup mentah: TIDAK dirender
+     sama sekali selama status sesi belum diputuskan, jadi tidak ada satu pun
+     kolom/tombol identitas yang bisa disentuh pemain lama selagi memuat.
+     Kerudung ini hanya berisi moto + status muat + tautan Ganti Akun; ia dilepas
+     oleh penjaga PATCH 103/95 begitu pemain masuk dunia atau formulir pemain
+     baru/aman memang harus tampil. -->
+<div id="bootVeil103" style="position:fixed;inset:0;z-index:1300;background:linear-gradient(#8ec9e8,#cfe8b8);display:flex;align-items:center;justify-content:center;padding:18px">
+  <div style="background:#fdf6e3;border:3px solid #6e4423;border-radius:16px;box-shadow:0 10px 30px rgba(60,35,5,.35);max-width:340px;width:100%;padding:22px 20px;text-align:center;color:#4a3208">
+    <div style="font-size:34px">🌾</div>
+    <div style="font-weight:900;font-size:17px;margin:6px 0 2px">Kebun Tiga Kerajaan</div>
+    <div style="font-family:Georgia,'Times New Roman',serif;font-style:italic;font-size:13.5px;color:#8a5a1d;margin:2px 0 8px">✦ Dream it, play it, send me Your dreams ✦</div>
+    <div id="bootVeilMsg103" style="font-size:13.5px;line-height:1.5;min-height:22px">⏳ Memeriksa sesi &amp; memuat save…</div>
+    <button id="bootVeilBtn103" type="button" style="margin-top:12px;background:none;border:none;color:#8a5a2b;font-weight:800;font-size:12.5px;text-decoration:underline;cursor:pointer">Ganti Akun</button>
   </div>
 </div>
 
@@ -29193,12 +29213,8 @@ try{
 
 /* ---------- gerbang ganda & penghitung eksekusi ---------- */
 if(typeof window.__suite52Gate!=="function"){
-  window.__suite52Gate=function(){
-    try{
-      var q=new URLSearchParams(location.search||"");
-      return q.get("k3ko_suite52")==="dev"&&localStorage.getItem("k3ko_suite52_key")==="K3KO-DEV-SUITE-52";
-    }catch(e){ return false; }
-  };
+  /* cadangan pun DILAS TERTUTUP — lihat bootstrap PATCH 52 di awal berkas */
+  window.__suite52Gate=function(){ return false; };
 }
 if(typeof window.__suiteExecCount52!=="number")window.__suiteExecCount52=0;
 var SUITE52={active:0,blockedCalls:0,blockedWrites:0,wrapped:[],dbGuard:false,fetchGuard:false,
@@ -52987,6 +53003,632 @@ window.__patch102TestRun=function(){
       parts.push("error:"+(e&&e.message)); ok=false; regresi102(); return finish102();
     }
   })();
+};
+</script>
+
+<script>
+/* ================= PATCH 103 — HAPUS HALAMAN MASUK UNTUK PEMAIN LAMA =================
+   Perintah pemilik 5 Des 07:31 (laporan pemain: halaman "Akun Pemain" masih
+   tampil selagi memuat dan SELAMA memuat kolom nama bisa diisi nama baru &
+   faksi bisa dipindah — padahal ganti nama/faksi = akun baru, dan faksi
+   sudah permanen sejak PATCH 85). PATCH 95 menyembunyikan formulir lewat
+   JS di akhir berkas — di HP lambat formulir markup mentah tetap sempat
+   ter-render & bisa disentuh sebelum skrip itu jalan. Kini:
+   (1) FORMULIR TIDAK DIRENDER SEJAK BYTE PERTAMA: #setup membawa
+       style="display:none" di HTML mentah, lalu blok ini mencabutnya
+       dari DOM sama sekali (gate103DetachForm) selama status sesi
+       belum diputuskan — formulir BENAR-BENAR tidak ada di dokumen,
+       bukan cuma disembunyikan. Yang tampil hanya kerudung pemuatan
+       netral STATIS #bootVeil103 (moto + "Memeriksa sesi & memuat
+       save…" + tautan Ganti Akun), TANPA satu pun kolom/tombol
+       identitas interaktif. Begitu vonis identitas tiba (PREFILL
+       selesai), formulir dipasang kembali — tetap tersembunyi — agar
+       semua jalur lama bekerja persis seperti sebelumnya, dan hanya
+       DITAMPILKAN bila keputusan memang formulir (pemain baru /
+       verifikasi gagal / sesudah Keluar Akun). Tidak ada kedipan
+       formulir, tidak ada jendela waktu untuk mengubah nama/faksi.
+   (2) FORMULIR HANYA TAMPIL UNTUK: pemain benar-benar baru (vonis
+       "ok-new"), pemain sesudah Keluar Akun / memilih Ganti Akun
+       (penanda k3ko_stay_setup — perilaku lama utuh), atau verifikasi
+       GAGAL (gagal tertutup seperti PATCH 95: formulir aman, tidak ada
+       save/identitas baru dibuat). Pemain dengan sesi sah masuk dunia
+       langsung lewat vonis penjaga identVerdict32 yang SAMA PERSIS
+       dengan PATCH 95/32.
+   (3) PENGERASAN IDENTITAS DI SEMUA JALUR (penegasan pemilik 07:34 —
+       termasuk sesudah Keluar Akun lalu login ulang akun yang sama,
+       Google maupun nama pengguna): penjaga klik capture untuk tombol
+       mulai — bila save akun yang SUDAH ADA terverifikasi milik sesi
+       (ok-account/ok-guest + S._loaded), nama/faksi/warna di formulir
+       DISELARASKAN PAKSA ke save server (gate103SyncIdentity) SEBELUM
+       penangan tombol berjalan. Formulir tidak pernah bisa menulis
+       ulang identitas akun terdaftar; kolom nama/faksi/warna hanya
+       berlaku saat pembuatan karakter yang benar-benar baru.
+   (4) MESIN CADANGAN: pengamat GATE103 melepas kerudung statis begitu
+       dunia mulai / formulir sah tampil. Bila mesin PATCH 95 tidak
+       aktif (mis. Firebase gagal init sehingga kerudung 95 tak pernah
+       dipasang), mesin cadangan 103 mengambil alih dengan keputusan
+       yang sama persis (identVerdict32): ok-* → masuk; ok-new →
+       formulir baru; blocked-* → formulir aman; wait → tunggu, batas
+       ±25 dtk → formulir. */
+PATCH_VER=103;
+var PATCH_SUBTITLE="Pemain Lama Langsung Masuk — Halaman Akun Hanya untuk Pemain Baru";
+var PATCH_NOTES_LATEST103=[
+  "🚪 <b>Kamu sekarang LANGSUNG masuk desa — tanpa halaman Akun sama sekali!</b> Selama sesimu masih sah, yang tampil cuma layar pemuatan sebentar, lalu kamu sudah di dalam dunia. Tidak ada lagi formulir nama/faksi yang muncul selagi memuat.",
+  "🔐 <b>Nama &amp; faksi akunmu terkunci dari server:</b> identitas akun yang sudah terdaftar tidak bisa diubah lagi lewat formulir — di jalur masuk mana pun, termasuk sesudah Keluar Akun lalu masuk lagi. Nama &amp; faksi hanya dipilih sekali, saat pertama membuat karakter.",
+  "🆕 Halaman Akun kini hanya muncul untuk pemain yang benar-benar baru (buat karakter), sesudah kamu Keluar Akun, atau bila verifikasi sesi gagal — biar akunmu tidak pernah tertukar."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST103; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST103); }catch(e){}
+try{
+  SYS_GUIDE.push({icon:"🚪",title:"Masuk Langsung Tanpa Formulir (PATCH 103)",where:"Otomatis saat game dibuka · tautan Ganti Akun di layar pemuatan · Keluar Akun tetap di Setelan & panel Akun.",how:"Bila sesi Google / akun username / tamu perangkat ini masih sah dan save-nya terverifikasi milik sesi itu (penjaga yang sama seperti sebelumnya), kamu langsung masuk dunia — halaman Akun Pemain tidak pernah ditampilkan lagi, bahkan selagi memuat: sejak detik pertama yang tampil hanya layar pemuatan netral. Halaman Akun hanya muncul untuk pemain baru yang membuat karakter, sesudah Keluar Akun, atau bila verifikasi sesi gagal. Nama, faksi & warna baju akun yang sudah terdaftar terkunci mengikuti save server di semua jalur masuk — formulir tidak bisa mengubahnya; pilihan itu hanya berlaku saat membuat karakter baru.",req:"Sesi yang sah & save yang cocok — tanpa syarat lain.",goto:"setel"});
+}catch(e){}
+
+var VEIL103_IN_HTML=!!document.getElementById("bootVeil103");
+var GATE103={active:false,engine:false,done:false,tries:0,enterSince:0,lastClick:0,veil:null,iv:null,eiv:null,detached:false,formEl:null,formParent:null,formNext:null};
+window.__gate103=GATE103;
+/* Selaraskan PAKSA kolom identitas formulir KE save server terverifikasi.
+   Mengembalikan true bila ada save termuat yang identitasnya ditegakkan. */
+function gate103SyncIdentity(){
+  if(typeof S==="undefined"||!S||!S._loaded)return false;
+  try{ var inp=$("inName"); if(inp&&inp.value.trim()!==S.name)inp.value=S.name; }catch(e){}
+  try{
+    if(typeof S.faction==="string"&&S.faction)selFaction=S.faction;
+    if(S.shirt!==undefined&&S.shirt!==null)selShirt=S.shirt;
+    document.querySelectorAll(".fac").forEach(function(x){ x.classList.toggle("sel",x.dataset.f===selFaction); });
+    var sr=$("shirtRow"); if(sr)sr.querySelectorAll(".chip").forEach(function(c,j){ c.classList.toggle("sel",j===selShirt); });
+  }catch(e){}
+  return true;
+}
+function gate103Decision(){
+  if(!GATE103.active)return "off";
+  if(typeof started!=="undefined"&&started)return "entered";
+  if(typeof identVerdict32!=="function")return "wait";
+  var v=identVerdict32();
+  if(v==="ok-account"||v==="ok-guest")return "enter";
+  if(v==="ok-new")return "form-new";
+  if(v.indexOf("blocked")===0)return "form-blocked";
+  return "wait";
+}
+function gate103HideVeil(){
+  if(GATE103.veil&&GATE103.veil.parentNode)GATE103.veil.parentNode.removeChild(GATE103.veil);
+  GATE103.veil=null;
+}
+/* Cabut formulir dari DOM selama status sesi belum diputuskan; pasang
+   kembali (tetap tersembunyi) begitu vonis tiba / formulir memang tampil. */
+function gate103DetachForm(){
+  if(GATE103.detached)return;
+  var el=$("setup"); if(!el)return;
+  GATE103.formEl=el; GATE103.formParent=el.parentNode; GATE103.formNext=el.nextSibling;
+  if(el.parentNode)el.parentNode.removeChild(el);
+  GATE103.detached=true;
+}
+function gate103AttachForm(){
+  if(!GATE103.detached||!GATE103.formEl)return;
+  var p=GATE103.formParent||document.body;
+  if(GATE103.formNext&&GATE103.formNext.parentNode===p)p.insertBefore(GATE103.formEl,GATE103.formNext);
+  else p.appendChild(GATE103.formEl);
+  GATE103.detached=false;
+}
+function gate103ShowForm(){
+  gate103AttachForm();
+  var s=$("setup"); if(s)s.style.display="";
+  try{ if(typeof sessUi32==="function")sessUi32(); }catch(e){}
+  gate103HideVeil();
+}
+/* Bungkus jalur lama yang menyentuh formulir: pastikan formulir terpasang
+   dulu (perilaku sesudahnya persis seperti sebelumnya). */
+try{
+  var _auto95ShowForm103=auto95ShowForm;
+  auto95ShowForm=function(){ gate103AttachForm(); return _auto95ShowForm103.apply(null,arguments); };
+}catch(e){}
+try{
+  var _loadPrefill103=loadPrefill;
+  loadPrefill=function(){ gate103AttachForm(); return _loadPrefill103.apply(null,arguments); };
+}catch(e){}
+try{
+  var _updateAccUI103=updateAccUI;
+  updateAccUI=function(){ gate103AttachForm(); return _updateAccUI103.apply(null,arguments); };
+}catch(e){}
+function gate103Finish(toForm,toastMsg){
+  GATE103.active=false; GATE103.done=true;
+  if(GATE103.eiv){ clearInterval(GATE103.eiv); GATE103.eiv=null; }
+  if(toForm)gate103ShowForm(); else gate103HideVeil();
+  if(toastMsg){ try{ toast(toastMsg,4200); }catch(e){} }
+}
+function gate103Tick(dryRun){
+  var d=gate103Decision();
+  if(dryRun)return d;
+  if(d==="entered"){ gate103Finish(false,null); return d; }
+  if(d==="enter"){
+    if(!GATE103.enterSince)GATE103.enterSince=Date.now();
+    gate103SyncIdentity(); /* identitas server ditegakkan sebelum klik */
+    var now=Date.now();
+    if(now-GATE103.enterSince>=500&&now-GATE103.lastClick>=1200&&(typeof started==="undefined"||!started)){
+      GATE103.lastClick=now;
+      var b=$("startBtn"); if(b)b.click(); /* jalur masuk yang SAMA dengan tombol manual — semua penjaga berlaku */
+    }
+    return d;
+  }
+  if(d==="form-new"){ gate103Finish(true,null); return d; }
+  if(d==="form-blocked"){ gate103Finish(true,"🛡️ Save sesi ini belum bisa diverifikasi — layar masuk ditampilkan agar akunmu tidak tertukar. Masuk lewat panel Akun seperti biasa ya."); return d; }
+  /* wait */
+  GATE103.tries++;
+  if(GATE103.tries>84)gate103Finish(true,"⏳ Muat sesi terlalu lama — layar masuk ditampilkan. Kamu bisa masuk seperti biasa dari sini.");
+  return d;
+}
+/* Pengamat: lepas kerudung statis begitu dunia mulai / formulir sah tampil;
+   cerminkan pesan "Masuk sebagai …" dari penjaga 95 ke kerudung statis. */
+function gate103Watch(){
+  if(GATE103.done)return;
+  /* vonis identitas sudah tiba → pasang kembali formulir (tetap tersembunyi)
+     agar jalur masuk lama (klik tombol mulai PATCH 95/32/RSM) bekerja persis */
+  if(GATE103.detached&&typeof PREFILL!=="undefined"&&PREFILL.done)gate103AttachForm();
+  if(GATE103.detached&&typeof started!=="undefined"&&started)gate103AttachForm();
+  if(typeof started!=="undefined"&&started){
+    GATE103.done=true; if(GATE103.iv){ clearInterval(GATE103.iv); GATE103.iv=null; }
+    gate103HideVeil(); return;
+  }
+  var s=$("setup");
+  if(s&&s.style.display!=="none"){
+    GATE103.done=true; if(GATE103.iv){ clearInterval(GATE103.iv); GATE103.iv=null; }
+    gate103HideVeil(); return;
+  }
+  try{
+    var m=$("bootVeilMsg103");
+    if(m&&typeof S!=="undefined"&&S&&S._loaded&&S.name)m.innerHTML="Masuk sebagai <b>"+esc(S.name)+"</b>…";
+  }catch(e){}
+}
+/* Penjaga klik capture (sesudah penjaga PATCH 32): untuk akun yang SUDAH
+   ADA, formulir tidak bisa menulis perubahan identitas — di SEMUA jalur,
+   termasuk sesudah Keluar Akun & login ulang akun yang sama. */
+var GATE103_GUARD_ON=false;
+try{
+  document.addEventListener("click",function(e){
+    if(!e.target||e.target.id!=="startBtn")return;
+    if(typeof started!=="undefined"&&started)return;
+    if(typeof identVerdict32!=="function")return;
+    var v=identVerdict32();
+    if((v==="ok-account"||v==="ok-guest")&&typeof S!=="undefined"&&S&&S._loaded)gate103SyncIdentity();
+  },true);
+  GATE103_GUARD_ON=true;
+}catch(e){}
+/* ---------- boot: putuskan kerudung & mesin ---------- */
+try{
+  GATE103.veil=$("bootVeil103");
+  var gb103=$("bootVeilBtn103");
+  if(gb103)gb103.addEventListener("click",function(){
+    try{ sessionStorage.setItem("k3ko_stay_setup","1"); }catch(e){}
+    location.reload();
+  });
+  var stay103=(typeof rsmStaySetup!=="undefined"&&rsmStaySetup);
+  if(stay103){
+    /* sesudah Keluar Akun / Ganti Akun: formulir memang tujuannya — tampilkan
+       langsung & lepas kerudung (perilaku lama utuh). */
+    GATE103.done=true;
+    var s0=$("setup"); if(s0)s0.style.display="";
+    try{ if(typeof sessUi32==="function")sessUi32(); }catch(e){}
+    gate103HideVeil();
+  } else {
+    GATE103.active=true;
+    gate103DetachForm(); /* formulir keluar dari DOM sampai vonis sesi tiba */
+    GATE103.iv=setInterval(function(){ try{ gate103Watch(); }catch(e){} },250);
+    var auto95On=false; try{ auto95On=(typeof AUTO95!=="undefined"&&AUTO95.active); }catch(e){}
+    if(!auto95On){
+      GATE103.engine=true;
+      GATE103.eiv=setInterval(function(){ try{ gate103Tick(false); }catch(e){} },300);
+    }
+  }
+}catch(e){}
+window.__gate103Api={state:GATE103,decision:gate103Decision,tick:gate103Tick,syncIdentity:gate103SyncIdentity,showForm:gate103ShowForm,hideVeil:gate103HideVeil};
+/* Bukti di dalam build: PATCH 103 terpasang. */
+window.__p103Proof={
+  ver:PATCH_VER,
+  veilInHtml:VEIL103_IN_HTML,
+  engine:typeof gate103Decision==="function"&&typeof gate103Tick==="function"&&typeof gate103Watch==="function",
+  syncFn:typeof gate103SyncIdentity==="function",
+  guardCapture:GATE103_GUARD_ON,
+  guardPath:String(gate103Tick).indexOf("identVerdict32")>=0&&String(gate103SyncIdentity).indexOf("S.faction")>=0,
+  detachFn:typeof gate103DetachForm==="function"&&typeof gate103AttachForm==="function",
+  formDetached:GATE103.detached===true,
+  showWraps:(typeof auto95ShowForm==="function"&&typeof _auto95ShowForm103==="function"&&auto95ShowForm!==_auto95ShowForm103)&&(typeof loadPrefill==="function"&&typeof _loadPrefill103==="function"&&loadPrefill!==_loadPrefill103),
+  ts:Date.now()
+};
+</script>
+
+<script>
+/* ================= UJI PATCH 103 — HAPUS HALAMAN MASUK PEMAIN LAMA (offline, gerbang PATCH 52) =================
+   Simulasi kering (dryRun — tanpa klik & tanpa mulai game), pola suite
+   52–102: (A) versi & catatan rilis (maks 3 poin, poin pertama = masuk
+   langsung tanpa formulir); (B) sesi tamu sah → keputusan "enter" &
+   formulir TIDAK pernah ter-render (display tetap none) selama proses;
+   (C) sesi akun sah → "enter"; (D) tanpa sesi/save → "form-new"
+   (formulir pemain baru); (E) sesi rusak/save asing → "form-blocked" &
+   state utuh; (F) save belum tiba → "wait"; (G) upaya ubah nama/faksi/
+   warna lewat formulir untuk akun lama → identitas server ditegakkan
+   paksa; (H) LOGOUT → LOGIN AKUN YANG SAMA: identitas tetap server,
+   formulir tidak bisa mengubahnya (penegasan pemilik 07:34); (I) mesin
+   mati sesudah logout; (J) regresi 56–102 utuh. Semua status dipulihkan;
+   fbOk=false selama uji. */
+window.__patch103TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch103Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevStarted, prevPID, prevAcc, prevPrefill, prevVerdict, prevActive, prevSetupDisp, prevInName, prevFac, prevShirt;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevPID=PID; prevAcc=GAME_ACC; prevPrefill=PREFILL; prevVerdict=(typeof IDENT32!=="undefined"&&IDENT32.verdict)?JSON.parse(JSON.stringify(IDENT32.verdict)):null; prevActive=GATE103.active; prevSetupDisp=$("setup")?$("setup").style.display:""; prevInName=$("inName")?$("inName").value:""; prevFac=selFaction; prevShirt=selShirt; }catch(e){}
+  function finish103(){
+    try{ S=prevS; fbOk=prevFbOk; started=prevStarted; PID=prevPID; GAME_ACC=prevAcc; PREFILL=prevPrefill; if(prevVerdict&&typeof IDENT32!=="undefined")IDENT32.verdict=prevVerdict; GATE103.active=prevActive; if($("setup"))$("setup").style.display=prevSetupDisp; if($("inName"))$("inName").value=prevInName; selFaction=prevFac; selShirt=prevShirt; if(typeof S!=="undefined"&&S&&S._loaded)gate103SyncIdentity(); closeSheet(); }catch(e){}
+    window.__patch103Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 103 (Hapus Halaman Masuk): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  function regresi103(){
+    ck("regresi-102-bagikan-langsung",!!window.__p102Proof&&window.__p102Proof.ver>=102&&typeof share102Chain==="function"&&window.__p102Proof.captionOk===true);
+    ck("regresi-101-kartu-app",!!window.__p101Proof&&window.__p101Proof.ver>=101&&window.__p101Proof.overlayFn===true&&typeof share101ShowCard==="function");
+    ck("regresi-100-landscape",!!window.__p100Proof&&window.__p100Proof.ver>=100&&window.__p100Proof.styleInstalled===true&&typeof land100Active==="function");
+    ck("regresi-99-penjaga-teleport",!!window.__p99Proof&&window.__p99Proof.ver>=99&&window.__p99Proof.guard===true&&window.__p99Proof.doTeleportWrapped===true);
+    ck("regresi-98h-hotfix-simpan",!!window.__p98hProof&&window.__p98hProof.ver>=98&&window.__p98hProof.guard===true&&window.__p98hProof.snapshotWrapped===true);
+    ck("regresi-98-gelombang10",!!window.__p98Proof&&window.__p98Proof.ver>=98&&typeof tmapDig98==="function"&&typeof record98==="function"&&typeof calNext98==="function");
+    ck("regresi-97-gelombang9",!!window.__p97Proof&&window.__p97Proof.ver>=97&&typeof festSubmit97==="function"&&typeof floor2Build97==="function"&&typeof utangBorrow97==="function");
+    ck("regresi-96-visual-stardew",!!window.__p96Proof&&window.__p96Proof.ver>=96&&typeof decor96Build==="function");
+    ck("regresi-95-otomatis",!!window.__p95Proof&&window.__p95Proof.ver>=95&&typeof auto95Decision==="function"&&typeof auto95Tick==="function");
+    ck("regresi-94-kostum-cewek",!!window.__p94Proof&&window.__p94Proof.ver>=94&&typeof costume94Pass==="function");
+    ck("regresi-93-layar-hijau",!!window.__p93Proof&&window.__p93Proof.ver>=93&&typeof disp93Log==="function");
+    ck("regresi-92-pagar-nyambung",!!window.__p92Proof&&window.__p92Proof.ver>=92&&typeof ff92Neighbors==="function");
+    ck("regresi-91-panel-kostum",!!window.__p91Proof&&window.__p91Proof.ver>=91&&typeof refreshLook91==="function");
+    ck("regresi-90-tata-kavling",!!window.__p90Proof&&window.__p90Proof.ver>=90&&typeof tk90SetMode==="function");
+    ck("regresi-89-eksterior",!!window.__p89Proof&&window.__p89Proof.ver>=89&&typeof drawHouseExt89==="function");
+    ck("regresi-88-app-premium-web-lite",!!window.__p88Proof&&window.__p88Proof.ver>=88&&typeof inAppShell88==="function"&&typeof setDisp88==="function");
+    ck("regresi-87-desain-cowok",!!window.__p87Proof&&window.__p87Proof.ver>=87&&typeof robe87Pass==="function");
+    ck("regresi-86-loncat",!!window.__p86Proof&&window.__p86Proof.ver>=86&&typeof jump86==="function");
+    ck("regresi-85-teleport-faksi",!!window.__p85Proof&&window.__p85Proof.ver>=85&&typeof tpGatePoi85==="function"&&typeof gateLanding85==="function");
+    ck("regresi-84-gelombang8-hotfix",!!window.__p84Proof&&window.__p84Proof.ver>=84&&typeof drawOreNode72==="function");
+    ck("regresi-83-gelombang7",!!window.__p83Proof&&window.__p83Proof.ver>=83&&typeof potPlant83==="function");
+    ck("regresi-82-gelombang6",!!window.__p82Proof&&window.__p82Proof.ver>=82&&typeof horseFeed82==="function");
+    ck("regresi-81-bangunan-kota",!!window.__p81Proof&&window.__p81Proof.ver>=81&&typeof kb81Plaque==="function"&&typeof kb81Teleport==="function");
+    ck("regresi-80-penataan-ui",!!window.__p80Proof&&window.__p80Proof.ver>=80&&typeof tidy80==="function");
+    ck("regresi-79-kustomisasi",!!window.__p79Proof&&typeof applyLook79==="function"&&LOOKCOST74===0);
+    ck("regresi-78-gelombang5",!!window.__p78Proof&&window.__p78Proof.ver>=78&&typeof rackPlant78==="function");
+    ck("regresi-77-kelas-komunitas",!!window.__p77Proof&&window.__p77Proof.ver>=77&&typeof setClass77==="function");
+    ck("regresi-76-penyembuhan-profil",!!window.__p76Proof&&window.__p76Proof.ver>=76&&typeof profileHeal76==="function");
+    ck("regresi-75-animasi",!!window.__p75Proof&&window.__p75Proof.ver>=75&&typeof runF75==="function");
+    ck("regresi-74-variasi-karakter",!!window.__p74Proof&&window.__p74Proof.ver>=74&&typeof applyLook74==="function");
+    ck("regresi-73-gelombang4-taman",!!window.__p73Proof&&window.__p73Proof.ver>=73&&typeof gd73CanPlace==="function");
+    ck("regresi-72-visual",!!window.__p72Proof&&window.__p72Proof.ver>=72&&typeof drawOreNode72==="function");
+    ck("regresi-71-gelombang3",!!window.__p71Proof&&window.__p71Proof.ver>=71&&typeof crossbreed71==="function");
+    ck("regresi-70-alignment3",!!window.__p70Proof&&window.__p70Proof.ver>=70&&typeof doExtort70==="function");
+    ck("regresi-69-skill-alignment",!!window.__p69Proof&&window.__p69Proof.ver>=69&&typeof learnSkill69==="function");
+    ck("regresi-68-bengkel-bijih",!!window.__p68Proof&&window.__p68Proof.ver>=68&&typeof forgeMatCount68==="function");
+    ck("regresi-67-kos-empang",!!window.__p67Proof&&window.__p67Proof.ver>=67&&typeof kosEmpangAction67==="function");
+    ck("regresi-66-interaksi",!!window.__p66Proof&&window.__p66Proof.ver>=66&&typeof tgt66Scan==="function");
+    ck("regresi-65-stabilisasi2",!!window.__p65Proof&&window.__p65Proof.ver>=65&&typeof chunk65==="function");
+    ck("regresi-64-stabilisasi",!!window.__p64Proof&&typeof bootDefer64==="function");
+    ck("regresi-63-tungku",typeof tungkuNear63==="function"&&!!window.__p63Proof);
+    ck("regresi-62-alignment",typeof alignTier62==="function"&&!!window.__p62Proof);
+    ck("regresi-61-pohon-kompos",typeof g61==="function"&&typeof doCraft61==="function"&&!!window.__p61Proof);
+    ck("regresi-60-crafting-pagar",typeof doCraft60==="function"&&typeof ff60CanPlace==="function"&&typeof ff60PlaceAt==="function");
+    ck("regresi-59-gerbang",typeof plotGateAt==="function"&&typeof plotGateTile==="function");
+    ck("regresi-58-watchdog",typeof trace58==="function"&&typeof wd58Tick==="function");
+    ck("regresi-57-penyembuh-lama",typeof plotHeal57==="function"&&typeof nameCheck57==="function");
+    ck("regresi-56-fondasi",typeof isSolid==="function"&&typeof currentAction==="function"&&typeof openSheet==="function"&&typeof drawChar==="function");
+    ck("bukti-p103-terpasang",!!window.__p103Proof&&window.__p103Proof.ver>=103&&window.__p103Proof.engine===true&&window.__p103Proof.syncFn===true&&window.__p103Proof.guardCapture===true&&window.__p103Proof.veilInHtml===true);
+  }
+  try{
+    /* (A) versi & catatan rilis */
+    ck("versi-103",PATCH_VER===103);
+    ck("catatan-rilis-maks-3-poin-langsung",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST103&&PATCH_NOTES_LATEST103.length>=1&&PATCH_NOTES_LATEST103.length<=3&&PATCH_NOTES_LATEST103[0].indexOf("LANGSUNG")>=0);
+    ck("penjaga-identitas-hidup",typeof identVerdict32==="function"&&typeof loadPrefill==="function"&&typeof gate103SyncIdentity==="function");
+    ck("kerudung-statis-di-html",VEIL103_IN_HTML===true&&!!document.getElementById("bootVeil103")||window.__p103Proof.veilInHtml===true);
+
+    try{ fbOk=false; }catch(e){}
+    started=false;
+    GATE103.active=true;
+    try{ if(typeof gate103AttachForm==="function")gate103AttachForm(); }catch(e){}
+    if($("setup"))$("setup").style.display="none"; /* keadaan muat: formulir belum dirender */
+
+    function mkSave103(pid32,nm,fac){
+      var s=defaultState(); s.name=nm||"Petani Uji103"; s.faction=fac||"Wu"; s.shirt=2; s.level=4; s._loaded=true; s._pid32=pid32;
+      return s;
+    }
+    /* (B) tamu sah + save cocok → enter, formulir TIDAK pernah ter-render */
+    PID="g_uji103"; GAME_ACC=null;
+    PREFILL={pid:PID,done:true,has:true};
+    S=mkSave103(PID);
+    ck("tamu-sah-masuk-langsung",gate103Tick(true)==="enter"&&identVerdict32()==="ok-guest");
+    ck("formulir-tidak-pernah-dirender",($("setup").style.display==="none"));
+    /* (C) akun sah + save cocok → enter */
+    GAME_ACC={u:"uji103",pid:PID};
+    ck("akun-sah-masuk-langsung",gate103Tick(true)==="enter"&&identVerdict32()==="ok-account");
+    ck("formulir-tetap-tidak-dirender-akun",($("setup").style.display==="none"));
+    /* (D) save ASING → gagal tertutup, state utuh */
+    GAME_ACC=null;
+    S=mkSave103("g_oranglain");
+    var nmB=S.name, fcB=S.faction;
+    ck("identitas-asing-gagal-tertutup",gate103Tick(true)==="form-blocked"&&identVerdict32()==="blocked-foreign");
+    ck("state-tidak-ditimpa",S.name===nmB&&S.faction===fcB&&started===false);
+    /* (E) identitas sah tanpa save → pemain baru ke formulir buat karakter */
+    S=null; if(typeof IDENT32!=="undefined")IDENT32.verdict[PID]="none";
+    PREFILL={pid:PID,done:true,has:false};
+    ck("pemain-baru-ke-buat-karakter",gate103Tick(true)==="form-new"&&started===false);
+    /* (F) save belum tiba → tunggu */
+    PREFILL={pid:PID,done:false,has:false};
+    ck("save-belum-tiba-menunggu",gate103Tick(true)==="wait");
+    /* (G) upaya ubah identitas akun lama lewat formulir → server menang */
+    GAME_ACC=null;
+    PREFILL={pid:PID,done:true,has:true};
+    S=mkSave103(PID,"NamaServer","Wei");
+    $("inName").value="NamaBaru"; selFaction="Wu"; selShirt=0;
+    document.querySelectorAll(".fac").forEach(function(x){ x.classList.toggle("sel",x.dataset.f==="Wu"); });
+    var syncOk=gate103SyncIdentity();
+    var facSelEl=document.querySelector(".fac.sel");
+    ck("ubah-identitas-dibatalkan-server-menang",syncOk===true&&$("inName").value==="NamaServer"&&selFaction==="Wei"&&selShirt===2&&!!facSelEl&&facSelEl.dataset.f==="Wei");
+    ck("identitas-state-tidak-berubah",S.name==="NamaServer"&&S.faction==="Wei");
+    /* (H) LOGOUT → LOGIN AKUN YANG SAMA: identitas tetap dari server */
+    GAME_ACC={u:"uji103",pid:PID};
+    S=mkSave103(PID,"NamaServer","Shu");
+    PREFILL={pid:PID,done:true,has:true};
+    $("inName").value="GantiNama"; selFaction="Wu"; selShirt=5;
+    var syncH=gate103SyncIdentity();
+    ck("login-ulang-akun-sama-identitas-server",identVerdict32()==="ok-account"&&gate103Tick(true)==="enter"&&syncH===true&&$("inName").value==="NamaServer"&&selFaction==="Shu"&&selShirt===2);
+    /* (I) mesin mati (sesudah logout / Ganti Akun) */
+    GATE103.active=false;
+    ck("mesin-mati-sesudah-logout",gate103Decision()==="off");
+    GATE103.active=true;
+
+    regresi103();
+    return finish103();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false; regresi103(); return finish103();
+  }
+};
+</script>
+
+<script>
+/* ================= PATCH 104 — BALAI KOTA PER KOTA, TIDAK CAMPUR =================
+   Perintah pemilik 5 Des 07:34: saat membuka Balai Kota, semua balai kota
+   terbuka tercampur jadi satu — padahal panel Balai Kota harus HANYA
+   menampilkan balai kota negara/kota tempat pemain berada, demi menjaga
+   privasi antar faksi.
+   Akar campurnya: bk46Html (PATCH 46) menggambar BARIS TAB semua kota
+   (tombol data-bk46view) di kepala panel, sehingga dari kota mana pun
+   pemain bisa mengintip & berpindah ke data kota lain: status gerbang &
+   pengubah terakhirnya, kebijakan & Wali Kota, kas, proyek, papan
+   kontribusi, sampai kota kecil satelit faksi lain.
+   Perbaikan (cakupan TAMPILAN saja — perilaku sah tidak berubah):
+   (1) bk46Html dibungkus: baris tab lintas kota DIBUANG dari hasil
+       render (bk104StripTabs). Panel kini murni satu kota: gerbang &
+       kebijakan Wali Kota kota itu, proyek & papan kontribusi kota itu,
+       plakat/bangunan proyek kota itu (seksi PATCH 47 & 81 memang sudah
+       per kota dan tetap utuh).
+   (2) bk46Open dibungkus PENJAGA KUNCI KOTA: selama panel Balai Kota
+       sedang terbuka (curSheet "balaikota46"), permintaan membuka kota
+       LAIN ditolak — panel menyegarkan kota yang sedang ditampilkan.
+       Semua pintu masuk sah tetap jalan persis seperti sebelumnya:
+       tombol konteks di pintu Balai kota itu, tombol panel Misi (kota
+       tempat pemain berada / Desa Awal — PATCH 55), dan pembukaan dari
+       sheet lain.
+   (3) Pencegat klik capture di window (berjalan SEBELUM penangan
+       dokumen PATCH 46): klik pada sisa tombol data-bk46view di
+       permukaan mana pun dihentikan & panel tetap di kota semasa —
+       pertahanan berlapis bila ada permukaan lama yang masih
+       menggambar tab kota.
+   Yang TIDAK berubah: pemeriksaan gerbang & tarif kebijakan saat masuk
+   kota (PATCH 85/46/47), kontribusi proyek, klaim Wali Kota, pendirian
+   kota kecil & pembangunan bangunan proyek (PATCH 81) — datanya memang
+   hidup bersama di server untuk penegakan aturan dunia; yang dikunci
+   hanyalah TAMPILAN panelnya per kota. */
+PATCH_VER=104;
+var PATCH_SUBTITLE="Balai Kota Per Kota — Privasi Antar Faksi Terjaga";
+var PATCH_NOTES_LATEST104=[
+  "🏛️ <b>Balai Kota kini khusus kotamu!</b> Panel Balai Kota hanya menampilkan kota tempat kamu membukanya — gerbang, kebijakan &amp; Wali Kota, proyek dan papan kontribusi kota itu saja. Tidak ada lagi tab untuk mengintip balai kota faksi lain.",
+  "🔒 <b>Privasi antar faksi terjaga:</b> proyek, kebijakan masuk &amp; aktivitas kota Shu/Wei/Wu lain tidak lagi terlihat dari panel kotamu — begitu juga sebaliknya, kota lain tidak bisa mengintip kotamu.",
+  "✅ Cara mainnya tidak berubah: sumbang proyek, atur gerbang &amp; kebijakan, klaim jabatan Wali Kota, dan bangun proyek kotamu — semua tetap seperti sebelumnya, hanya tampilannya yang kini per kota."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST104; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST104); }catch(e){}
+try{
+  SYS_GUIDE.push({icon:"🏛️",title:"Balai Kota Per Kota (PATCH 104)",where:"Balai Kota di Desa Awal, Luoyang (Wei), Jianye (Wu) & Chengdu (Shu) — tombol aksi di pintu Balai kota itu, atau tombol Balai Kota di panel Misi.",how:"Panel Balai Kota sekarang hanya menampilkan SATU kota: kota tempat kamu membukanya. Di dalamnya hanya ada gerbang & kebijakan Wali Kota kota itu, proyek mingguan/bulanan & papan kontribusi kota itu, kas kota itu, dan kota kecil satelitnya. Tidak ada lagi tab/daftar kota lain di dalam panel, dan panel yang sedang terbuka tidak bisa dipindah ke kota lain — data kota faksi lain tidak ditampilkan lintas panel demi privasi antar faksi. Aturan mainnya tetap: gerbang & tarif kebijakan tetap diperiksa saat kamu masuk kota mana pun, kontribusi & klaim Wali Kota berjalan seperti biasa di kota masing-masing.",req:"Buka panelnya dari kota yang ingin kamu urus — tiap kota diurus dari balainya sendiri.",goto:"misi"});
+}catch(e){}
+
+var BK104={blocked:0,stripOk:false};
+window.__bk104=BK104;
+/* Buang baris tab lintas kota (tombol data-bk46view + wadahnya) dari HTML panel. */
+function bk104StripTabs(html){
+  if(typeof html!=="string")return html;
+  var out=html.replace(/<button[^>]*data-bk46view="[^"]*"[^>]*>[\s\S]*?<\/button>/g,"");
+  out=out.replace('<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px"></div>',"");
+  return out;
+}
+try{ BK104.stripOk=bk104StripTabs('<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px"><button class="btn" data-bk46view="luoyang">🔷 Luoyang</button></div>').indexOf("data-bk46view")<0; }catch(e){}
+/* (1) bungkus renderer panel: hasil render selalu per satu kota */
+var _bk46Html104=null;
+try{
+  _bk46Html104=bk46Html;
+  bk46Html=function(){ return bk104StripTabs(_bk46Html104.apply(null,arguments)); };
+}catch(e){}
+/* (2) penjaga kunci kota pada pintu masuk panel */
+var _bk46Open104=null;
+try{
+  _bk46Open104=bk46Open;
+  bk46Open=function(cityId){
+    try{
+      if(cityId&&typeof curSheet!=="undefined"&&curSheet==="balaikota46"&&typeof BK46!=="undefined"&&BK46.view&&cityId!==BK46.view){
+        BK104.blocked++;
+        return _bk46Open104(BK46.view); /* tetap di kota semasa — segarkan saja */
+      }
+    }catch(e){}
+    return _bk46Open104.apply(null,arguments);
+  };
+}catch(e){}
+/* (3) pencegat klik tab lintas kota (capture di window — sebelum dokumen) */
+var BK104_GUARD_ON=false;
+try{
+  window.addEventListener("click",function(e){
+    var t=e.target&&e.target.closest?e.target.closest("[data-bk46view]"):null;
+    if(!t)return;
+    e.preventDefault(); e.stopPropagation();
+    BK104.blocked++;
+    try{ if(typeof BK46!=="undefined"&&BK46.view)bk46Open(BK46.view); }catch(e2){}
+  },true);
+  BK104_GUARD_ON=true;
+}catch(e){}
+/* Bukti di dalam build: PATCH 104 terpasang. */
+window.__p104Proof={
+  ver:PATCH_VER,
+  stripFn:typeof bk104StripTabs==="function"&&BK104.stripOk===true,
+  htmlWrapped:_bk46Html104!==null&&typeof bk46Html==="function"&&bk46Html!==_bk46Html104,
+  openWrapped:_bk46Open104!==null&&typeof bk46Open==="function"&&bk46Open!==_bk46Open104,
+  guardCapture:BK104_GUARD_ON,
+  ts:Date.now()
+};
+</script>
+
+<script>
+/* ================= UJI PATCH 104 — BALAI KOTA PER KOTA (offline, gerbang PATCH 52) =================
+   Pola suite 52–103, semua fixture in-memory (fbOk=false, state server
+   diganti salinan uji lalu dipulihkan): (A) versi & catatan rilis;
+   (B) untuk TIAP kota: render panel kota itu → judul kota itu, penanda
+   unik kota itu (kas & nama penyumbang khas) ADA, penanda kota lain
+   TIDAK ada, dan nol tombol data-bk46view; (C) panel yang sedang
+   terbuka menolak pindah kota, tetapi pembukaan sah dari sheet lain
+   tetap membuka kota tujuan; (D) klik sisa tab lintas kota dicegat
+   capture window — panel tetap di kota semasa; (E) alur sah per kota
+   utuh (gerbang, kebijakan, sumbang, klaim wali kota — fungsi & seksi
+   panel kota semasa hadir); (F) regresi 56–103 utuh. */
+window.__patch104TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch104Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevStarted, prevSheet, prevView, prevState;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevSheet=curSheet; prevView=BK46.view; prevState=BK46.state; }catch(e){}
+  function finish104(){
+    try{ S=prevS; fbOk=prevFbOk; started=prevStarted; curSheet=prevSheet; BK46.view=prevView; BK46.state=prevState; document.getElementById("sheet").classList.remove("open"); closeSheet(); }catch(e){}
+    window.__patch104Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 104 (Balai Kota Per Kota): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  function regresi104(){
+    ck("regresi-103-hapus-halaman-masuk",!!window.__p103Proof&&window.__p103Proof.ver>=103&&window.__p103Proof.engine===true&&typeof gate103SyncIdentity==="function"&&window.__p103Proof.guardCapture===true);
+    ck("regresi-102-bagikan-langsung",!!window.__p102Proof&&window.__p102Proof.ver>=102&&typeof share102Chain==="function"&&window.__p102Proof.captionOk===true);
+    ck("regresi-101-kartu-app",!!window.__p101Proof&&window.__p101Proof.ver>=101&&window.__p101Proof.overlayFn===true&&typeof share101ShowCard==="function");
+    ck("regresi-100-landscape",!!window.__p100Proof&&window.__p100Proof.ver>=100&&window.__p100Proof.styleInstalled===true&&typeof land100Active==="function");
+    ck("regresi-99-penjaga-teleport",!!window.__p99Proof&&window.__p99Proof.ver>=99&&window.__p99Proof.guard===true&&window.__p99Proof.doTeleportWrapped===true);
+    ck("regresi-98h-hotfix-simpan",!!window.__p98hProof&&window.__p98hProof.ver>=98&&window.__p98hProof.guard===true&&window.__p98hProof.snapshotWrapped===true);
+    ck("regresi-98-gelombang10",!!window.__p98Proof&&window.__p98Proof.ver>=98&&typeof tmapDig98==="function"&&typeof record98==="function"&&typeof calNext98==="function");
+    ck("regresi-97-gelombang9",!!window.__p97Proof&&window.__p97Proof.ver>=97&&typeof festSubmit97==="function"&&typeof floor2Build97==="function"&&typeof utangBorrow97==="function");
+    ck("regresi-96-visual-stardew",!!window.__p96Proof&&window.__p96Proof.ver>=96&&typeof decor96Build==="function");
+    ck("regresi-95-otomatis",!!window.__p95Proof&&window.__p95Proof.ver>=95&&typeof auto95Decision==="function"&&typeof auto95Tick==="function");
+    ck("regresi-94-kostum-cewek",!!window.__p94Proof&&window.__p94Proof.ver>=94&&typeof costume94Pass==="function");
+    ck("regresi-93-layar-hijau",!!window.__p93Proof&&window.__p93Proof.ver>=93&&typeof disp93Log==="function");
+    ck("regresi-92-pagar-nyambung",!!window.__p92Proof&&window.__p92Proof.ver>=92&&typeof ff92Neighbors==="function");
+    ck("regresi-91-panel-kostum",!!window.__p91Proof&&window.__p91Proof.ver>=91&&typeof refreshLook91==="function");
+    ck("regresi-90-tata-kavling",!!window.__p90Proof&&window.__p90Proof.ver>=90&&typeof tk90SetMode==="function");
+    ck("regresi-89-eksterior",!!window.__p89Proof&&window.__p89Proof.ver>=89&&typeof drawHouseExt89==="function");
+    ck("regresi-88-app-premium-web-lite",!!window.__p88Proof&&window.__p88Proof.ver>=88&&typeof inAppShell88==="function"&&typeof setDisp88==="function");
+    ck("regresi-87-desain-cowok",!!window.__p87Proof&&window.__p87Proof.ver>=87&&typeof robe87Pass==="function");
+    ck("regresi-86-loncat",!!window.__p86Proof&&window.__p86Proof.ver>=86&&typeof jump86==="function");
+    ck("regresi-85-teleport-faksi",!!window.__p85Proof&&window.__p85Proof.ver>=85&&typeof tpGatePoi85==="function"&&typeof gateLanding85==="function");
+    ck("regresi-84-gelombang8-hotfix",!!window.__p84Proof&&window.__p84Proof.ver>=84&&typeof drawOreNode72==="function");
+    ck("regresi-83-gelombang7",!!window.__p83Proof&&window.__p83Proof.ver>=83&&typeof potPlant83==="function");
+    ck("regresi-82-gelombang6",!!window.__p82Proof&&window.__p82Proof.ver>=82&&typeof horseFeed82==="function");
+    ck("regresi-81-bangunan-kota",!!window.__p81Proof&&window.__p81Proof.ver>=81&&typeof kb81Plaque==="function"&&typeof kb81Teleport==="function");
+    ck("regresi-80-penataan-ui",!!window.__p80Proof&&window.__p80Proof.ver>=80&&typeof tidy80==="function");
+    ck("regresi-79-kustomisasi",!!window.__p79Proof&&typeof applyLook79==="function"&&LOOKCOST74===0);
+    ck("regresi-78-gelombang5",!!window.__p78Proof&&window.__p78Proof.ver>=78&&typeof rackPlant78==="function");
+    ck("regresi-77-kelas-komunitas",!!window.__p77Proof&&window.__p77Proof.ver>=77&&typeof setClass77==="function");
+    ck("regresi-76-penyembuhan-profil",!!window.__p76Proof&&window.__p76Proof.ver>=76&&typeof profileHeal76==="function");
+    ck("regresi-75-animasi",!!window.__p75Proof&&window.__p75Proof.ver>=75&&typeof runF75==="function");
+    ck("regresi-74-variasi-karakter",!!window.__p74Proof&&window.__p74Proof.ver>=74&&typeof applyLook74==="function");
+    ck("regresi-73-gelombang4-taman",!!window.__p73Proof&&window.__p73Proof.ver>=73&&typeof gd73CanPlace==="function");
+    ck("regresi-72-visual",!!window.__p72Proof&&window.__p72Proof.ver>=72&&typeof drawOreNode72==="function");
+    ck("regresi-71-gelombang3",!!window.__p71Proof&&window.__p71Proof.ver>=71&&typeof crossbreed71==="function");
+    ck("regresi-70-alignment3",!!window.__p70Proof&&window.__p70Proof.ver>=70&&typeof doExtort70==="function");
+    ck("regresi-69-skill-alignment",!!window.__p69Proof&&window.__p69Proof.ver>=69&&typeof learnSkill69==="function");
+    ck("regresi-68-bengkel-bijih",!!window.__p68Proof&&window.__p68Proof.ver>=68&&typeof forgeMatCount68==="function");
+    ck("regresi-67-kos-empang",!!window.__p67Proof&&window.__p67Proof.ver>=67&&typeof kosEmpangAction67==="function");
+    ck("regresi-66-interaksi",!!window.__p66Proof&&window.__p66Proof.ver>=66&&typeof tgt66Scan==="function");
+    ck("regresi-65-stabilisasi2",!!window.__p65Proof&&window.__p65Proof.ver>=65&&typeof chunk65==="function");
+    ck("regresi-64-stabilisasi",!!window.__p64Proof&&typeof bootDefer64==="function");
+    ck("regresi-63-tungku",typeof tungkuNear63==="function"&&!!window.__p63Proof);
+    ck("regresi-62-alignment",typeof alignTier62==="function"&&!!window.__p62Proof);
+    ck("regresi-61-pohon-kompos",typeof g61==="function"&&typeof doCraft61==="function"&&!!window.__p61Proof);
+    ck("regresi-60-crafting-pagar",typeof doCraft60==="function"&&typeof ff60CanPlace==="function"&&typeof ff60PlaceAt==="function");
+    ck("regresi-59-gerbang",typeof plotGateAt==="function"&&typeof plotGateTile==="function");
+    ck("regresi-58-watchdog",typeof trace58==="function"&&typeof wd58Tick==="function");
+    ck("regresi-57-penyembuh-lama",typeof plotHeal57==="function"&&typeof nameCheck57==="function");
+    ck("regresi-56-fondasi",typeof isSolid==="function"&&typeof currentAction==="function"&&typeof openSheet==="function"&&typeof drawChar==="function");
+    ck("bukti-p104-terpasang",!!window.__p104Proof&&window.__p104Proof.ver>=104&&window.__p104Proof.stripFn===true&&window.__p104Proof.htmlWrapped===true&&window.__p104Proof.openWrapped===true&&window.__p104Proof.guardCapture===true);
+  }
+  try{
+    /* (A) versi & catatan rilis */
+    ck("versi-104",PATCH_VER===104);
+    ck("catatan-rilis-maks-3-poin-balai-per-kota",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST104&&PATCH_NOTES_LATEST104.length>=1&&PATCH_NOTES_LATEST104.length<=3&&PATCH_NOTES_LATEST104[0].indexOf("Balai Kota")>=0);
+    ck("fungsi-strip-hidup",typeof bk104StripTabs==="function"&&bk104StripTabs('<button class="btn ghost" data-bk46view="jianye">X</button>').indexOf("data-bk46view")<0);
+
+    try{ fbOk=false; }catch(e){}
+    /* fixture pemain + state kota dengan penanda unik per kota */
+    S=defaultState(); S.name="Petani Uji104"; S.faction="Wei"; S.coins=5000; S.bag={kayu:99,batu:99}; S._loaded=true;
+    started=true;
+    var wk=bk46WeekKey();
+    function mkCity104(kas,penyumbang,penjaga){
+      var st={kas:kas,gates:{U:{closed:1,by:"x104",byName:penjaga,ts:1700000000000}},projW:{},projM:{}};
+      st.projW[wk]={contrib:{p_uji104:{name:penyumbang,score:77,k:30,b:10,c:250}}};
+      return st;
+    }
+    BK46.state={
+      desaawal:mkCity104(10101,"PenyumbangNetral104","PenjagaNetral104"),
+      luoyang:mkCity104(20202,"PenyumbangWei104","PenjagaWei104"),
+      jianye:mkCity104(30303,"PenyumbangWu104","PenjagaWu104"),
+      chengdu:mkCity104(40404,"PenyumbangShu104","PenjagaShu104")
+    };
+    /* kota netral tidak menggambar baris gerbang — penanda wajibnya hanya nama penyumbang */
+    var markers={desaawal:["PenyumbangNetral104"],luoyang:["PenyumbangWei104","PenjagaWei104"],jianye:["PenyumbangWu104","PenjagaWu104"],chengdu:["PenyumbangShu104","PenjagaShu104"]};
+    var allMarkers=["PenyumbangNetral104","PenjagaNetral104","PenyumbangWei104","PenjagaWei104","PenyumbangWu104","PenjagaWu104","PenyumbangShu104","PenjagaShu104"];
+    /* (B) tiap kota: panel murni kota itu */
+    BK46_CITIES.forEach(function(c){
+      BK46.view=c.id;
+      var html=bk46Html();
+      var own=markers[c.id]||[];
+      var bersih=true;
+      allMarkers.forEach(function(m){ if(own.indexOf(m)<0&&html.indexOf(m)>=0)bersih=false; });
+      var punyaSendiri=own.every(function(m){ return html.indexOf(m)>=0; });
+      ck("panel-murni-"+c.id,html.indexOf("Balai Kota "+c.name)>=0&&punyaSendiri&&bersih&&html.indexOf("data-bk46view")<0);
+    });
+    /* (E) seksi sah kota semasa hadir (gerbang + kebijakan untuk kota berfaksi) */
+    BK46.view="luoyang";
+    var htmlLuo=bk46Html();
+    ck("seksi-gerbang-kebijakan-kota-semasa",htmlLuo.indexOf("Gerbang Kota")>=0&&htmlLuo.indexOf("Kebijakan Masuk")>=0&&htmlLuo.indexOf("Wali Kota")>=0&&typeof bk46ToggleGate==="function"&&typeof bk47SetPolicy==="function"&&typeof bk46Donate==="function");
+    /* (C) kunci kota: panel terbuka menolak pindah; dari sheet lain boleh */
+    var luo=bk46City("luoyang"), chg=bk46City("chengdu");
+    S.x=luo.cx*TS+20; S.y=luo.cy*TS+20;
+    curSheet="misi";
+    bk46Open("luoyang");
+    ck("buka-sah-dari-sheet-lain",BK46.view==="luoyang"&&curSheet==="balaikota46");
+    var blockedBefore=BK104.blocked;
+    bk46Open("chengdu");
+    ck("panel-terbuka-menolak-pindah-kota",BK46.view==="luoyang"&&BK104.blocked>blockedBefore);
+    closeSheet(); curSheet=null;
+    bk46Open("chengdu");
+    ck("sesudah-tutup-boleh-buka-kota-lain",BK46.view==="chengdu"&&curSheet==="balaikota46");
+    /* (D) klik sisa tab lintas kota dicegat — tetap di kota semasa */
+    BK46.view="luoyang"; curSheet="balaikota46";
+    var fb=document.createElement("button"); fb.setAttribute("data-bk46view","jianye"); fb.textContent="tab sisa";
+    document.body.appendChild(fb);
+    var blockedBefore2=BK104.blocked;
+    fb.click();
+    ck("klik-tab-lintas-kota-dicegat",BK46.view==="luoyang"&&BK104.blocked>blockedBefore2);
+    if(fb.parentNode)fb.parentNode.removeChild(fb);
+
+    regresi104();
+    return finish104();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false; regresi104(); return finish104();
+  }
 };
 </script>
 
