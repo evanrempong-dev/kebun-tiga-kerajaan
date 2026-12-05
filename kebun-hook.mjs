@@ -77,10 +77,19 @@ _main dari WA, progres sama dengan versi web_
 • *sambung <kode>* — hubungkan akun (kode dari dalam game)
 • *kebun profil* — info akunmu
 • *kebun saldo* — koin & Qi
-• *kebun tas* — isi tas
+• *kebun tas* — isi tas & benih
+• *kebun misi* — misi cerita yang lagi jalan
 • *kebun transfer* — cek status transfer Dynasty -> Kebun
 
+🏡 *Punya Kamu*
+• *kebun ternak* — daftar hewanmu
+• *kebun bisnis* — gedung bisnis & hasilnya
+• *kebun bank* — saldo tabungan di bank
+• *kebun warung* — keadaan warungmu
+• *kebun serikat* — info serikatmu
+
 🌱 *Kebun & Dunia*
+• *kebun* — status ladang
 • *kebun tanam <nama>* • *kebun siram* • *kebun panen*
 • *kebun tambang* • *kebun pakan* • *kebun empang* • *kebun ambil*
 • *kebun upeti*
@@ -390,6 +399,62 @@ async function prosesKebun(kirim, nomor, teksMentah) {
       const empang = svE.g100 && typeof svE.g100 === 'object' ? svE.g100.empang : null;
       if (!empang) { await kirim('🐟 Kamu belum memiliki empang. Bangun empang dulu di kavlingmu lewat game ya — sesudah ada ikannya, panennya bisa dari sini.'); return true; }
       await antreAksi(kirim, playerId, 'panen_empang', {}, 'Panen empang');
+      return true;
+    }
+    case 'ternak': {
+      const { save: svTn } = await bacaProfil(playerId);
+      const ternak = Array.isArray(svTn.pets) ? svTn.pets.filter(Boolean) : [];
+      if (!ternak.length) { await kirim('🐷 Kamu belum memiliki ternak. Beli hewan pertama di game ya.'); return true; }
+      const sekarangT = Date.now();
+      const barisT = ternak.slice(0, 15).map((h, i) => {
+        const lapar = !h.fedUntil || Number(h.fedUntil) < sekarangT;
+        const hasil = Number(h.pending) > 0 ? ` • hasil siap: ${h.pending}` : '';
+        return `${i + 1}. ${h.t || 'hewan'}${h.hurt ? ' 🤕' : ''} — ${lapar ? 'lapar 🍽️' : 'kenyang ✅'}${hasil}`;
+      });
+      await kirim(`🐮 *TERNAKMU* (${ternak.length} ekor)\n` + barisT.join('\n') + '\n\nKasih makan: *kebun pakan*');
+      return true;
+    }
+    case 'bisnis': {
+      const { save: svBs } = await bacaProfil(playerId);
+      const biz = (svBs.biz126 && typeof svBs.biz126 === 'object') ? Object.entries(svBs.biz126) : [];
+      const gedung = biz.filter(([, b]) => b && Number(b.level) > 0);
+      if (!gedung.length) { await kirim('🏢 Kamu belum memiliki gedung bisnis. Bangun gedung pertama di kavlingmu lewat game ya.'); return true; }
+      const barisB = gedung.map(([nama, b]) => `• ${nama} Lv.${b.level} — hasil tersimpan: ${fmt(b.stored || 0)} koin`);
+      const totalB = gedung.reduce((a, [, b]) => a + (Number(b.stored) || 0), 0);
+      await kirim(`🏢 *GEDUNG BISNISMU*\n` + barisB.join('\n') + `\n💰 Total siap diambil: *${fmt(totalB)} koin*\nAmbil: *kebun ambil*`);
+      return true;
+    }
+    case 'bank': {
+      const { save: svBk } = await bacaProfil(playerId);
+      const bank = (svBk.g100 && typeof svBk.g100 === 'object' && svBk.g100.bank) || null;
+      const saldoBank = bank && bank.bal !== undefined ? Number(bank.bal) || 0 : 0;
+      const koinBk = ambil(svBk, ['coins'], 0);
+      await kirim(`🏦 *BANK*\nTabungan: *${fmt(saldoBank)} koin*\nKoin di tangan: ${fmt(koinBk)} koin\n\nNabung & investasi tetap lewat Bank di dalam game ya.`);
+      return true;
+    }
+    case 'warung': {
+      const { save: svW } = await bacaProfil(playerId);
+      const w = (svW.warung115 && typeof svW.warung115 === 'object') ? svW.warung115 : null;
+      if (!w || !w.built) { await kirim('🍜 Kamu belum memiliki warung. Bangun warung pertamamu di game ya.'); return true; }
+      const kel = w.kel134 || {};
+      const pras = w.pras144 || {};
+      await kirim(`🍜 *WARUNGMU* Lv.${w.lv || 1}\nStatus: ${w.open ? 'BUKA 🟢' : 'tutup 🔴'}\nRating: ⭐ ${w.rating || '-'} • Reputasi: ${kel.rep || '-'}/5\nPesanan selesai: ${kel.ordersDone || 0} • Total pendapatan: ${fmt(w.earned || 0)} koin\nMode prasmanan: ${pras.mode || 'biasa'} • pelanggan terlayani: ${pras.served || 0}`);
+      return true;
+    }
+    case 'serikat': {
+      const { save: svG } = await bacaProfil(playerId);
+      const guild = (svG.g100 && typeof svG.g100 === 'object') ? svG.g100.guild : null;
+      if (!guild) { await kirim('🏯 Kamu belum bergabung dengan serikat mana pun. Gabung atau buat serikat lewat panel Serikat di game ya.'); return true; }
+      const namaG = ambil(guild, ['name', 'nama', 'guildName'], '-');
+      const peranG = ambil(guild, ['role', 'peran', 'rank'], '-');
+      await kirim(`🏯 *SERIKATMU*\nNama: *${namaG}*\nPeranmu: ${peranG}\n\nUrusan serikat lengkap (perang, kas, anggota) tetap lewat panel Serikat di game ya.`);
+      return true;
+    }
+    case 'misi': {
+      const { save: svM } = await bacaProfil(playerId);
+      const m = (svM.mission && typeof svM.mission === 'object') ? svM.mission : null;
+      if (!m || !m.label) { await kirim('📜 Nggak ada misi cerita yang lagi aktif. Cek panel Misi di game buat misi lainnya ya.'); return true; }
+      await kirim(`📜 *MISI CERITA*\n*${m.title || 'Misi'}*\n${m.label}\nProgres: *${m.prog || 0}/${m.need || '?'}*${m.done ? ' ✅ SELESAI' : ''}\nHadiah: ${fmt(m.reward || 0)} koin`);
       return true;
     }
     case 'upeti': await antreAksi(kirim, playerId, 'upeti', {}, 'Klaim upeti'); return true;
