@@ -70741,5 +70741,824 @@ window.__patch139TestRun=function(){
   }
 };
 </script>
+<script>
+"use strict";
+/* ================= PATCH 140 — KOTA SATELIT TUMBUH =================
+   Terinspirasi Kaizen City (daftar inspirasi resmi pemilik 5 Des):
+   kota kecil satelit Wali Kota (PATCH 47) kini BERTUMBUH bertingkat.
+   (1) TINGKAT KOTA: Dusun → Desa → Kota Kecil → Kota Dagang, dihitung
+       MURNI dari data yang sudah ada di node kota cityHall46:
+       • warga/pengunjung unik (kontributor proyek semua periode +
+         pendiri + wali kota + pengunjung satelit yang tercatat),
+       • proyek kota yang SELESAI (projW/projM semua periode, PATCH
+         46/81), dan
+       • kas kota yang terkumpul dari tol kebijakan Wali Kota
+         (kas; cadangan: total kredit _kas ke proyek — diambil yang
+         terbesar, TIDAK dijumlah agar tol yang sama tak terhitung
+         dua kali).
+       Skor gabungan berplafon per kaki (warga maks 200, proyek maks
+       180, kas maks 160) sehingga tingkat atas TIDAK bisa dicapai
+       dari satu kaki saja: Desa ≥80, Kota Kecil ≥220, Kota Dagang
+       ≥420 (wajib campuran ketiganya). Satelit lama bermigrasi
+       otomatis ke tingkat yang sesuai aktivitas kotanya selama ini —
+       tidak ada data lama yang diubah/dihapus.
+   (2) BANGUNAN PER TINGKAT di petak cadangan yang ditentukan di
+       sekeliling pusat satelit (tapak 4×3 + pintu selatan, pola
+       bangunan proyek PATCH 81): Desa membuka 🧺 Pasar Kecil,
+       Kota Kecil membuka 🏨 Penginapan Satelit & 🐴 Terminal
+       Karavan, Kota Dagang membuka 🔨 Balai Lelang. Petak dipilih
+       deterministik dari slot utama lalu slot cadangan terdekat yang
+       BEBAS (bukan air/bangunan/dinding/kota/kavling/landmark yang
+       sudah ada) — bangunan tidak pernah menimpa yang sudah ada;
+       bila semua slot terhalang, bangunan menunggu lahan bebas.
+       Semua berinterior SCENE & berfungsi nyata (pasar, istirahat,
+       karavan antar-kota, panel lelang pemain yang sudah ada).
+   (3) PENGUNJUNG tercatat jujur mulai patch ini: pemain yang datang
+       ke kawasan satelit dicatat sekali per hari ke subnode baru
+       cityHall46/{kota}/sat140/visitors/{pid} (rules cityHall46 yang
+       ada sudah mencakupnya); tingkat tertinggi yang pernah dicapai
+       dicatat ke sat140/tier. Kenaikan tingkat diumumkan.
+       Lapak satelit & Pasar Kecil diakui gerbang lokasi pasar
+       (PATCH 105/127) sebagai area pasar yang sah. */
+PATCH_VER=140;
+PATCH_SUBTITLE="Kota Satelit Tumbuh — Dusun, Desa, Kota Kecil, Kota Dagang";
+var PATCH_NOTES_LATEST140=[
+ "🏙️ <b>Kota satelit Wali Kota kini bertumbuh!</b> Dari <b>🛖 Dusun → 🏡 Desa → 🏘️ Kota Kecil → 🏙️ Kota Dagang</b>, naiknya dari gabungan aktivitas nyata kota induk: <b>warga & pengunjung</b>, <b>proyek kota yang selesai</b>, dan <b>kas kota</b> dari tol kebijakan Wali Kota. Kemajuannya bisa dilihat di panel Balai Kota — kota satelit yang sudah berdiri langsung menempati tingkat sesuai aktivitasnya selama ini.",
+ "🏗️ <b>Tiap tingkat membuka bangunan baru</b> di kota satelit: <b>Pasar Kecil</b> (Desa), <b>Penginapan Satelit & Terminal Karavan</b> (Kota Kecil — karavan mengantar ke kota induk & Desa Awal), dan <b>Balai Lelang</b> (Kota Dagang). Semuanya bisa dimasuki & dipakai beneran — ramaikan kota satelitmu biar cepat naik tingkat!"
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST140; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST140); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🏙️",title:"Kota Satelit Tumbuh (PATCH 140)",where:"Kota kecil satelit Wali Kota (dekat Luoyang/Jianye/Chengdu) · rincian tingkat & kemajuan di panel 🏛️ Balai Kota kota induk.",how:"TINGKAT: 🛖 Dusun → 🏡 Desa (skor 80) → 🏘️ Kota Kecil (220) → 🏙️ Kota Dagang (420). Skor gabungan dari aktivitas kota induk: warga/pengunjung unik kota satelit (10 poin/orang, maks 200) + proyek kota yang selesai (60/proyek, maks 180) + kas kota dari tol kebijakan Wali Kota (1 poin per 25 🪙, maks 160) — tingkat atas wajib campuran ketiganya, tidak bisa dari satu jalur saja. Pengunjung yang datang ke kawasan satelit tercatat sekali per hari. BANGUNAN: Desa membuka 🧺 Pasar Kecil (kios umpan/telur, lapak jual hasil +5%, panel pasar); Kota Kecil membuka 🏨 Penginapan Satelit (istirahat 35 🪙 +50 energi, 1×/hari) & 🐴 Terminal Karavan (antar ke gerbang kota induk 20 🪙 / Desa Awal 60 🪙); Kota Dagang membuka 🔨 Balai Lelang (panel Lelang Pemain). Bangunan berdiri di petak cadangan sekeliling pusat satelit dan bisa dimasuki seperti bangunan kota lain. Kota satelit lama langsung menempati tingkat sesuai aktivitas kotanya; bila jabatan pendiri berakhir, satelit runtuh seperti aturan PATCH 47.",req:"Kota satelit didirikan Wali Kota yang menjabat (PATCH 47). Makin ramai warga, makin banyak proyek tuntas & kas terkumpul, makin cepat naik tingkat.",goto:"misi"}); }catch(e){}
+try{ var bv140=document.getElementById("bootVer122"); if(bv140&&typeof labelVersi122==="function")bv140.textContent=labelVersi122(); }catch(e){}
+
+/* ---------- tingkat & definisi bangunan ---------- */
+var SAT140_TIERS=[
+ {tier:1,name:"Dusun",icon:"🛖",need:0},
+ {tier:2,name:"Desa",icon:"🏡",need:80},
+ {tier:3,name:"Kota Kecil",icon:"🏘️",need:220},
+ {tier:4,name:"Kota Dagang",icon:"🏙️",need:420}
+];
+var SAT140_DEFS={
+ pasar:{tier:2,icon:"🧺",name:"Pasar Kecil",scene:"sat140pasar",draw:"kios"},
+ penginapan:{tier:3,icon:"🏨",name:"Penginapan Satelit",scene:"sat140penginapan",draw:"house"},
+ terminal:{tier:3,icon:"🐴",name:"Terminal Karavan",scene:"sat140terminal",draw:"house"},
+ lelang:{tier:4,icon:"🔨",name:"Balai Lelang",scene:"sat140lelang",draw:"house"}
+};
+var SAT140_ORDER=["pasar","penginapan","terminal","lelang"];
+var SAT140_SLOTS={pasar:[-8,-2],penginapan:[5,-6],terminal:[5,3],lelang:[-8,-8]};
+var SAT140={cache:{},rects:[],cur:null,lastRefresh:0,seenBldg:{},visitTried:{},tierTried:{},spotCache:{}};
+window.__sat140=SAT140;
+function sat140TierDef(t){ for(var i=0;i<SAT140_TIERS.length;i++)if(SAT140_TIERS[i].tier===t)return SAT140_TIERS[i]; return SAT140_TIERS[0]; }
+function sat140DayKey(){ var d=new Date(); return d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate(); }
+function sat140St(){
+  if(typeof S==="undefined"||!S)return {seen:{},restDay:""};
+  if(!S.g100)S.g100={};
+  if(!S.g100.sat140)S.g100.sat140={seen:{},restDay:""};
+  var g=S.g100.sat140; if(!g.seen)g.seen={}; if(typeof g.restDay!=="string")g.restDay="";
+  return g;
+}
+
+/* ---------- aktivitas & tingkat dari node kota yang sudah ada ---------- */
+function sat140ActivityFromState(st){
+  st=st||{};
+  var people={}, done=0, kasProyek=0;
+  ["projW","projM"].forEach(function(grpName){
+    var grp=st[grpName]; if(!grp)return;
+    for(var key in grp){ var node=grp[key]; if(!node)continue;
+      if(node.done)done++;
+      if(node.contrib)for(var pid in node.contrib){
+        if(pid==="_kas")kasProyek+=(node.contrib[pid]&&node.contrib[pid].c)||0;
+        else people[pid]=1;
+      }
+    }
+  });
+  var visitors=(st.sat140&&st.sat140.visitors)||{}, nVisit=0;
+  for(var v in visitors){ nVisit++; people[v]=1; }
+  if(st.satellite&&st.satellite.by)people[st.satellite.by]=1;
+  if(st.mayor&&st.mayor.pid)people[st.mayor.pid]=1;
+  var warga=Object.keys(people).length;
+  var kas=Math.max(st.kas||0,kasProyek);
+  var poinWarga=Math.min(warga,20)*10;
+  var poinProyek=Math.min(done,3)*60;
+  var poinKas=Math.min(Math.floor(kas/25),160);
+  var skor=poinWarga+poinProyek+poinKas;
+  var tier=1;
+  SAT140_TIERS.forEach(function(t){ if(skor>=t.need)tier=t.tier; });
+  return {warga:warga,pengunjung:nVisit,proyekSelesai:done,kas:kas,kasProyek:kasProyek,
+    poinWarga:poinWarga,poinProyek:poinProyek,poinKas:poinKas,skor:skor,
+    tier:tier,tierDef:sat140TierDef(tier),next:(tier<4?SAT140_TIERS[tier]:null)};
+}
+function sat140Activity(cityId){
+  return sat140ActivityFromState((typeof BK46!=="undefined"&&BK46.state)?BK46.state[cityId]:null);
+}
+
+/* ---------- petak cadangan: deterministik & tidak menimpa yang ada ---------- */
+var SAT140_BAD={water:1,sea:1,building:1,wall:1,block:1,peak:1,snowpeak:1,redcliff:1,mountain:1,farm:1,plaza:1};
+function sat140TileBad(x,y){
+  if(typeof BUILD_SET!=="undefined"&&BUILD_SET[x+","+y])return true;
+  var k=(typeof tileKind==="function")?tileKind(x,y):"grass";
+  if(SAT140_BAD[k])return true;
+  if(typeof cityWallAt==="function"&&cityWallAt(x,y)===1)return true;
+  if(typeof bk46CityAt==="function"&&bk46CityAt(x,y))return true;
+  if(typeof kb81RectAt==="function"&&kb81RectAt(x,y))return true;
+  return false;
+}
+function sat140PointTaken(x,y){
+  try{
+    var arrs=[(typeof LANDMARKS!=="undefined"?LANDMARKS:[]),(typeof TPSTONES!=="undefined"?TPSTONES:[]),
+      (typeof SCARECROWS!=="undefined"?SCARECROWS:[]),(typeof SIGNS!=="undefined"?SIGNS:[])];
+    for(var a=0;a<arrs.length;a++)for(var i=0;i<arrs[a].length;i++)
+      if(arrs[a][i].x===x&&arrs[a][i].y===y)return true;
+  }catch(e){}
+  if(typeof GATE!=="undefined"&&GATE.x===x&&GATE.y===y)return true;
+  if(typeof FOUNTAIN!=="undefined"&&x>=FOUNTAIN.x&&x<FOUNTAIN.x+2&&y>=FOUNTAIN.y&&y<FOUNTAIN.y+2)return true;
+  return false;
+}
+function sat140Overlap(a,b,pad){ pad=pad||0; return a.x-pad<b.x+b.w&&a.x+a.w+pad>b.x&&a.y-pad<b.y+b.h&&a.y+a.h+pad>b.y; }
+function sat140SpotFree(x,y,sat,taken){
+  var rect={x:x,y:y,w:4,h:3}, door={x:x+1,y:y+3};
+  if(sat&&sat140Overlap(rect,{x:sat.x,y:sat.y,w:1,h:1},1))return false;
+  if(sat&&door.x===sat.x&&door.y===sat.y)return false;
+  for(var i=0;i<taken.length;i++){
+    if(sat140Overlap(rect,taken[i],1))return false;
+    if(door.x>=taken[i].x&&door.x<taken[i].x+taken[i].w&&door.y>=taken[i].y&&door.y<taken[i].y+taken[i].h)return false;
+  }
+  try{
+    var ps=(typeof allPlots==="function")?allPlots():[];
+    for(var p=0;p<ps.length;p++){
+      if(sat140Overlap(rect,ps[p],0))return false;
+      if(door.x>=ps[p].x&&door.x<ps[p].x+ps[p].w&&door.y>=ps[p].y&&door.y<ps[p].y+ps[p].h)return false;
+    }
+  }catch(e){}
+  for(var ty=y;ty<y+3;ty++)for(var tx=x;tx<x+4;tx++)
+    if(sat140TileBad(tx,ty)||sat140PointTaken(tx,ty))return false;
+  if(sat140TileBad(door.x,door.y)||sat140PointTaken(door.x,door.y))return false;
+  return true;
+}
+function sat140Candidates(defId){
+  var pref=SAT140_SLOTS[defId], out=[[pref[0],pref[1]]], seen={};
+  seen[pref[0]+","+pref[1]]=1;
+  var offs=[-20,-16,-12,-8,-4,4,8,12,16,20], cand=[];
+  offs.forEach(function(dx){ offs.forEach(function(dy){ cand.push([dx,dy]); }); });
+  cand.sort(function(a,b){
+    return Math.hypot(a[0]-pref[0],a[1]-pref[1])-Math.hypot(b[0]-pref[0],b[1]-pref[1]);
+  });
+  cand.forEach(function(c){ var k=c[0]+","+c[1]; if(!seen[k]){ seen[k]=1; out.push(c); } });
+  return out;
+}
+function sat140Spots(sat){
+  var taken=[], out={};
+  SAT140_ORDER.forEach(function(defId){
+    out[defId]=null;
+    var cands=sat140Candidates(defId);
+    for(var i=0;i<cands.length;i++){
+      var x=sat.x+cands[i][0], y=sat.y+cands[i][1];
+      if(sat140SpotFree(x,y,sat,taken)){
+        out[defId]={x:x,y:y,w:4,h:3,door:{x:x+1,y:y+3}};
+        taken.push(out[defId]);
+        break;
+      }
+    }
+  });
+  return out;
+}
+function sat140SpotsCached(cityId,sat){
+  var nPlots=0;
+  try{ nPlots=(typeof allPlots==="function")?allPlots().length:0; }catch(e){}
+  var sig=sat.x+","+sat.y+","+sat.ts+","+nPlots;
+  var c=SAT140.spotCache[cityId];
+  if(c&&c.sig===sig)return c.spots;
+  var spots=sat140Spots(sat);
+  SAT140.spotCache[cityId]={sig:sig,spots:spots};
+  return spots;
+}
+function sat140Buildings(cityId){
+  var sat=(typeof bk47SatActive==="function")?bk47SatActive(cityId):null;
+  if(!sat)return [];
+  var act=sat140Activity(cityId), spots=sat140SpotsCached(cityId,sat);
+  return SAT140_ORDER.map(function(defId){
+    var def=SAT140_DEFS[defId];
+    return {defId:defId,def:def,spot:spots[defId],unlocked:act.tier>=def.tier,tier:act.tier,sat:sat};
+  });
+}
+
+/* ---------- cache dunia: rect padat, pengumuman naik tingkat ---------- */
+function sat140Refresh(force){
+  var now=Date.now();
+  if(!force&&now-SAT140.lastRefresh<800)return SAT140.cache;
+  SAT140.lastRefresh=now;
+  var rects=[], cache={};
+  try{
+    BK46_CITIES.forEach(function(c){
+      if(!c.owner)return;
+      var sat=bk47SatActive(c.id); if(!sat)return;
+      var act=sat140Activity(c.id), blds=sat140Buildings(c.id);
+      cache[c.id]={city:c,sat:sat,act:act,blds:blds};
+      blds.forEach(function(b){
+        if(b.unlocked&&b.spot){
+          rects.push({cityId:c.id,defId:b.defId,x:b.spot.x,y:b.spot.y,w:b.spot.w,h:b.spot.h,door:b.spot.door});
+          var kk=c.id+":"+b.defId+":"+sat.ts;
+          if(!SAT140.seenBldg[kk]&&typeof S!=="undefined"&&S&&S.name){
+            SAT140.seenBldg[kk]=1;
+            try{ if(typeof kb81CleanDiffs==="function"&&kb81CleanDiffs(b.spot)>0&&typeof queueSave==="function")queueSave(); }catch(e){}
+          }
+        }
+      });
+      try{
+        if(typeof started!=="undefined"&&started&&typeof S!=="undefined"&&S&&S.name){
+          var g=sat140St(), prev=g.seen[c.id];
+          if(prev===undefined){ g.seen[c.id]=act.tier; }
+          else if(act.tier>prev){
+            g.seen[c.id]=act.tier;
+            var td=sat140TierDef(act.tier);
+            toast(td.icon+"🎉 Kota satelit “"+sat.name+"” ("+c.name+") NAIK TINGKAT menjadi "+td.name+"! Bangunan baru terbuka di sana — mampirlah!",6000);
+            try{ announceWorld(td.icon+" Kota satelit “"+sat.name+"”, satelit "+c.name+", naik tingkat menjadi "+td.name+"!"); }catch(e){}
+            try{ queueSave(); }catch(e){}
+          } else if(act.tier<prev){ g.seen[c.id]=act.tier; }
+        }
+      }catch(e){}
+    });
+  }catch(e){}
+  SAT140.cache=cache; SAT140.rects=rects;
+  return cache;
+}
+function sat140RectAt(x,y){
+  for(var i=0;i<SAT140.rects.length;i++){ var r=SAT140.rects[i];
+    if(x>=r.x&&x<r.x+r.w&&y>=r.y&&y<r.y+r.h)return r; }
+  return null;
+}
+function sat140Forbidden(x,y){
+  for(var i=0;i<SAT140.rects.length;i++){ var r=SAT140.rects[i];
+    if(x>=r.x-1&&x<=r.x+r.w&&y>=r.y-1&&y<=r.y+r.h)return true; }
+  return false;
+}
+function sat140ClaimBlocked(ax,ay){
+  sat140Refresh(false);
+  var claim={x:ax,y:ay,w:14,h:14};
+  for(var cid in SAT140.cache){
+    var e=SAT140.cache[cid];
+    if(sat140Overlap(claim,{x:e.sat.x,y:e.sat.y,w:1,h:1},0))return true;
+    for(var i=0;i<e.blds.length;i++)
+      if(e.blds[i].spot&&sat140Overlap(claim,e.blds[i].spot,0))return true;
+  }
+  return false;
+}
+try{ var _solid140=isSolid; isSolid=function(x,y){ if(sat140RectAt(x,y))return true; return _solid140(x,y); }; }catch(e){}
+try{ var _tree140=treePresent; treePresent=function(x,y){ if(sat140Forbidden(x,y))return false; return _tree140(x,y); }; }catch(e){}
+try{ var _ore140=orePresent; orePresent=function(x,y){ if(sat140Forbidden(x,y))return false; return _ore140(x,y); }; }catch(e){}
+try{ var _faced140=facedTile; facedTile=function(){ var r=_faced140.apply(null,arguments);
+  try{ if(r&&r.forage&&sat140Forbidden(r.x,r.y))r.forage=false; }catch(e){} return r; }; }catch(e){}
+try{ var _claim140=claimableAt; claimableAt=function(ax,ay,notify){
+  if(sat140ClaimBlocked(ax,ay)){ if(notify)toast("🏙️ Kawasan kota satelit dilindungi — klaim kavling agak jauh dari sana."); return false; }
+  return _claim140.apply(null,arguments); }; }catch(e){}
+try{ var _checkDone140=bk46CheckDone; bk46CheckDone=function(){ _checkDone140.apply(null,arguments); sat140Refresh(true); }; }catch(e){}
+
+/* ---------- pengunjung & catatan tingkat (subnode sat140) ---------- */
+function sat140RecordVisit(cityId){
+  if(typeof fbOk==="undefined"||!fbOk||typeof db==="undefined"||!db)return Promise.resolve(false);
+  if(typeof S==="undefined"||!S||!S.name||typeof PID==="undefined"||!PID)return Promise.resolve(false);
+  if(!bk47SatActive(cityId))return Promise.resolve(false);
+  var day=sat140DayKey();
+  var st=(BK46.state&&BK46.state[cityId])||{};
+  var cur=st.sat140&&st.sat140.visitors&&st.sat140.visitors[PID];
+  if(cur&&cur.lastDay===day)return Promise.resolve(false);
+  return db.ref("cityHall46/"+cityId+"/sat140/visitors/"+PID).transaction(function(c){
+    if(c&&c.lastDay===day)return undefined;
+    return {name:S.name,fac:S.faction,lastDay:day,visits:((c&&c.visits)||0)+1,ts:Date.now()};
+  }).then(function(res){ return !!(res&&res.committed); }).catch(function(){ return false; });
+}
+function sat140EnsureTierRecord(cityId){
+  if(typeof fbOk==="undefined"||!fbOk||typeof db==="undefined"||!db)return Promise.resolve(false);
+  var sat=bk47SatActive(cityId); if(!sat)return Promise.resolve(false);
+  var act=sat140Activity(cityId);
+  return db.ref("cityHall46/"+cityId+"/sat140/tier").transaction(function(cur){
+    if(cur&&cur.satTs===sat.ts&&cur.tier>=act.tier)return undefined;
+    return {tier:act.tier,name:act.tierDef.name,skor:act.skor,satTs:sat.ts,ts:Date.now()};
+  }).then(function(res){ return !!(res&&res.committed); }).catch(function(){ return false; });
+}
+setInterval(function(){
+  try{
+    sat140Refresh(false);
+    if(typeof started==="undefined"||!started||typeof S==="undefined"||!S||!S.name)return;
+    if(typeof fbOk==="undefined"||!fbOk||typeof db==="undefined"||!db)return;
+    var ptx=Math.floor(S.x/TS), pty=Math.floor((S.y+6)/TS), day=sat140DayKey();
+    for(var cid in SAT140.cache){
+      var e=SAT140.cache[cid];
+      var tk=cid+":"+e.act.tier+":"+e.sat.ts;
+      if(!SAT140.tierTried[tk]){ SAT140.tierTried[tk]=1; sat140EnsureTierRecord(cid); }
+      if(!S.inScene&&!S.inDun&&!S.inHome&&!S.inAula&&
+         Math.abs(ptx-e.sat.x)<=14&&Math.abs(pty-e.sat.y)<=14){
+        var vk=cid+":"+day;
+        if(!SAT140.visitTried[vk]){ SAT140.visitTried[vk]=1; sat140RecordVisit(cid); }
+      }
+    }
+  }catch(e){}
+},2500);
+
+/* ---------- fungsi nyata tiap bangunan ---------- */
+function sat140Buy(id,price){
+  if(typeof S==="undefined"||!S)return false;
+  if((S.coins||0)<price){ toast("🪙 Koinmu kurang — butuh "+price+" 🪙."); if(typeof sfx==="function")sfx("error"); return false; }
+  S.coins-=price; addBag(id,1); if(typeof sfx==="function")sfx("coin");
+  toast("🧺 Beli "+itemName(id)+" seharga "+price+" 🪙 di Pasar Kecil kota satelit."); queueSave(); return true;
+}
+function sat140SellFair(){
+  if(typeof S==="undefined"||!S)return false;
+  var ids=["beri","jamur","herba","bunga"], total=0, n=0;
+  ids.forEach(function(id){ var q=S.bag[id]||0;
+    if(q>0){ total+=Math.round(priceOf(id)*1.05)*q; n+=q; S.bag[id]=0; } });
+  if(!n){ toast("🧺 Tasmu belum membawa beri/jamur/herba/bunga untuk dijual di Pasar Kecil."); return false; }
+  S.coins+=total; if(typeof sfx==="function")sfx("coin");
+  toast("🧺 Pasar Kecil membeli "+n+" hasil kebunmu seharga "+total+" 🪙 (harga khusus +5%)!"); queueSave(); return true;
+}
+function sat140Rest(){
+  if(typeof S==="undefined"||!S)return false;
+  var g=sat140St();
+  if(g.restDay===sat140DayKey()){ toast("🏨 Kamu sudah beristirahat di Penginapan Satelit hari ini — kasurnya disiapkan untuk tamu lain."); return false; }
+  if((S.energy||0)>=maxEnergy()){ toast("🏨 Energitmu masih penuh — istirahatlah nanti saja, koinmu utuh."); return false; }
+  if((S.coins||0)<35){ toast("🪙 Istirahat di Penginapan Satelit 35 🪙 — koinmu kurang."); if(typeof sfx==="function")sfx("error"); return false; }
+  S.coins-=35; g.restDay=sat140DayKey();
+  S.energy=Math.min(maxEnergy(),(S.energy||0)+50);
+  if(typeof sfx==="function")sfx("pop");
+  toast("🛏️ Istirahat di Penginapan Satelit: −35 🪙, +50 energi. Badan segar lagi!"); queueSave(); return true;
+}
+function sat140Tea(){
+  if(typeof S==="undefined"||!S)return false;
+  if((S.coins||0)<5){ toast("🍵 Teh hangat penginapan 5 🪙 — koinmu kurang."); return false; }
+  S.coins-=5; S.energy=Math.min(maxEnergy(),(S.energy||0)+4);
+  if(typeof sfx==="function")sfx("pop");
+  toast("🍵 Teh hangat Penginapan Satelit: −5 🪙, +4 energi."); queueSave(); return true;
+}
+function sat140Karavan(dest){
+  if(typeof S==="undefined"||!S||!SAT140.cur)return false;
+  var city=bk46City(SAT140.cur.city); if(!city)return false;
+  var fare=(dest==="desa")?60:20;
+  if((S.coins||0)<fare){ toast("🐴 Ongkos karavan "+fare+" 🪙 — koinmu kurang."); if(typeof sfx==="function")sfx("error"); return false; }
+  var tx,ty,label;
+  if(dest==="desa"){ tx=SX+2; ty=SY+6; label="Desa Awal"; }
+  else { tx=city.cx; ty=city.cy+city.R+2; label="gerbang selatan "+city.name; }
+  S.coins-=fare;
+  if(S.inScene&&typeof exitScene==="function")exitScene(true);
+  S.x=tx*TS+20; S.y=ty*TS+10; S.dir="up"; S._vx=0; S._vy=0;
+  try{ CAM.x=S.x; CAM.y=S.y; }catch(e){}
+  if(typeof markExplored==="function")markExplored();
+  if(typeof presenceWrite==="function")presenceWrite(true);
+  toast("🐴 Karavan berangkat… kamu tiba di "+label+" (−"+fare+" 🪙). Selamat jalan!"); queueSave(); return true;
+}
+function sat140SummaryToast(){
+  if(!SAT140.cur)return;
+  var city=bk46City(SAT140.cur.city), sat=bk47SatActive(SAT140.cur.city), act=sat140Activity(SAT140.cur.city);
+  if(!city||!sat){ toast("🏙️ Kota satelit ini sudah tidak aktif."); return; }
+  toast(act.tierDef.icon+" "+sat.name+" — "+act.tierDef.name+" (satelit "+city.name+") · skor "+act.skor+
+    " · warga/pengunjung "+act.warga+" · proyek selesai "+act.proyekSelesai+" · kas "+act.kas.toLocaleString("id-ID")+" 🪙"+
+    (act.next?(" · menuju "+act.next.name+" pada skor "+act.next.need):" · tingkat tertinggi"),7000);
+}
+
+/* ---------- interior (SCENE) keempat bangunan ---------- */
+function sat140PlakatStation(){
+  return {x0:2,y0:1,x1:3,y1:1,icon:"📜",name:"Papan Tingkat Kota",label:"📜 Tingkat Kota",
+    hint:"Papan tingkat kota satelit — skor, warga, proyek selesai & kas kota",
+    fn:function(){ sat140SummaryToast(); }};
+}
+function sat140RegScene(defId,npc,stations,title){
+  try{
+    SCENE_DEFS[SAT140_DEFS[defId].scene]={w:14,h:10,doorX:7,title:title,floor:"wood",
+      solids:[[5,3],[6,3],[7,3],[8,3]],npcs:[npc],
+      stations:[sat140PlakatStation()].concat(stations)};
+  }catch(e){}
+}
+sat140RegScene("pasar",
+  {x:11,y:3,name:"Bu Ratna",title:"Penjaga Pasar Kecil",shirt:1,dir:"down",
+   lines:["Pasar kecil ini tumbuh bersama kotanya — dulu cuma lapak, sekarang begini!","Lapak kami membeli hasil kebunmu 5% lebih mahal."]},
+  [ {x0:5,y0:1,x1:6,y1:1,icon:"🪱",name:"Kios Umpan",label:"🪱 Umpan 10 🪙",hint:"Kios Pasar Kecil — umpan siap pakai 10 🪙",fn:function(){ sat140Buy("umpan",10); }},
+    {x0:7,y0:1,x1:8,y1:1,icon:"🥚",name:"Kios Telur",label:"🥚 Telur 8 🪙",hint:"Kios Pasar Kecil — telur ayam segar 8 🪙",fn:function(){ sat140Buy("telur",8); }},
+    {x0:9,y0:1,x1:11,y1:1,icon:"🧺",name:"Lapak Jual Hasil",label:"🧺 Jual +5%",hint:"Lapak Pasar Kecil — jual semua beri/jamur/herba/bunga di tas dengan harga +5%",fn:function(){ sat140SellFair(); }},
+    {x0:5,y0:5,x1:7,y1:5,icon:"🏪",name:"Papan Pasar",label:"🏪 Panel Pasar",hint:"Papan Pasar Kecil — buka panel Pasar (termasuk Pasar Pemain) dari sini",fn:function(){ openSheet("pasar"); }} ],
+  "🧺 Pasar Kecil — Pasar Kota Satelit");
+sat140RegScene("penginapan",
+  {x:11,y:3,name:"Mbak Sari",title:"Penjaga Penginapan Satelit",shirt:6,dir:"down",
+   lines:["Penginapan ini dibuka sejak kota kami naik jadi Kota Kecil!","Kasur bersih, teh hangat — istirahatlah sebelum lanjut jalan."]},
+  [ {x0:5,y0:1,x1:8,y1:1,icon:"🛏️",name:"Kasur Tamu",label:"🛏️ Istirahat 35 🪙",hint:"Kasur Penginapan Satelit — istirahat +50 energi seharga 35 🪙 (1×/hari)",fn:function(){ sat140Rest(); }},
+    {x0:9,y0:1,x1:11,y1:1,icon:"🍵",name:"Meja Teh",label:"🍵 Teh 5 🪙",hint:"Meja teh penginapan — teh hangat 5 🪙, +4 energi",fn:function(){ sat140Tea(); }} ],
+  "🏨 Penginapan Satelit — Kasur & Teh Hangat");
+sat140RegScene("terminal",
+  {x:11,y:3,name:"Pak Kusir Darto",title:"Kepala Terminal Karavan",shirt:4,dir:"down",
+   lines:["Karavan kami berangkat kapan pun ada penumpang!","Ke gerbang kota induk dekat saja — ke Desa Awal pun bisa."]},
+  [ {x0:5,y0:1,x1:8,y1:1,icon:"🐴",name:"Karavan Kota Induk",label:"🐴 Ke Kota Induk 20 🪙",hint:"Karavan ke gerbang selatan kota induk — ongkos 20 🪙",fn:function(){ sat140Karavan("induk"); }},
+    {x0:9,y0:1,x1:11,y1:1,icon:"🐴",name:"Karavan Desa Awal",label:"🐴 Ke Desa Awal 60 🪙",hint:"Karavan jauh ke plaza Desa Awal — ongkos 60 🪙",fn:function(){ sat140Karavan("desa"); }},
+    {x0:5,y0:5,x1:7,y1:5,icon:"🗺️",name:"Peta Rute",label:"🗺️ Peta",hint:"Peta rute karavan — buka Peta Dunia",fn:function(){ openSheet("peta"); }} ],
+  "🐴 Terminal Karavan — Antar Kota Satelit");
+sat140RegScene("lelang",
+  {x:11,y:3,name:"Juru Lelang Bram",title:"Juru Lelang Balai Lelang",shirt:2,dir:"down",
+   lines:["Balai Lelang hanya berdiri di Kota Dagang — kotamu sudah besar!","Pasang barangmu, biar penawar tertinggi yang menang."]},
+  [ {x0:5,y0:1,x1:8,y1:1,icon:"🔨",name:"Meja Lelang",label:"🔨 Panel Lelang",hint:"Meja lelang — buka Lelang Pemain: pasang barang & menawar",fn:function(){ openSheet("lelang"); }},
+    {x0:9,y0:1,x1:11,y1:1,icon:"🏛️",name:"Papan Balai Kota",label:"🏛️ Balai Kota",hint:"Papan kota induk — proyek, gerbang, kebijakan & tingkat satelit",fn:function(){ if(SAT140.cur)bk46Open(SAT140.cur.city); }} ],
+  "🔨 Balai Lelang — Lelang Pemain Kota Dagang");
+
+/* ---------- masuk bangunan dari dunia ---------- */
+function sat140Enter(cityId,defId){
+  var def=SAT140_DEFS[defId]; if(!def)return false;
+  var blds=sat140Buildings(cityId), found=null;
+  blds.forEach(function(b){ if(b.defId===defId)found=b; });
+  if(!found||!found.unlocked){
+    toast("🔒 "+def.icon+" "+def.name+" belum terbuka — kota satelit harus mencapai tingkat "+sat140TierDef(def.tier).name+" dulu.");
+    return false;
+  }
+  if(!found.spot){ toast("🏗️ "+def.name+" menunggu lahan bebas di sekitar kota satelit."); return false; }
+  SAT140.cur={city:cityId,def:defId};
+  var sat=found.sat;
+  var hello=def.icon+" Kamu masuk ke "+def.name+" "+sat.name+". Bangunan ini berdiri karena kota satelitmu bertumbuh.";
+  var _t=toast; toast=function(m,ms){ _t(m==null?hello:m,ms); };
+  try{ enterScene(def.scene); }finally{ toast=_t; }
+  try{ if(typeof SCENE!=="undefined"&&SCENE)SCENE.title=def.icon+" "+def.name+" — "+sat.name; }catch(e){}
+  return !!(typeof S!=="undefined"&&S&&S.inScene===def.scene);
+}
+try{
+  var _prox140=proxCandidates;
+  proxCandidates=function(){
+    var out=_prox140.apply(null,arguments);
+    try{
+      if(typeof S!=="undefined"&&S&&!S.inScene&&!S.inDun&&!S.inHome&&!S.inAula){
+        sat140Refresh(false);
+        for(var cid in SAT140.cache){
+          var e=SAT140.cache[cid];
+          e.blds.forEach(function(b){
+            if(!b.unlocked||!b.spot)return;
+            var d=Math.hypot((b.spot.door.x+0.5)*TS-S.x,(b.spot.door.y+0.5)*TS-S.y);
+            if(d<=3.1*TS)out.push({act:{id:"sat140in",label:"🚪 Masuk "+b.def.name,
+              hint:b.def.icon+" "+b.def.name+" · "+e.sat.name+" ("+e.act.tierDef.name+", satelit "+e.city.name+")",
+              fn:(function(cc,dd){ return function(){ sat140Enter(cc,dd); }; })(cid,b.defId)},
+              tx:b.spot.door.x,ty:b.spot.door.y,d:d});
+          });
+        }
+        out.sort(function(a,b){ return a.d-b.d; });
+      }
+    }catch(e){}
+    return out;
+  };
+}catch(e){}
+
+/* ---------- gambar bangunan & papan tingkat di dunia ---------- */
+try{
+  var _lm140=drawLandmarks;
+  drawLandmarks=function(camX,camY,t){
+    _lm140.apply(null,arguments);
+    try{
+      sat140Refresh(false);
+      for(var cid in SAT140.cache){
+        var e=SAT140.cache[cid];
+        e.blds.forEach(function(b){
+          if(!b.spot)return;
+          var sx=b.spot.x*TS-camX, sy=b.spot.y*TS-camY;
+          if(sx<-180||sx>VWv+180||sy<-180||sy>VHv+180)return;
+          if(b.unlocked){
+            drawBuilding({x:b.spot.x,y:b.spot.y,w:b.spot.w,h:b.spot.h,kind:b.def.draw,label:b.def.name,door:b.spot.door},sx,sy);
+            ctx.font="900 10.5px Trebuchet MS"; ctx.textAlign="center";
+            var label=b.def.icon+" "+b.def.name, tw=ctx.measureText(label).width+12;
+            ctx.fillStyle="rgba(20,12,4,.72)"; ctx.fillRect(sx+b.spot.w*TS/2-tw/2,sy-24,tw,15);
+            ctx.fillStyle="#ffeec2"; ctx.fillText(label,sx+b.spot.w*TS/2,sy-12.5);
+          } else {
+            ctx.fillStyle="rgba(90,70,40,.16)"; ctx.fillRect(sx+2,sy+2,b.spot.w*TS-4,b.spot.h*TS-4);
+            ctx.strokeStyle="rgba(90,70,40,.55)"; ctx.lineWidth=1.5;
+            ctx.strokeRect(sx+2,sy+2,b.spot.w*TS-4,b.spot.h*TS-4);
+            ctx.font="800 10px Trebuchet MS"; ctx.textAlign="center";
+            ctx.fillStyle="rgba(60,42,18,.85)";
+            ctx.fillText("🔒 "+b.def.icon+" "+b.def.name,sx+b.spot.w*TS/2,sy+b.spot.h*TS/2-2);
+            ctx.fillText("tingkat "+sat140TierDef(b.def.tier).name,sx+b.spot.w*TS/2,sy+b.spot.h*TS/2+12);
+          }
+        });
+        var cxp=e.sat.x*TS-camX+20, cyp=e.sat.y*TS-camY;
+        if(cxp>=-180&&cxp<=VWv+180&&cyp>=-180&&cyp<=VHv+180){
+          var chip=e.act.tierDef.icon+" "+e.act.tierDef.name+" · skor "+e.act.skor;
+          ctx.font="800 10px Trebuchet MS"; ctx.textAlign="center";
+          var cw=ctx.measureText(chip).width+14;
+          ctx.fillStyle="rgba(38,26,8,.85)"; ctx.strokeStyle="#e9b949"; ctx.lineWidth=1.2;
+          ctx.beginPath(); ctx.roundRect(cxp-cw/2,cyp-76,cw,17,6); ctx.fill(); ctx.stroke();
+          ctx.fillStyle="#ffeec2"; ctx.fillText(chip,cxp,cyp-64);
+        }
+      }
+    }catch(e){}
+  };
+}catch(e){}
+
+/* ---------- gerbang pasar: lapak & Pasar Kecil satelit sah ---------- */
+function sat140AtPasar(){
+  try{
+    if(typeof S==="undefined"||!S)return false;
+    if(S.inScene==="sat140pasar")return true;
+    sat140Refresh(false);
+    var tx=Math.floor(S.x/TS), ty=Math.floor(S.y/TS);
+    for(var cid in SAT140.cache){
+      var e=SAT140.cache[cid];
+      if(Math.abs(tx-e.sat.x)<=7&&Math.abs(ty-e.sat.y)<=7)return true;
+      for(var i=0;i<e.blds.length;i++){
+        var b=e.blds[i];
+        if(b.defId==="pasar"&&b.unlocked&&b.spot&&
+           Math.abs(tx-b.spot.door.x)<=7&&Math.abs(ty-b.spot.door.y)<=7)return true;
+      }
+    }
+  }catch(e){}
+  return false;
+}
+try{ if(typeof SCENE_GATE127!=="undefined")SCENE_GATE127.sat140pasar=["pasar"]; }catch(e){}
+try{
+  if(typeof GATE105!=="undefined"&&GATE105.pasar){
+    var _gatePasar140=GATE105.pasar.fn;
+    GATE105.pasar={fn:function(){ return sat140AtPasar()||_gatePasar140(); },hint:GATE105.pasar.hint};
+  }
+}catch(e){}
+
+/* ---------- peta dunia: nama & ikon mengikuti tingkat ---------- */
+try{
+  var _mapPois140=mapPois;
+  mapPois=function(){
+    var l=_mapPois140.apply(null,arguments);
+    try{
+      sat140Refresh(false);
+      l.forEach(function(p){
+        if(p.id&&p.id.indexOf("sat47_")===0){
+          var e=SAT140.cache[p.id.slice(6)];
+          if(e){ p.icon=e.act.tierDef.icon; p.name=e.act.tierDef.name+" "+e.sat.name+" · "+e.city.name; }
+        }
+      });
+    }catch(e){}
+    return l;
+  };
+}catch(e){}
+
+/* ---------- seksi Balai Kota: tingkat, kemajuan & bangunan ---------- */
+function sat140HtmlSection(city){
+  if(!city||!city.owner)return "";
+  var act=sat140Activity(city.id), sat=bk47SatActive(city.id), td=act.tierDef;
+  var h="<h3>🏙️ Tingkat Kota Satelit</h3>";
+  if(sat){
+    h+='<p class="mut">“'+esc(sat.name)+'” kini <b>'+td.icon+" "+td.name+"</b> · skor pertumbuhan <b>"+act.skor+"</b>"+
+      (act.next?(" · menuju <b>"+act.next.icon+" "+act.next.name+"</b> pada skor "+act.next.need+" (kurang "+(act.next.need-act.skor)+" lagi)"):" · tingkat tertinggi!")+"</p>";
+  } else {
+    h+='<p class="mut">Belum ada kota satelit aktif. Bila Wali Kota mendirikannya, tingkatnya langsung mengikuti aktivitas '+esc(city.name)+
+      " saat ini: skor <b>"+act.skor+"</b> = <b>"+td.icon+" "+td.name+"</b>.</p>";
+  }
+  if(typeof bk46Bar==="function")h+=bk46Bar(act.next?(100*act.skor/act.next.need):100);
+  h+='<p class="mut">👥 Warga/pengunjung unik: <b>'+act.warga+"</b> ("+act.poinWarga+" poin, maks 200) · "+
+    "🧱 Proyek kota selesai: <b>"+act.proyekSelesai+"</b> ("+act.poinProyek+" poin, maks 180) · "+
+    "🏦 Kas kota: <b>"+act.kas.toLocaleString("id-ID")+" 🪙</b> ("+act.poinKas+" poin, maks 160). "+
+    "Naik tingkat butuh gabungan ketiganya — ramaikan satelit, tuntaskan proyek & kumpulkan kas dari tol kebijakan.</p>";
+  var blds=sat?sat140Buildings(city.id):SAT140_ORDER.map(function(defId){
+    return {defId:defId,def:SAT140_DEFS[defId],spot:null,unlocked:act.tier>=SAT140_DEFS[defId].tier};
+  });
+  blds.forEach(function(b){
+    var req=sat140TierDef(b.def.tier);
+    h+='<div class="row"><div class="grow"><div class="t">'+b.def.icon+" "+b.def.name+"</div><div class=\"d\">"+
+      (b.unlocked?(b.spot?"✅ Berdiri di kota satelit — masuk lewat pintunya.":"🏗️ Terbuka, menunggu lahan bebas di sekitar satelit.")
+                 :("🔒 Terbuka pada tingkat "+req.icon+" "+req.name+" (skor "+req.need+")."))+
+      "</div></div></div>";
+  });
+  return h;
+}
+try{
+  var _bk47Html140=bk47HtmlSection;
+  bk47HtmlSection=function(city){ return _bk47Html140(city)+sat140HtmlSection(city); };
+}catch(e){}
+
+window.__patch140={activity:sat140Activity,activityFromState:sat140ActivityFromState,
+  buildings:sat140Buildings,spots:sat140Spots,spotFree:sat140SpotFree,enter:sat140Enter,
+  recordVisit:sat140RecordVisit,ensureTierRecord:sat140EnsureTierRecord,refresh:sat140Refresh,
+  tiers:SAT140_TIERS,defs:SAT140_DEFS};
+window.__p140Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST140.length,
+  tiers:SAT140_TIERS.length===4&&SAT140_TIERS[3].name==="Kota Dagang",
+  defs:SAT140_ORDER.length===4&&SAT140_ORDER.every(function(d){ return !!SAT140_DEFS[d]; }),
+  scenes:SAT140_ORDER.every(function(d){ return !!(typeof SCENE_DEFS!=="undefined"&&SCENE_DEFS[SAT140_DEFS[d].scene]); }),
+  activity:typeof sat140ActivityFromState==="function"&&sat140ActivityFromState({}).tier===1,
+  gatePasar:typeof sat140AtPasar==="function"&&typeof GATE105!=="undefined"&&!!GATE105.pasar,
+  panel:typeof sat140HtmlSection==="function",
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 140 — uji offline (gerbang ganda PATCH 52, fbOk mati kecuali
+   mock lokal): tingkat dihitung benar dari aktivitas (gabungan
+   berplafon), migrasi satelit lama, bangunan hanya terbuka pada
+   tingkatnya & berfungsi (pasar/penginapan/terminal/lelang),
+   penempatan tidak menimpa yang ada, pengunjung & catatan tingkat
+   tercatat, regresi 56–139. */
+window.__patch140TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch140Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevDb, prevStarted, prevSheet, prevState, prevToast;
+  try{ prevS=S; prevFbOk=fbOk; prevDb=db; prevStarted=started; prevSheet=curSheet; prevState=BK46.state; prevToast=toast; }catch(e){}
+  function finish140(){
+    try{ S=prevS; fbOk=prevFbOk; db=prevDb; started=prevStarted; curSheet=prevSheet; toast=prevToast; BK46.state=prevState; closeSheet(); sat140Refresh(true); }catch(e){}
+    window.__patch140Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 140 (Kota Satelit Tumbuh): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  return (async function(){
+    try{
+      toast=function(){};
+      try{ fbOk=false; }catch(e){}
+      started=true;
+      ck("versi-140",PATCH_VER===140);
+      ck("catatan-maks-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST140&&PATCH_NOTES_LATEST140.length>=1&&PATCH_NOTES_LATEST140.length<=2);
+      ck("label-versi-2-patch-140",typeof labelVersi122==="function"&&labelVersi122()==="Versi 2 · Patch 140");
+
+      var luoyang=bk46City("luoyang");
+      var spotX=luoyang.cx+luoyang.R+20, spotY=luoyang.cy;
+      S=defaultState(); S.name="Uji140"; S.faction="Wei"; S.coins=1000; S.energy=40;
+      S.bag={beri:2}; S._loaded=true; S.x=spotX*TS+20; S.y=spotY*TS+10;
+      function mkState140(warga,done,kas,extra){
+        var contrib={};
+        contrib[PID]={k:0,b:0,c:0,score:999,name:"Uji140",fac:"Wei"};
+        for(var i=2;i<=warga;i++)contrib["w140_"+i]={k:0,b:0,c:0,score:10,name:"Warga"+i,fac:"Wei"};
+        var projW={};
+        projW[bk46WeekKey()]={def:"dinding",contrib:contrib,done:done>0?1:0,claimed:{}};
+        for(var d=2;d<=done;d++)projW["lama"+d]={def:"lentera",contrib:{},done:1,claimed:{}};
+        var st={kas:kas,projW:projW,projM:{},
+          satellite:{name:"Kampung Uji140",x:spotX,y:spotY,by:PID,byName:"Uji140",ts:140140}};
+        if(extra)for(var k in extra)st[k]=extra[k];
+        return st;
+      }
+      function unlockedIds(cityId){
+        return sat140Buildings(cityId).filter(function(b){ return b.unlocked; })
+          .map(function(b){ return b.defId; }).join(",");
+      }
+
+      /* (A) tingkat dari aktivitas: kosong, migrasi, ambang tiap tingkat */
+      var a0=sat140ActivityFromState({});
+      ck("kosong-dusun",a0.tier===1&&a0.skor===0&&a0.warga===0);
+      BK46.state={luoyang:mkState140(5,1,500)};
+      var aMig=sat140Activity("luoyang");
+      ck("migrasi-satelit-lama-ke-desa",aMig.tier===2&&aMig.skor===130&&aMig.warga===5&&aMig.proyekSelesai===1&&aMig.kas===500);
+      ck("desa-hanya-pasar-terbuka",unlockedIds("luoyang")==="pasar");
+      BK46.state={luoyang:mkState140(10,2,250)};
+      var a3=sat140Activity("luoyang");
+      ck("kota-kecil-ambang",a3.tier===3&&a3.skor===230);
+      ck("kota-kecil-penginapan-terminal",unlockedIds("luoyang")==="pasar,penginapan,terminal");
+      BK46.state={luoyang:mkState140(20,3,1000)};
+      var a4=sat140Activity("luoyang");
+      ck("kota-dagang-ambang",a4.tier===4&&a4.skor===420);
+      ck("kota-dagang-semua-terbuka",unlockedIds("luoyang")==="pasar,penginapan,terminal,lelang");
+      BK46.state={luoyang:mkState140(1,0,0)};
+      ck("dusun-belum-ada-bangunan",sat140Activity("luoyang").tier===1&&unlockedIds("luoyang")==="");
+
+      /* (B) plafon per kaki: satu jalur saja tidak mencapai tingkat atas */
+      var capW=sat140ActivityFromState(mkState140(30,0,0));
+      var capK=sat140ActivityFromState(mkState140(1,0,100000));
+      var capP=sat140ActivityFromState(mkState140(1,9,0));
+      ck("plafon-warga",capW.poinWarga===200&&capW.tier===2);
+      ck("plafon-kas",capK.poinKas===160&&capK.tier===2);
+      ck("plafon-proyek",capP.poinProyek===180&&capP.tier===2);
+
+      /* (C) warga unik & kas tidak terhitung dobel */
+      var stU=mkState140(5,1,500);
+      stU.sat140={visitors:{}};
+      stU.sat140.visitors[PID]={lastDay:"x",visits:1};
+      stU.sat140.visitors.w140_2={lastDay:"x",visits:1};
+      stU.sat140.visitors.tamuX140={lastDay:"x",visits:1};
+      stU.projW[bk46WeekKey()].contrib._kas={k:0,b:0,c:500,score:20,name:"🏛️ Kas Kota",fac:"Wei"};
+      var aU=sat140ActivityFromState(stU);
+      ck("warga-unik-tamu-baru-saja",aU.warga===6&&aU.pengunjung===3);
+      ck("kas-tidak-dobel",aU.kas===500&&aU.poinKas===20);
+
+      /* (D) penempatan: petak cadangan bebas & tidak saling menimpa */
+      BK46.state={luoyang:mkState140(20,3,1000)};
+      sat140Refresh(true);
+      var sat=bk47SatActive("luoyang");
+      ck("satelit-aktif-uji",!!sat&&bk47SatSpotOk(luoyang,spotX,spotY)===true);
+      var spots=sat140Spots(sat), spotsOk=true, rectList=[];
+      SAT140_ORDER.forEach(function(defId){
+        var sp=spots[defId];
+        if(!sp){ spotsOk=false; return; }
+        if(sp.x<=spotX&&spotX<sp.x+sp.w&&sp.y<=spotY&&spotY<sp.y+sp.h)spotsOk=false;
+        for(var ty=sp.y;ty<sp.y+sp.h;ty++)for(var tx=sp.x;tx<sp.x+sp.w;tx++)
+          if(BUILD_SET[tx+","+ty]||sat140TileBad(tx,ty))spotsOk=false;
+        if(sp.door.x>=sp.x&&sp.door.x<sp.x+sp.w&&sp.door.y>=sp.y&&sp.door.y<sp.y+sp.h)spotsOk=false;
+        rectList.forEach(function(r){ if(sat140Overlap(sp,r,0))spotsOk=false; });
+        rectList.push(sp);
+      });
+      ck("petak-cadangan-bebas-tidak-menimpa",spotsOk&&rectList.length===4);
+      /* slot utama pasar terhalang bangunan -> pindah ke slot cadangan */
+      var pref=SAT140_SLOTS.pasar, blockedKeys=[];
+      for(var by=spotY+pref[1];by<spotY+pref[1]+3;by++)for(var bx=spotX+pref[0];bx<spotX+pref[0]+4;bx++){
+        if(!BUILD_SET[bx+","+by]){ BUILD_SET[bx+","+by]=1; blockedKeys.push(bx+","+by); }
+      }
+      var spots2=sat140Spots(sat), pasarMoved=!!spots2.pasar&&
+        !(spots2.pasar.x===spotX+pref[0]&&spots2.pasar.y===spotY+pref[1]);
+      var pasarClean=true;
+      if(spots2.pasar)for(var ty2=spots2.pasar.y;ty2<spots2.pasar.y+3;ty2++)
+        for(var tx2=spots2.pasar.x;tx2<spots2.pasar.x+4;tx2++)
+          if(BUILD_SET[tx2+","+ty2])pasarClean=false;
+      blockedKeys.forEach(function(k){ delete BUILD_SET[k]; });
+      ck("slot-terhalang-pindah-cadangan",pasarMoved&&pasarClean);
+      sat140Refresh(true);
+      var bPasar=sat140Buildings("luoyang")[0];
+      ck("tapak-padat-pintu-bebas",!!bPasar.spot&&isSolid(bPasar.spot.x,bPasar.spot.y)===true&&
+        isSolid(bPasar.spot.door.x,bPasar.spot.door.y)===false);
+      ck("kavling-tidak-menimpa-satelit",sat140ClaimBlocked(bPasar.spot.x-7,bPasar.spot.y-7)===true&&
+        claimableAt(bPasar.spot.x-7,bPasar.spot.y-7,false)===false);
+
+      /* (E) bangunan berfungsi: pasar, penginapan, terminal, lelang */
+      ck("masuk-pasar-kecil",sat140Enter("luoyang","pasar")===true&&S.inScene==="sat140pasar");
+      var coins0=S.coins;
+      ck("pasar-beli-umpan",sat140Buy("umpan",10)===true&&S.coins===coins0-10&&(S.bag.umpan||0)===1);
+      ck("pasar-jual-plus5",sat140SellFair()===true&&S.coins===coins0-10+26&&!(S.bag.beri>0));
+      openSheet("pasar");
+      ck("panel-pasar-di-pasar-kecil",curSheet==="pasar");
+      closeSheet(); exitScene(true);
+      ck("masuk-penginapan",sat140Enter("luoyang","penginapan")===true&&S.inScene==="sat140penginapan");
+      var coins1=S.coins;
+      ck("penginapan-istirahat",sat140Rest()===true&&S.coins===coins1-35&&S.energy===90);
+      ck("penginapan-sekali-sehari",sat140Rest()===false&&S.coins===coins1-35);
+      exitScene(true);
+      ck("masuk-terminal",sat140Enter("luoyang","terminal")===true&&S.inScene==="sat140terminal");
+      var coins2=S.coins;
+      ck("karavan-ke-kota-induk",sat140Karavan("induk")===true&&S.coins===coins2-20&&!S.inScene&&
+        Math.floor(S.x/TS)===luoyang.cx&&Math.floor(S.y/TS)===luoyang.cy+luoyang.R+2);
+      ck("masuk-balai-lelang",sat140Enter("luoyang","lelang")===true&&S.inScene==="sat140lelang");
+      var lelangStation=SCENE.stations.filter(function(s2){ return s2.name==="Meja Lelang"; })[0];
+      if(lelangStation)lelangStation.fn();
+      var sheetB=document.getElementById("sheetBody");
+      ck("panel-lelang-dari-balai",curSheet==="lelang"&&!!sheetB&&sheetB.innerHTML.indexOf("Lelang Pemain")>=0);
+      closeSheet(); exitScene(true);
+      /* bangunan terkunci tidak bisa dimasuki di bawah tingkatnya */
+      BK46.state={luoyang:mkState140(5,1,500)};
+      sat140Refresh(true);
+      ck("lelang-terkunci-di-desa",sat140Enter("luoyang","lelang")===false&&!S.inScene);
+      ck("pasar-terbuka-di-desa",sat140Enter("luoyang","pasar")===true);
+      exitScene(true);
+
+      /* (F) panel Balai Kota & peta mengikuti tingkat */
+      BK46.state={luoyang:mkState140(20,3,1000)};
+      sat140Refresh(true);
+      var html140=sat140HtmlSection(luoyang);
+      ck("panel-tingkat-tampil",html140.indexOf("Kota Dagang")>=0&&html140.indexOf("Pasar Kecil")>=0&&
+        html140.indexOf("Balai Lelang")>=0&&html140.indexOf("420")>=0);
+      var poi140=mapPois().filter(function(p){ return p.id==="sat47_luoyang"; })[0];
+      ck("peta-nama-tingkat",!!poi140&&poi140.name.indexOf("Kota Dagang")===0);
+      S.x=spotX*TS+20; S.y=spotY*TS+10;
+      ck("gerbang-pasar-di-lapak-satelit",sat140AtPasar()===true&&GATE105.pasar.fn()===true);
+
+      /* (G) pengunjung & catatan tingkat tercatat (mock lokal) */
+      var tree140={};
+      function get140(path){ var cur=tree140, a=path.split("/");
+        for(var i=0;i<a.length;i++){ if(cur===null||typeof cur!=="object")return null; cur=cur[a[i]]; if(cur===undefined)return null; } return cur; }
+      function set140(path,v){ var a=path.split("/"), cur=tree140;
+        for(var i=0;i<a.length-1;i++){ if(typeof cur[a[i]]!=="object"||cur[a[i]]===null)cur[a[i]]={}; cur=cur[a[i]]; }
+        if(v===null||v===undefined)delete cur[a[a.length-1]]; else cur[a[a.length-1]]=JSON.parse(JSON.stringify(v)); }
+      function ref140(path){
+        return {
+          once:function(){ return Promise.resolve({val:function(){ var v=get140(path); return v===undefined?null:JSON.parse(JSON.stringify(v)); }}); },
+          set:function(v){ set140(path,v); return Promise.resolve(); },
+          update:function(o){ for(var k in o)set140(path+"/"+k,o[k]); return Promise.resolve(); },
+          remove:function(){ set140(path,null); return Promise.resolve(); },
+          transaction:function(fn){ var cur=get140(path);
+            var nv=fn(cur===undefined?null:JSON.parse(JSON.stringify(cur)));
+            if(nv===undefined)return Promise.resolve({committed:false});
+            set140(path,nv);
+            return Promise.resolve({committed:true,snapshot:{val:function(){ return JSON.parse(JSON.stringify(nv)); }}}); },
+          on:function(){ return ref140(path); }
+        };
+      }
+      db={ref:function(p){ return ref140(p||""); }};
+      fbOk=true;
+      var v1=await sat140RecordVisit("luoyang");
+      var vis=get140("cityHall46/luoyang/sat140/visitors/"+PID);
+      ck("pengunjung-tercatat",v1===true&&!!vis&&vis.visits===1&&vis.lastDay===sat140DayKey());
+      BK46.state.luoyang.sat140={visitors:{}};
+      BK46.state.luoyang.sat140.visitors[PID]=vis;
+      var v2=await sat140RecordVisit("luoyang");
+      ck("pengunjung-sekali-sehari",v2===false&&get140("cityHall46/luoyang/sat140/visitors/"+PID).visits===1);
+      var tRec=await sat140EnsureTierRecord("luoyang");
+      var tierNode=get140("cityHall46/luoyang/sat140/tier");
+      ck("catatan-tingkat-tertulis",!!tierNode&&tierNode.tier===4&&tierNode.skor>=420);
+      fbOk=false;
+
+      /* (H) regresi 56–139 */
+      if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+      ck("regresi-139-kasus-misteri",!!window.__p139Proof&&window.__p139Proof.ver===139&&window.__p139Proof.cases>=6);
+      ck("regresi-138-upeti-offline",!!window.__p138Proof&&window.__p138Proof.ver===138&&window.__p138Proof.capHours===8);
+      ck("regresi-137-empang-serius",!!window.__p137Proof&&window.__p137Proof.ver===137&&window.__p137Proof.species===4);
+      ck("regresi-136-perang-serikat",!!window.__p136Proof&&window.__p136Proof.ver===136&&window.__p136Proof.schedule===true);
+      ck("regresi-135-denah",!!window.__p135Proof&&window.__p135Proof.ver===135&&window.__p135Proof.walls===true);
+      ck("regresi-134-warung-kelontong",!!window.__p134Proof&&window.__p134Proof.ver===134&&window.__p134Proof.cats===true);
+      ck("bukti-140-rampung",!!window.__p140Proof&&window.__p140Proof.ver===140&&
+        window.__p140Proof.tiers===true&&window.__p140Proof.defs===true&&
+        window.__p140Proof.scenes===true&&window.__p140Proof.activity===true&&
+        window.__p140Proof.gatePasar===true&&window.__p140Proof.panel===true);
+      return finish140();
+    }catch(err){
+      parts.push("error:"+(err&&err.message)); ok=false;
+      try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
+      return finish140();
+    }
+  })();
+};
+</script>
 </body>
 </html>
