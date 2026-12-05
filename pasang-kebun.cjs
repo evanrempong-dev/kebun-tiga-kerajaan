@@ -43,20 +43,25 @@ function gagal(pesan) {
   if (!entry) gagal('file pintu masuk bot (bot-pc.mjs / index.js dengan handleGameMessage) tidak ketemu di folder ini');
 
   const asli = fs.readFileSync(entry, 'utf8');
+
+  // Cabut sisipan versi lama dulu (biar posisi sisipan bisa dipastikan ulang)
+  let dibersihkan = asli;
   if (asli.includes('handleKebunMessage')) {
-    console.log('ℹ️ Modul Kebun SUDAH terpasang di ' + entry + ' — tidak ada yang diubah.');
-    console.log('Selesai. Restart bot agar modul aktif (bila belum direstart sesudah pemasangan).');
-    return;
+    dibersihkan = asli
+      .split('\n')
+      .filter((l) => !l.includes('handleKebunMessage'))
+      .join('\n');
+    console.log('ℹ️ Sisipan lama dicabut — akan dipasang ulang di posisi yang benar.');
   }
 
-  const cocok = asli.match(/await handleGameMessage\(\s*(\w+)\s*,\s*msg\s*\)/);
+  const cocok = dibersihkan.match(/await handleGameMessage\(\s*(\w+)\s*,\s*msg\s*\)/);
   if (!cocok) gagal('jangkar handleGameMessage tidak ketemu di ' + entry + ' — file tidak diubah');
   const sockVar = cocok[1];
 
-  // 3. Cadangkan + tambal
+  // Cadangkan + tambal
   const bak = entry + '.bak-kebun';
   if (!fs.existsSync(bak)) fs.copyFileSync(entry, bak);
-  let baru = asli;
+  let baru = dibersihkan;
   baru = "import { handleKebunMessage } from './kebun-hook.mjs';\n" + baru;
   baru = baru.replace(
     cocok[0],
@@ -65,12 +70,22 @@ function gagal(pesan) {
 
   fs.writeFileSync(entry, baru);
 
-  // 4. Periksa sintaks
+  // Periksa sintaks
   try {
     execSync(`node --check ${entry}`, { stdio: 'pipe' });
   } catch (e) {
     fs.copyFileSync(bak, entry);
     gagal('sintaks file hasil tambalan rusak — perubahan dikembalikan dari cadangan');
+  }
+
+  // Verifikasi posisi: baris hook harus SEBELUM baris handleGameMessage
+  const baris = baru.split('\n');
+  const posHook = baris.findIndex((l) => l.includes('handleKebunMessage(') && l.includes('await'));
+  const posGame = baris.findIndex((l) => l.includes('await handleGameMessage('));
+  console.log(`🔎 Posisi sisipan: hook di baris ${posHook + 1}, handler Dynasty di baris ${posGame + 1}`);
+  if (!(posHook >= 0 && posGame >= 0 && posHook < posGame)) {
+    fs.copyFileSync(bak, entry);
+    gagal('posisi sisipan tidak terverifikasi — perubahan dikembalikan dari cadangan');
   }
 
   console.log('✅ Modul Kebun TERPASANG di ' + entry);

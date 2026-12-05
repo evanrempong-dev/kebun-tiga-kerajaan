@@ -410,14 +410,20 @@ async function prosesKebun(kirim, nomor, teksMentah) {
 export async function handleKebunMessage(sock, msg) {
   try {
     const jid = msg?.key?.remoteJid;
-    if (!jid || !jid.endsWith('@s.whatsapp.net')) return false;
+    if (!jid) return false;
+    // Chat pribadi: JID nomor biasa (@s.whatsapp.net) atau JID privasi baru
+    // WhatsApp (@lid — nomor aslinya ada di remoteJidAlt).
+    const pribadi = jid.endsWith('@s.whatsapp.net') || jid.endsWith('@lid');
+    if (!pribadi) return false;
     if (msg?.key?.fromMe) return false;
     const m = msg.message;
     const rawText = m?.conversation || m?.extendedTextMessage?.text || '';
     if (!rawText.trim()) return false;
     const kata0 = rawText.trim().split(/\s+/)[0].toLowerCase().replace(/^[!/.#]/, '');
     if (kata0 !== 'kebun' && kata0 !== 'sambung' && kata0 !== 'link' && kata0 !== 'tarik') return false;
-    const nomor = jid.replace(/\D/g, '');
+    const jidNomor = (jid.endsWith('@lid') && msg.key.remoteJidAlt) ? msg.key.remoteJidAlt : jid;
+    const nomor = jidNomor.replace(/\D/g, '');
+    console.log('[kebun-hook] perintah:', kata0, '| dari:', nomor);
     const kirim = async (teks) => {
       try { await sock.sendMessage(jid, { text: teks }); } catch (_) {}
     };
