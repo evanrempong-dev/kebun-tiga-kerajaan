@@ -274,7 +274,7 @@ async function prosesKebun(kirim, nomor, teksMentah) {
     }
     case 'tas': {
       const { save } = await bacaProfil(playerId);
-      const tas = ambil(save, ['inv', 'tas', 'items', 'inventory'], null);
+      const tas = ambil(save, ['bag', 'inv', 'tas', 'items', 'inventory'], null);
       if (!tas) {
         await kirim('🎒 Tasmu belum terbaca dari data game (mungkin masih kosong). Buka versi web buat lihat detail tas ya.');
         return true;
