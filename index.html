@@ -71560,5 +71560,1170 @@ window.__patch140TestRun=function(){
   })();
 };
 </script>
+<script>
+"use strict";
+/* ================= PATCH 141 — KONTES PANEN MUSIMAN =================
+   Terinspirasi Harvest Moon (daftar inspirasi resmi pemilik 5 Des);
+   patch terakhir antrean inspirasi 135–141. Menyambung sistem musim
+   (Gelombang Musim 25: musim 14 hari game) & Festival Panen yang
+   sudah ada (hari pertama tiap musim, 06.00–22.00 jam game bersama):
+   (1) JADWAL & SERAHAN: selama Festival Panen pemain menyerahkan
+       SATU hasil tani terbaiknya di plaza (stan festival / papan
+       kontes / panel Misi). Berat tiap hasil panen DIGENERASI &
+       TERCATAT saat dipanen (pola berat rekor panen PATCH 61 +
+       varian kualitas Perak/Emas/Raksasa yang sudah ada) dan
+       tersimpan di save (S.g100.kp141.rec) — TIDAK diacak ulang
+       saat kontes. Hasil tani lama / beli / hadiah tanpa catatan
+       berat tidak bisa diserahkan.
+   (2) PENILAIAN: sesudah 22.00 juri Liu Bei menilai semua serahan
+       (pemain lain lewat node bersama kontes141 + peserta NPC
+       pengisi deterministik yang sama untuk semua pemain). Skor =
+       berat relatif terhadap jenisnya + nilai jenis + bonus
+       kualitas; skor serahan bersama selalu DIHITUNG ULANG dari
+       jenis+beratnya, tidak percaya angka kiriman.
+   (3) HADIAH: juara 1–3 = koin + Piala Panen (Emas/Perak/Perunggu
+       × musim) sebagai mebel pajangan rumah yang bisa dikoleksi;
+       peserta lain = hadiah partisipasi kecil & serahannya
+       KEMBALI utuh (barang + catatan beratnya). Serahan juara
+       1–3 dipajang di papan/plaza balai sampai musim berikutnya.
+       Peringkat diumumkan di plaza (announceWorld sekali per
+       kontes lewat transaksi node) & papan pengumuman panel.
+   Node RTDB baru: kontes141/{hari}/entries/{pid}, /result,
+   /announced — barisnya ditambahkan ke teks Rules Database. */
+PATCH_VER=141;
+PATCH_SUBTITLE="Kontes Panen Musiman — serahkan hasil tani terbaikmu di Festival Panen";
+var PATCH_NOTES_LATEST141=[
+ "🏆 <b>Kontes Panen Musiman tiba!</b> Tiap <b>Festival Panen</b> (hari pertama musim, 06.00–22.00) serahkan <b>satu hasil tani terbaikmu</b> di plaza Desa Awal. Berat tiap hasil panen kini <b>tercatat saat dipanen</b> — juri <b>Liu Bei</b> menilai jenis + beratnya sesudah pukul 22.00, melawan peserta warga dan pemain lain.",
+ "🥇 Juara 1–3 mendapat <b>koin + Piala Panen Emas/Perak/Perunggu musim itu</b> sebagai mebel pajangan rumah yang bisa dikoleksi. Peserta lain tetap dapat hadiah partisipasi dan <b>serahannya kembali utuh</b>; serahan juara dipajang di plaza sampai musim berikutnya. Hasilnya terpasang di <b>papan pengumuman</b> panel Kontes Panen (panel 📜 Misi)."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST141; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST141); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🏆",title:"Kontes Panen Musiman (PATCH 141)",where:"Plaza Desa Awal saat Festival Panen (stan festival & papan kontes selatan plaza) · panel 📜 Misi → 🏆 Kontes Panen Musiman · papan pengumuman hasil di panel yang sama.",how:"JADWAL: hari pertama tiap musim (Festival Panen), serahan dibuka 06.00–22.00 jam game; penilaian juri Liu Bei sesudah 22.00. BERAT TERCATAT SAAT PANEN: tiap tanaman/buah yang kamu panen sendiri ditimbang & dicatat di save — yang tidak punya catatan (panen lama, beli, hadiah) tidak bisa diserahkan, dan berat tidak diacak ulang saat kontes. Skor dari berat relatif jenisnya + nilai jenis + bonus kualitas Perak/Emas/Raksasa. Satu serahan per kontes, bisa ditarik kembali sebelum 22.00. HADIAH: juara 1/2/3 = 800/500/300 koin + Piala Panen Emas/Perak/Perunggu musim itu (mebel pajangan rumah, 12 varian untuk dikoleksi); peserta lain 75 koin dan serahannya kembali utuh. Serahan juara 1–3 dipajang di plaza sampai musim berikutnya."}); }catch(e){}
+try{ var bv141=document.getElementById("bootVer122"); if(bv141&&typeof labelVersi122==="function")bv141.textContent=labelVersi122(); }catch(e){}
+try{
+  if(typeof RTDB_RULES==="string"&&RTDB_RULES.indexOf('"kontes141"')<0)
+    RTDB_RULES=RTDB_RULES.replace('    "dmSeen":','    "kontes141": { ".read": true, "$hari": { ".write": true } },\n    "dmSeen":');
+}catch(e){}
+
+/* ---------- konstanta & state (S.g100.kp141, ikut snapshot save) ---------- */
+var KP141_SEASONS=(typeof SEASONS25!=="undefined")?SEASONS25:["Semi","Panas","Gugur","Dingin"];
+var KP141_SEASON_ICON={Semi:"🌸",Panas:"☀️",Gugur:"🍂",Dingin:"❄️"};
+var KP141_NPC=["Sun Shangxiang","Hua Tuo","Bibi Lan","Zhang Fei","Zhuge Liang","Huang Zhong","Utusan Kekaisaran"];
+var KP141={papan:{x:SX-4,y:SY+7},rewards:[800,500,300],participation:75,
+  settling:false,sharedLast:null,sharedDay:null,announceTried:{}};
+function kp141St(){
+  if(typeof S==="undefined"||!S)return null;
+  if(!S.g100||typeof S.g100!=="object")S.g100={};
+  var st=S.g100.kp141;
+  if(!st||typeof st!=="object"){
+    st=S.g100.kp141={rec:[],seq:0,entry:null,last:null,trophies:{},
+      ikut:0,podium:0,juara:0,announcedDay:-1};
+    return st;
+  }
+  if(!Array.isArray(st.rec))st.rec=[];
+  if(typeof st.seq!=="number")st.seq=0;
+  if(!st.trophies||typeof st.trophies!=="object")st.trophies={};
+  if(typeof st.ikut!=="number")st.ikut=0;
+  if(typeof st.podium!=="number")st.podium=0;
+  if(typeof st.juara!=="number")st.juara=0;
+  if(typeof st.announcedDay!=="number")st.announcedDay=-1;
+  return st;
+}
+
+/* ---------- jenis, kualitas, berat & skor ---------- */
+function kp141BaseId(item){
+  item=String(item||"");
+  if(/_(p|e|r)$/.test(item))return item.slice(0,-2);
+  return item;
+}
+function kp141Quality(item){
+  item=String(item||"");
+  if(/_r$/.test(item))return "r";
+  if(/_e$/.test(item))return "e";
+  if(/_p$/.test(item))return "p";
+  return "";
+}
+function kp141Def(item){
+  var base=kp141BaseId(item);
+  if(typeof CROPS!=="undefined"&&CROPS[base])return CROPS[base];
+  if(base==="beras")return {name:"Beras",icon:"🍚",sell:46,season:"Panas"};
+  return null;
+}
+function kp141Eligible(item){ return !!kp141Def(item); }
+function kp141Sell(item){ var d=kp141Def(item); return d?(d.sell||0):0; }
+function kp141BaseWeight(item){ return 0.4+kp141Sell(item)*0.02; }
+function kp141QualityMult(item){
+  var q=kp141Quality(item);
+  return q==="r"?6:(q==="e"?1.6:(q==="p"?1.25:1));
+}
+function kp141QualityBonus(item){
+  var q=kp141Quality(item);
+  return q==="r"?30:(q==="e"?16:(q==="p"?8:0));
+}
+/* berat digenerasi SEKALI saat panen (pola PATCH 61), lalu tercatat */
+function kp141RollWeight(item){
+  var w=kp141BaseWeight(item)*rnd(0.7,1.5)*kp141QualityMult(item);
+  return Math.max(0.01,Math.round(w*100)/100);
+}
+/* skor juri: berat relatif terhadap jenisnya (inti) + nilai jenis
+   (dibatasi) + bonus kualitas — lobak Emas bisa mengalahkan
+   semangka biasa, semangka bagus tetap unggul dari lobak biasa */
+function kp141Score(item,w){
+  if(!kp141Eligible(item)||!(w>0))return 0;
+  var rasio=w/(kp141BaseWeight(item)*1.1);
+  return Math.round(60*rasio+Math.min(40,kp141Sell(item)*0.25)+kp141QualityBonus(item));
+}
+function kp141ItemLabel(item){
+  try{ return itemName(item); }catch(e){
+    var d=kp141Def(item); return d?(d.icon+" "+d.name):String(item||"?");
+  }
+}
+
+/* ---------- catatan berat hasil panen ---------- */
+function kp141BagEligibleCounts(){
+  var out={};
+  if(typeof S==="undefined"||!S||!S.bag)return out;
+  for(var id in S.bag)if(kp141Eligible(id)&&(S.bag[id]||0)>0)out[id]=S.bag[id];
+  return out;
+}
+/* catatan mengikuti barang yang masih dimiliki (tas+lemari):
+   per jenis disimpan maks 8 terberat, tidak melebihi jumlah barang */
+function kp141Prune(){
+  var st=kp141St(); if(!st)return;
+  var have={};
+  if(S&&S.bag)for(var id in S.bag)have[id]=(have[id]||0)+Math.max(0,S.bag[id]||0);
+  if(S&&S.home&&S.home.storage)for(var id2 in S.home.storage)
+    have[id2]=(have[id2]||0)+Math.max(0,S.home.storage[id2]||0);
+  var byItem={};
+  st.rec.forEach(function(r){
+    if(!r||!kp141Eligible(r.id)||!(r.w>0))return;
+    if(!byItem[r.id])byItem[r.id]=[];
+    byItem[r.id].push(r);
+  });
+  var out=[];
+  for(var k in byItem){
+    byItem[k].sort(function(a,b){ return b.w-a.w; });
+    var keep=Math.min(byItem[k].length,have[k]||0,8);
+    for(var i=0;i<keep;i++)out.push(byItem[k][i]);
+  }
+  st.rec=out;
+}
+function kp141RecordGained(before){
+  var st=kp141St(); if(!st)return [];
+  var after=kp141BagEligibleCounts(), added=[];
+  for(var id in after){
+    var diff=after[id]-(before[id]||0);
+    if(diff<=0)continue;
+    if(diff>500)diff=500;
+    for(var i=0;i<diff;i++){
+      st.seq++;
+      var rec={uid:"r"+st.seq,id:id,w:kp141RollWeight(id),
+        day:(typeof gameDayNum==="function")?gameDayNum():0};
+      st.rec.push(rec); added.push(rec);
+    }
+  }
+  if(added.length)kp141Prune();
+  return added;
+}
+function kp141BestRecords(){
+  var st=kp141St(); if(!st)return [];
+  kp141Prune();
+  return st.rec.slice().sort(function(a,b){
+    return kp141Score(b.id,b.w)-kp141Score(a.id,a.w)||b.w-a.w;
+  });
+}
+/* bungkus jalur panen: selisih tas sebelum/sesudah = hasil panen
+   aksi itu (termasuk bonus buff/kompos/kelas/panen×2 & varian
+   kualitasnya) — tiap unit ditimbang & tercatat saat itu juga */
+try{
+  var _doHarvest141=doHarvest;
+  doHarvest=function(p){
+    var before=kp141BagEligibleCounts();
+    var r=_doHarvest141.apply(null,arguments);
+    try{
+      var added=kp141RecordGained(before);
+      if(added.length&&typeof S!=="undefined"&&S){
+        var best=added.slice().sort(function(a,b){ return b.w-a.w; })[0];
+        if(typeof addFloat==="function")
+          addFloat(S.x,S.y-80,"⚖️ "+best.w.toFixed(2)+" kg","#ffe9a8");
+        if(typeof queueSave==="function")queueSave();
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+try{
+  if(typeof p36MassHarvest==="function"){
+    var _massHarvest141=p36MassHarvest;
+    p36MassHarvest=function(){
+      var before=kp141BagEligibleCounts();
+      var done=_massHarvest141.apply(null,arguments);
+      try{
+        var added=kp141RecordGained(before);
+        if(added.length&&typeof queueSave==="function")queueSave();
+      }catch(e){}
+      return done;
+    };
+  }
+}catch(e){}
+
+/* ---------- jadwal: hari Festival Panen tiap musim ---------- */
+function kp141IsContestDay(day){ return ((day%14)+14)%14===0; }
+function kp141SeasonIdx(day){
+  var s=Math.floor(day/14)%4; if(s<0)s+=4; return s;
+}
+function kp141SeasonOf(day){ return KP141_SEASONS[kp141SeasonIdx(day)]; }
+function kp141PhaseAt(day,hour){
+  if(kp141IsContestDay(day)){
+    if(hour>=6&&hour<22)return "serah";
+    if(hour>=22)return "nilai";
+    return "tunggu"; /* hari kontes, belum pukul 06.00 */
+  }
+  return "tunggu";
+}
+function kp141NextContestDay(day,hour){
+  if(kp141IsContestDay(day)&&hour<22)return day;
+  var r=((day%14)+14)%14;
+  return day+(14-r);
+}
+function kp141LastContestDay(day,hour){
+  if(kp141IsContestDay(day)&&hour>=22)return day;
+  var r=((day%14)+14)%14;
+  return day-(r===0?14:r);
+}
+function kp141NowDayHour(dayOpt,hourOpt){
+  return {
+    day:(typeof dayOpt==="number")?dayOpt:gameDayNum(),
+    hour:(typeof hourOpt==="number")?hourOpt:gameHourFloat()
+  };
+}
+
+/* ---------- peserta NPC pengisi (deterministik per kontes) ---------- */
+function kp141NpcEntries(day){
+  var season=kp141SeasonOf(day), all=[], seasonal=[];
+  if(typeof CROPS!=="undefined")for(var id in CROPS){
+    all.push(id);
+    if(CROPS[id].season===season)seasonal.push(id);
+  }
+  if(!all.length)all=["lobak"];
+  if(!seasonal.length)seasonal=all;
+  return KP141_NPC.map(function(name,i){
+    var h1=hash2(day*31+i*17+141,9100+i*131);
+    var h2=hash2(day*57+i*29+7,9200+i*197);
+    var h3=hash2(day*91+i*43+3,9300+i*251);
+    var pool=h1<0.7?seasonal:all;
+    var crop=pool[Math.floor(h2*pool.length)%pool.length];
+    var item=crop+(h3<0.03?"_e":(h3<0.13?"_p":""));
+    var factor=0.72+hash2(day*13+i*71+5,9400+i*313)*0.58; /* 0,72–1,30 */
+    var w=Math.max(0.01,Math.round(kp141BaseWeight(item)*factor*
+      kp141QualityMult(item)*100)/100);
+    return {pid:"npc:"+name,name:name,item:item,w:w,
+      skor:kp141Score(item,w),npc:1};
+  });
+}
+/* peringkat: skor dihitung ulang dari jenis+berat untuk SEMUA
+   serahan; seri dipecah berat, lalu nama (stabil & adil) */
+function kp141Rank(entries,day){
+  var list=(entries||[]).filter(function(e){
+    return e&&kp141Eligible(e.item)&&(e.w>0)&&e.name;
+  }).map(function(e){
+    return {pid:String(e.pid||""),name:String(e.name).slice(0,40),
+      item:e.item,w:Math.round(e.w*100)/100,
+      skor:kp141Score(e.item,e.w),npc:e.npc?1:0};
+  });
+  list=list.concat(kp141NpcEntries(day));
+  list.sort(function(a,b){
+    return b.skor-a.skor||b.w-a.w||
+      (a.name<b.name?-1:(a.name>b.name?1:0));
+  });
+  list.forEach(function(e,i){ e.rank=i+1; });
+  return list;
+}
+
+/* ---------- piala: mebel pajangan per peringkat × musim ---------- */
+function kp141PialaId(season,rank){
+  return "piala141_"+String(season||"Semi").toLowerCase()+rank;
+}
+function kp141PialaName(season,rank){
+  var tier=rank===1?"Emas":(rank===2?"Perak":"Perunggu");
+  return "Piala Panen "+tier+" Musim "+season;
+}
+try{
+  if(typeof FURN!=="undefined"){
+    KP141_SEASONS.forEach(function(season){
+      [1,2,3].forEach(function(rank){
+        var id=kp141PialaId(season,rank);
+        if(!FURN[id])FURN[id]={
+          name:kp141PialaName(season,rank),
+          icon:rank===1?"🏆":(rank===2?"🥈":"🥉"),
+          w:1,h:1,solid:true,price:999999999,
+          desc:"Piala Kontes Panen Musiman — juara "+rank+" Musim "+season+
+            ". Hanya dari kontes, tidak dijual. Pajang & koleksi ke-12 variannya!"};
+        if(typeof FURN_FN119!=="undefined"&&!FURN_FN119[id]){
+          FURN_FN119[id]={
+            label:"Piala Kontes Panen — "+kp141PialaName(season,rank),
+            fn:(function(pid,pname){ return function(f){
+              var st=kp141St();
+              var n=(st&&st.trophies&&st.trophies[pid])||0;
+              toast("🏆 "+pname+(n?(" — kamu sudah memenangkannya "+n+"×!"):
+                " — piala Kontes Panen Musiman."));
+            }; })(id,kp141PialaName(season,rank))};
+        }
+      });
+    });
+  }
+  /* piala tidak dijual di Toko Mebel: barisnya disembunyikan */
+  if(typeof homeSheet==="function"){
+    var _homeSheet141=homeSheet;
+    homeSheet=function(kind){
+      _homeSheet141(kind);
+      if(kind==="mebel"){
+        try{
+          document.querySelectorAll('[data-fbuy^="piala141_"]').forEach(function(btn){
+            var row=btn.closest?btn.closest(".row"):null;
+            if(row)row.remove();
+          });
+        }catch(e){}
+      }
+    };
+  }
+  /* gambar piala di interior rumah */
+  if(typeof drawFurnPiece==="function"){
+    var _drawFurn141=drawFurnPiece;
+    drawFurnPiece=function(id,sx,sy,w,h,r,t){
+      if(typeof id==="string"&&id.indexOf("piala141_")===0){
+        var rank=+id.slice(-1)||1;
+        var cup=rank===1?"#e9b949":(rank===2?"#cfd8dc":"#c47b42");
+        var cupLite=rank===1?"#ffe066":(rank===2?"#f2f6f8":"#e0a05f");
+        var seasonName=id.slice(9,-1);
+        var ribbon={semi:"#e88bb0",panas:"#e2543e",gugur:"#d97b2f",dingin:"#7fb2e5"}[seasonName]||"#3f7a3a";
+        px(sx+8,sy+h-9,w-16,6,"#6e4423"); px(sx+10,sy+h-11,w-20,3,"#8a5a2b");
+        px(sx+w/2-2,sy+h-17,4,7,cup);
+        px(sx+w/2-9,sy+7,18,11,cup); px(sx+w/2-9,sy+7,18,3,cupLite);
+        px(sx+w/2-12,sy+8,3,6,cup); px(sx+w/2+9,sy+8,3,6,cup);
+        px(sx+w/2-3,sy+11,6,4,ribbon);
+        if(rank===1)px(sx+w/2+6,sy+3,2.4,2.4,"#fff3b0");
+        return;
+      }
+      return _drawFurn141.apply(null,arguments);
+    };
+  }
+}catch(e){}
+function kp141TrophyOwnedCount(id){
+  var n=0;
+  try{
+    if(S&&S.home){
+      n+=(S.home.owned&&S.home.owned[id])||0;
+      (S.home.furn||[]).forEach(function(f){ if(f&&f.i===id)n++; });
+    }
+  }catch(e){}
+  return n;
+}
+
+/* ---------- serah & tarik kembali ---------- */
+function kp141Submit(uid,dayOpt,hourOpt){
+  var st=kp141St(); if(!st)return {ok:false,reason:"no-state"};
+  var now=kp141NowDayHour(dayOpt,hourOpt);
+  if(kp141PhaseAt(now.day,now.hour)!=="serah")
+    return {ok:false,reason:"jadwal"};
+  if(st.entry&&st.entry.day===now.day&&!st.entry.settled)
+    return {ok:false,reason:"sudah-serah"};
+  kp141Prune();
+  var idx=-1;
+  for(var i=0;i<st.rec.length;i++)if(st.rec[i].uid===uid){ idx=i; break; }
+  if(idx<0)return {ok:false,reason:"catatan-hilang"};
+  var rec=st.rec[idx];
+  if(!S.bag||(S.bag[rec.id]||0)<=0)return {ok:false,reason:"tidak-di-tas"};
+  addBag(rec.id,-1);
+  st.rec.splice(idx,1);
+  st.entry={day:now.day,season:kp141SeasonOf(now.day),item:rec.id,
+    w:rec.w,skor:kp141Score(rec.id,rec.w),uid:rec.uid,settled:0,
+    rank:0,reward:0,ts:Date.now()};
+  try{
+    if(typeof fbOk!=="undefined"&&fbOk&&typeof db!=="undefined"&&db)
+      db.ref("kontes141/"+now.day+"/entries/"+PID).set({
+        name:S.name||"Petani",item:rec.id,w:rec.w,skor:st.entry.skor,
+        ts:st.entry.ts});
+  }catch(e){}
+  try{ queueSave(); }catch(e){}
+  return {ok:true,entry:st.entry};
+}
+function kp141Withdraw(dayOpt,hourOpt){
+  var st=kp141St(); if(!st||!st.entry)return {ok:false,reason:"tidak-ada"};
+  var now=kp141NowDayHour(dayOpt,hourOpt);
+  if(st.entry.settled||st.entry.day!==now.day||
+     kp141PhaseAt(now.day,now.hour)!=="serah")
+    return {ok:false,reason:"jadwal"};
+  var e=st.entry;
+  addBag(e.item,1);
+  st.rec.push({uid:e.uid||("r"+(++st.seq)),id:e.item,w:e.w,day:e.day});
+  st.entry=null;
+  try{
+    if(typeof fbOk!=="undefined"&&fbOk&&typeof db!=="undefined"&&db)
+      db.ref("kontes141/"+e.day+"/entries/"+PID).remove();
+  }catch(x){}
+  try{ queueSave(); }catch(x){}
+  return {ok:true};
+}
+
+/* ---------- penilaian & kredit hadiah (sekali saja) ---------- */
+function kp141SettleWithRanking(ranking){
+  var st=kp141St(); if(!st||!st.entry||st.entry.settled)return false;
+  var e=st.entry, mine=null;
+  (ranking||[]).forEach(function(r){
+    if(!mine&&r.pid===String(PID))mine=r;
+  });
+  var rank=mine?mine.rank:((ranking||[]).length+1);
+  var reward=rank<=3?KP141.rewards[rank-1]:KP141.participation;
+  e.settled=1; e.rank=rank; e.reward=reward;
+  st.ikut++;
+  var pialaId=null;
+  if(rank<=3){
+    st.podium++;
+    if(rank===1)st.juara++;
+    pialaId=kp141PialaId(e.season,rank);
+    try{
+      if(typeof ensureHome==="function")ensureHome();
+      if(!S.home)S.home={furn:[],owned:{},storage:{}};
+      if(!S.home.owned)S.home.owned={};
+      S.home.owned[pialaId]=(S.home.owned[pialaId]||0)+1;
+    }catch(x){}
+    st.trophies[pialaId]=(st.trophies[pialaId]||0)+1;
+    /* serahan juara dipajang di balai/plaza sampai musim berikutnya */
+  }else{
+    /* serahan non-juara kembali utuh: barang + catatan beratnya */
+    addBag(e.item,1);
+    st.rec.push({uid:e.uid||("r"+(++st.seq)),id:e.item,w:e.w,day:e.day});
+  }
+  S.coins=(S.coins||0)+reward;
+  if(S.stats)S.stats.earned=(S.stats.earned||0)+reward;
+  st.last={day:e.day,season:e.season,rank:rank,reward:reward,
+    item:e.item,w:e.w,skor:e.skor,
+    ranking:(ranking||[]).slice(0,10).map(function(r){
+      return {pid:r.pid,name:r.name,item:r.item,w:r.w,skor:r.skor,
+        rank:r.rank,npc:r.npc?1:0};
+    })};
+  st.announcedDay=Math.max(st.announcedDay,e.day);
+  try{ queueSave(); }catch(x){}
+  try{
+    if(rank<=3){
+      toast("🏆 Kontes Panen Musim "+e.season+": kamu JUARA "+rank+"! "+
+        kp141ItemLabel(e.item)+" "+e.w.toFixed(2)+" kg (skor "+e.skor+
+        ") → +"+reward+" 🪙 + "+kp141PialaName(e.season,rank)+
+        " masuk tas mebelmu. Serahanmu dipajang di plaza!",6400);
+      if(typeof sfx==="function")sfx("levelup");
+    }else{
+      toast("🏆 Kontes Panen Musim "+e.season+" selesai: peringkatmu "+
+        rank+" (skor "+e.skor+"). Hadiah partisipasi +"+reward+
+        " 🪙 dan serahanmu kembali utuh ke tas.",5600);
+      if(typeof sfx==="function")sfx("coin");
+    }
+  }catch(x){}
+  return true;
+}
+function kp141AnnounceShared(day,ranking){
+  try{
+    if(typeof fbOk==="undefined"||!fbOk||typeof db==="undefined"||!db)return;
+    if(KP141.announceTried[day])return;
+    KP141.announceTried[day]=1;
+    var champ=(ranking||[])[0];
+    if(!champ)return;
+    db.ref("kontes141/"+day+"/announced").transaction(function(cur){
+      if(cur)return; /* sudah diumumkan pemain lain */
+      return {by:String(PID||""),ts:Date.now()};
+    },function(err,committed){
+      if(!err&&committed&&typeof announceWorld==="function")
+        announceWorld("🏆 Kontes Panen Musim "+kp141SeasonOf(day)+
+          " selesai! Juara 1: "+champ.name+" dengan "+
+          kp141ItemLabel(champ.item)+" "+(+champ.w).toFixed(2)+
+          " kg (skor "+champ.skor+"). Hasil lengkap di papan pengumuman plaza Desa Awal!");
+    });
+  }catch(e){}
+}
+/* cek penilaian: sesudah 22.00 hari kontes (atau login berikutnya).
+   Bersama: baca node kontes; hasil belum ada -> hitung dari semua
+   serahan + NPC lalu tulis hasil (transaksi, yang pertama menang).
+   Offline: nilai lokal melawan peserta NPC saja. */
+function kp141CheckSettle(dayOpt,hourOpt){
+  var st=kp141St();
+  if(!st||!st.entry||st.entry.settled)return Promise.resolve(false);
+  var now=kp141NowDayHour(dayOpt,hourOpt), e=st.entry;
+  if(!(now.day>e.day||(now.day===e.day&&now.hour>=22)))
+    return Promise.resolve(false);
+  if(KP141.settling)return Promise.resolve(false);
+  var localEntry={pid:String(PID),name:S.name||"Petani",
+    item:e.item,w:e.w,skor:e.skor};
+  if(typeof fbOk==="undefined"||!fbOk||typeof db==="undefined"||!db){
+    return Promise.resolve(kp141SettleWithRanking(
+      kp141Rank([localEntry],e.day)));
+  }
+  KP141.settling=true;
+  var done=function(v){ KP141.settling=false; return v; };
+  var writeMine;
+  try{
+    writeMine=db.ref("kontes141/"+e.day+"/entries/"+PID).set({
+      name:localEntry.name,item:e.item,w:e.w,skor:e.skor,ts:e.ts||Date.now()});
+  }catch(x){ writeMine=null; }
+  return Promise.resolve(writeMine).catch(function(){ return null; })
+    .then(function(){
+      return db.ref("kontes141/"+e.day).once("value");
+    }).then(function(snap){
+      var node=(snap&&snap.val())||{};
+      if(node.result&&Array.isArray(node.result.ranking)&&
+         node.result.ranking.length){
+        var ranking=node.result.ranking.slice();
+        var ada=ranking.some(function(r){ return r.pid===String(PID); });
+        if(!ada){ /* serahanku belum sempat tercatat bersama */
+          ranking.push(localEntry);
+          ranking.sort(function(a,b){
+            return (b.skor||0)-(a.skor||0)||(b.w||0)-(a.w||0);
+          });
+          ranking.forEach(function(r,i){ r.rank=i+1; });
+        }
+        kp141AnnounceShared(e.day,node.result.ranking);
+        return done(kp141SettleWithRanking(ranking));
+      }
+      var entries=[], obj=node.entries||{};
+      for(var pid in obj){
+        var en=obj[pid];
+        if(en)entries.push({pid:pid,name:en.name,item:en.item,w:en.w});
+      }
+      if(!entries.some(function(x){ return x.pid===String(PID); }))
+        entries.push(localEntry);
+      var full=kp141Rank(entries,e.day);
+      var result={day:e.day,season:e.season,ts:Date.now(),
+        by:String(PID||""),ranking:full.slice(0,30)};
+      try{
+        db.ref("kontes141/"+e.day+"/result").transaction(function(cur){
+          if(cur)return;
+          return result;
+        },function(err,committed){
+          if(!err&&committed)kp141AnnounceShared(e.day,full);
+        });
+      }catch(x){}
+      return done(kp141SettleWithRanking(full));
+    }).catch(function(){ return done(false); });
+}
+/* papan pengumuman bersama: hasil kontes terakhir untuk semua */
+function kp141FetchLast(dayOpt,hourOpt){
+  var now=kp141NowDayHour(dayOpt,hourOpt);
+  var lastDay=kp141LastContestDay(now.day,now.hour);
+  if(KP141.sharedDay===lastDay)return Promise.resolve(KP141.sharedLast);
+  if(typeof fbOk==="undefined"||!fbOk||typeof db==="undefined"||!db)
+    return Promise.resolve(null);
+  KP141.sharedDay=lastDay;
+  return db.ref("kontes141/"+lastDay+"/result").once("value")
+    .then(function(snap){
+      var v=snap&&snap.val();
+      if(v&&Array.isArray(v.ranking)&&v.ranking.length){
+        KP141.sharedLast={day:lastDay,season:kp141SeasonOf(lastDay),
+          ranking:v.ranking};
+        var st=kp141St(), champ=v.ranking[0];
+        if(st&&st.announcedDay<lastDay){
+          st.announcedDay=lastDay;
+          try{ queueSave(); }catch(x){}
+          toast("📌 Papan Pengumuman: Kontes Panen Musim "+
+            kp141SeasonOf(lastDay)+" dimenangi "+champ.name+" ("+
+            kp141ItemLabel(champ.item)+" "+(+champ.w).toFixed(2)+
+            " kg, skor "+champ.skor+").",5600);
+        }
+        kp141AnnounceShared(lastDay,v.ranking);
+        if(typeof curSheet!=="undefined"&&curSheet==="kontes141")
+          openSheet("kontes141");
+      }
+      return KP141.sharedLast;
+    }).catch(function(){ KP141.sharedDay=null; return null; });
+}
+function kp141Kick(){
+  try{
+    if(typeof started==="undefined"||!started)return;
+    if(typeof S==="undefined"||!S||!S.name||!S._loaded)return;
+    if(typeof suite52Allowed==="function"&&suite52Allowed())return;
+    kp141CheckSettle().then(function(settled){
+      if(settled&&typeof curSheet!=="undefined"&&
+         (curSheet==="kontes141"||curSheet==="festival"))
+        openSheet(curSheet);
+    }).catch(function(){});
+    kp141FetchLast().catch(function(){});
+  }catch(e){}
+}
+try{ setInterval(kp141Kick,5000); }catch(e){}
+
+/* ---------- panel kontes & papan pengumuman ---------- */
+function kp141LastResult(){
+  var st=kp141St(), best=null;
+  if(st&&st.last&&Array.isArray(st.last.ranking))best=st.last;
+  if(KP141.sharedLast&&(!best||KP141.sharedLast.day>best.day))
+    best=KP141.sharedLast;
+  return best;
+}
+function kp141Champion(dayOpt,hourOpt){
+  var now=kp141NowDayHour(dayOpt,hourOpt);
+  var last=kp141LastResult();
+  if(!last||!last.ranking||!last.ranking.length)return null;
+  if(now.day>=last.day+14)return null; /* pajangan sampai musim berikut */
+  return {day:last.day,season:last.season||kp141SeasonOf(last.day),
+    champ:last.ranking[0],ranking:last.ranking};
+}
+function kp141ScheduleText(day,hour){
+  var phase=kp141PhaseAt(day,hour);
+  if(phase==="serah")
+    return "🟢 Serahan DIBUKA hari ini sampai 22.00 — Festival Panen Musim "+
+      kp141SeasonOf(day)+"!";
+  if(phase==="nilai")
+    return "⚖️ Serahan ditutup — juri Liu Bei sedang menilai Kontes Panen Musim "+
+      kp141SeasonOf(day)+".";
+  var next=kp141NextContestDay(day,hour), sisa=next-day;
+  return "Kontes berikutnya: Festival Panen Musim "+kp141SeasonOf(next)+
+    (sisa<=0?" hari ini pukul 06.00":(" dalam "+sisa+" hari game"))+
+    " (serahan 06.00–22.00).";
+}
+function kp141Html(dayOpt,hourOpt){
+  var now=kp141NowDayHour(dayOpt,hourOpt);
+  var st=kp141St(), phase=kp141PhaseAt(now.day,now.hour);
+  var h="<h2>🏆 Kontes Panen Musiman</h2>";
+  h+='<p class="mut" style="margin-top:0">Kontes hasil tani tiap Festival Panen (hari pertama musim) di plaza Desa Awal. Juri: <b>Liu Bei</b>. '+
+    esc(kp141ScheduleText(now.day,now.hour))+"</p>";
+  var e=st?st.entry:null;
+  if(e&&e.day===now.day&&!e.settled){
+    h+='<div class="row"><div class="grow"><div class="t">🧺 Serahanmu: '+
+      esc(kp141ItemLabel(e.item))+" — "+e.w.toFixed(2)+" kg</div>"+
+      '<div class="d">Skor juri sementara: <b>'+e.skor+"</b> · penilaian sesudah 22.00 melawan peserta warga & pemain lain."+
+      (phase==="serah"?" Masih bisa ditarik kembali sebelum 22.00.":"")+
+      "</div></div>"+
+      (phase==="serah"?'<button class="btn" data-kp141tarik="1">Tarik Kembali</button>':"")+
+      "</div>";
+  }else if(e&&!e.settled){
+    h+='<div class="row"><div class="grow"><div class="t">⚖️ Serahan Musim '+
+      esc(e.season)+" menunggu penilaian</div>"+
+      '<div class="d">'+esc(kp141ItemLabel(e.item))+" "+e.w.toFixed(2)+
+      " kg (skor "+e.skor+") — hasil diumumkan begitu juri selesai menilai.</div></div></div>";
+  }
+  var recs=kp141BestRecords();
+  h+="<h3>⚖️ Hasil Panen Tercatat Beratnya</h3>";
+  if(!recs.length){
+    h+='<p class="mut">Belum ada catatan berat. Panen tanaman/buah dari kebunmu — tiap hasil ditimbang & tercatat saat dipanen, lalu yang terbaik bisa diserahkan di kontes. Hasil lama/beli/hadiah tanpa catatan tidak bisa ikut.</p>';
+  }else{
+    recs.slice(0,12).forEach(function(r){
+      var inBag=(S.bag&&S.bag[r.id])||0;
+      var can=phase==="serah"&&inBag>0&&
+        !(e&&e.day===now.day&&!e.settled);
+      h+='<div class="row"><div class="grow"><div class="t">'+
+        esc(kp141ItemLabel(r.id))+" — "+r.w.toFixed(2)+" kg</div>"+
+        '<div class="d">Skor juri: <b>'+kp141Score(r.id,r.w)+"</b> · di tas: "+
+        inBag+(inBag>0?"":" (ambil dulu dari lemari)")+"</div></div>"+
+        (phase==="serah"
+          ?'<button class="btn jade" data-kp141serah="'+esc(r.uid)+'"'+
+            (can?"":" disabled")+">Serahkan</button>"
+          :'<span class="mut">Skor '+kp141Score(r.id,r.w)+"</span>")+
+        "</div>";
+    });
+    h+='<p class="mut">Satu serahan per kontes. Juara 1–3: 800/500/300 🪙 + Piala Panen musim itu, serahannya dipajang di plaza. Peserta lain: 75 🪙 dan serahannya kembali utuh.</p>';
+  }
+  var champ=kp141Champion(now.day,now.hour);
+  h+="<h3>📌 Papan Pengumuman — Hasil Kontes Terakhir</h3>";
+  if(champ){
+    h+='<div class="row"><div class="grow"><div class="t">🥇 Pajangan Juara Musim '+
+      esc(champ.season)+": "+esc(champ.champ.name)+"</div>"+
+      '<div class="d">'+esc(kp141ItemLabel(champ.champ.item))+" "+
+      (+champ.champ.w).toFixed(2)+" kg · skor "+champ.champ.skor+
+      " — dipajang di plaza sampai musim berikutnya.</div></div></div>";
+    champ.ranking.slice(0,8).forEach(function(r,i){
+      var medal=i===0?"🥇":(i===1?"🥈":(i===2?"🥉":(i+1)+"."));
+      h+='<div class="row"><div class="grow"><div class="t">'+medal+" "+
+        esc(r.name)+(r.pid===String(PID)?" (kamu)":"")+'</div>'+
+        '<div class="d">'+esc(kp141ItemLabel(r.item))+" "+
+        (+r.w).toFixed(2)+" kg · skor "+r.skor+"</div></div></div>";
+    });
+  }else{
+    h+='<p class="mut">Belum ada hasil kontes yang diumumkan. Juara kontes berikutnya akan dipajang di sini dan di plaza.</p>';
+  }
+  if(st&&(st.ikut>0||Object.keys(st.trophies).length)){
+    h+="<h3>🏆 Koleksi Piala Panenmu</h3>";
+    h+='<p class="mut">Ikut kontes '+st.ikut+"× · podium "+st.podium+
+      "× · juara 1 "+st.juara+"×. Piala dipasang dari tas mebel di rumahmu.</p>";
+    KP141_SEASONS.forEach(function(season){
+      [1,2,3].forEach(function(rank){
+        var id=kp141PialaId(season,rank);
+        var won=(st.trophies[id]||0), owned=kp141TrophyOwnedCount(id);
+        if(!won&&!owned)return;
+        h+='<div class="row"><div class="grow"><div class="t">'+
+          (rank===1?"🏆":(rank===2?"🥈":"🥉"))+" "+
+          esc(kp141PialaName(season,rank))+'</div>'+
+          '<div class="d">Dimenangi '+won+"× · dimiliki sekarang "+owned+
+          " (tas mebel + terpasang)</div></div></div>";
+      });
+    });
+  }
+  return h;
+}
+function kp141SectionHtml(){
+  var day=gameDayNum(), hour=gameHourFloat();
+  var st=kp141St(), e=st?st.entry:null;
+  var status=(e&&e.day===day&&!e.settled)
+    ?("serahanmu: "+kp141ItemLabel(e.item)+" "+e.w.toFixed(2)+" kg (skor "+e.skor+")")
+    :kp141ScheduleText(day,hour);
+  return "<h3>🏆 Kontes Panen Musiman</h3>"+
+    '<div class="row"><div class="grow"><div class="t">🏆 Kontes Panen — juri Liu Bei</div>'+
+    '<div class="d">'+esc(status)+"</div></div>"+
+    '<button class="btn jade" data-kp141open="1" style="white-space:nowrap">Lihat Kontes</button></div>';
+}
+try{
+  var _openSheet141=openSheet;
+  openSheet=function(kind){
+    if(kind==="kontes141"){
+      curSheet=kind;
+      try{ var cb=$("chatBox"); if(cb)cb.classList.remove("open");
+           var eb=$("emoteBar"); if(eb)eb.style.display="none"; }catch(e){}
+      $("sheetBody").innerHTML=kp141Html();
+      $("sheet").classList.add("open");
+      kp141Kick();
+      return;
+    }
+    var r=_openSheet141.apply(null,arguments);
+    try{
+      if((kind==="misi"||kind==="tas")&&typeof S!=="undefined"&&S&&S.name){
+        var B=$("sheetBody");
+        if(B&&!document.getElementById("kp141Section")){
+          var d=document.createElement("div");
+          d.id="kp141Section";
+          d.innerHTML=kp141SectionHtml();
+          if(kind==="misi"&&B.children.length>2)
+            B.insertBefore(d,B.children[2]);
+          else B.appendChild(d);
+        }
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+try{
+  if(typeof festivalSheetHtml==="function"){
+    var _festivalSheet141=festivalSheetHtml;
+    festivalSheetHtml=function(){
+      var h=_festivalSheet141.apply(null,arguments);
+      try{ h+=kp141SectionHtml(); }catch(e){}
+      return h;
+    };
+  }
+}catch(e){}
+try{
+  document.addEventListener("click",function(e){
+    var t=e.target&&e.target.closest?e.target:null;
+    if(!t||!t.closest)return;
+    var b;
+    if((b=t.closest("[data-kp141open]"))){ openSheet("kontes141"); return; }
+    if((b=t.closest("[data-kp141serah]"))){
+      var r=kp141Submit(b.getAttribute("data-kp141serah"));
+      if(r.ok){
+        try{ sfx("pop"); burst(S.x,S.y-20,14,"#ffd94d",0.05); }catch(x){}
+        toast("🧺 Serahan diterima juri Liu Bei: "+
+          kp141ItemLabel(r.entry.item)+" "+r.entry.w.toFixed(2)+
+          " kg (skor "+r.entry.skor+"). Penilaian sesudah 22.00 — semoga juara!",5200);
+      }else if(r.reason==="jadwal"){
+        toast("🏆 Serahan hanya dibuka pada Festival Panen (hari pertama musim) pukul 06.00–22.00.",4200);
+      }else if(r.reason==="sudah-serah"){
+        toast("🧺 Kamu sudah menyerahkan satu hasil tani untuk kontes ini. Tarik kembali dulu bila mau mengganti.",4200);
+      }else if(r.reason==="tidak-di-tas"){
+        toast("🎒 Hasil tani itu tidak ada di tasmu — ambil dulu dari lemari.",4200);
+      }else{
+        toast("⚖️ Catatan berat hasil tani itu tidak ditemukan — panen baru akan tercatat beratnya.",4200);
+      }
+      openSheet("kontes141");
+      return;
+    }
+    if((b=t.closest("[data-kp141tarik]"))){
+      var r2=kp141Withdraw();
+      toast(r2.ok?"🧺 Serahan ditarik kembali — hasil tanimu kembali utuh ke tas.":
+        "🏆 Serahan sudah tidak bisa ditarik (penilaian dimulai).",4200);
+      openSheet("kontes141");
+      return;
+    }
+  },false);
+}catch(e){}
+
+/* ---------- papan kontes & pajangan juara di plaza ---------- */
+function kp141DrawPapan(camX,camY){
+  var sx=KP141.papan.x*TS-camX, sy=KP141.papan.y*TS-camY;
+  if(sx<-120||sx>VWv+120||sy<-90||sy>VHv+90)return;
+  px(sx+17,sy+14,5,26,"#6e4423"); px(sx+3,sy+1,34,19,"#8a5a2b");
+  px(sx+3,sy+1,34,3,"#a8743c"); px(sx+3,sy+17,34,3,"#5d3a1e");
+  px(sx+7,sy+6,11,9,"#f3e9cf"); px(sx+21,sy+6,11,9,"#e9dcbc");
+  try{ ctx.font="11px sans-serif"; ctx.textAlign="center";
+       ctx.fillText("🏆",sx+20,sy+15); }catch(e){}
+  /* meja pajangan serahan juara di samping papan */
+  var champ=kp141Champion();
+  var tx=sx+44, ty=sy+16;
+  px(tx,ty+10,30,4,"#6e4423"); px(tx+3,ty+14,4,12,"#54331a");
+  px(tx+23,ty+14,4,12,"#54331a"); px(tx-2,ty+7,34,4,"#b3372a");
+  try{
+    ctx.font="17px sans-serif"; ctx.textAlign="center";
+    var icon="🏆";
+    if(champ){ var d=kp141Def(champ.champ.item); if(d)icon=d.icon; }
+    ctx.fillText(icon,tx+15,ty+7);
+  }catch(e){}
+}
+try{
+  var _drawNightWorld141=drawNightWorld;
+  drawNightWorld=function(camX,camY,t){
+    _drawNightWorld141.apply(null,arguments);
+    try{
+      if(typeof S==="undefined"||!S||S.inDun||S.inHome||S.inAula||S.inScene)return;
+      if(Math.abs(KP141.papan.x*TS-S.x)>14*TS||
+         Math.abs(KP141.papan.y*TS-S.y)>14*TS)return;
+      kp141DrawPapan(camX,camY);
+    }catch(e){}
+  };
+}catch(e){}
+try{
+  var _currentAction141=currentAction;
+  currentAction=function(){
+    var a=_currentAction141.apply(null,arguments);
+    try{
+      if(typeof S==="undefined"||!S||!S.name||S.inDun||S.inHome||
+         S.inAula||S.inScene||S.sleeping)return a;
+      if(a&&(a.id==="talk"||a.id==="masuk132"||a.id==="layar128"||
+             a.id==="turun128"||a.id==="plakat133"||a.id==="papan139"||
+             a.id==="periksa139"))return a;
+      var pt={x:Math.floor(S.x/TS),y:Math.floor((S.y+6)/TS)};
+      if(Math.abs(pt.x-KP141.papan.x)<=2&&
+         Math.abs(pt.y-KP141.papan.y)<=2){
+        var day=gameDayNum(), hour=gameHourFloat();
+        return {id:"papan141",label:"🏆 Papan Kontes Panen",
+          hint:kp141ScheduleText(day,hour),
+          fn:function(){ openSheet("kontes141"); }};
+      }
+    }catch(e){}
+    return a;
+  };
+}catch(e){}
+try{
+  if(typeof mapPois==="function"){
+    var _mapPois141=mapPois;
+    mapPois=function(){
+      var list=_mapPois141.apply(null,arguments);
+      try{ list.push({id:"kontes141",icon:"🏆",
+        name:"Papan Kontes Panen Musiman",
+        x:KP141.papan.x,y:KP141.papan.y}); }catch(e){}
+      return list;
+    };
+  }
+}catch(e){}
+
+window.__patch141={st:kp141St,score:kp141Score,rank:kp141Rank,
+  npcEntries:kp141NpcEntries,submit:kp141Submit,withdraw:kp141Withdraw,
+  settle:kp141SettleWithRanking,checkSettle:kp141CheckSettle,
+  phaseAt:kp141PhaseAt,nextContestDay:kp141NextContestDay,
+  bestRecords:kp141BestRecords,html:kp141Html,pialaId:kp141PialaId};
+window.__p141Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST141.length,
+  schedule:kp141IsContestDay(0)&&kp141IsContestDay(14)&&!kp141IsContestDay(1)&&
+    kp141PhaseAt(0,10)==="serah"&&kp141PhaseAt(0,22)==="nilai",
+  npc:kp141NpcEntries(0).length===KP141_NPC.length,
+  trophies:KP141_SEASONS.every(function(s){
+    return [1,2,3].every(function(r){
+      return typeof FURN!=="undefined"&&!!FURN[kp141PialaId(s,r)];
+    });
+  }),
+  panel:typeof kp141Html==="function",
+  rules:typeof RTDB_RULES==="string"&&RTDB_RULES.indexOf('"kontes141"')>0,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 141 — uji offline (gerbang ganda PATCH 52, fbOk mati kecuali
+   mock lokal): berat tercatat saat panen & tidak berubah saat
+   diserahkan, jadwal hanya hari Festival Panen tiap musim,
+   penilaian & peringkat (pemain + NPC), piala terkredit sekali &
+   sesuai peringkat/musim, serahan non-juara kembali utuh,
+   hasil bersama lewat mock node kontes141, regresi 56–140. */
+window.__patch141TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch141Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevDb, prevStarted, prevSheet, prevToast, prevPid;
+  try{ prevS=S; prevFbOk=fbOk; prevDb=db; prevStarted=started;
+       prevSheet=curSheet; prevToast=toast; prevPid=PID; }catch(e){}
+  function finish141(){
+    try{ S=prevS; fbOk=prevFbOk; db=prevDb; started=prevStarted;
+         curSheet=prevSheet; toast=prevToast; PID=prevPid;
+         KP141.sharedLast=null; KP141.sharedDay=null;
+         KP141.announceTried={}; closeSheet(); }catch(e){}
+    window.__patch141Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 141 (Kontes Panen Musiman): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  return (async function(){
+    try{
+      toast=function(){};
+      try{ fbOk=false; }catch(e){}
+      started=true;
+      PID="uji141";
+      ck("versi-141",PATCH_VER===141);
+      ck("catatan-maks-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST141&&PATCH_NOTES_LATEST141.length>=1&&PATCH_NOTES_LATEST141.length<=2);
+      ck("label-versi-2-patch-141",typeof labelVersi122==="function"&&labelVersi122()==="Versi 2 · Patch 141");
+      ck("rules-node-kontes141",typeof RTDB_RULES==="string"&&RTDB_RULES.indexOf('"kontes141"')>0);
+
+      /* (A) jadwal: hanya hari pertama musim (kelipatan 14), 06–22 */
+      var jadwalOk=true;
+      for(var d=0;d<56;d++){
+        var contest=(d%14===0);
+        [0,5.9,6,10,21.9,22,23.5].forEach(function(h){
+          var serah=kp141PhaseAt(d,h)==="serah";
+          if(serah!==(contest&&h>=6&&h<22))jadwalOk=false;
+        });
+        if(contest&&kp141PhaseAt(d,22)!=="nilai")jadwalOk=false;
+      }
+      ck("jadwal-hanya-hari-festival-musim",jadwalOk);
+      ck("musim-per-kontes",kp141SeasonOf(0)==="Semi"&&kp141SeasonOf(14)==="Panas"&&
+        kp141SeasonOf(28)==="Gugur"&&kp141SeasonOf(42)==="Dingin"&&kp141SeasonOf(56)==="Semi");
+      ck("kontes-berikutnya",kp141NextContestDay(0,5)===0&&kp141NextContestDay(0,10)===0&&
+        kp141NextContestDay(0,22)===14&&kp141NextContestDay(3,10)===14&&
+        kp141NextContestDay(13,23)===14&&kp141NextContestDay(14,23)===28);
+
+      /* (B) skor juri: jenis + berat + kualitas, deterministik */
+      ck("skor-lebih-berat-lebih-tinggi",
+        kp141Score("semangka",5)>kp141Score("semangka",3)&&
+        kp141Score("semangka",3)>kp141Score("lobak",1));
+      ck("skor-kualitas-naik",kp141Score("lobak_e",1.5)>kp141Score("lobak_p",1.2)&&
+        kp141Score("lobak_p",1.2)>kp141Score("lobak",0.96));
+      ck("skor-bukan-tani-nol",kp141Score("kayu",10)===0&&kp141Score("ikan0",5)===0);
+
+      /* fixture pemain */
+      S=defaultState(); S.name="Petani Uji141"; S.faction="Shu";
+      S.coins=1000; S.energy=100; S.level=6; S.xp=0; S._loaded=true;
+      S.bag={}; S.plots={};
+      var st=kp141St();
+
+      /* (C) berat tercatat saat panen sungguhan (doHarvest) */
+      var plot={tilled:true,crop:"semangka",growAccum:99999999,
+        wetUntil:0,lastTick:Date.now(),wilted:false};
+      S.plots["0,0"]=plot;
+      doHarvest(plot);
+      var gained=0;
+      for(var bid in S.bag)if(kp141Eligible(bid))gained+=S.bag[bid];
+      ck("panen-masuk-tas",gained>=1);
+      ck("berat-tercatat-saat-panen",st.rec.length===gained&&
+        st.rec.every(function(r){ return r.w>0&&kp141Eligible(r.id); }));
+      var rec0=st.rec.slice().sort(function(a,b){
+        return kp141Score(b.id,b.w)-kp141Score(a.id,a.w); })[0];
+      var w0=rec0.w, skor0=kp141Score(rec0.id,rec0.w);
+
+      /* (D) serah di luar jadwal ditolak, catatan & tas utuh */
+      var bagBefore=JSON.stringify(S.bag);
+      ck("serah-bukan-hari-festival-ditolak",
+        !kp141Submit(rec0.uid,3,10).ok&&JSON.stringify(S.bag)===bagBefore&&!st.entry);
+      ck("serah-sebelum-jam-buka-ditolak",!kp141Submit(rec0.uid,0,5.9).ok&&!st.entry);
+      ck("serah-sesudah-tutup-ditolak",!kp141Submit(rec0.uid,0,22).ok&&!st.entry);
+
+      /* (E) serah sah: berat TIDAK diacak ulang, satu saja */
+      var rSerah=kp141Submit(rec0.uid,0,10);
+      ck("serah-sah",rSerah.ok&&!!st.entry&&st.entry.day===0);
+      ck("berat-tidak-berubah-saat-serah",st.entry.w===w0&&st.entry.skor===skor0);
+      ck("serahan-keluar-tas",((S.bag[rec0.id]||0)===gained-1||gained===1&&!(S.bag[rec0.id]>0))&&
+        !st.rec.some(function(r){ return r.uid===rec0.uid; }));
+      var recLain=st.rec[0];
+      ck("serah-kedua-ditolak",!recLain||!kp141Submit(recLain.uid,0,11).ok);
+
+      /* tarik kembali sebelum tutup: utuh, lalu serah lagi */
+      var rTarik=kp141Withdraw(0,12);
+      ck("tarik-kembali-utuh",rTarik.ok&&!st.entry&&(S.bag[rec0.id]||0)>=1&&
+        st.rec.some(function(r){ return r.uid===rec0.uid&&r.w===w0; }));
+      ck("serah-lagi-sesudah-tarik",kp141Submit(rec0.uid,0,13).ok&&st.entry.w===w0);
+
+      /* (F) peserta NPC deterministik & skor wajar */
+      var npcA=kp141NpcEntries(0), npcB=kp141NpcEntries(0);
+      ck("npc-deterministik",JSON.stringify(npcA)===JSON.stringify(npcB)&&npcA.length===7);
+      ck("npc-skor-wajar",npcA.every(function(n){
+        return n.skor>20&&n.skor<220&&n.w>0&&kp141Eligible(n.item); }));
+      ck("npc-beda-musim-beda-serahan",
+        JSON.stringify(kp141NpcEntries(0))!==JSON.stringify(kp141NpcEntries(14)));
+
+      /* (G) peringkat: urutan skor benar, skor kiriman dihitung ulang */
+      var ranking=kp141Rank([
+        {pid:"uji141",name:"Petani Uji141",item:st.entry.item,w:st.entry.w,skor:99999},
+        {pid:"lain141",name:"Petani Lain",item:"semangka_e",w:8},
+        {pid:"kecil141",name:"Petani Kecil",item:"lobak",w:0.7}
+      ],0);
+      var urut=true;
+      for(var i=1;i<ranking.length;i++)
+        if(ranking[i].skor>ranking[i-1].skor)urut=false;
+      ck("peringkat-urut-skor",urut&&ranking.length===10);
+      var mineR=ranking.filter(function(r){ return r.pid==="uji141"; })[0];
+      ck("skor-kiriman-dihitung-ulang",mineR.skor===skor0&&mineR.skor!==99999);
+      ck("peringkat-nomor-benar",ranking.every(function(r,i){ return r.rank===i+1; }));
+
+      /* (H) juara 2: koin + piala Perak musim itu, sekali saja */
+      var coins0=S.coins;
+      var rank2=[
+        {pid:"npc:X",name:"Juara NPC",item:"semangka",w:5,skor:200,rank:1,npc:1},
+        {pid:"uji141",name:"Petani Uji141",item:st.entry.item,w:st.entry.w,skor:skor0,rank:2,npc:0},
+        {pid:"npc:Y",name:"Ketiga NPC",item:"labu",w:4,skor:50,rank:3,npc:1}
+      ];
+      var bagJuara=JSON.stringify(S.bag);
+      ck("penilaian-juara2",kp141SettleWithRanking(rank2)===true&&st.entry.rank===2);
+      ck("koin-juara2",S.coins===coins0+500);
+      ck("piala-perak-semi-terkredit",
+        (S.home.owned[kp141PialaId("Semi",2)]||0)===1&&
+        st.trophies[kp141PialaId("Semi",2)]===1&&!!FURN[kp141PialaId("Semi",2)]);
+      ck("serahan-juara-dipajang-bukan-kembali",JSON.stringify(S.bag)===bagJuara);
+      ck("kredit-sekali-saja",kp141SettleWithRanking(rank2)===false&&
+        S.coins===coins0+500&&(S.home.owned[kp141PialaId("Semi",2)]||0)===1);
+      ck("papan-hasil-tercatat",!!st.last&&st.last.rank===2&&
+        st.last.ranking.length===3&&kp141Champion(1,10).champ.name==="Juara NPC");
+      ck("pajangan-sampai-musim-berikut",
+        !!kp141Champion(13,10)&&kp141Champion(14,10)===null);
+
+      /* (I) non-juara: partisipasi + serahan kembali utuh */
+      S=defaultState(); S.name="Petani Uji141"; S.faction="Wu";
+      S.coins=200; S.energy=100; S._loaded=true;
+      S.bag={labu:1}; S.plots={};
+      st=kp141St();
+      st.rec=[{uid:"rX",id:"labu",w:2.5,day:14}];
+      ck("serah-musim-panas",kp141Submit("rX",14,9).ok&&st.entry.season==="Panas"&&
+        !(S.bag.labu>0));
+      var rank5=[
+        {pid:"a",name:"A",item:"semangka",w:5,skor:180,rank:1},
+        {pid:"b",name:"B",item:"semangka",w:4,skor:160,rank:2},
+        {pid:"c",name:"C",item:"labu",w:4,skor:140,rank:3},
+        {pid:"d",name:"D",item:"terong",w:3,skor:120,rank:4},
+        {pid:"uji141",name:"Petani Uji141",item:"labu",w:2.5,
+         skor:kp141Score("labu",2.5),rank:5}
+      ];
+      ck("penilaian-nonjuara",kp141SettleWithRanking(rank5)===true&&st.entry.rank===5);
+      ck("hadiah-partisipasi",S.coins===200+75);
+      ck("serahan-nonjuara-kembali-utuh",(S.bag.labu||0)===1&&
+        st.rec.some(function(r){ return r.id==="labu"&&r.w===2.5; }));
+      ck("nonjuara-tanpa-piala",Object.keys(st.trophies).length===0&&st.ikut===1);
+
+      /* (J) juara 1 musim lain: piala Emas sesuai musim */
+      st.entry={day:28,season:"Gugur",item:"labu_e",w:6,
+        skor:kp141Score("labu_e",6),uid:"rY",settled:0,rank:0,reward:0};
+      S.bag={};
+      var rank1=[{pid:"uji141",name:"Petani Uji141",item:"labu_e",w:6,
+        skor:kp141Score("labu_e",6),rank:1}];
+      var coinsJ=S.coins;
+      ck("juara1-piala-emas-gugur",kp141SettleWithRanking(rank1)===true&&
+        S.coins===coinsJ+800&&(S.home.owned[kp141PialaId("Gugur",1)]||0)===1&&
+        st.juara===1&&st.podium===1);
+
+      /* (K) catatan dipangkas mengikuti barang yang dimiliki */
+      S.bag={lobak:2}; S.home.storage={};
+      st.rec=[{uid:"a",id:"lobak",w:1,day:0},{uid:"b",id:"lobak",w:1.4,day:0},
+              {uid:"c",id:"lobak",w:0.8,day:0},{uid:"d",id:"padi",w:2,day:0}];
+      kp141Prune();
+      ck("catatan-dipangkas",st.rec.length===2&&
+        st.rec.every(function(r){ return r.id==="lobak"&&r.w>=1; }));
+
+      /* (L) progres & koleksi masuk snapshot save */
+      var snap=snapshot();
+      ck("progres-masuk-snapshot",!!(snap.g100&&snap.g100.kp141&&
+        snap.g100.kp141.juara===1&&
+        snap.g100.kp141.trophies[kp141PialaId("Gugur",1)]===1&&
+        Array.isArray(snap.g100.kp141.rec)));
+
+      /* (M) panel kontes + papan pengumuman tampil */
+      var html141=kp141Html(29,10);
+      ck("panel-kontes-html",html141.indexOf("Kontes Panen Musiman")>=0&&
+        html141.indexOf("Papan Pengumuman")>=0&&
+        html141.indexOf("Koleksi Piala")>=0);
+      openSheet("kontes141");
+      var B=document.getElementById("sheetBody");
+      ck("panel-kontes-tampil",!!B&&B.innerHTML.indexOf("Kontes Panen")>=0);
+      closeSheet();
+
+      /* (N) bersama lewat mock node kontes141: serahan pemain lain
+         ikut dinilai, hasil tertulis, kredit sekali */
+      S=defaultState(); S.name="Petani Uji141"; S.faction="Wei";
+      S.coins=100; S.energy=100; S._loaded=true;
+      S.bag={semangka:1}; S.plots={};
+      st=kp141St();
+      st.rec=[{uid:"rZ",id:"semangka",w:4.2,day:42}];
+      var store141={};
+      store141["kontes141/42/entries/lain141"]=
+        {name:"Petani Lain",item:"labu",w:1.2,skor:9999,ts:1};
+      function ref141(path){
+        return {
+          set:function(v){ store141[path]=JSON.parse(JSON.stringify(v));
+            return Promise.resolve(); },
+          remove:function(){ delete store141[path]; return Promise.resolve(); },
+          once:function(){
+            var out=null;
+            if(store141[path]!==undefined)out=store141[path];
+            else{
+              out={}; var ada=false;
+              for(var k in store141)if(k.indexOf(path+"/")===0){
+                ada=true;
+                var rest=k.slice(path.length+1).split("/"), cur=out;
+                for(var j=0;j<rest.length-1;j++){
+                  if(!cur[rest[j]])cur[rest[j]]={};
+                  cur=cur[rest[j]];
+                }
+                cur[rest[rest.length-1]]=store141[k];
+              }
+              if(!ada)out=null;
+            }
+            var val=out?JSON.parse(JSON.stringify(out)):null;
+            return Promise.resolve({val:function(){ return val; }});
+          },
+          transaction:function(fn,cb){
+            var cur=store141[path]||null;
+            var nv=fn(cur?JSON.parse(JSON.stringify(cur)):null);
+            if(nv===undefined){ if(cb)cb(null,false); }
+            else{ store141[path]=JSON.parse(JSON.stringify(nv));
+                  if(cb)cb(null,true); }
+            return Promise.resolve({committed:nv!==undefined});
+          }
+        };
+      }
+      db={ref:function(p){ return ref141(p||""); }};
+      fbOk=true;
+      ck("serah-bersama-tertulis",kp141Submit("rZ",42,10).ok&&
+        !!store141["kontes141/42/entries/uji141"]);
+      var belumNilai=await kp141CheckSettle(42,21);
+      ck("belum-dinilai-sebelum-22",belumNilai===false&&!st.entry.settled);
+      var coinsN=S.coins;
+      var sudahNilai=await kp141CheckSettle(42,22.5);
+      ck("penilaian-bersama",sudahNilai===true&&st.entry.settled===1&&
+        st.entry.rank>=1&&st.entry.rank<=3);
+      ck("hasil-bersama-tertulis",!!store141["kontes141/42/result"]&&
+        Array.isArray(store141["kontes141/42/result"].ranking)&&
+        store141["kontes141/42/result"].ranking.length===9);
+      ck("skor-lawan-dihitung-ulang",
+        store141["kontes141/42/result"].ranking.every(function(r){
+          return r.skor===kp141Score(r.item,r.w); }));
+      var coinsSesudah=S.coins;
+      var nilaiLagi=await kp141CheckSettle(43,10);
+      ck("penilaian-bersama-sekali",nilaiLagi===false&&S.coins===coinsSesudah&&
+        coinsSesudah>coinsN);
+      fbOk=false;
+
+      /* (O) regresi 56–140 */
+      if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+      ck("regresi-140-kota-satelit",!!window.__p140Proof&&window.__p140Proof.ver===140&&window.__p140Proof.tiers===true&&window.__p140Proof.panel===true);
+      ck("regresi-139-kasus-misteri",!!window.__p139Proof&&window.__p139Proof.ver===139&&window.__p139Proof.cases>=6);
+      ck("regresi-138-upeti-offline",!!window.__p138Proof&&window.__p138Proof.ver===138&&window.__p138Proof.capHours===8);
+      ck("regresi-137-empang-serius",!!window.__p137Proof&&window.__p137Proof.ver===137&&window.__p137Proof.species===4);
+      ck("regresi-136-perang-serikat",!!window.__p136Proof&&window.__p136Proof.ver===136&&window.__p136Proof.schedule===true);
+      ck("regresi-135-denah",!!window.__p135Proof&&window.__p135Proof.ver===135&&window.__p135Proof.walls===true);
+      ck("regresi-134-warung-kelontong",!!window.__p134Proof&&window.__p134Proof.ver===134&&window.__p134Proof.cats===true);
+      ck("bukti-141-rampung",!!window.__p141Proof&&window.__p141Proof.ver===141&&
+        window.__p141Proof.schedule===true&&window.__p141Proof.npc===true&&
+        window.__p141Proof.trophies===true&&window.__p141Proof.panel===true&&
+        window.__p141Proof.rules===true);
+      return finish141();
+    }catch(err){
+      parts.push("error:"+(err&&err.message)); ok=false;
+      try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
+      return finish141();
+    }
+  })();
+};
+</script>
 </body>
 </html>
