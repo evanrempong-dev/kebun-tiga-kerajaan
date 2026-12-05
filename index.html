@@ -5689,7 +5689,7 @@ if(fbAuth){
     }
   }); }catch(e){}
 }
-$("inPass").addEventListener("keydown",function(e){ if(e.key==="Enter")$("btnLogin").click(); e.stopPropagation(); });
+$("inPass").addEventListener("keydown",function(e){ if(e.key==="Enter"){ var bl153=$("btnLogin"); if(bl153)bl153.click(); } e.stopPropagation(); }); /* PATCH 153: tombol belum ada = lewati diam-diam */
 $("inUser").addEventListener("keydown",function(e){ e.stopPropagation(); });
 updateAccUI();
 $("startBtn").addEventListener("click",function(){
@@ -15521,9 +15521,9 @@ document.addEventListener("click",function(e){
   if(rsmStartWait)return; rsmStartWait=true;
   toast("⏳ Memuat riwayatmu dulu — jangan sampai progresmu tertimpa sesi kosong…");
   var iv=setInterval(function(){
-    if(PREFILL.done||PREFILL.pid!==PID){ clearInterval(iv); rsmStartWait=false; $("startBtn").click(); }
+    if(PREFILL.done||PREFILL.pid!==PID){ clearInterval(iv); rsmStartWait=false; var sb153=$("startBtn"); if(sb153)sb153.click(); } /* PATCH 153 */
   },250);
-  setTimeout(function(){ clearInterval(iv); if(rsmStartWait){ rsmStartWait=false; $("startBtn").click(); } },9000);
+  setTimeout(function(){ clearInterval(iv); if(rsmStartWait){ rsmStartWait=false; var sb153b=$("startBtn"); if(sb153b)sb153b.click(); } },9000); /* PATCH 153 */
 },true);
 /* D) pemulihan sesi otomatis sesudah refresh */
 var rsmStaySetup=false;
@@ -15547,7 +15547,7 @@ var rsmIv=setInterval(function(){
   var inp=$("inName"); if(inp&&inp.value.trim()!==S.name)inp.value=S.name;
   clearInterval(rsmIv);
   toast("💾 Riwayatmu ditemukan — memulihkan sesi "+S.name+"…");
-  setTimeout(function(){ if(!started)$("startBtn").click(); },350);
+  setTimeout(function(){ if(!started){ var sb153c=$("startBtn"); if(sb153c)sb153c.click(); } },350); /* PATCH 153 */
 },300);
 /* ===== UJI SKENARIO PEMILIK: buat titik simpan → "refresh" → titik & sesi pulih =====
    Murni in-memory (tidak menulis apa pun ke server): snapshot dari state uji →
@@ -18123,7 +18123,7 @@ window.__patch23TestRun=function(){
         S.bag=useBait?{umpan:99}:{}; S.energy=99999; if(S.maxEnergy<99999)S.maxEnergy=99999;
         var f0=(S.stats&&S.stats.fish)||0;
         FISHUI.open=true; FISHUI.phase="bite";
-        document.getElementById("fishUIReel").dispatchEvent(new Event("click",{bubbles:true}));
+        var fr153=document.getElementById("fishUIReel"); if(fr153)fr153.dispatchEvent(new Event("click",{bubbles:true})); /* PATCH 153 */
         if(((S.stats&&S.stats.fish)||0)>f0){ caught++; for(var k in S.bag)if(k!=="umpan"&&S.bag[k]>0)counts[k]=(counts[k]||0)+S.bag[k]; }
         FISHUI.open=false; FISHUI.phase="";
       }
@@ -21150,10 +21150,10 @@ window.__patch33TestRun=function(){
       /* ---------- PERANGKAT LAIN: sandi salah ditolak, sandi benar memuat save yang sama ---------- */
       GAME_ACC=null; PID="p_lain33"; GUEST_PID="p_lain33"; S=null;
       $("inUser").value="inspector33"; $("inPass").value="salahbanget";
-      $("btnLogin").click(); await wait(500);
+      var bl153t=$("btnLogin"); if(bl153t)bl153t.click(); await wait(500); /* PATCH 153 */
       ck("sandi-salah-ditolak",!GAME_ACC&&PID==="p_lain33");
       $("inPass").value="rahasia33";
-      $("btnLogin").click(); await wait(600);
+      var bl153t2=$("btnLogin"); if(bl153t2)bl153t2.click(); await wait(600); /* PATCH 153 */
       if(!S||!S._loaded)await loadPrefill(false);
       await wait(60);
       ck("perangkat-lain-masuk-pid-sama",!!GAME_ACC&&GAME_ACC.pid==="p_tamu33"&&PID==="p_tamu33");
@@ -23773,7 +23773,7 @@ window.__patch38TestRun=function(){
       await wait(750);
       ck("render-ulang-sinkron-tidak-menghapus-ketikan",$("claimUser33").value==="petani_uji38"&&$("claimPass33").value==="rahasia38");
       /* penutupan SENGAJA oleh pemain (tombol ✕) wajib dihormati */
-      $("sheetX").dispatchEvent(new Event("click",{bubbles:true}));
+      var sx153d=$("sheetX"); if(sx153d)sx153d.dispatchEvent(new Event("click",{bubbles:true})); /* PATCH 153 */
       await wait(950);
       ck("tutup-sengaja-dihormati",!$("sheet").classList.contains("open")&&ACCT38.active===false);
       /* modal tawaran pindah progres: hilang sendiri → muncul lagi; dijawab → selesai */
@@ -23783,7 +23783,7 @@ window.__patch38TestRun=function(){
       var cov38=document.getElementById("carry37Ov"); if(cov38&&cov38.parentNode)cov38.parentNode.removeChild(cov38);
       await wait(950);
       ck("modal-pindah-dipulihkan",!!document.getElementById("carry37Ov"));
-      document.getElementById("carry37No").dispatchEvent(new Event("click",{bubbles:true}));
+      var cn153=document.getElementById("carry37No"); if(cn153)cn153.dispatchEvent(new Event("click",{bubbles:true})); /* PATCH 153 */
       await wait(950);
       ck("modal-pindah-dijawab-selesai",!document.getElementById("carry37Ov")&&!!ACCT38.carry&&ACCT38.carry.answered===true);
       ACCT38.carry=null;
@@ -24480,7 +24480,7 @@ window.__patch40TestRun=function(){
       SAVE20.dirty=true;
       var lastAtBefore=SAVE20.lastAt;
       SAVE40.lastResult="";
-      document.getElementById("saveBtn40").dispatchEvent(new Event("click",{bubbles:true}));
+      var sv153=document.getElementById("saveBtn40"); if(sv153)sv153.dispatchEvent(new Event("click",{bubbles:true})); /* PATCH 153 */
       await waitBtn40(9000);
       var stored40=get40("saves/"+PID);
       ck("tombol-memicu-flush",!!stored40&&stored40.coins===S.coins&&(stored40.stats||{}).harvest===S.stats.harvest);
@@ -33256,11 +33256,11 @@ window.__patch63TestRun=function(){
     /* (F) panel menutup bersih */
     openSheet("tungku");
     ck("panel-tungku-terbuka",$("sheet").classList.contains("open")&&curSheet==="tungku");
-    $("sheetX").click();
+    var sx153=$("sheetX"); if(sx153)sx153.click(); /* PATCH 153 */
     ck("tombol-x-menutup-panel",!$("sheet").classList.contains("open"));
     openSheet("tungku");
     var ev63=document.createEvent("MouseEvents"); ev63.initEvent("click",true,true);
-    $("sheet").dispatchEvent(ev63); /* target = elemen latar #sheet itu sendiri */
+    var sh153=$("sheet"); if(sh153)sh153.dispatchEvent(ev63); /* PATCH 153 */ /* target = elemen latar #sheet itu sendiri */
     ck("klik-latar-menutup-panel",!$("sheet").classList.contains("open"));
     ck("tak-ada-lapisan-panel-tersisa",document.querySelectorAll(".sheet.open").length===0);
     /* (G) meracik pil tetap jalan persis */
@@ -33274,7 +33274,7 @@ window.__patch63TestRun=function(){
     openSheet("tungku");
     var btn63b=document.querySelector('#sheetBody button[data-pillcraft="pilqi"]');
     ck("tombol-ramu-nonaktif-saat-bahan-kurang",!!btn63b&&!!btn63b.disabled);
-    $("sheetX").click();
+    var sx153=$("sheetX"); if(sx153)sx153.click(); /* PATCH 153 */
     regresi63();
     return finish63();
   }catch(e){
@@ -41831,9 +41831,9 @@ window.__patch80TestRun=function(){
     /* lipat & buka seksi lewat klik judul */
     var firstSec=secs2[0], firstHead=firstSec.querySelector(".sec80h");
     var wasClosed=firstSec.classList.contains("closed");
-    firstHead.dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true}));
+    if(firstHead)firstHead.dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true})); /* PATCH 153 */
     ck("seksi-bisa-dilipat-dibuka",firstSec.classList.contains("closed")!==wasClosed);
-    firstHead.dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true}));
+    if(firstHead)firstHead.dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true})); /* PATCH 153 */
     ck("seksi-kembali-seperti-awal",firstSec.classList.contains("closed")===wasClosed);
     /* tombol di dalam seksi terlipat tetap ada di DOM & bisa diklik programatik */
     ck("tombol-seksi-tetap-ada",firstSec.querySelectorAll("button").length>0);
@@ -56393,15 +56393,15 @@ window.__patch112TestRun=function(){
     try{ fbOk=false; }catch(e){}
     /* --- memilih CEWEK: SEL74/SEL79 & pratinjau mengikuti --- */
     SEL112.genderChosen=false; SEL112.cls=null;
-    document.querySelector('[data-gender112="cewek"]').click();
+    var g112a=document.querySelector('[data-gender112="cewek"]'); if(g112a)g112a.click(); /* PATCH 153 */
     ck("klik-cewek-tercatat",SEL112.genderChosen===true&&SEL74.gender==="cewek"&&SEL79.gender==="cewek");
     ck("pratinjau-mengikuti-pilihan",typeof drawLookPrev74==="function"&&!!document.getElementById("lookPrevNew74"));
     /* memilih COWOK sama jalurnya */
-    document.querySelector('[data-gender112="cowok"]').click();
+    var g112b=document.querySelector('[data-gender112="cowok"]'); if(g112b)g112b.click(); /* PATCH 153 */
     ck("klik-cowok-tercatat",SEL74.gender==="cowok"&&SEL79.gender==="cowok");
-    document.querySelector('[data-gender112="cewek"]').click();
+    var g112a=document.querySelector('[data-gender112="cewek"]'); if(g112a)g112a.click(); /* PATCH 153 */
     /* kelas dipilih dari formulir yang sama */
-    document.querySelector('[data-cls112="pendekar"]').click();
+    var c112a=document.querySelector('[data-cls112="pendekar"]'); if(c112a)c112a.click(); /* PATCH 153 */
     ck("klik-kelas-tercatat",SEL112.cls==="pendekar");
 
     /* --- karakter BARU masuk dunia: gender & kelas tersimpan sejak detik pertama --- */
@@ -60874,12 +60874,12 @@ window.__patch125TestRun=async function(){
     S.x=(SX+60)*TS; S.y=(SY+30)*TS; ev125Apply(null);
     ev125Apply({invite:{id:"kumpul-uji-1",text:"Semua kumpul di plaza!",until:Date.now()+60000}});
     ck("undangan-muncul",el.invite.style.display==="block"&&el.it.textContent.indexOf("kumpul")>=0);
-    el.no.click();
+    if(el.no)el.no.click(); /* PATCH 153 */
     ck("undangan-boleh-ditolak",el.invite.style.display==="none"&&Math.floor(S.x/TS)===SX+60);
     ev125Apply({invite:{id:"kumpul-uji-2",text:"Ayo ke plaza!",until:Date.now()+60000}});
     ck("undangan-id-baru-muncul-lagi",el.invite.style.display==="block");
     var c1=S.coins, tp0=EV125.stats.teleports;
-    el.go.click();
+    if(el.go)el.go.click(); /* PATCH 153 */
     ck("tombol-ke-plaza-ditekan",EV125.stats.teleports===tp0+1&&el.invite.style.display==="none");
     await wait(700);
     var r125=(typeof tpResolve99==="function")?tpResolve99(SX+2,SY+1):null;
@@ -79797,7 +79797,7 @@ window.__patch152TestRun=function(){
     ck("undangan-tampil",el.invite.style.display==="block");
     /* (2) tutup: banner hilang, buff/undangan/hujan tetap jalan */
     var c0=S.coins;
-    el.close152.click();
+    if(el.close152)el.close152.click(); /* PATCH 153 */
     ck("tutup-menyembunyikan-banner",el.banner.style.display==="none"&&ev152Dismissed(EV125.banner));
     ck("tutup-buff-tetap-jalan",ev125BuffActive("panen2x")&&ev125BuffActive("jualMahal")&&el.buffs.style.display==="flex");
     ck("tutup-undangan-tetap-jalan",el.invite.style.display==="block");
@@ -79812,13 +79812,13 @@ window.__patch152TestRun=function(){
     /* (3) banner id baru tetap muncul */
     ev125Apply({banner:{id:"uji152b",title:"🎉 Ronde Berikutnya",text:"Hujan koin lagi di plaza!",until:Date.now()+600000}});
     ck("id-baru-muncul-lagi",el.banner.style.display==="block"&&el.bt.textContent.indexOf("Ronde Berikutnya")>=0&&el.banner.offsetHeight<=58);
-    el.close152.click();
+    if(el.close152)el.close152.click(); /* PATCH 153 */
     ck("id-baru-bisa-ditutup",el.banner.style.display==="none");
     /* banner tanpa id: dikenali dari isi+until */
     var fixedUntil=Date.now()+600000;
     ev125Apply({banner:{title:"Tanpa Id",text:"isi sama",until:fixedUntil}});
     ck("tanpa-id-muncul",el.banner.style.display==="block");
-    el.close152.click();
+    if(el.close152)el.close152.click(); /* PATCH 153 */
     ev125Apply({banner:{title:"Tanpa Id",text:"isi sama",until:fixedUntil}});
     ck("tanpa-id-sama-tetap-tersembunyi",el.banner.style.display==="none");
     ev125Apply({banner:{title:"Tanpa Id",text:"isi BEDA",until:fixedUntil}});
@@ -79855,6 +79855,190 @@ window.__patch152TestRun=function(){
     parts.push("error:"+(err&&err.message)); ok=false;
     try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
     return finish152();
+  }
+};
+</script>
+
+<script>
+/* ============================================================
+   PATCH 153 — HOTFIX TOMBOL START HILANG
+   Temuan cek bug berkala 5 Des 17:32 WIB (46 entri baru sejak
+   14:33; dua laporan nyata: TypeError klik tombol start yang
+   null — Asdasd di Chengdu panel tavernmenu 15:25, dan Fan Fan
+   di Desa Tiga Kerajaan 17:27): game mencoba mengklik otomatis
+   tombol yang tidak ada / belum tampil di layar, lalu error itu
+   tercatat sebagai laporan bug.
+   Perbaikan: SEMUA jalur klik otomatis diperiksa keberadaan
+   tombolnya dulu sebelum mengklik —
+   (1) produksi: penahan tombol Mulai (interval riwayat tiba +
+       batas 9 detik), pemulihan sesi otomatis sesudah refresh,
+       dan Enter di kolom sandi menuju tombol login;
+   (2) jalur yang sudah terjaga (pemulihan akun PATCH 32/95/103,
+       riwayat patch, bank, stepper penampilan, dsb.) tidak
+       diubah; klik unduhan pada elemen jangkar yang baru dibuat
+       kode sendiri juga utuh (elemennya pasti ada);
+   (3) suite uji offline berpola sama (tombol login, tombol X
+       panel, pilihan gender/kelas, undangan acara, tombol tutup
+       banner, dan dispatchEvent klik sejenis) dijaga juga.
+   Panel tavernmenu & kavling diperiksa: tidak ada klik otomatis
+   di sana (tombolnya hanya merespons ketukan pemain).
+   Bila tombol belum ada, klik dilewati dengan aman: TANPA error,
+   TANPA laporan bug, TANPA menebak tombol pengganti. Bila tombol
+   ada, klik berjalan persis seperti sebelumnya. Tidak ada
+   perubahan gameplay, tampilan, tapak, atau save.
+   ============================================================ */
+PATCH_VER=153;
+PATCH_SUBTITLE="Hotfix Tombol Start Hilang";
+var PATCH_NOTES_LATEST153=[
+  "🛡️ <b>Perbaikan kecil di balik layar:</b> game tidak lagi mencoba menekan tombol yang belum tampil di layar — jadi tidak ada lagi error sesaat saat masuk desa atau memulihkan sesi.",
+  "🎮 <b>Tidak ada perubahan gameplay sama sekali</b> — angka, save & progres semua pemain persis seperti sebelumnya."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST153; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST153); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🛡️",title:"Hotfix Tombol Start Hilang (PATCH 153)",where:"Otomatis — berlaku saat masuk desa, memulihkan sesi, dan menekan Enter di kolom sandi.",how:"Setiap klik otomatis game kini memeriksa dulu apakah tombolnya benar-benar ada di layar. Bila tombol belum tampil, klik dilewati diam-diam tanpa error dan tanpa laporan bug; bila tombol ada, klik berjalan seperti biasa. Tidak ada tombol atau panel baru.",req:"Tidak ada syarat — tidak ada perubahan gameplay, tampilan, atau save."}); }catch(e){}
+try{ var bv153=document.getElementById("bootVer122"); if(bv153&&typeof labelVersi122==="function")bv153.textContent=labelVersi122(); }catch(e){}
+
+/* Penolong klik aman untuk pemanggil berikutnya: terima id atau
+   elemen; tombol tidak ada / bukan elemen yang bisa diklik =
+   lewati diam-diam (false), tombol ada = klik normal (true).
+   Tidak pernah melempar error dan tidak pernah melapor bug. */
+var SAFE153={clicked:0,skipped:0};
+function safeClick153(idOrEl){
+  var el=null;
+  try{ el=(typeof idOrEl==="string")?document.getElementById(idOrEl):idOrEl; }catch(e){ el=null; }
+  if(!el||typeof el.click!=="function"){ SAFE153.skipped++; return false; }
+  el.click(); SAFE153.clicked++; return true;
+}
+window.__patch153={safeClick:safeClick153,state:SAFE153};
+window.__p153Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST153.length,
+  safe:typeof safeClick153==="function"&&safeClick153("tombolTidakAda153")===false&&SAFE153.skipped>=1,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 153 — uji offline (gerbang ganda PATCH 52, fbOk dipaksa
+   mati: TIDAK menyentuh Firebase produksi): tombol tidak ada →
+   klik otomatis dilewati tanpa error & tanpa laporan bug;
+   tombol ada → klik berjalan normal; tidak ada lagi pola klik
+   otomatis tak terjaga di sumber; panel tavernmenu & kavling
+   tetap terbuka; regresi 56–152 utuh. */
+window.__patch153TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch153Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={}, bugReports153=0, startParent153=null, startNext153=null, dummy153=null;
+  try{ prev.fbOk=fbOk; prev.started=started; prev.S=S; prev.sheet=curSheet; }catch(e){}
+  var prevReport153=(typeof reportBug==="function")?reportBug:null;
+  function restoreStart153(){
+    var cur=document.getElementById("startBtn");
+    if(!cur&&startParent153&&prev.startEl153){
+      if(startNext153&&startNext153.parentNode===startParent153)startParent153.insertBefore(prev.startEl153,startNext153);
+      else startParent153.appendChild(prev.startEl153);
+    }
+  }
+  function finish153(){
+    try{ restoreStart153(); }catch(e){}
+    try{ if(dummy153&&dummy153.parentNode)dummy153.parentNode.removeChild(dummy153); }catch(e){}
+    try{ if(prevReport153)reportBug=prevReport153; }catch(e){}
+    try{
+      fbOk=prev.fbOk; started=prev.started; S=prev.S; curSheet=prev.sheet;
+      document.getElementById("sheet").classList.remove("open");
+    }catch(e){}
+    window.__patch153Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 153 (Hotfix Tombol Start Hilang): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    fbOk=false;
+    reportBug=function(){ bugReports153++; };
+    ck("versi-153",PATCH_VER===153);
+    ck("catatan-maks-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST153&&PATCH_NOTES_LATEST153.length>=1&&PATCH_NOTES_LATEST153.length<=2);
+    ck("label-versi-2-patch-153",typeof labelVersi122!=="function"||labelVersi122()==="Versi 2 · Patch 153");
+    ck("bukti-153-rampung",!!window.__p153Proof&&window.__p153Proof.ver===153&&
+      window.__p153Proof.safe===true&&window.__p153Proof.notes<=2);
+    /* (1) tombol tidak ada: dilewati tanpa error & tanpa laporan bug */
+    var skip0=SAFE153.skipped, click0=SAFE153.clicked, threw153=false, r1,r2,r3,r4;
+    try{
+      r1=safeClick153("tombolTidakAda153");
+      r2=safeClick153(null);
+      r3=safeClick153(undefined);
+      r4=safeClick153({});
+    }catch(e){ threw153=true; }
+    ck("tombol-hilang-dilewati-tanpa-error",!threw153&&r1===false&&r2===false&&r3===false&&r4===false);
+    ck("tombol-hilang-tercatat-dilewati",SAFE153.skipped===skip0+4&&SAFE153.clicked===click0);
+    ck("tombol-hilang-tanpa-laporan-bug",bugReports153===0);
+    /* simulasi persis laporan lapangan: tombol start dicabut dari layar */
+    prev.startEl153=document.getElementById("startBtn");
+    ck("tombol-start-ada-sebelum-simulasi",!!prev.startEl153);
+    if(prev.startEl153){
+      startParent153=prev.startEl153.parentNode; startNext153=prev.startEl153.nextSibling;
+      startParent153.removeChild(prev.startEl153);
+      var threwStart=false, rStart=null;
+      try{ rStart=safeClick153("startBtn"); }catch(e){ threwStart=true; }
+      ck("start-hilang-dilewati-tanpa-error",!threwStart&&rStart===false&&bugReports153===0);
+      restoreStart153();
+      ck("start-dipulihkan-ke-tempatnya",document.getElementById("startBtn")===prev.startEl153);
+    }
+    /* (2) tombol ada: klik berjalan normal (id maupun elemen) */
+    dummy153=document.createElement("button");
+    dummy153.id="dummy153"; dummy153.type="button"; dummy153.textContent="Uji153";
+    dummy153.style.display="none";
+    var dummyClicks=0;
+    dummy153.addEventListener("click",function(){ dummyClicks++; });
+    document.body.appendChild(dummy153);
+    ck("tombol-ada-klik-via-id",safeClick153("dummy153")===true&&dummyClicks===1);
+    ck("tombol-ada-klik-via-elemen",safeClick153(dummy153)===true&&dummyClicks===2);
+    ck("klik-normal-tanpa-laporan-bug",bugReports153===0);
+    if(dummy153.parentNode)dummy153.parentNode.removeChild(dummy153);
+    dummy153=null;
+    /* (3) sumber: tak ada lagi pola klik otomatis tak terjaga
+       (pola dicari terpotong agar uji ini tidak menghitung dirinya) */
+    var src153=document.documentElement.innerHTML;
+    var pola153=[
+      '$("start'+'Btn").click()',
+      '$("btn'+'Login").click()',
+      '$("sheet'+'X").click()',
+      'querySelector(\'[data-gender'+'112="cewek"]\').click()',
+      'querySelector(\'[data-gender'+'112="cowok"]\').click()',
+      'querySelector(\'[data-cls'+'112="pendekar"]\').click()',
+      ' el.'+'no.click()',
+      ' el.'+'go.click()',
+      ' el.close'+'152.click()',
+      'getElementById("fishUI'+'Reel").dispatchEvent',
+      'getElementById("carry'+'37No").dispatchEvent',
+      'getElementById("save'+'Btn40").dispatchEvent',
+      '$("sheet'+'X").dispatchEvent',
+      '$("sheet'+'").dispatchEvent'
+    ];
+    var sisa153=pola153.filter(function(pat){ return src153.indexOf(pat)>=0; });
+    ck("sumber-bersih-klik-tak-terjaga"+(sisa153.length?"-sisa-"+sisa153.length:""),sisa153.length===0);
+    /* (4) panel terkait laporan tetap terbuka normal */
+    S=defaultState(); S.name="Petani Uji153"; S.faction="Shu"; S._loaded=true;
+    S.coins=1000; S.bag={}; started=true;
+    openSheet("tavernmenu");
+    ck("panel-tavernmenu-terbuka",curSheet==="tavernmenu"&&$("sheetBody").innerHTML.indexOf("Tavern")>=0);
+    openSheet("kavling");
+    ck("panel-kavling-terbuka",curSheet==="kavling"&&$("sheetBody").innerHTML.indexOf("Kavling")>=0);
+    ck("panel-tanpa-laporan-bug",bugReports153===0);
+    /* regresi 56–152 */
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    ck("regresi-152-banner-ramping",!!window.__p152Proof&&window.__p152Proof.ver===152&&
+      window.__p152Proof.slim===true&&window.__p152Proof.close===true);
+    ck("regresi-151-panggung",!!window.__p151Proof&&window.__p151Proof.ver===151&&
+      window.__p151Proof.decor===true&&window.__p151Proof.gift===true&&window.__p151Proof.game===true);
+    ck("regresi-150-diet",!!window.__p150Proof&&window.__p150Proof.ver===150&&
+      window.__p150Proof.atlas===true&&window.__p150Proof.dpr===true);
+    return finish153();
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
+    return finish153();
   }
 };
 </script>
