@@ -260,15 +260,16 @@ async function prosesKebun(kirim, nomor, teksMentah) {
       const level = ambil(profil, ['level', 'lvl'], ambil(save, ['level', 'lvl'], '-'));
       const koin = ambil(profil, ['coins', 'coin', 'koin'], ambil(save, ['coins', 'coin', 'koin'], '-'));
       const gelar = ambil(profil, ['title', 'gelar'], ambil(save, ['title', 'gelar'], '-'));
-      const alam = ambil(profil, ['realm', 'alam'], ambil(save, ['realm', 'alam', 'cultivationRealm'], '-'));
-      const qi = ambil(save, ['qi', 'Qi'], ambil(profil, ['qi'], '-'));
+      const cult = (save && typeof save.cult === 'object' && save.cult) || {};
+      const alam = cult.realm !== undefined ? cult.realm : ambil(profil, ['realm', 'alam'], ambil(save, ['realm', 'alam', 'cultivationRealm'], '-'));
+      const qi = cult.qi !== undefined ? cult.qi : ambil(save, ['qi', 'Qi'], ambil(profil, ['qi'], '-'));
       await kirim(`👤 *PROFIL*\nNama: *${nama}*\nFaksi: ${faksi}\nLevel: ${level}\nKoin: ${fmt(koin)}\nGelar: ${gelar}\nAlam kultivasi: ${alam}\nQi: ${fmt(qi)}`);
       return true;
     }
     case 'saldo': {
       const { profil, save } = await bacaProfil(playerId);
       const koin = ambil(save, ['coins', 'coin', 'koin'], ambil(profil, ['coins', 'coin', 'koin'], 0));
-      const qi = ambil(save, ['qi', 'Qi'], 0);
+      const qi = (save && save.cult && save.cult.qi !== undefined) ? save.cult.qi : ambil(save, ['qi', 'Qi'], 0);
       await kirim(`💰 *SALDO*\nKoin: *${fmt(koin)}*\nQi: *${fmt(qi)}*`);
       return true;
     }
@@ -297,15 +298,36 @@ async function prosesKebun(kirim, nomor, teksMentah) {
         });
       }
       if (!daftar.length) { await kirim('🎒 Tasmu kosong. Ayo bertani/mancing dulu! 🌾'); return true; }
-      await kirim(`🎒 *ISI TAS* (${daftar.length} jenis)\n` + daftar.slice(0, 30).join('\n') + (daftar.length > 30 ? '\n…dan lainnya.' : ''));
+      let teksTas = `🎒 *ISI TAS* (${daftar.length} jenis)\n` + daftar.slice(0, 30).join('\n') + (daftar.length > 30 ? '\n…dan lainnya.' : '');
+      const benih = (save && typeof save.seeds === 'object' && save.seeds) || null;
+      if (benih && Object.keys(benih).length) {
+        teksTas += '\n\n🌰 *BENIH*\n' + Object.entries(benih).map(([k, v]) => `• ${k} ×${fmt(v)}`).join('\n');
+      }
+      await kirim(teksTas);
       return true;
     }
     case 'kebun': {
       const { save } = await bacaProfil(playerId);
-      const tanaman = ambil(save, ['crops', 'tanaman', 'plants', 'plots', 'farm'], null);
+      const plots = (save && typeof save.plots === 'object' && save.plots) || null;
       let ringkasan = '';
-      if (Array.isArray(tanaman)) ringkasan = `\n🌱 Tanaman tercatat: *${tanaman.filter(Boolean).length}* petak.`;
-      else if (tanaman && typeof tanaman === 'object') ringkasan = `\n🌱 Petak tercatat: *${Object.keys(tanaman).length}*.`;
+      if (plots) {
+        const semua = Object.values(plots);
+        const dicangkul = semua.filter((p) => p && p.tilled).length;
+        const tertanam = semua.filter((p) => p && p.crop);
+        const perTanaman = {};
+        for (const p of tertanam) perTanaman[p.crop] = (perTanaman[p.crop] || 0) + 1;
+        const sekarang = Date.now();
+        const kering = tertanam.filter((p) => !p.wetUntil || Number(p.wetUntil) < sekarang).length;
+        const layu = semua.filter((p) => p && p.wilted).length;
+        ringkasan = `\n🟫 Petak: *${semua.length}* (dicangkul ${dicangkul})`;
+        if (tertanam.length) {
+          ringkasan += `\n🌱 Tertanam: *${tertanam.length}* — ` + Object.entries(perTanaman).map(([k, v]) => `${k} ×${v}`).join(', ');
+          if (kering) ringkasan += `\n💧 Kering & perlu disiram: *${kering}*`;
+          if (layu) ringkasan += `\n🥀 Layu: *${layu}*`;
+        } else {
+          ringkasan += '\n🌱 Belum ada tanaman. Coba *kebun tanam padi*';
+        }
+      }
       await kirim(`🌾 *STATUS KEBUN*${ringkasan}\n\nMau ngapain?\n• *kebun tanam <nama>* • *kebun siram* • *kebun panen*`);
       return true;
     }
