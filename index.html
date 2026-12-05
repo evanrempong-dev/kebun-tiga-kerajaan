@@ -69465,5 +69465,536 @@ window.__patch137TestRun=function(){
   }
 };
 </script>
+<script>
+/* ================= PATCH 138 — UPETI OFFLINE =================
+   Terinspirasi Idle Dynasty (daftar inspirasi resmi pemilik
+   5 Des): penghasilan pasif yang sudah ada kini ikut bekerja
+   saat pemain OFFLINE, dengan batas adil.
+   (1) CAP WAKTU SERVER DI SAVE: setiap simpan menulis
+       S.off138 {lastSrv,lastDev} — lastSrv dari jam SERVER
+       (.info/serverTimeOffset, pola yang sama dengan event &
+       presence), bukan jam perangkat. Saat masuk kembali,
+       lama offline = jam server sekarang − lastSrv tersimpan
+       di save server, jadi memajukan jam HP tidak menambah
+       apa pun dan pindah perangkat tidak menggandakan
+       (cap-nya milik save, bukan perangkat).
+   (2) BATAS ADIL 8 JAM: yang dihitung maksimal 8 jam nyata
+       per sesi offline; kelebihannya tidak dihitung sama
+       sekali (state disimulasikan seolah hanya 8 jam berlalu).
+       Gedung bisnis (126) menampung ke tampungan gedung
+       seperti biasa & tidak melebihi kapasitas tampungnya;
+       ikan empang (137) tumbuh/mati dengan aturan air yang
+       sama seperti online; tanaman tumbuh selama tanahnya
+       basah, sama seperti aturan online. Tidak ada kredit
+       diam-diam: koin tetap diambil lewat jalur ambil biasa,
+       panen tetap dipanen sendiri.
+   (3) PANEL SAMBUTAN "Selamat datang kembali" menampilkan
+       ringkasan jujur: lama offline yang dihitung (dan bila
+       dibatasi 8 jam), koin gedung yang tertampung, tanaman
+       & ikan yang siap panen, kematian ikan bila ada.
+   (4) ANTI-PENYALAHGUNAAN: selisih cap yang rusak/negatif/
+       masa depan = tidak ada hitungan (fail-closed) dan
+       cap subsystem dibasiskan ulang supaya jalur akrual
+       lama tidak memberi jumlah yang tidak sah. Akrual
+       gedung & empang saat online kini juga memakai jam
+       server. Save lama tanpa cap 138: lama offline
+       diturunkan dari cap subsystem terakhir, tetap
+       dibatasi 8 jam. */
+PATCH_VER=138;
+PATCH_SUBTITLE="Upeti Offline — gedung bisnis, empang & tanaman tetap bekerja saat kamu pergi (maks 8 jam)";
+var PATCH_NOTES_LATEST138=[
+ "🌙 <b>Usahamu tetap bekerja saat kamu offline!</b> Gedung bisnis tetap menampung koin, ikan empang tetap tumbuh, dan tanaman tetap bertumbuh selama tanahnya basah — dihitung dari <b>waktu server</b> sejak kamu terakhir bermain, <b>maksimal 8 jam</b> per sesi offline supaya tetap adil untuk semua.",
+ "👋 Saat masuk kembali, panel <b>Selamat datang kembali</b> menampilkan ringkasannya: berapa lama yang dihitung, berapa koin tertampung di gedungmu, dan tanaman/ikan apa yang siap panen. Koin & panennya tetap kamu ambil sendiri lewat jalur biasa — tidak ada yang masuk diam-diam."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST138; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST138); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🌙",title:"Upeti Offline (PATCH 138)",where:"Otomatis saat kamu masuk kembali sesudah pergi — ringkasannya tampil di panel Selamat datang kembali.",how:"GEDUNG BISNIS tetap menampung koin ke tampungan gedungnya (tidak melebihi kapasitas tampung), IKAN EMPANG tetap tumbuh dengan aturan kualitas air yang sama seperti online (air di bawah 25 tetap berisiko), dan TANAMAN tetap bertumbuh selama tanahnya basah. Lama offline dihitung dari cap waktu SERVER di save-mu — bukan jam HP — dan yang dihitung MAKSIMAL 8 JAM nyata per sesi offline; pergi lebih lama dari itu tidak menambah hitungan. Panel Selamat datang kembali menampilkan lama yang dihitung, koin gedung yang tertampung, serta tanaman & ikan yang siap panen. Ambil koinnya dari gedung/Panel Bisnis dan panen seperti biasa — tidak ada kredit diam-diam. Pindah perangkat aman: hitungannya berdasarkan save servermu, tidak bisa dobel.",req:"Punya gedung bisnis, empang berisi ikan, atau tanaman yang sedang tumbuh.",goto:"kavling"}); }catch(e){}
+try{ var bv138=document.getElementById("bootVer122"); if(bv138&&typeof labelVersi122==="function")bv138.textContent=labelVersi122(); }catch(e){}
+
+/* ---------- jam server & keadaan upeti ---------- */
+var OFF138={capMs:8*3600000,offset:null,appliedPid:null,appliedFor:null,pending:null,lastSummary:null};
+try{
+  if(typeof db!=="undefined"&&db&&typeof fbOk!=="undefined"&&fbOk)
+    db.ref(".info/serverTimeOffset").on("value",function(s){ var v=+s.val(); if(isFinite(v))OFF138.offset=v; });
+}catch(e){}
+function off138SrvNow(){
+  var off=(OFF138.offset!==null)?OFF138.offset:((typeof _srvOff!=="undefined"&&isFinite(_srvOff))?_srvOff:0);
+  return Date.now()+off;
+}
+function off138IsRealNow(t){ return typeof t==="number"&&isFinite(t)&&Math.abs(t-Date.now())<120000; }
+function off138FmtDur(ms){
+  var m=Math.max(0,Math.round((+ms||0)/60000));
+  if(m<60)return m+" menit";
+  var h=Math.floor(m/60), r=m%60;
+  return h+" jam"+(r?" "+r+" menit":"");
+}
+
+/* ---------- hitungan murni: cap sah, tidak pernah negatif,
+   dibatasi 8 jam; cap rusak/masa depan = tidak sah ---------- */
+function off138Compute(stamp,srvNow){
+  var out={valid:false,elapsedMs:0,countedMs:0};
+  if(!stamp||typeof stamp!=="object")return out;
+  var last=+stamp.lastSrv;
+  if(!isFinite(last)||last<=0||!isFinite(srvNow))return out;
+  var el=srvNow-last;
+  if(el<0)return out; /* cap masa depan/rusak: fail-closed */
+  out.valid=true; out.elapsedMs=el;
+  out.countedMs=Math.min(el,OFF138.capMs);
+  return out;
+}
+/* save lama (pra-138) belum punya cap: turunkan dari cap
+   subsystem terakhir yang tersimpan, tetap dibatasi 8 jam */
+function off138LegacyElapsed(devNow){
+  var cand=[];
+  try{
+    var st=(typeof biz126St==="function")?biz126St():null;
+    if(st)BIZ126.forEach(function(d){ if(st[d.id].level>=1&&st[d.id].lastTick>0)cand.push(st[d.id].lastTick); });
+  }catch(e){}
+  try{ var g=fixG(); if(g.empang&&g.empang.lastTick>0)cand.push(g.empang.lastTick); }catch(e){}
+  try{
+    if(typeof S!=="undefined"&&S&&S.plots)for(var k in S.plots){
+      var p=S.plots[k]; if(p&&p.crop&&p.lastTick>0)cand.push(p.lastTick);
+    }
+  }catch(e){}
+  try{ if(typeof S!=="undefined"&&S&&S.enTs>0)cand.push(S.enTs); }catch(e){}
+  cand=cand.filter(function(t){ return isFinite(t)&&t<=devNow+120000; });
+  if(!cand.length)return 0;
+  return Math.max(0,devNow-Math.max.apply(null,cand));
+}
+
+/* ---------- terapkan waktu offline yang DIHITUNG ke state ----------
+   meta: {elapsedMs,lastDev,lastBasis,legacy}
+   lastDev   = jam perangkat saat save terakhir (basis tanaman)
+   lastBasis = basis cap empang saat save terakhir
+   Hasil masuk tampungan/panen biasa — tidak ada kredit langsung. */
+function off138Apply(countedMs,srvNow,devNow,rng,meta){
+  meta=meta||{};
+  countedMs=isFinite(+countedMs)?Math.max(0,Math.min(OFF138.capMs,+countedMs)):0;
+  var sum={elapsedMs:Math.max(0,+meta.elapsedMs||0),countedMs:countedMs,
+    capped:(+meta.elapsedMs||0)>countedMs,legacy:!!meta.legacy,
+    bizCoins:0,bizBuildings:0,bizFull:0,
+    cropsReady:0,cropsNew:0,fishReady:0,fishNew:0,fishDead:0};
+  var lastDev=isFinite(+meta.lastDev)&&+meta.lastDev>0?+meta.lastDev:devNow;
+  var lastBasis=isFinite(+meta.lastBasis)&&+meta.lastBasis>0?+meta.lastBasis:srvNow-countedMs;
+
+  /* (1) GEDUNG BISNIS: tampung seperti biasa, berhenti di kapasitas */
+  try{
+    var st=(typeof biz126St==="function")?biz126St():null;
+    if(st)BIZ126.forEach(function(d){
+      var e=st[d.id]; if(!e||e.level<1)return;
+      var cap=biz126Cap(d,e.level), before=e.stored;
+      var after=Math.min(cap,before+biz126Rate(d,e.level)*biz126GameHours(countedMs));
+      e.stored=after; e.lastTick=srvNow; /* basis jam server mulai kini */
+      sum.bizCoins+=Math.floor(after)-Math.floor(before);
+      sum.bizBuildings++;
+      if(after>=cap)sum.bizFull++;
+    });
+  }catch(e){}
+
+  /* (2) TANAMAN: tumbuh hanya selama basah, aturan sama seperti online */
+  try{
+    if(typeof S!=="undefined"&&S&&S.plots){
+      var readyBefore=0, readyAfter=0;
+      for(var k in S.plots){
+        var p=S.plots[k]; if(!p||!p.crop)continue;
+        if(typeof cropReady==="function"&&cropReady(p))readyBefore++;
+        var wetRem=(p.wetUntil>0)?Math.max(0,p.wetUntil-lastDev):0;
+        if(!p.wilted)p.growAccum=(p.growAccum||0)+Math.min(wetRem,countedMs);
+        p.lastTick=devNow;
+        var rem=wetRem-countedMs;
+        p.wetUntil=rem>0?devNow+rem:0;
+        if(typeof cropReady==="function"&&cropReady(p))readyAfter++;
+      }
+      sum.cropsReady=readyAfter;
+      sum.cropsNew=Math.max(0,readyAfter-readyBefore);
+    }
+  }catch(e){}
+
+  /* (3) EMPANG: simulasi persis aturan online (air, pakan, risiko mati)
+     selama waktu yang dihitung saja */
+  try{
+    var e2=(typeof emp137St==="function")?emp137St(srvNow-countedMs):null;
+    if(e2){
+      var matureBefore=emp137MatureCount(e2);
+      var fedRem=(e2.fedUntil>0)?Math.max(0,e2.fedUntil-lastBasis):0;
+      var cleanRem=(e2.cleanCdUntil>0)?Math.max(0,e2.cleanCdUntil-lastBasis):0;
+      e2.lastTick=srvNow-countedMs;
+      e2.fedUntil=fedRem>0?(srvNow-countedMs+fedRem):0;
+      e2.cleanCdUntil=cleanRem>0?(srvNow-countedMs+cleanRem):0;
+      var r=emp137Tick(e2,srvNow,rng);
+      sum.fishDead=(r&&r.dead)||0;
+      /* benih empang cara lama (stockT): kesiapan mengikuti waktu dihitung */
+      if(e2.stockT&&typeof EMPANG20!=="undefined"){
+        var readyRem=(e2.stockT+EMPANG20.growMs)-lastDev;
+        if(readyRem<=countedMs)e2.stockT=devNow-EMPANG20.growMs-1000;
+        else e2.stockT=devNow+(readyRem-countedMs)-EMPANG20.growMs;
+      }
+      sum.fishReady=emp137MatureCount(e2);
+      sum.fishNew=Math.max(0,sum.fishReady-matureBefore);
+    }
+  }catch(e){}
+  return sum;
+}
+
+/* ---------- masuk kembali: hitung dari cap save server ---------- */
+function off138OnLogin(){
+  if(typeof S==="undefined"||!S||!S._loaded||!S.name)return null;
+  if(OFF138.appliedFor===S)return OFF138.lastSummary; /* sekali per sesi muat */
+  var srvNow=off138SrvNow(), devNow=Date.now();
+  var stamp=S.off138, comp=off138Compute(stamp,srvNow), meta={};
+  if(comp.valid){
+    meta.elapsedMs=comp.elapsedMs;
+    meta.lastDev=(stamp&&isFinite(+stamp.lastDev)&&+stamp.lastDev>0)?+stamp.lastDev:(devNow-comp.elapsedMs);
+    meta.lastBasis=+stamp.lastSrv;
+  }else if(!stamp||typeof stamp!=="object"||!(+stamp.lastSrv>0)){
+    var el=off138LegacyElapsed(devNow);
+    meta.elapsedMs=el; meta.legacy=true;
+    meta.lastDev=devNow-el; meta.lastBasis=devNow-el;
+    comp.countedMs=Math.min(el,OFF138.capMs);
+  }else{
+    /* cap rusak/masa depan: tidak ada hitungan, basiskan ulang saja */
+    meta.elapsedMs=0; meta.lastDev=devNow; meta.lastBasis=srvNow;
+    comp.countedMs=0;
+  }
+  var sum=off138Apply(comp.countedMs,srvNow,devNow,null,meta);
+  S.off138={lastSrv:srvNow,lastDev:devNow,v:138};
+  OFF138.loginAt=Date.now();
+  OFF138.appliedPid=(typeof PID!=="undefined")?PID:null;
+  OFF138.appliedFor=S;
+  OFF138.lastSummary=sum;
+  if(sum.countedMs>=300000&&(sum.bizCoins>0||sum.cropsReady>0||sum.fishReady>0||sum.fishDead>0))
+    OFF138.pending=sum;
+  try{ queueSave(); }catch(e){}
+  return sum;
+}
+/* kait SEBELUM handler Mulai berjalan (fase capture): akrual lama
+   berbasis jam perangkat tidak sempat memberi jumlah tak sah */
+document.addEventListener("click",function(e){
+  try{ if(e.target&&e.target.id==="startBtn")off138OnLogin(); }catch(err){}
+},true);
+
+/* ---------- cap ikut save & diperbarui tiap simpan ---------- */
+try{
+  var _snap138=snapshot;
+  snapshot=function(){
+    var s=_snap138.apply(null,arguments);
+    try{
+      if(s&&typeof S!=="undefined"&&S)
+        s.off138=(S.off138&&typeof S.off138==="object")
+          ?{lastSrv:+S.off138.lastSrv||0,lastDev:+S.off138.lastDev||0,v:138}
+          :{lastSrv:0,lastDev:0,v:138};
+    }catch(e){}
+    return s;
+  };
+}catch(e){}
+function off138Stamp(){
+  try{
+    if(typeof S!=="undefined"&&S&&S.name&&S._loaded)
+      S.off138={lastSrv:off138SrvNow(),lastDev:Date.now(),v:138};
+  }catch(e){}
+}
+try{ var _saveNow138=saveNow; saveNow=function(){ off138Stamp(); return _saveNow138.apply(null,arguments); }; }catch(e){}
+try{ if(typeof syncNow24==="function"){ var _sync138=syncNow24; syncNow24=function(){ off138Stamp(); return _sync138.apply(null,arguments); }; } }catch(e){}
+try{ if(typeof syncFlush24==="function"){ var _flush138=syncFlush24; syncFlush24=function(){ off138Stamp(); return _flush138.apply(null,arguments); }; } }catch(e){}
+try{ if(typeof manualSave20==="function"){ var _manual138=manualSave20; manualSave20=function(){ off138Stamp(); return _manual138.apply(null,arguments); }; } }catch(e){}
+
+/* ---------- akrual online gedung & empang memakai jam server ---------- */
+try{
+  var _bizAcc138=biz126Accrue;
+  biz126Accrue=function(id,now){ if(!now||off138IsRealNow(now))now=off138SrvNow(); return _bizAcc138(id,now); };
+}catch(e){}
+try{
+  var _bizPend138=biz126Pending;
+  biz126Pending=function(id,now){ if(!now||off138IsRealNow(now))now=off138SrvNow(); return _bizPend138(id,now); };
+}catch(e){}
+try{
+  var _bizBuild138=biz126Build;
+  biz126Build=function(id){
+    var r=_bizBuild138.apply(null,arguments);
+    try{ if(r){ var e=biz126Entry(id); if(e)e.lastTick=off138SrvNow(); } }catch(x){}
+    return r;
+  };
+}catch(e){}
+try{
+  var _bizUp138=biz126Upgrade;
+  biz126Upgrade=function(id){
+    var r=_bizUp138.apply(null,arguments);
+    try{ if(r){ var e=biz126Entry(id); if(e)e.lastTick=off138SrvNow(); } }catch(x){}
+    return r;
+  };
+}catch(e){}
+try{
+  var _empTick138=emp137Tick;
+  emp137Tick=function(e,now,rng){ if(!now||off138IsRealNow(now))now=off138SrvNow(); return _empTick138(e,now,rng); };
+}catch(e){}
+try{
+  var _empFeed138=emp137Feed;
+  emp137Feed=function(itemId,now){
+    var e=null, oldFed=0;
+    try{ e=emp137St(); oldFed=e?(e.fedUntil||0):0; }catch(x){}
+    var r=_empFeed138.apply(null,arguments);
+    try{
+      if(r&&r.ok&&e&&(!now||off138IsRealNow(now))){
+        e.fedUntil=Math.max(off138SrvNow(),oldFed)+r.mins*60000;
+        r.fedUntil=e.fedUntil;
+      }
+    }catch(x){}
+    return r;
+  };
+}catch(e){}
+try{
+  var _empClean138=emp137Clean;
+  emp137Clean=function(now){
+    var r=_empClean138.apply(null,arguments);
+    try{
+      if(r&&r.ok&&(!now||off138IsRealNow(now))){
+        var e=emp137St();
+        if(e){ e.cleanCdUntil=off138SrvNow()+EMP137.cleanCdMs; e.lastTick=off138SrvNow(); }
+      }
+    }catch(x){}
+    return r;
+  };
+}catch(e){}
+
+/* ---------- panel sambutan: ringkasan jujur ---------- */
+function off138Html(sum){
+  sum=sum||OFF138.lastSummary||{elapsedMs:0,countedMs:0,bizCoins:0,cropsReady:0,fishReady:0,fishDead:0};
+  var fmt=(typeof biz126Fmt==="function")?biz126Fmt:function(n){ return String(Math.floor(n||0)); };
+  var h="<h2>🌙 Selamat datang kembali"+((typeof S!=="undefined"&&S&&S.name)?", "+esc(S.name):"")+"!</h2>";
+  h+='<p class="mut" style="margin-top:0">Selama kamu pergi, usahamu tetap bekerja. Ini ringkasannya — semuanya menunggu diambil/dipanen lewat jalur biasa.</p>';
+  h+='<div class="row"><div class="grow"><div class="t">🕰️ Lama offline yang dihitung: '+off138FmtDur(sum.countedMs)+'</div><div class="d">'
+    +(sum.capped
+      ?("Kamu pergi ±"+off138FmtDur(sum.elapsedMs)+" — yang dihitung maksimal <b>8 jam</b> supaya adil, kelebihannya tidak dihitung.")
+      :"Dihitung dari waktu server sejak kamu terakhir bermain.")
+    +"</div></div></div>";
+  if(sum.bizBuildings>0||sum.bizCoins>0){
+    h+='<div class="row"><div class="grow"><div class="t">🏢 Gedung bisnis: +'+fmt(sum.bizCoins)+' 🪙 tertampung</div><div class="d">'
+      +sum.bizBuildings+" gedung bekerja selama kamu pergi"
+      +(sum.bizFull>0?(" · "+sum.bizFull+" gedung tampungannya <b>PENUH</b>"):"")
+      +". Ambil koinnya dengan mengetuk gedungnya atau dari Panel Bisnis.</div></div>"
+      +'<button class="btn jade" data-off138="bisnis">🏢 Panel Bisnis</button></div>';
+  }
+  if(sum.cropsReady>0){
+    h+='<div class="row"><div class="grow"><div class="t">🌾 Tanaman siap panen: '+sum.cropsReady+' petak</div><div class="d">'
+      +(sum.cropsNew>0?(sum.cropsNew+" petak baru matang selama kamu pergi. "):"")
+      +"Panenlah di ladang/kavlingmu seperti biasa.</div></div></div>";
+  }
+  if(sum.fishReady>0){
+    h+='<div class="row"><div class="grow"><div class="t">🐟 Ikan empang siap panen: '+sum.fishReady+' ekor</div><div class="d">'
+      +(sum.fishNew>0?(sum.fishNew+" ekor baru cukup umur selama kamu pergi. "):"")
+      +"Panen massal dari panel 🏠 Kavling → 🌊 Empang Serius.</div></div></div>";
+  }
+  if(sum.fishDead>0){
+    h+='<div class="row"><div class="grow"><div class="t">⚠️ Ikan empang mati: '+sum.fishDead+' ekor</div><div class="d">Kualitas air empangmu turun di bawah 25 selama kamu pergi — catatan kematiannya ada di panel Empang. Ganti air & kurangi kepadatan ya.</div></div></div>';
+  }
+  h+='<button class="btn jade" data-off138="close" style="width:100%;padding:12px;margin-top:8px">Mulai Bermain ▶</button>';
+  return h;
+}
+try{
+  var _openSheet138=openSheet;
+  openSheet=function(kind){
+    if(kind==="upeti138"){
+      curSheet=kind;
+      try{ var cb=document.getElementById("chatBox"); if(cb)cb.classList.remove("open"); }catch(e){}
+      try{ var eb=document.getElementById("emoteBar"); if(eb)eb.style.display="none"; }catch(e){}
+      var B=document.getElementById("sheetBody");
+      if(B)B.innerHTML=off138Html();
+      var sh=document.getElementById("sheet");
+      if(sh)sh.classList.add("open");
+      return;
+    }
+    return _openSheet138.apply(null,arguments);
+  };
+}catch(e){}
+document.addEventListener("click",function(ev){
+  var t=ev.target&&ev.target.closest?ev.target:null; if(!t||!t.closest)return;
+  var b=t.closest("[data-off138]"); if(!b)return;
+  ev.preventDefault();
+  var act=b.getAttribute("data-off138");
+  if(act==="bisnis"){ try{ openSheet("bisnis126"); }catch(e){} }
+  else { try{ closeSheet(); }catch(e){} }
+},false);
+/* tampilkan panel sekali, sesudah masuk & tidak ada panel/modal lain */
+try{
+  setInterval(function(){
+    try{
+      if(!OFF138.pending)return;
+      if(typeof started==="undefined"||!started||typeof S==="undefined"||!S||!S.name)return;
+      var sov=document.getElementById("storyOv"), pov=document.getElementById("patchOv");
+      var busy=(sov&&sov.style.display&&sov.style.display!=="none")
+        ||(pov&&pov.classList.contains("open"))
+        ||(document.getElementById("sheet")&&document.getElementById("sheet").classList.contains("open"))
+        ||(typeof tutActive!=="undefined"&&tutActive);
+      if(busy)return;
+      /* modal catatan pembaruan muncul ±1,6 dtk sesudah masuk:
+         jangan bertumpuk — panel sambutan menunggu gilirannya */
+      if((S.lastSeenPatch||0)<PATCH_VER&&Date.now()-(OFF138.loginAt||0)<4000)return;
+      OFF138.pending=null;
+      openSheet("upeti138");
+    }catch(e){}
+  },700);
+}catch(e){}
+
+window.__p138Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST138.length,
+  capHours:OFF138.capMs/3600000,
+  compute:typeof off138Compute==="function",
+  apply:typeof off138Apply==="function",
+  login:typeof off138OnLogin==="function",
+  panel:typeof off138Html==="function",
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 138 — uji offline (gerbang ganda PATCH 52, fbOk mati):
+   simulasi offline 1 jam/8 jam/24 jam (24 hanya dihitung 8),
+   tampungan gedung tidak melebihi kapasitas, pertumbuhan
+   tanaman & ikan mengikuti waktu yang dihitung, ringkasan
+   cocok dengan angka state, masuk ulang tanpa jeda tidak
+   memberi apa-apa, cap rusak/negatif aman, regresi 56–137. */
+window.__patch138TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch138Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevStarted, prevSheet, prevPlot, prevPlotId;
+  var prevPending, prevSummary, prevAppliedFor, prevAppliedPid;
+  try{
+    prevS=S; prevFbOk=fbOk; prevStarted=started; prevSheet=curSheet; prevPlot=myPlot; prevPlotId=myPlotId;
+    prevPending=OFF138.pending; prevSummary=OFF138.lastSummary;
+    prevAppliedFor=OFF138.appliedFor; prevAppliedPid=OFF138.appliedPid;
+  }catch(e){}
+  function finish138(){
+    try{
+      S=prevS; fbOk=prevFbOk; started=prevStarted; curSheet=prevSheet; myPlot=prevPlot; myPlotId=prevPlotId;
+      OFF138.pending=prevPending; OFF138.lastSummary=prevSummary;
+      OFF138.appliedFor=prevAppliedFor; OFF138.appliedPid=prevAppliedPid;
+      closeSheet();
+    }catch(e){}
+    window.__patch138Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 138 (Upeti Offline): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    ck("versi-138",PATCH_VER===138);
+    ck("catatan-maks-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST138&&PATCH_NOTES_LATEST138.length>=1&&PATCH_NOTES_LATEST138.length<=2);
+    ck("label-versi-2-patch-138",typeof labelVersi122==="function"&&labelVersi122()==="Versi 2 · Patch 138");
+    try{ fbOk=false; }catch(e){}
+    started=true;
+    var T0=1700000000000, H=3600000;
+    S=defaultState(); S.name="Petani Uji138"; S.faction="Shu"; S.coins=5000; S.energy=100; S.level=6; S._loaded=true;
+    S.bag={kayu:99,batu:99};
+    myPlot={ownerId:PID,ownerName:"Petani Uji138",x:1000,y:1000,w:14,h:14,stage:3};
+    var g=fixG();
+    var rngSafe=function(){ return 0.99; };
+    function fixture(wetMs){
+      S.biz126={opera:{level:1,stored:0,lastTick:T0},akademi:{level:1,stored:100,lastTick:T0}};
+      g.empang={built:T0-86400000,stockT:0,water:100,lv:1,fedUntil:0,cleanCdUntil:0,
+        batches:[{id:"ikan0",n:5,prog:0,at:T0}],lastTick:T0,deadTotal:0,harvestedTotal:0};
+      S.plots={"1,1":{tilled:true,crop:"lobak",growAccum:0,wetUntil:T0+wetMs,lastTick:T0,wilted:false}};
+    }
+
+    /* (A) hitungan murni: 1 jam, 8 jam, 24 jam→8, rusak/negatif aman */
+    var c1=off138Compute({lastSrv:T0,lastDev:T0},T0+1*H);
+    ck("hitung-1-jam",c1.valid&&c1.elapsedMs===1*H&&c1.countedMs===1*H);
+    var c8=off138Compute({lastSrv:T0,lastDev:T0},T0+8*H);
+    ck("hitung-8-jam",c8.valid&&c8.countedMs===8*H);
+    var c24=off138Compute({lastSrv:T0,lastDev:T0},T0+24*H);
+    ck("hitung-24-jam-dibatasi-8",c24.valid&&c24.elapsedMs===24*H&&c24.countedMs===8*H);
+    ck("cap-masa-depan-ditolak",!off138Compute({lastSrv:T0+2*H},T0).valid
+      &&off138Compute({lastSrv:T0+2*H},T0).countedMs===0);
+    ck("cap-rusak-aman",!off138Compute({lastSrv:"rusak"},T0).valid
+      &&!off138Compute(null,T0).valid&&!off138Compute({lastSrv:-5},T0).valid
+      &&!off138Compute({lastSrv:NaN},T0).valid);
+
+    /* (B) offline 1 jam: gedung, tanaman, ikan & ringkasan cocok */
+    fixture(1*H);
+    var sum1=off138Apply(c1.countedMs,T0+1*H,T0+1*H,rngSafe,
+      {elapsedMs:1*H,lastDev:T0,lastBasis:T0});
+    var st1=biz126St();
+    ck("gedung-1-jam-tepat",st1.opera.stored===120&&st1.akademi.stored===244
+      &&sum1.bizCoins===264&&sum1.bizBuildings===2);
+    ck("tanaman-1-jam-siap",S.plots["1,1"].growAccum===1*H
+      &&sum1.cropsReady===1&&sum1.cropsNew===1&&S.plots["1,1"].wetUntil===0);
+    ck("ikan-1-jam-dewasa",g.empang.batches[0].prog>=1
+      &&sum1.fishReady===5&&sum1.fishNew===5&&sum1.fishDead===0);
+    ck("ringkasan-1-jam-cocok",sum1.countedMs===1*H&&sum1.capped===false
+      &&sum1.bizCoins===(Math.floor(st1.opera.stored)-0)+(Math.floor(st1.akademi.stored)-100));
+
+    /* (C) offline 24 jam: hanya 8 yang dihitung, tampung mentok kapasitas */
+    fixture(10*H);
+    g.empang.batches=[{id:"ikan3",n:3,prog:0,at:T0}];
+    var sum24=off138Apply(c24.countedMs,T0+24*H,T0+24*H,rngSafe,
+      {elapsedMs:24*H,lastDev:T0,lastBasis:T0});
+    var st24=biz126St();
+    ck("gedung-24-jam-mentok-kapasitas",st24.opera.stored===biz126Cap(biz126Def("opera"),1)
+      &&st24.akademi.stored===biz126Cap(biz126Def("akademi"),1)
+      &&st24.opera.stored<=720&&st24.akademi.stored<=864);
+    ck("tanaman-hanya-8-jam-tumbuh",S.plots["1,1"].growAccum===8*H
+      &&S.plots["1,1"].wetUntil===(T0+24*H)+2*H);
+    ck("ikan-24-jam-dewasa-tanpa-mati",g.empang.batches[0].prog>=1
+      &&sum24.fishReady===3&&sum24.fishDead===0);
+    ck("ringkasan-24-jam-jujur",sum24.elapsedMs===24*H&&sum24.countedMs===8*H
+      &&sum24.capped===true&&sum24.bizCoins===720+(864-100)&&sum24.bizFull===2);
+
+    /* (D) masuk ulang kedua tanpa jeda: tidak memberi apa-apa lagi */
+    S.off138={lastSrv:T0+24*H,lastDev:T0+24*H,v:138};
+    var cAgain=off138Compute(S.off138,T0+24*H);
+    var growBefore=S.plots["1,1"].growAccum, storedBefore=biz126St().opera.stored;
+    var sumAgain=off138Apply(cAgain.countedMs,T0+24*H,T0+24*H,rngSafe,
+      {elapsedMs:0,lastDev:T0+24*H,lastBasis:T0+24*H});
+    ck("masuk-ulang-tanpa-jeda-nol",cAgain.countedMs===0&&sumAgain.bizCoins===0
+      &&biz126St().opera.stored===storedBefore
+      &&S.plots["1,1"].growAccum===growBefore);
+    OFF138.appliedFor=S; OFF138.appliedPid=PID; OFF138.lastSummary=sum24;
+    ck("login-sekali-per-sesi",off138OnLogin()===sum24
+      &&biz126St().opera.stored===storedBefore);
+
+    /* (E) cap rusak: apply nol tidak mengubah hasil, basis dibetulkan */
+    fixture(1*H);
+    var sumBad=off138Apply(off138Compute({lastSrv:"rusak"},T0+1*H).countedMs,
+      T0+1*H,T0+1*H,rngSafe,{elapsedMs:0,lastDev:T0+1*H,lastBasis:T0+1*H});
+    ck("cap-rusak-tidak-memberi",sumBad.bizCoins===0&&biz126St().opera.stored===0
+      &&biz126St().opera.lastTick===T0+1*H&&S.plots["1,1"].growAccum===0);
+
+    /* (F) panel sambutan menampilkan ringkasan yang sama */
+    OFF138.lastSummary=sum1;
+    openSheet("upeti138");
+    var B=document.getElementById("sheetBody");
+    ck("panel-selamat-datang-kembali",!!B
+      &&B.innerHTML.indexOf("Selamat datang kembali")>=0
+      &&B.innerHTML.indexOf("1 jam")>=0
+      &&B.innerHTML.indexOf("264")>=0
+      &&B.innerHTML.indexOf("Tanaman siap panen: 1")>=0
+      &&B.innerHTML.indexOf("Ikan empang siap panen: 5")>=0);
+    closeSheet();
+
+    /* (G) cap ikut snapshot save (basis pindah perangkat) */
+    S.biz126={};
+    S.off138={lastSrv:T0+24*H,lastDev:T0+24*H,v:138};
+    var snap138=snapshot();
+    ck("cap-tersimpan-di-save",!!snap138.off138&&snap138.off138.lastSrv===T0+24*H
+      &&snap138.off138.lastDev===T0+24*H);
+
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    ck("regresi-137-empang-serius",!!window.__p137Proof&&window.__p137Proof.ver===137&&window.__p137Proof.species===4);
+    ck("regresi-136-perang-serikat",!!window.__p136Proof&&window.__p136Proof.ver===136&&window.__p136Proof.schedule===true);
+    ck("regresi-135-denah",!!window.__p135Proof&&window.__p135Proof.ver===135&&window.__p135Proof.walls===true);
+    ck("regresi-134-warung-kelontong",!!window.__p134Proof&&window.__p134Proof.ver===134&&window.__p134Proof.cats===true);
+    ck("bukti-138-rampung",!!window.__p138Proof&&window.__p138Proof.ver===138
+      &&window.__p138Proof.capHours===8&&window.__p138Proof.compute===true
+      &&window.__p138Proof.apply===true&&window.__p138Proof.panel===true);
+    return finish138();
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
+    return finish138();
+  }
+};
+</script>
 </body>
 </html>
