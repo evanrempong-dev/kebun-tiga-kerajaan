@@ -62701,5 +62701,510 @@ window.__patch128TestRun=function(){
   }
 };
 </script>
+<script>
+/* ============================================================
+   PATCH 129 — BEDAH BANGUNAN TOTAL
+   (perintah pemilik 5 Des 10:04 WIB "Semuanya, gas perbaiki
+   total" soal bangunan; patokan visual pemilik: kehangatan &
+   detail referensi pasar malam gambar tangan, gaya tetap
+   milik game sendiri)
+
+   (1) GAMBAR BERDIMENSI 2.5D KONSISTEN: lapisan kedalaman
+       seragam di atas penggambar bangunan yang ada (bentuk/
+       tapak/kolisi TIDAK berubah): bayangan jatuh memanjang
+       ke kanan-bawah (satu arah matahari dengan PATCH 72),
+       dinding bergradasi cahaya (kiri terang hangat, kanan
+       berbayang), bayangan lis atap (ketebalan atap terbaca),
+       alur genteng/sirap berbaris di bidang atap, alas batu
+       bertepi terang-gelap, tiang sudut berarsir, dan cahaya
+       hangat pintu/jendela saat malam. Berlaku untuk SEMUA
+       bangunan dunia (toko, bank, balai, aula, penginapan,
+       bengkel, tavern, kios, mebel, dermaga, kota pelabuhan,
+       gedung proyek kota), rumah pemain semua tahap +
+       eksterior PATCH 89, dan gedung kavling (kos, empang,
+       warung, gedung bisnis PATCH 126). Mode Lite: hanya
+       alas + arsir sudut (detail disederhanakan, bangunan
+       tidak hilang); gambar luar layar tetap disaring
+       pemanggil lama (PATCH 124) — lapisan ini hanya menambah
+       ±10–25 panggilan gambar per bangunan yang terlihat.
+   (2) AUDIT PENEMPATAN TOTAL: tanah permukiman dibersihkan —
+       desa/dusun yang selama ini tertanam di danau, puncak
+       salju, hutan & tebing (Desa Oasis seluruhnya di air,
+       Desa Salju/Stepa di snowpeak, pintu Balai Jianye
+       tertutup pohon, dst.) kini berdiri di tanah permukiman
+       bertema (rumput/salju) berbentuk super-elips bertepi
+       organik; jalan, ladang, plaza & dinding kota tidak
+       diubah. Sesudahnya SEMUA bangunan dunia diaudit:
+       irisan antar bangunan/jalan/air/ladang/plaza/dinding
+       harus nol dan petak pintu tidak boleh padat — yang
+       masih bertabrakan (pola Bank PATCH 118) digeser ke
+       petak bersih terdekat, pintu & jalur masuk ikut bersih.
+       NPC luar yang berdiri di petak padat/air digeser ke
+       tanah sah terdekat.
+   (3) INTERIOR & FUNGSI: rumah dusun bernama khusus (Rumah
+       Tenun Bambu, Rumah Pos Oasis, Pondok Pemburu) yang
+       dulu hanya bisa tidur di depan pintu kini bisa
+       DIMASUKI seperti rumah warga lain. Semua bangunan
+       publik lain sudah berinterior (penginapan, toko,
+       tavern, balai, bengkel, mebel, kios, bank, toko Rp,
+       aula, gedung proyek kota) — dibuktikan satu-satu di
+       suite offline: pintu terjangkau, interior terbuka,
+       NPC & perabot di dalam, panel terbuka dari dalam
+       mengikuti gerbang PATCH 127.
+   ============================================================ */
+PATCH_VER=129;
+PATCH_SUBTITLE="Bedah Bangunan Total — Berdimensi, Rapi & Bisa Dimasuki";
+PATCH_NOTES_LATEST129=[
+ "🏘️ <b>Semua bangunan digambar ulang lebih berdimensi!</b> Atap kini berketebalan & beralur genteng, dinding bergradasi cahaya, bayangan jatuh satu arah matahari, dan pintu-jendela menyala hangat saat malam — dari toko, bank, balai, aula, penginapan, bengkel, dermaga & kota pelabuhan sampai rumahmu dan gedung kavling (kos, empang, warung, gedung bisnis).",
+ "🧹 <b>Penempatan bangunan dirapikan total!</b> Desa yang dulu tertanam di danau/puncak salju/hutan (Desa Oasis, Salju, Stepa & kawan-kawan) kini berdiri di tanah permukiman yang bersih, tidak ada lagi bangunan menimpa jalan, air atau ladang, semua pintu bebas hambatan — dan rumah dusun seperti Rumah Tenun Bambu kini bisa dimasuki!"
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST129; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST129); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🏘️",title:"Bedah Bangunan Total (PATCH 129)",where:"Semua bangunan dunia, rumah kavling & gedung kavlingmu.",how:"Bangunan kini digambar berdimensi 2.5D: atap berketebalan & beralur genteng/sirap, dinding bergradasi cahaya dengan sisi terang-bayang satu arah matahari, bayangan jatuh di tanah, alas batu bertepi, dan cahaya hangat dari pintu/jendela saat malam. Tanah permukiman semua desa & dusun dibersihkan dari air/puncak/hutan yang dulu menelan bangunannya, bangunan yang menimpa jalan/air/ladang digeser ke petak bersih terdekat, dan semua pintu bebas hambatan. Rumah dusun bernama khusus kini bisa dimasuki seperti rumah warga lain; panel toko/bank tetap terbuka dari dalam bangunannya.",req:"Tidak ada syarat — Mode Lite menyederhanakan detail gambarnya saja.",goto:"peta"}); }catch(e){}
+try{ var bv129=document.getElementById("bootVer122"); if(bv129&&typeof labelVersi122==="function")bv129.textContent=labelVersi122(); }catch(e){}
+
+var K129={moved:[],npcMoved:[],auditBefore:null,auditAfter:null};
+window.__k129=K129;
+
+/* ---------- (2a) TANAH PERMUKIMAN BERSIH ---------- */
+var SETTLE129=[];
+try{
+  SETTLE129.push({cx:SX+2,cy:SY+2,rx:34,ry:22}); /* Desa Awal */
+  VILLAGES.forEach(function(v){ SETTLE129.push({cx:v.x,cy:v.y,rx:27,ry:16}); });
+  if(typeof DUSUN!=="undefined")DUSUN.forEach(function(d){ SETTLE129.push({cx:d.cx,cy:d.cy,rx:14,ry:12}); });
+}catch(e){}
+function inSettle129(x,y){
+  for(var i=0;i<SETTLE129.length;i++){ var s=SETTLE129[i];
+    var dx=x-s.cx, dy=y-s.cy;
+    if(dx>s.rx+2||dx<-s.rx-2||dy>s.ry+2||dy<-s.ry-2)continue;
+    var q=Math.pow(Math.abs(dx)/s.rx,4)+Math.pow(Math.abs(dy)/s.ry,4);
+    var jit=1+((typeof hash2==="function"?hash2(x*3+7,y*5+11):0.5)-0.5)*0.30; /* tepi organik deterministik */
+    if(q<=jit)return true;
+  }
+  return false;
+}
+try{
+  var _tkr129=tileKindRaw;
+  tileKindRaw=function(x,y){
+    var k=_tkr129(x,y);
+    if(k==="water"||k==="sea"||k==="forest"||k==="pineforest"||k==="mountain"||k==="peak"||k==="snowpeak"||k==="swamp"||k==="redcliff"||k==="redrock"||k==="cliffwall"||k==="canyon"){
+      if(inSettle129(x,y))return (k==="snowpeak"||k==="peak")?"snow":"grass";
+    }
+    return k;
+  };
+  try{ kindCache.clear(); }catch(e){}
+}catch(e){}
+
+/* ---------- (2b) AUDIT TAPAK + GESER YANG BERTABRAKAN (pola 118) ---------- */
+var BAD129={water:1,sea:1,path:1,bridge:1,farm:1,plaza:1,wall:1,block:1,building:1,forest:1,pineforest:1,mountain:1,peak:1,snowpeak:1,swamp:1,redcliff:1,cliffwall:1,canyon:1};
+function underKinds129(b){
+  var ks={}, x, y;
+  for(x=b.x;x<b.x+b.w;x++)for(y=b.y;y<b.y+b.h;y++)delete BUILD_SET[x+","+y];
+  for(x=b.x;x<b.x+b.w;x++)for(y=b.y;y<b.y+b.h;y++){ var k=tileKindRaw(x,y); ks[k]=(ks[k]||0)+1; }
+  for(x=b.x;x<b.x+b.w;x++)for(y=b.y;y<b.y+b.h;y++)BUILD_SET[x+","+y]=1;
+  return ks;
+}
+function rectClean129(x,y,w,h){
+  for(var gx=x;gx<x+w;gx++)for(var gy=y;gy<y+h;gy++){
+    if(BAD129[tileKindRaw(gx,gy)])return false;
+    if(typeof treeAt==="function"&&treeAt(gx,gy))return false;
+    if(typeof oreAt==="function"&&oreAt(gx,gy))return false;
+    if(typeof cityWallAt==="function"&&cityWallAt(gx,gy)===1)return false;
+  }
+  var dx=x+Math.floor(w/2), dy=y+h, dk=tileKindRaw(dx,dy);
+  if(dk==="water"||dk==="sea"||dk==="farm"||dk==="forest"||dk==="pineforest"||dk==="swamp"||dk==="mountain"||dk==="building"||dk==="wall"||dk==="block")return false;
+  if(typeof isSolid==="function"&&isSolid(dx,dy))return false;
+  if(typeof allPlots==="function"){ var ps=allPlots();
+    for(var i=0;i<ps.length;i++){ var p=ps[i];
+      if(p&&x<p.x+p.w&&p.x<x+w&&y<p.y+p.h&&p.y<y+h)return false; } }
+  return true;
+}
+function audit129(){
+  var dirty=[], overlaps=0, doorSolid=[];
+  BUILDINGS.forEach(function(b){
+    if(b.kind!=="dock"){ /* dermaga memang di tepi air & ujung jalan */
+      var ks=underKinds129(b), bad=Object.keys(ks).filter(function(k){ return BAD129[k]&&k!=="building"; });
+      if(b.label==="Rumah Kakek")bad=bad.filter(function(k){ return k!=="path"; }); /* jalan setapak memang berakhir di beranda Kakek */
+      if(bad.length)dirty.push({label:b.label,kind:b.kind,x:b.x,y:b.y,bad:bad});
+    }
+    if(b.door&&typeof isSolid==="function"&&isSolid(b.door.x,b.door.y))doorSolid.push(b.label);
+  });
+  for(var i=0;i<BUILDINGS.length;i++)for(var j=i+1;j<BUILDINGS.length;j++){
+    var a=BUILDINGS[i], c=BUILDINGS[j];
+    if(a.x<c.x+c.w&&c.x<a.x+a.w&&a.y<c.y+c.h&&c.y<a.y+a.h)overlaps++;
+  }
+  return {dirty:dirty,overlaps:overlaps,doorSolid:doorSolid,total:BUILDINGS.length};
+}
+function fixPlace129(b){
+  var x, y;
+  for(x=b.x;x<b.x+b.w;x++)for(y=b.y;y<b.y+b.h;y++)delete BUILD_SET[x+","+y];
+  var spot=null, cand129=[];
+  for(var dx=-20;dx<=20;dx++)for(var dy=-20;dy<=20;dy++)cand129.push([dx,dy]);
+  cand129.sort(function(p,q){ return (Math.abs(p[0])+Math.abs(p[1]))-(Math.abs(q[0])+Math.abs(q[1]))||Math.abs(p[1])-Math.abs(q[1]); });
+  for(var ci=0;ci<cand129.length&&!spot;ci++){
+    if(rectClean129(b.x+cand129[ci][0],b.y+cand129[ci][1],b.w,b.h))spot={x:b.x+cand129[ci][0],y:b.y+cand129[ci][1]};
+  }
+  if(spot&&(spot.x!==b.x||spot.y!==b.y)){
+    var ox=b.x, oy=b.y;
+    b.x=spot.x; b.y=spot.y; b.door={x:spot.x+Math.floor(b.w/2),y:spot.y+b.h};
+    K129.moved.push({label:b.label,kind:b.kind,from:[ox,oy],to:[b.x,b.y]});
+    if(b.label==="Rumah Kakek"&&typeof KAKEK!=="undefined"){
+      KAKEK.hx=b.x+2; KAKEK.hy=b.y; KAKEK.doorX=b.door.x; KAKEK.doorY=b.door.y;
+      try{ LANDMARKS.forEach(function(lm){ if(lm.kind==="kakek"){ lm.x=KAKEK.hx; lm.y=KAKEK.hy+2; } }); }catch(e){}
+      try{ NPCS.forEach(function(n){ if(n.name==="Kakek Dongeng"){ n.hx=KAKEK.doorX; n.hy=KAKEK.doorY+1; n.tx=n.hx; n.ty=n.hy; n.x=n.hx*TS; n.y=n.hy*TS; } }); }catch(e){}
+    }
+  }
+  for(x=b.x;x<b.x+b.w;x++)for(y=b.y;y<b.y+b.h;y++)BUILD_SET[x+","+y]=1;
+  return b;
+}
+try{
+  K129.auditBefore=audit129();
+  var dirtyLabels={};
+  K129.auditBefore.dirty.forEach(function(d){ dirtyLabels[d.label+"@"+d.x+","+d.y]=1; });
+  BUILDINGS.forEach(function(b){
+    if(b.kind==="dock")return;
+    if(dirtyLabels[b.label+"@"+b.x+","+b.y]){ try{ fixPlace129(b); }catch(e){} }
+  });
+  try{ kindCache.clear(); }catch(e){}
+  K129.auditAfter=audit129();
+}catch(e){}
+/* NPC luar yang berdiri di petak padat/air -> tanah sah terdekat */
+try{
+  if(typeof NPCS!=="undefined")NPCS.forEach(function(n){
+    var tx=Math.floor(n.x/TS), ty=Math.floor(n.y/TS);
+    if(!(typeof isSolid==="function"&&isSolid(tx,ty)))return;
+    for(var r=1;r<=8;r++){
+      var done=false;
+      for(var dx=-r;dx<=r&&!done;dx++)for(var dy=-r;dy<=r;dy++){
+        if(Math.max(Math.abs(dx),Math.abs(dy))!==r)continue;
+        var nx=tx+dx, ny=ty+dy, k=tileKind(nx,ny);
+        if(k==="water"||k==="sea"||k==="building"||k==="wall")continue;
+        if(isSolid(nx,ny))continue;
+        n.x=nx*TS; n.y=ny*TS; n.hx=nx; n.hy=ny; n.tx=nx; n.ty=ny;
+        K129.npcMoved.push({name:n.name,from:[tx,ty],to:[nx,ny]});
+        done=true; break;
+      }
+      if(done)break;
+    }
+  });
+}catch(e){}
+
+/* ---------- (3) INTERIOR: rumah dusun bernama khusus bisa dimasuki ---------- */
+function sceneFor129(b){
+  if(!b)return null;
+  if(b.kind==="dock")return "dock";
+  if(b.kind==="aula")return "aula";
+  if(b.kind==="house"&&b.label==="Penginapan Desa")return "inn";
+  if(b.kind==="house"&&b.label==="Rumah Kakek")return "kakek";
+  if(b.kind==="house")return "rumah";
+  if(b.kind==="toko")return "shop";
+  if(b.kind==="tavern")return "tavern";
+  if(b.kind==="balai")return "balai";
+  if(b.kind==="bengkel")return "bengkel";
+  if(b.kind==="mebel")return "mebel";
+  if(b.kind==="kios")return "kios";
+  if(b.kind==="bank")return "bank";
+  if(b.kind==="tokorp")return "tokorp";
+  return null;
+}
+try{
+  var _bAct129=buildingAction;
+  buildingAction=function(b){
+    if(b&&b.kind==="house"&&b.label!=="Penginapan Desa"&&b.label!=="Rumah Kakek"&&String(b.label).indexOf("Rumah Warga")!==0){
+      return {id:"rumahin129",label:"🏠 Masuk Rumah",hint:b.label+" — MASUK: ruang tamu, kasur & dapur warga di dalam",fn:function(){ enterScene("rumah"); }};
+    }
+    return _bAct129.apply(null,arguments);
+  };
+}catch(e){}
+
+/* ---------- (1) LAPISAN KEDALAMAN 2.5D SERAGAM ---------- */
+function lite129(){ try{ return !!(window.__liteMode&&window.__liteMode()); }catch(e){ return false; } }
+function grad129(x,y,w,h){
+  var g=ctx.createLinearGradient(x,0,x+w,0);
+  g.addColorStop(0,"rgba(255,246,220,.14)");
+  g.addColorStop(0.45,"rgba(255,246,220,0)");
+  g.addColorStop(1,"rgba(60,35,10,.16)");
+  ctx.fillStyle=g; ctx.fillRect(x,y,w,h);
+}
+function glow129(cx,cy,r,a){
+  var g=ctx.createRadialGradient(cx,cy,2,cx,cy,r);
+  g.addColorStop(0,"rgba(255,180,80,"+a+")");
+  g.addColorStop(1,"rgba(255,180,80,0)");
+  ctx.fillStyle=g; ctx.beginPath(); ctx.arc(cx,cy,r,0,7); ctx.fill();
+}
+function shingle129(sx,sy,w,rows){
+  rows.forEach(function(ry,ri){
+    for(var x=sx+4+(ri%2)*5;x<sx+w-4;x+=11){
+      if(ry>=13&&Math.abs(x-(sx+w/2))<15)continue; /* jangan menimpa papan nama */
+      px(x,sy+ry,1.6,4.5,"rgba(0,0,0,.13)");
+      px(x+1.6,sy+ry,1,4.5,"rgba(255,255,255,.07)");
+    }
+  });
+}
+function depth129(b,sx,sy){
+  var w=b.w*TS, h=b.h*TS, lite=lite129();
+  if(b.kind==="dock"){
+    px(sx+2,sy+10,w-4,2,"rgba(255,240,200,.18)");            /* sorot tepi papan dermaga */
+    px(sx+2,sy+h+16,w-4,2.4,"rgba(40,25,8,.30)");           /* bayangan tepi dermaga di air */
+    if(!lite)px(sx+6,sy+14,w-12,1.6,"rgba(60,35,10,.18)");  /* alur papan */
+    return;
+  }
+  var eaveY=b.kind==="aula"?24:(b.kind==="kios"?16:18);
+  var wallY=b.kind==="aula"?24:16;
+  if(!lite){
+    grad129(sx+3,sy+wallY,w-6,Math.max(4,h-wallY-2));        /* dinding bergradasi cahaya */
+    if(b.kind==="aula"||b.kind==="toko"||b.kind==="tavern"){
+      px(sx-2,sy+eaveY,w+4,3,"rgba(60,35,10,.20)");         /* bayangan lis atap: ketebalan atap */
+      px(sx-2,sy+eaveY-1.6,w+4,1.6,"rgba(255,246,220,.14)");/* sorot bibir lis */
+    }else{ /* dua segmen: jangan melintasi papan nama di tengah */
+      px(sx-2,sy+eaveY,w/2-12,3,"rgba(60,35,10,.20)");
+      px(sx+w/2+14,sy+eaveY,w/2-12,3,"rgba(60,35,10,.20)");
+      px(sx-2,sy+eaveY-1.6,w/2-12,1.6,"rgba(255,246,220,.14)");
+      px(sx+w/2+14,sy+eaveY-1.6,w/2-12,1.6,"rgba(255,246,220,.14)");
+    }
+    shingle129(sx,sy,w,b.kind==="aula"?[6,12,18]:(b.kind==="kios"?[4,10]:[3,9,15])); /* alur genteng */
+    px(sx+3,sy+wallY,2.4,Math.max(4,h-wallY-2),"rgba(255,246,220,.16)"); /* tiang sudut terang */
+  }
+  px(sx+w-6,sy+wallY,3,Math.max(4,h-wallY-2),"rgba(60,35,10,.18)");      /* tiang sudut bayang */
+  px(sx+1,sy+h-5,w-2,1.6,"rgba(255,255,255,.18)");          /* tepi terang alas batu */
+  px(sx+1,sy+h-3,w-2,2,"rgba(60,40,15,.28)");               /* tepi gelap alas batu */
+  if(!lite&&typeof isNight==="function"&&isNight()){
+    glow129(sx+w/2,sy+h-16,34,0.20);                        /* cahaya hangat pintu */
+    glow129(sx+17,sy+30,16,0.16);                           /* cahaya jendela kiri */
+    glow129(sx+w-17,sy+30,16,0.16);                         /* cahaya jendela kanan */
+  }
+}
+try{
+  var _drawBuilding129=drawBuilding;
+  drawBuilding=function(b,sx,sy){
+    try{
+      if(b&&typeof sx==="number"&&typeof sy==="number"&&!lite129()){
+        var bw=b.w*TS, bh=b.h*TS;
+        ctx.fillStyle="rgba(46,38,12,.10)";                  /* bayangan jatuh memanjang ke kanan-bawah */
+        ctx.beginPath(); ctx.ellipse(sx+bw/2+14,sy+bh+9,bw/2+13,9,0,0,7); ctx.fill();
+      }
+    }catch(e){}
+    var r=_drawBuilding129(b,sx,sy);
+    try{ if(b&&typeof sx==="number"&&typeof sy==="number")depth129(b,sx,sy); }catch(e){}
+    return r;
+  };
+  drawBuilding.__depth129=true;
+}catch(e){}
+/* gedung bisnis kavling (PATCH 126) */
+try{
+  if(typeof drawBiz126One==="function"){
+    var _drawBiz129=drawBiz126One;
+    drawBiz126One=function(d,lv,sx,sy,own){
+      var r=_drawBiz129.apply(null,arguments);
+      try{
+        if(!lite129()){
+          grad129(sx+5,sy+18,70,54);
+          if(d.id!=="menara"&&d.id!=="dermaga")px(sx+5,sy+29,70,2.6,"rgba(60,35,10,.20)");
+          shingle129(sx+5,sy+8,70,[12,18]);
+          if(typeof isNight==="function"&&isNight())glow129(sx+40,sy+58,30,0.18);
+        }
+        px(sx+3,sy+72,74,1.6,"rgba(255,255,255,.18)");
+        px(sx+3,sy+74,74,2,"rgba(60,40,15,.28)");
+      }catch(e){}
+      return r;
+    };
+    drawBiz126One.__depth129=true;
+  }
+}catch(e){}
+/* warung kavling (PATCH 115) */
+try{
+  if(typeof drawWarung115==="function"){
+    var _drawWarung129=drawWarung115;
+    drawWarung115=function(p,camX,camY){
+      var r=_drawWarung129.apply(null,arguments);
+      try{
+        if(p&&typeof elRect90==="function"&&!(typeof elOff90==="function"&&elOff90(p,"warung"))){
+          var built=false;
+          try{ var own=(typeof PID!=="undefined"&&p.ownerId===PID);
+            built=own?!!(typeof warung115St==="function"&&warung115St()&&warung115St().built):!!(p.warung115&&p.warung115.built);
+          }catch(e){}
+          if(built){
+            var rc=elRect90(p,"warung");
+            if(rc){ var sx=rc.x*TS-camX, sy=rc.y*TS-camY;
+              if(!lite129()){ grad129(sx+4,sy+6,72,42); px(sx+1,sy+6,78,2,"rgba(255,255,255,.18)");
+                if(typeof isNight==="function"&&isNight())glow129(sx+40,sy+42,30,0.18); }
+              px(sx+4,sy+70,72,2,"rgba(60,40,15,.28)");
+            }
+          }
+        }
+      }catch(e){}
+      return r;
+    };
+    drawWarung115.__depth129=true;
+  }
+}catch(e){}
+/* rumah tahap 2 (belum beratap) + kos & empang kavling */
+try{
+  var _drawPlot129=drawPlot;
+  drawPlot=function(p,camX,camY){
+    var r=_drawPlot129.apply(null,arguments);
+    try{
+      if(!p||typeof ctx==="undefined")return r;
+      var sx0=p.x*TS-camX, sy0=p.y*TS-camY;
+      if(sx0+p.w*TS<-90||sx0>VWv+90||sy0+p.h*TS<-90||sy0>VHv+90)return r; /* saring luar layar (PATCH 124) */
+      if(p.stage===2&&typeof plotHouseRect==="function"){
+        var hr=plotHouseRect(p), hx=hr.x*TS-camX, hy=hr.y*TS-camY, hw=hr.w*TS, hh=hr.h*TS;
+        if(!lite129())grad129(hx+3,hy+16,hw-6,hh-16);
+        px(hx+1,hy+hh-3,hw-2,2,"rgba(60,40,15,.28)");
+      }
+      if(typeof elRect90==="function"&&typeof elBuilt90==="function"){
+        if(elBuilt90(p,"kos")){
+          var kr=elRect90(p,"kos");
+          if(kr){ var kx=kr.x*TS-camX-4, ky=kr.y*TS-camY+10;
+            if(!lite129()){ grad129(kx,ky+7,72,39); px(kx-4,ky+5,80,2.4,"rgba(60,35,10,.22)"); }
+            px(kx,ky+44,72,2,"rgba(60,40,15,.28)");
+          }
+        }
+        if(elBuilt90(p,"empang")){
+          var er=elRect90(p,"empang");
+          if(er){ var ex=er.x*TS-camX+8, ey=er.y*TS-camY+16;
+            px(ex,ey,72,2,"rgba(255,255,255,.20)");          /* sorot tepi batu empang */
+            px(ex,ey+48,72,4,"rgba(0,0,0,.18)");             /* bayangan tepi bawah empang */
+            if(!lite129())px(ex+8,ey+8,26,2,"rgba(255,255,255,.22)"); /* kilau permukaan air */
+          }
+        }
+      }
+    }catch(e){}
+    return r;
+  };
+  drawPlot.__depth129=true;
+}catch(e){}
+
+/* Bukti di dalam build: PATCH 129 terpasang. */
+window.__p129Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST129.length,
+  audit:!!(K129.auditAfter&&K129.auditAfter.dirty.length===0&&K129.auditAfter.overlaps===0&&K129.auditAfter.doorSolid.length===0),
+  moved:K129.moved.length,
+  settle:typeof inSettle129==="function"&&SETTLE129.length>=30,
+  interior:typeof sceneFor129==="function"&&BUILDINGS.every(function(b){ return !!sceneFor129(b); }),
+  draw:typeof drawBuilding==="function"&&drawBuilding.__depth129===true&&typeof depth129==="function",
+  biz:typeof drawBiz126One==="function"&&drawBiz126One.__depth129===true,
+  warung:typeof drawWarung115==="function"&&drawWarung115.__depth129===true,
+  plot:typeof drawPlot==="function"&&drawPlot.__depth129===true,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 129 — uji offline: audit tapak nol irisan bangunan/jalan/air
+   untuk semua bangunan dunia & pintu tidak padat; tiap bangunan
+   publik pintunya terjangkau & interiornya terbuka (NPC &
+   perabot di dalam, panel dari dalam mengikuti gerbang 127);
+   gambar semua jenis bangunan + gedung bisnis berjalan dengan
+   panggilan gambar terbatas & Mode Lite lebih ringkas; regresi
+   56–128 utuh. Gerbang ganda PATCH 52; fbOk dipaksa mati. */
+window.__patch129TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch129Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevStarted, prevLite;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevLite=window.__liteMode; }catch(e){}
+  function finish129(){
+    try{ S=prevS; fbOk=prevFbOk; started=prevStarted; window.__liteMode=prevLite; closeSheet(); }catch(e){}
+    window.__patch129Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 129 (Bedah Bangunan Total): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    ck("versi-129",PATCH_VER===129);
+    ck("catatan-maks-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST129&&PATCH_NOTES_LATEST129.length>=1&&PATCH_NOTES_LATEST129.length<=2);
+    ck("label-versi-2-patch-129",typeof labelVersi122==="function"&&labelVersi122()==="Versi 2 · Patch 129");
+
+    try{ fbOk=false; }catch(e){}
+    S=defaultState(); S.name="Penguji Bangunan129"; S.faction="Shu"; S.coins=9000; S.bag={}; S.energy=100; S._loaded=true;
+    started=true;
+
+    /* (A) audit tapak total */
+    var au=audit129();
+    ck("audit-total-bangunan",au.total>=120);
+    ck("audit-nol-irisan",au.dirty.length===0);
+    ck("audit-nol-tumpang-tindih",au.overlaps===0);
+    ck("audit-pintu-tidak-padat",au.doorSolid.length===0);
+    ck("tanah-oasis-bersih",tileKind(11996,56989)!=="water"&&!isSolid(11996,56989));
+    ck("tanah-salju-bersih",!isSolid(55996,5989)&&!isSolid(55985,5997));
+    ck("pintu-balai-jianye-bebas",!isSolid(6196,15189));
+    ck("kedai-pelaut-tidak-di-ladang",BUILDINGS.every(function(b){ return b.label!=="Kedai Pelaut Samudra"||underKinds129(b).farm===undefined; }));
+
+    /* (B) interior & fungsi tiap bangunan publik */
+    ck("semua-bangunan-berinterior-atau-dermaga",BUILDINGS.every(function(b){ return !!sceneFor129(b); }));
+    ck("semua-bangunan-ada-aksi-pintu",BUILDINGS.every(function(b){ return !!buildingAction(b); }));
+    var scenesSeen={};
+    BUILDINGS.forEach(function(b){ var sc=sceneFor129(b); if(sc&&sc!=="dock"&&sc!=="aula")scenesSeen[sc]=1; });
+    Object.keys(scenesSeen).forEach(function(sc){
+      S.inScene=null; S.inAula=false; S.inHome=false; S.inDun=false; S.sleeping=false;
+      S.x=SX*TS+20; S.y=SY*TS+10;
+      enterScene(sc);
+      var def=SCENE_DEFS[sc];
+      ck("interior-"+sc+"-terbuka",S.inScene===sc&&!!def);
+      ck("interior-"+sc+"-npc-perabot",!!def&&def.npcs.length>=1&&def.stations.length>=1);
+      exitScene(true);
+      ck("interior-"+sc+"-keluar",!S.inScene);
+    });
+    S.inScene=null; S.inAula=false; S.x=SX*TS+20; S.y=SY*TS+10;
+    enterAula();
+    ck("interior-aula-terbuka",!!S.inAula);
+    exitAula(true);
+    ck("interior-aula-keluar",!S.inAula);
+    /* panel terbuka dari dalam mengikuti gerbang 127 */
+    [["shop","toko"],["shop","pasar"],["kios","pasar"],["mebel","mebel"],["bank","bank"],["tokorp","toko_rupiah"]].forEach(function(pair){
+      S.inScene=pair[0];
+      ck("gerbang127-"+pair[0]+"-"+pair[1],typeof inSceneGate127!=="function"||inSceneGate127(pair[1])===true);
+    });
+    S.inScene=null;
+    /* rumah dusun bernama khusus kini bisa dimasuki */
+    var tenun=null; BUILDINGS.forEach(function(b){ if(b.label.indexOf("Rumah Tenun")===0)tenun=b; });
+    ck("rumah-tenun-bisa-dimasuki",!!tenun&&buildingAction(tenun).id==="rumahin129");
+
+    /* (C) gambar: semua jenis + batas panggilan + Lite lebih ringkas */
+    var pxOrig=px, count129=0;
+    px=function(){ count129++; return pxOrig.apply(null,arguments); };
+    try{
+      var kinds129=["house","balai","bengkel","mebel","kios","toko","aula","tavern","bank","tokorp","dock"];
+      kinds129.forEach(function(kd){
+        count129=0;
+        drawBuilding({x:0,y:0,w:kd==="aula"?7:4,h:kd==="dock"?1:3,kind:kd,label:"Uji129",door:{x:0,y:0}},120,120);
+        ck("gambar-"+kd+"-terbatas",count129>0&&count129<420);
+      });
+      if(typeof BIZ126!=="undefined"&&typeof drawBiz126One==="function"){
+        BIZ126.forEach(function(d){
+          count129=0;
+          drawBiz126One(d,3,120,120,false);
+          ck("gambar-bisnis-"+d.id+"-terbatas",count129>0&&count129<320);
+        });
+      }
+      window.__liteMode=function(){ return false; };
+      count129=0;
+      drawBuilding({x:0,y:0,w:4,h:3,kind:"balai",label:"Uji129",door:{x:0,y:0}},120,120);
+      var fullCount=count129;
+      window.__liteMode=function(){ return true; };
+      count129=0;
+      drawBuilding({x:0,y:0,w:4,h:3,kind:"balai",label:"Uji129",door:{x:0,y:0}},120,120);
+      var liteCount=count129;
+      window.__liteMode=prevLite;
+      ck("mode-lite-lebih-ringkas",liteCount>0&&liteCount<fullCount);
+    }finally{ px=pxOrig; }
+
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    ck("regresi-128-laut",!!window.__p128Proof&&window.__p128Proof.ver===128&&window.__p128Proof.world===true);
+    ck("regresi-127-mebel",!!window.__p127Proof&&window.__p127Proof.ver===127&&window.__p127Proof.gate===true);
+    ck("regresi-126-bisnis",!!window.__p126Proof&&window.__p126Proof.ver===126&&window.__p126Proof.catalog===true);
+    ck("bukti-129-rampung",!!window.__p129Proof&&window.__p129Proof.ver===129&&window.__p129Proof.audit===true&&window.__p129Proof.interior===true&&window.__p129Proof.draw===true&&window.__p129Proof.biz===true&&window.__p129Proof.warung===true&&window.__p129Proof.plot===true);
+    return finish129();
+  }catch(e){
+    parts.push("error:"+(e&&e.message)); ok=false;
+    try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
+    return finish129();
+  }
+};
+</script>
 </body>
 </html>
