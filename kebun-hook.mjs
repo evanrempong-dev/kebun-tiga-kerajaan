@@ -12,6 +12,8 @@
 //   kebun tambang | pakan | ambil | empang | upeti | mancing | tarik
 //   kebun kultivasi | klaim | online | peringkat | acara | cuaca
 //   kebun transfer            — cek status transfer progres Dynasty -> Kebun
+//   kebun transfer klaim      — klaim transfer Dynasty dari WA (v15)
+//   kebun tower               — rekor Tower Langit; tower naik = ekspedisi (v15)
 //   tarik                     — (saat sesi mancing aktif) tarik kail
 //
 // ATURAN KEAMANAN: modul ini tidak pernah menulis node profiles, dan
@@ -148,6 +150,8 @@ _main dari WA, progres sama dengan versi web_
 • *kebun tas* — isi tas & benih
 • *kebun misi* — misi cerita yang lagi jalan
 • *kebun transfer* — cek status transfer Dynasty -> Kebun
+• *kebun transfer klaim* — klaim transfer Dynasty langsung dari WA
+• *kebun tower* — rekor Tower Langit • *kebun tower naik* — ekspedisi tower
 
 🏡 *Punya Kamu*
 • *kebun ternak* — daftar hewanmu
@@ -702,18 +706,37 @@ async function prosesKebun(kirim, nomor, teksMentah) {
     return true;
   }
 
-  // kebun transfer — cek status transfer Dynasty -> Kebun (tanpa klaim dari sini;
-  // klaimnya di dalam game, sekali per nomor, anti-dobel).
+  // kebun transfer — cek status transfer Dynasty -> Kebun.
+  // v15: klaim SEKARANG BISA dari WA ("kebun transfer klaim") — masuk antrean
+  // waActions type transfer_klaim; yang menerapkan logika klaim ASLI game
+  // (PATCH 171 memanggil fungsi klaim menu 156 yang sama, sekali per nomor,
+  // anti-dobel, saling mengunci dengan klaim via menu).
   if (sub === 'transfer') {
     const impor = await get(`dynastyImport/${nomor}`);
     const akun = await akunSaya(nomor);
+    if ((sisa || '').toLowerCase() === 'klaim') {
+      if (!impor) {
+        await kirim('🏯 *TRANSFER DYNASTY*\nNomor ini tidak ditemukan di data pemain The Dynasty.\n\nKalau kamu pemain Dynasty lama tapi nomornya beda, kabari admin ya.');
+        return true;
+      }
+      if (impor.claimed) {
+        await kirim(`🏯 *TRANSFER DYNASTY*\n✅ Transfer kamu SUDAH pernah diklaim${impor.claimedBy ? ` (akun: ${impor.claimedBy})` : ''} — nggak bisa dua kali ya.`);
+        return true;
+      }
+      if (!akun) {
+        await kirim('🔒 Sebelum klaim, sambungkan dulu akun Kebun-mu: buka game → menu 📱 Sambung WhatsApp → kirim ke sini: *sambung <kode>*');
+        return true;
+      }
+      await antreAksi(kirim, akun.playerId, 'transfer_klaim', {}, 'Klaim Transfer Dynasty');
+      return true;
+    }
     if (!impor) {
       await kirim('🏯 *TRANSFER DYNASTY*\nNomor ini tidak ditemukan di data pemain The Dynasty.\n\nKalau kamu pemain Dynasty lama tapi nomornya beda, kabari admin ya.');
       return true;
     }
     const status = impor.claimed
       ? `✅ Sudah diklaim${impor.claimedBy ? ` (akun: ${impor.claimedBy})` : ''} — progres Dynasty kamu sudah pindah ke Kebun.`
-      : `⏳ BELUM diklaim — buka game Kebun → menu 🏯 Transfer Dynasty buat klaim (sekali saja).\n\nData kamu: *${impor.name || '-'}* — Tower Lt.${impor.tower || 0}, Alam ${impor.realm || 0}.\nHadiah klaim: gelar *Veteran Dynasty* + koin Tower×10 (maks 10.000) + Qi + mebel *Panji Dynasty*.${akun ? '' : '\n\n⚠️ Sebelum klaim, sambungkan dulu akunmu: *sambung <kode>* (kode dari dalam game).'}`;
+      : `⏳ BELUM diklaim — balas *kebun transfer klaim* di sini, atau klaim dari game Kebun → menu 🏯 Transfer Dynasty (sekali saja).\n\nData kamu: *${impor.name || '-'}* — Tower Lt.${impor.tower || 0}, Alam ${impor.realm || 0}.\nHadiah klaim: gelar *Veteran Dynasty* + koin Tower×10 (maks 10.000) + Qi + mebel *Panji Dynasty*.${akun ? '' : '\n\n⚠️ Sebelum klaim, sambungkan dulu akunmu: *sambung <kode>* (kode dari dalam game).'}`;
     await kirim(`🏯 *TRANSFER DYNASTY*\n${status}`);
     return true;
   }
@@ -1119,6 +1142,26 @@ async function prosesKebun(kirim, nomor, teksMentah) {
       if (!daftar.length) { await kirim('🏆 Peringkat belum tersedia.'); return true; }
       const baris = daftar.map((p, i) => `${i + 1}. *${p.name || 'Pemain'}* — Lv.${p.level || '-'} • ${fmt(p.coins ?? p.coin ?? 0)} koin`).join('\n');
       await kirim(`🏆 *10 PEMAIN TERATAS*\n${baris}`);
+      return true;
+    }
+    case 'tower': {
+      // v15: Tower Langit (fitur game PATCH 165). Info = baca rekor dari save;
+      // naik = antrean tower_ekspedisi (diterapkan game, PATCH 171).
+      if ((sisa || '').toLowerCase() === 'naik') {
+        await antreAksi(kirim, playerId, 'tower_ekspedisi', {}, 'Ekspedisi Tower Langit');
+        return true;
+      }
+      const { save } = await bacaProfil(playerId);
+      const sky = (save && save.g100 && save.g100.sky165) || null;
+      if (!sky) {
+        await kirim('🗼 *TOWER LANGIT*\nKamu belum pernah naik Tower Langit. Masuk dari game → panel *Gerbang Dungeon* → Tower Langit (99 lantai, bos tiap 10 lantai).\n\nAtau coba ekspedisi otomatis dari sini: *kebun tower naik*');
+        return true;
+      }
+      const lantai = sky.maxFloor ?? sky.best ?? sky.lantai ?? sky.floor ?? 0;
+      const ekstra = [];
+      if (sky.runs != null) ekstra.push(`Ekspedisi/percobaan: ${sky.runs}`);
+      if (sky.bossKills != null) ekstra.push(`Bos tumbang: ${sky.bossKills}`);
+      await kirim(`🗼 *TOWER LANGIT*\nRekor lantai tertinggi: *${lantai}* / 99${ekstra.length ? `\n${ekstra.join('\n')}` : ''}\n\nNaik lagi: main dari game (Gerbang Dungeon) atau ekspedisi otomatis: *kebun tower naik*`);
       return true;
     }
     case 'acara': {
