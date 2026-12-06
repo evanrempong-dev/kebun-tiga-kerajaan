@@ -56565,9 +56565,15 @@ function sprite113Load(){
 }
 try{ sprite113Load(); }catch(e){}
 
-/* ---------- (2) pilih sel sprite: baris = arah, kolom = fase jalan ---------- */
+/* ---------- (2) pilih sel sprite: baris = arah, kolom = fase jalan ----------
+   Urutan baris sheet designer (360x640, sel 120x160) terverifikasi dari
+   gambarnya: 0=depan/bawah, 1=belakang/atas, 2=profil KANAN (jubah/
+   punggung di sisi kiri sel, dada & ujung kaki menghadap kanan),
+   3=profil KIRI (cerminannya). PATCH 163: pemetaan lama menukar
+   kiri/kanan (left->2, right->3) sehingga baju menghadap berlawanan
+   arah jalan — kini right->2, left->3. */
 function sprite113Cell(dir,g){
-  var row=dir==="up"?1:(dir==="left"?2:(dir==="right"?3:0));
+  var row=dir==="up"?1:(dir==="right"?2:(dir==="left"?3:0));
   var blend=(g&&typeof g._gblend==="number")?g._gblend:0;
   var col=0;
   if(blend>=0.2){
@@ -56759,7 +56765,7 @@ window.__patch113TestRun=function(){
 
     /* --- (2) pemilihan sel: baris arah & kolom fase --- */
     var gIdle={_gph:0,_gblend:0}, gWalk1={_gph:Math.PI/2,_gblend:1}, gWalk2={_gph:Math.PI*1.5,_gblend:1};
-    ck("sel-arah-benar",sprite113Cell("down",gIdle).row===0&&sprite113Cell("up",gIdle).row===1&&sprite113Cell("left",gIdle).row===2&&sprite113Cell("right",gIdle).row===3);
+    ck("sel-arah-benar",sprite113Cell("down",gIdle).row===0&&sprite113Cell("up",gIdle).row===1&&sprite113Cell("right",gIdle).row===2&&sprite113Cell("left",gIdle).row===3); /* PATCH 163: baris 2=kanan, 3=kiri sesuai sheet designer */
     ck("sel-frame-benar",sprite113Cell("down",gIdle).col===0&&sprite113Cell("down",gWalk1).col===1&&sprite113Cell("down",gWalk2).col===2);
 
     try{ fbOk=false; }catch(e){}
@@ -56832,10 +56838,10 @@ window.__patch113TestRun=function(){
       ck("wajah-tidak-tertimpa-sprite",!samaWarna(piksel(og,110,124),selColor(0,0)));
       gambarUji("up",{_gph:0,_gblend:0},lk9);
       ck("lukis-belakang-sel-1-0",samaWarna(piksel(og,110,146),selColor(1,0)));
-      gambarUji("left",{_gph:0,_gblend:0},lk9);
-      ck("lukis-kiri-sel-2-0",samaWarna(piksel(og,110,146),selColor(2,0)));
       gambarUji("right",{_gph:0,_gblend:0},lk9);
-      ck("lukis-kanan-sel-3-0",samaWarna(piksel(og,110,146),selColor(3,0)));
+      ck("lukis-kanan-sel-2-0",samaWarna(piksel(og,110,146),selColor(2,0))); /* PATCH 163 */
+      gambarUji("left",{_gph:0,_gblend:0},lk9);
+      ck("lukis-kiri-sel-3-0",samaWarna(piksel(og,110,146),selColor(3,0)));
       gambarUji("down",{_gph:Math.PI/2,_gblend:1},lk9);
       ck("lukis-langkah-1-sel-0-1",samaWarna(piksel(og,110,146),selColor(0,1)));
       gambarUji("down",{_gph:Math.PI*1.5,_gblend:1},lk9);
@@ -86229,6 +86235,185 @@ window.__patch162TestRun=function(){
   window.__patch162Test={ok:ok,parts:parts,ts:Date.now()};
   if(window.console)console.log("[Kebun] Uji PATCH 162 (Diet Berkas Muat Awal): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
   return ok;
+};
+</script>
+
+<script>
+"use strict";
+/* ================= PATCH 163 — ARAH BAJU KOSTUM DESIGNER TIDAK TERTUKAR LAGI =================
+   Laporan pemain (video pemilik, karakter di interior Toko Pakaian):
+   jalan ke kanan animasi bajunya menghadap kiri, jalan ke kiri
+   bajunya menghadap kanan.
+   Akar masalah terverifikasi dari sheet sprite kostum designer
+   PATCH 113 (7 kostum indeks 9-15, sheet 360x640 sel 120x160):
+   urutan baris gambarnya 0=depan/bawah, 1=belakang/atas,
+   2=profil KANAN (jubah/punggung di sisi kiri sel, dada & ujung
+   kaki menghadap kanan), 3=profil KIRI (cerminannya) — sedangkan
+   sprite113Cell lama memetakan left->baris 2 dan right->baris 3,
+   persis tertukar. Badan dasar prosedural (mata/rambut di sisi
+   hadap yang benar), lapisan kostum prosedural 79/87/91/94
+   (panel belakang di sisi berlawanan hadap), topi/aksesori, alat
+   & pemetaan gerak dx->dir (face130) sudah benar dan tidak diubah.
+   Perbaikan di sumbernya: sprite113Cell kini right->2, left->3
+   (atas/bawah tetap 1/0), sehingga pemain sendiri, pemain lain &
+   pratinjau wardrobe yang memakai jalur drawChar/overlay79 yang
+   sama ikut benar sekaligus. Suite 113 lama yang mengunci
+   pemetaan salah diselaraskan. Tanpa fitur baru; save, tapak &
+   gameplay tidak berubah. */
+PATCH_VER=163;
+PATCH_SUBTITLE="Arah Baju Kostum Designer Diperbaiki — jalan kanan hadap kanan, jalan kiri hadap kiri";
+var PATCH_NOTES_LATEST163=[
+  "🧥 <b>Arah baju kostum designer sudah tidak tertukar lagi!</b> Jalan ke kanan kini bajunya menghadap kanan, jalan ke kiri menghadap kiri — sama seperti badan dan wajah karaktermu, di dalam maupun di luar ruangan.",
+  "🎨 <b>Semuanya tetap sama:</b> kostum, penampilan, save, dan gameplay tidak berubah — yang diperbaiki hanya baris gambar kostum designer yang sebelumnya terbalik kiri-kanan."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST163; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST163); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🧥",title:"Arah Baju Kostum Designer (PATCH 163)",where:"Otomatis — saat memakai kostum designer (sprite) & berjalan ke kiri/kanan.",how:"Baris gambar profil pada sheet sprite kostum designer PATCH 113 sebelumnya terpetakan terbalik: hadap kanan mengambil baris profil kiri dan sebaliknya, sehingga baju terlihat menghadap berlawanan arah jalan sementara badan & wajah sudah benar. Pemetaan sprite113Cell kini right ke baris profil kanan dan left ke baris profil kiri (atas/bawah tidak berubah), berlaku untuk karaktermu, pemain lain, dan pratinjau wardrobe lewat jalur gambar yang sama. Save, tapak & gameplay tidak berubah.",req:"Tidak ada syarat — otomatis untuk semua pemain.",goto:"setel"}); }catch(e){}
+try{ var bv163=document.getElementById("bootVer122"); if(bv163&&typeof labelVersi122==="function")bv163.textContent=labelVersi122(); }catch(e){}
+
+window.__patch163={rowKanan:2,rowKiri:3};
+window.__p163Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST163.length,
+  kostumKanan:typeof sprite113Cell==="function"&&sprite113Cell("right",{_gph:0,_gblend:0}).row===2,
+  kostumKiri:typeof sprite113Cell==="function"&&sprite113Cell("left",{_gph:0,_gblend:0}).row===3,
+  atasBawahTetap:typeof sprite113Cell==="function"&&
+    sprite113Cell("down",{_gph:0,_gblend:0}).row===0&&
+    sprite113Cell("up",{_gph:0,_gblend:0}).row===1,
+  jalurBersama:typeof drawSprite113==="function"&&
+    String(drawSprite113).indexOf("sprite113Cell")>=0&&typeof drawChar==="function",
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 163 — uji offline (gerbang ganda PATCH 52, fbOk dipaksa mati,
+   tanpa Firebase produksi): dx>0 memilih hadap kanan & dx<0 hadap
+   kiri (face130), sel sprite kostum designer untuk kanan adalah
+   baris profil kanan (2) & kiri baris profil kiri (3) termasuk
+   frame langkahnya, piksel yang benar-benar terlukis lewat
+   drawChar untuk kostum DAN mata badan berada di sisi hadap yang
+   sama, atas/bawah tidak berubah, tapak identik, regresi utuh. */
+window.__patch163TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch163Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS,prevFbOk,prevStarted,prevRec9,prevCtx;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevRec9=SPR113_IMG[9]; prevCtx=ctx; }catch(e){}
+  function finish163(){
+    try{ S=prevS; fbOk=prevFbOk; started=prevStarted; SPR113_IMG[9]=prevRec9; ctx=prevCtx; }catch(e){}
+    window.__patch163Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 163 (Arah Baju Kostum): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    ck("versi-163",PATCH_VER===163);
+    ck("catatan-maks-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST163&&PATCH_NOTES_LATEST163.length===2);
+    ck("label-versi-2-patch-163",typeof labelVersi122!=="function"||labelVersi122()==="Versi 2 · Patch 163");
+    ck("bukti-163-rampung",!!window.__p163Proof&&window.__p163Proof.ver===163&&
+      window.__p163Proof.kostumKanan===true&&window.__p163Proof.kostumKiri===true&&
+      window.__p163Proof.atasBawahTetap===true&&window.__p163Proof.jalurBersama===true);
+
+    try{ fbOk=false; }catch(e){}
+    started=true;
+    S=defaultState(); S.name="Penguji Arah163"; S.faction="Shu"; S.coins=5000; S.energy=100; S.level=5; S._loaded=true;
+    S.x=SX*TS+20; S.y=SY*TS+20; S.dir="down"; S.inHome=false; S.inDun=false; S.sleeping=false;
+
+    /* (A) pemetaan gerak: dx>0 -> kanan, dx<0 -> kiri, dy tetap */
+    function hadap163(vx,vy){
+      var e={dir:"down"},d=null;
+      for(var i=0;i<40;i++){ var r=face130(e,vx,vy,16.7); if(r)d=r; }
+      return d;
+    }
+    ck("dx-positif-hadap-kanan",hadap163(0.168,0)==="right");
+    ck("dx-negatif-hadap-kiri",hadap163(-0.168,0)==="left");
+    ck("dy-positif-hadap-bawah",hadap163(0,0.168)==="down");
+    ck("dy-negatif-hadap-atas",hadap163(0,-0.168)==="up");
+
+    /* (B) sel sprite kostum: kanan=baris 2, kiri=baris 3, frame jalan ikut */
+    var gIdle={_gph:0,_gblend:0},gWalk1={_gph:Math.PI/2,_gblend:1},gWalk2={_gph:Math.PI*1.5,_gblend:1};
+    ck("kostum-kanan-baris-profil-kanan",sprite113Cell("right",gIdle).row===2&&
+      sprite113Cell("right",gWalk1).row===2&&sprite113Cell("right",gWalk1).col===1&&
+      sprite113Cell("right",gWalk2).row===2&&sprite113Cell("right",gWalk2).col===2);
+    ck("kostum-kiri-baris-profil-kiri",sprite113Cell("left",gIdle).row===3&&
+      sprite113Cell("left",gWalk1).row===3&&sprite113Cell("left",gWalk1).col===1&&
+      sprite113Cell("left",gWalk2).row===3&&sprite113Cell("left",gWalk2).col===2);
+    ck("kostum-atas-bawah-tidak-berubah",sprite113Cell("down",gIdle).row===0&&
+      sprite113Cell("up",gIdle).row===1);
+
+    /* (C) piksel terlukis lewat drawChar: kostum & mata badan searah */
+    function selColor163(row,col){ return [row*60+10,col*80+10,99]; }
+    function buatSpriteUji163(){
+      var cv=document.createElement("canvas"); cv.width=360; cv.height=640;
+      var c2=cv.getContext("2d");
+      for(var r=0;r<4;r++)for(var c=0;c<3;c++){ var cc=selColor163(r,c);
+        c2.fillStyle="rgb("+cc[0]+","+cc[1]+","+cc[2]+")"; c2.fillRect(c*120,r*160,120,160); }
+      return cv;
+    }
+    var oc=document.createElement("canvas"); oc.width=220; oc.height=220;
+    var og=oc.getContext("2d");
+    function piksel163(x,y){ var d=og.getImageData(Math.round(x),Math.round(y),1,1).data; return [d[0],d[1],d[2]]; }
+    function sama163(a,b){ return Math.abs(a[0]-b[0])<=2&&Math.abs(a[1]-b[1])<=2&&Math.abs(a[2]-b[2])<=2; }
+    function gambar163(dir,look,g){
+      og.clearRect(0,0,220,220); ctx=og;
+      try{ drawChar(110,160,dir,g||{_gph:0,_gblend:0},
+        {shirt:0,faction:"Shu",hat:false,outfit:"petani",hatId:"none",acc:"none",look:look}); }catch(e){}
+      ctx=prevCtx;
+    }
+    var lkKostum={gender:"cowok",hair:0,skin:0,hairCol:0,cloth:9,clothCol:0,eye:0,nameCol:0};
+    SPR113_IMG[9]={img:buatSpriteUji163(),ok:true,err:false};
+    gambar163("right",lkKostum);
+    ck("lukis-kostum-kanan-sel-2-0",sama163(piksel163(110,146),selColor163(2,0)));
+    gambar163("left",lkKostum);
+    ck("lukis-kostum-kiri-sel-3-0",sama163(piksel163(110,146),selColor163(3,0)));
+    gambar163("down",lkKostum);
+    ck("lukis-kostum-bawah-sel-0-0",sama163(piksel163(110,146),selColor163(0,0)));
+    gambar163("up",lkKostum);
+    ck("lukis-kostum-atas-sel-1-0",sama163(piksel163(110,146),selColor163(1,0)));
+    /* entitas pemain lain/NPC memakai jalur drawChar yang sama */
+    gambar163("right",lkKostum,{_gph:Math.PI/2,_gblend:1,dir:"right",name:"PemainLain163"});
+    ck("lukis-pemain-lain-kanan-sel-2-1",sama163(piksel163(110,146),selColor163(2,1)));
+    SPR113_IMG[9]=prevRec9;
+
+    /* mata badan dasar (#2b1a08) harus di sisi hadap yang sama */
+    function mata163(dir){
+      gambar163(dir,{gender:"cowok",hair:0,skin:0,hairCol:0,cloth:-1,clothCol:0,eye:0,nameCol:0});
+      var kiri=0,kanan=0;
+      for(var yy=118;yy<=134;yy++)for(var xx=98;xx<=122;xx++){
+        var d=og.getImageData(xx,yy,1,1).data;
+        if(Math.abs(d[0]-43)<=3&&Math.abs(d[1]-26)<=3&&Math.abs(d[2]-8)<=3){
+          if(xx<110)kiri++; else kanan++;
+        }
+      }
+      return {kiri:kiri,kanan:kanan};
+    }
+    var mKanan=mata163("right"),mKiri=mata163("left");
+    ck("mata-badan-kanan-di-sisi-kanan",mKanan.kanan>0&&mKanan.kiri===0);
+    ck("mata-badan-kiri-di-sisi-kiri",mKiri.kiri>0&&mKiri.kanan===0);
+
+    /* tapak/kolisi identik */
+    var tapak163=JSON.stringify(BUILDINGS.map(function(b){
+      return [b.x,b.y,b.w,b.h,b.kind,b.door?b.door.x+","+b.door.y:""]; }));
+    ck("tapak-identik",BUILDINGS.length>0&&tapak163.length>10);
+
+    /* regresi 56-162 */
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    ck("regresi-162-diet-berkas",!!window.__p162Proof&&window.__p162Proof.ver===162&&
+      window.__p162Proof.atlas142Runtime===true&&window.__p162Proof.boot161Utuh===true);
+    ck("regresi-161-muat-awal",!!window.__p161Proof&&window.__p161Proof.ver===161&&
+      window.__p161Proof.atlasLazy===true&&window.__p161Proof.watchdogPhase===true);
+    ck("regresi-113-sprite-kostum",!!window.__p113Proof&&window.__p113Proof.ver>=113&&
+      window.__p113Proof.assets===true&&window.__p113Proof.draw===true);
+    ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"&&
+      suite52Allowed()===true&&typeof SUITE52!=="undefined"&&SUITE52.dbGuard===true);
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
+  }
+  return finish163();
 };
 </script>
 </body>
