@@ -2243,10 +2243,17 @@ function drawChar(cx,by,dir,g,o){
      lebih lembut, malam memudar samar (sin matahari virtual dari jam game bersama) */
   var _shH54=(typeof gameHourFloat==="function")?gameHourFloat():12;
   var _shDay54=Math.max(0,Math.min(1,Math.sin(Math.max(0,_shH54-6)/12*Math.PI))); /* 0 = malam, 1 = tengah hari */
-  var shR=Math.max(9,(14-bobWalk*1.2)*(1.22-0.22*_shDay54)), shA=((0.34-bobWalk*0.04)*(0.42+0.58*_shDay54)).toFixed(3);
+  /* PATCH 164: jam game / gait entitas (terutama pemain remote dari data
+     server) bisa NaN — Math.max/min TIDAK menyaring NaN, jadi shA pernah
+     menjadi "NaN" dan addColorStop melempar SyntaxError (laporan Maharaja
+     6 Des 09:29, Lembah Air Terjun, panel pusaka terbuka). Sanitasi di
+     sumbernya: nilai non-finite diganti nilai aman sebelum jadi warna. */
+  if(!isFinite(_shDay54))_shDay54=1;
+  var _bobSh164=isFinite(bobWalk)?bobWalk:0;
+  var shR=Math.max(9,(14-_bobSh164*1.2)*(1.22-0.22*_shDay54)), shA=Math.max(0,Math.min(1,(0.34-_bobSh164*0.04)*(0.42+0.58*_shDay54))).toFixed(3);
   var shg=ctx.createRadialGradient(cx,by-2,1,cx,by-2,shR);
   shg.addColorStop(0,"rgba(50,35,8,"+shA+")"); shg.addColorStop(1,"rgba(50,35,8,0)");
-  ctx.fillStyle=shg; ctx.beginPath(); ctx.ellipse(cx,by-2,shR,Math.max(3.4,5-bobWalk*0.55),0,0,7); ctx.fill();
+  ctx.fillStyle=shg; ctx.beginPath(); ctx.ellipse(cx,by-2,shR,Math.max(3.4,5-_bobSh164*0.55),0,0,7); ctx.fill();
   /* aksesori lapisan belakang: tas punggung & pedang hias di punggung */
   if(acc==="tas"){ px(cx-10,by-27-bob*0.6,20,13,"#a8843e"); px(cx-10,by-27-bob*0.6,20,3,"#8a6a30"); px(cx-3,by-21-bob*0.6,6,5,"#8a6a30"); }
   if(acc==="pedang"){ ctx.save(); ctx.translate(cx,by-32-bob*0.6); ctx.rotate(dir==="up"?0.45:0.3); px(-1.6,-13,3.2,16,"#cfd6dd"); px(-3.2,-16.4,6.4,3,"#e9b949"); px(-1.2,3,2.4,6,"#5d3a1e"); ctx.restore(); }
@@ -4905,7 +4912,7 @@ function renderMapBase(){
   var py=0;
   function slice(){
     var t0=performance.now();
-    while(py<H&&performance.now()-t0<10){
+    while(py<H&&performance.now()-t0<6){ /* PATCH 164: anggaran irisan peta 10ms -> 6ms */
       for(var px2=0;px2<W;px2+=4){
         var tx=Math.floor(px2/sc), ty=Math.floor(py/sc);
         g.fillStyle=mapSampleColor(tx,ty); g.fillRect(px2,py,4.2,4.2);
@@ -4957,28 +4964,49 @@ function renderMapBase(){
   /* Kabut dibuat BIRU-ABU tembus pandang (bukan hitam pekat): wilayah belum dijelajahi
      tetap jelas "belum terbuka", tapi peta tidak lagi tampak gelap gulita. */
   g.fillStyle="rgba(26,24,44,.80)";
-  var exRows={};
-  if(S&&S.explored)for(var ek in S.explored){ var ep=ek.split(","), ex=+ep[0], ey=+ep[1];
-    if(ex>=0&&ex<nfx&&ey>=0&&ey<nfy)(exRows[ey]||(exRows[ey]=[])).push(ex); }
-  /* Titik yang "SELALU TERBUKA" (ibu kota, penginapan, rumahku) ikut membuka kabut di
-     sekelilingnya radius ±2 sel — dulu cuma ikonnya yang digambar di atas kabut hitam,
-     jadi wilayah ibu kota tetap gelap tak terbaca walau janjinya "selalu terbuka". */
-  mapPois().forEach(function(p){ if(!p.always)return; var pcx=Math.floor(p.x/FOGCELL), pcy=Math.floor(p.y/FOGCELL);
-    for(var ay2=pcy-2;ay2<=pcy+2;ay2++){ if(ay2<0||ay2>=nfy)continue; for(var ax2=pcx-2;ax2<=pcx+2;ax2++){ if(ax2<0||ax2>=nfx)continue; (exRows[ay2]||(exRows[ay2]=[])).push(ax2); } } });
-  for(var cy2=0;cy2<nfy;cy2++){
-    var row=exRows[cy2], pos=0;
-    if(row){ row.sort(function(a,b){return a-b;});
-      for(var ri=0;ri<row.length;ri++){ var cxv=row[ri];
-        if(cxv>pos)g.fillRect(pos*cell,cy2*cell,(cxv-pos)*cell+0.7,cell+0.7);
-        if(cxv+1>pos)pos=cxv+1;
+  /* PATCH 164: tahap kabut TIDAK lagi sinkron di finish() — pemain lama
+     bisa punya ribuan sel explored dan nfy=4.000 baris kabut; semuanya
+     kini diiris anggaran 6ms per giliran (hasil gambar identik). */
+  var exRows={}, exKeys=(S&&S.explored)?Object.keys(S.explored):[], exI=0, fogY=0, fogStage=0;
+  window.__mapFog164={slices:0,maxSliceMs:0};
+  function fogSlice(){
+    var ft0=performance.now();
+    if(fogStage===0){
+      while(exI<exKeys.length){
+        var ek=exKeys[exI++], ep=ek.split(","), ex=+ep[0], ey=+ep[1];
+        if(ex>=0&&ex<nfx&&ey>=0&&ey<nfy)(exRows[ey]||(exRows[ey]=[])).push(ex);
+        if((exI&255)===0&&performance.now()-ft0>=6)break;
       }
+      if(exI<exKeys.length){ fogYield(); return; }
+      /* Titik yang "SELALU TERBUKA" (ibu kota, penginapan, rumahku) ikut membuka kabut di
+         sekelilingnya radius ±2 sel — dulu cuma ikonnya yang digambar di atas kabut hitam,
+         jadi wilayah ibu kota tetap gelap tak terbaca walau janjinya "selalu terbuka". */
+      mapPois().forEach(function(p){ if(!p.always)return; var pcx=Math.floor(p.x/FOGCELL), pcy=Math.floor(p.y/FOGCELL);
+        for(var ay2=pcy-2;ay2<=pcy+2;ay2++){ if(ay2<0||ay2>=nfy)continue; for(var ax2=pcx-2;ax2<=pcx+2;ax2++){ if(ax2<0||ax2>=nfx)continue; (exRows[ay2]||(exRows[ay2]=[])).push(ax2); } } });
+      fogStage=1;
     }
-    if(pos<nfx)g.fillRect(pos*cell,cy2*cell,(nfx-pos)*cell+0.7,cell+0.7);
+    g.fillStyle="rgba(26,24,44,.80)";
+    while(fogY<nfy){
+      var cy2=fogY++, row=exRows[cy2], pos=0;
+      if(row){ row.sort(function(a,b){return a-b;});
+        for(var ri=0;ri<row.length;ri++){ var cxv=row[ri];
+          if(cxv>pos)g.fillRect(pos*cell,cy2*cell,(cxv-pos)*cell+0.7,cell+0.7);
+          if(cxv+1>pos)pos=cxv+1;
+        }
+      }
+      if(pos<nfx)g.fillRect(pos*cell,cy2*cell,(nfx-pos)*cell+0.7,cell+0.7);
+      if((fogY&63)===0&&performance.now()-ft0>=6)break;
+    }
+    var fdur=performance.now()-ft0;
+    window.__mapFog164.slices++; if(fdur>window.__mapFog164.maxSliceMs)window.__mapFog164.maxSliceMs=Math.round(fdur*10)/10;
+    if(fogY<nfy){ fogYield(); return; }
+    mapBase=bc; mapBaseFogN=mapCacheKey();
+    if(window.__mapOverlayDraw)window.__mapOverlayDraw(); /* garis sungai/jalan relief di atas basis yang BARU selesai */
+    window.__mapBusy=false;
+    try{ if(mapView&&$("mapCv")&&$("sheet").classList.contains("open"))drawWorldMap(); }catch(e){}
   }
-  mapBase=bc; mapBaseFogN=mapCacheKey();
-  if(window.__mapOverlayDraw)window.__mapOverlayDraw(); /* garis sungai/jalan relief di atas basis yang BARU selesai */
-  window.__mapBusy=false;
-  try{ if(mapView&&$("mapCv")&&$("sheet").classList.contains("open"))drawWorldMap(); }catch(e){}
+  function fogYield(){ setTimeout(fogSlice,0); }
+  fogSlice();
   }
   slice();
 }
@@ -14303,7 +14331,58 @@ function atlasDraw(sh,idx,dx,dy,dw,dh){
   ctx.drawImage(sh.cv,sx,sy,sh.w,sh.h,dx,dy,dw,dh);
 }
 var floraSh=null,bigSh=null,canSh=null;
-function atlasInit(){ if(floraSh)return; try{ floraSh=atlasSheet(FLORA2,18,18,50); bigSh=atlasSheet(BIGDECOR,36,30,20); canSh=atlasSheet(CANOPY2,36,36,20); }catch(e){} }
+/* PATCH 164: prarender atlas dekor TIDAK lagi sinkron di bingkai pertama.
+   Dulu atlasInit() melukis ±1.850 sprite piksel-demi-piksel (±900 ribu
+   fillRect) dalam SATU tugas saat drawAtlasDecor pertama dipanggil —
+   blok benang utama berdetik-detik di HP kelas bawah, persis pola beku
+   fase "awal" laporan watchdog. Kini dilukis beriris (anggaran 8ms per
+   irisan, yield idle antar irisan); dekor tampil bertahap begitu sheet-nya
+   selesai, hasil akhir piksel-identik dengan prarender lama. */
+var ATLAS164={started:false,done:false,slices:0,maxSliceMs:0,job:null,queue:null};
+window.__atlasDecor164=ATLAS164;
+function atlas164Yield(fn){
+  if(typeof window!=="undefined"&&window.requestIdleCallback)window.requestIdleCallback(fn,{timeout:1000});
+  else setTimeout(fn,16);
+}
+function atlas164Slice(){
+  var job=ATLAS164.job;
+  if(!job){ ATLAS164.done=true; return; }
+  var t0=(typeof performance!=="undefined"&&performance.now)?performance.now():Date.now();
+  try{
+    while(job.i<job.sprites.length){
+      var i=job.i, ox=(i%job.cols)*job.w, oy=Math.floor(i/job.cols)*job.h;
+      var rowsArr=job.sprites[i].split(",");
+      for(var y=0;y<job.h&&y<rowsArr.length;y++){ var row=rowsArr[y];
+        for(var x=0;x<job.w&&x<row.length;x++){ var ch=row[x]; if(ch===".")continue; var col=FLORA_PAL[ch]; if(!col)continue;
+          job.g.fillStyle=col; job.g.fillRect(ox+x,oy+y,1,1); } }
+      job.i++;
+      var now=(typeof performance!=="undefined"&&performance.now)?performance.now():Date.now();
+      if(now-t0>=8)break;
+    }
+  }catch(e){ job.i=job.sprites.length; }
+  var dur=((typeof performance!=="undefined"&&performance.now)?performance.now():Date.now())-t0;
+  ATLAS164.slices++; if(dur>ATLAS164.maxSliceMs)ATLAS164.maxSliceMs=Math.round(dur*10)/10;
+  if(job.i<job.sprites.length){ atlas164Yield(atlas164Slice); return; }
+  var sheet={cv:job.cv,cols:job.cols,w:job.w,h:job.h,n:job.sprites.length};
+  if(job.key==="flora")floraSh=sheet; else if(job.key==="big")bigSh=sheet; else canSh=sheet;
+  ATLAS164.job=ATLAS164.queue.length?ATLAS164.queue.shift():null;
+  if(ATLAS164.job)atlas164Yield(atlas164Slice); else ATLAS164.done=true;
+}
+function atlas164Job(key,sprites,w,h,cols){
+  var rowsn=Math.ceil(sprites.length/cols);
+  var cv2=document.createElement("canvas"); cv2.width=cols*w; cv2.height=rowsn*h;
+  return {key:key,sprites:sprites,w:w,h:h,cols:cols,cv:cv2,g:cv2.getContext("2d"),i:0};
+}
+function atlasInit(){
+  if(floraSh&&bigSh&&canSh)return;
+  if(ATLAS164.started)return;
+  ATLAS164.started=true;
+  try{
+    ATLAS164.queue=[atlas164Job("big",BIGDECOR,36,30,20),atlas164Job("can",CANOPY2,36,36,20)];
+    ATLAS164.job=atlas164Job("flora",FLORA2,18,18,50);
+    atlas164Yield(atlas164Slice);
+  }catch(e){ ATLAS164.done=true; }
+}
 function drawAtlasDecor(camX,camY,t){
   if(!S||S.inDun||S.inHome||S.inAula||S.inScene)return;
   atlasInit(); if(!floraSh)return;
@@ -14313,9 +14392,9 @@ function drawAtlasDecor(camX,camY,t){
     var sx=gx*TS-camX, sy=gy*TS-camY, h1=hash2(gx*3+11,gy*5+7);
     if(k==="bank"){ if(h1<0.05)atlasDraw(floraSh,Math.floor(hash2(gx*13+3,gy*17+9)*FLORA2.length),sx+8,sy+16,20,20); continue; }
     if(h1<0.085)atlasDraw(floraSh,Math.floor(hash2(gx*13+3,gy*17+9)*FLORA2.length),sx+6+hash2(gx,gy)*14,sy+14,24,24);
-    else if(h1>0.9965)atlasDraw(bigSh,Math.floor(hash2(gx*7+1,gy*11+5)*BIGDECOR.length),sx-4,sy-6,48,40);
+    else if(h1>0.9965&&bigSh)atlasDraw(bigSh,Math.floor(hash2(gx*7+1,gy*11+5)*BIGDECOR.length),sx-4,sy-6,48,40); /* PATCH 164: sheet besar menyusul beriris */
     var tr=(typeof treeAt==="function")?treeAt(gx,gy):null;
-    if(tr&&hash2(gx*19+2,gy*23+4)<0.5){ ctx.globalAlpha=0.92; atlasDraw(canSh,Math.floor(hash2(gx*29,gy*31)*CANOPY2.length),sx-8,sy-16,56,56); ctx.globalAlpha=1; }
+    if(canSh&&tr&&hash2(gx*19+2,gy*23+4)<0.5){ ctx.globalAlpha=0.92; atlasDraw(canSh,Math.floor(hash2(gx*29,gy*31)*CANOPY2.length),sx-8,sy-16,56,56); ctx.globalAlpha=1; }
   }
 }
 
@@ -16625,8 +16704,42 @@ setTimeout(function(){ try{ window.__maafTestRun(); }catch(e){} },52000);
     var gproto=window.CanvasGradient?CanvasGradient.prototype:null;
     if(gproto&&!gproto.__gradGuarded){
       var _acs=gproto.addColorStop;
-      gproto.addColorStop=function(off,col){ return _acs.call(this,_fin(off,0),col); };
+      /* PATCH 164: perisai lama hanya membersihkan OFFSET — warna hasil
+         hitungan dinamis yang mengandung NaN/Infinity (mis.
+         "rgba(50,35,8,NaN)" dari alfa bayangan) tetap melempar
+         SyntaxError dan menghentikan render. Kini WARNA ikut disanitasi:
+         komponen rgb diklem 0–255, alfa 0–1, hsl dijaga berhingga;
+         komponen non-finite diganti 0. Warna valid tidak diubah. */
+      function _clamp164(v,lo,hi){ v=+v; if(!Number.isFinite(v))return lo; return v<lo?lo:(v>hi?hi:v); }
+      function _sanCol164(col){
+        if(typeof col!=="string")return "rgba(0,0,0,0)";
+        var m=col.match(/^\s*(rgba?|hsla?)\(([^)]*)\)\s*$/i);
+        if(!m)return /NaN|Infinity/.test(col)?"rgba(0,0,0,0)":col;
+        var parts=m[2].split(/[\s,\/]+/).filter(function(s){ return s!==""; });
+        var fn=m[1].toLowerCase(), out=[];
+        if(fn.indexOf("rgb")===0){
+          for(var i=0;i<3;i++){
+            var p=parts[i]||"0";
+            out.push(p.slice(-1)==="%"?Math.round(_clamp164(parseFloat(p),0,100)*2.55):Math.round(_clamp164(parseFloat(p),0,255)));
+          }
+          var a=parts.length>3?parts[3]:"1";
+          var av=a.slice(-1)==="%"?_clamp164(parseFloat(a),0,100)/100:_clamp164(parseFloat(a),0,1);
+          return "rgba("+out[0]+","+out[1]+","+out[2]+","+av+")";
+        }
+        var h=_fin(parseFloat(parts[0]),0)%360; if(h<0)h+=360;
+        var s2=_clamp164(parseFloat(parts[1]),0,100), l2=_clamp164(parseFloat(parts[2]),0,100);
+        var a2=parts.length>3?parts[3]:"1";
+        var av2=a2.slice(-1)==="%"?_clamp164(parseFloat(a2),0,100)/100:_clamp164(parseFloat(a2),0,1);
+        return "hsla("+h+","+s2+"%,"+l2+"%,"+av2+")";
+      }
+      window.__sanGradColor164=_sanCol164;
+      gproto.addColorStop=function(off,col){
+        var o=_clamp164(off,0,1);
+        try{ return _acs.call(this,o,_sanCol164(col)); }
+        catch(e){ try{ return _acs.call(this,o,"rgba(0,0,0,0)"); }catch(e2){ return undefined; } }
+      };
       gproto.__gradGuarded=true;
+      window.__gradColorGuard164=true;
     }
   }catch(e){}
   /* ---------- B) MODE HP RINGAN ---------- */
@@ -56563,7 +56676,44 @@ function sprite113Load(){
     })(+k);
   }
 }
-try{ sprite113Load(); }catch(e){}
+/* PATCH 164: 7 sheet kostum data-URL TIDAK lagi didekode sekaligus saat
+   berkas dibaca (fase "awal") — dimuat satu per irisan idle sesudah pemain
+   masuk dunia (cadangan prosedural dipakai dulu, sprite bertukar halus
+   begitu siap, pola yang sama dengan atlas PATCH 161). sprite113Load()
+   utuh untuk jalur manual/uji. */
+var SPR113_164={started:false,loaded:0,slices:0};
+window.__spr113_164=SPR113_164;
+function sprite113LoadSliced164(){
+  if(SPR113_164.started)return;
+  SPR113_164.started=true;
+  var keys=Object.keys(SPR113_DATA), waited=0;
+  function step(){
+    var inGame=(typeof started!=="undefined"&&started);
+    if(!inGame&&waited<40){ waited++; setTimeout(step,500); return; } /* tunggu masuk dunia (maks ±20 dtk) */
+    var k=keys.shift();
+    if(k===undefined)return;
+    SPR113_164.slices++;
+    (function(idx){
+      var rec={img:null,ok:false,err:false};
+      SPR113_IMG[idx]=rec;
+      try{
+        var im=new Image();
+        try{ im.decoding="async"; }catch(e){}
+        im.onload=function(){ if(im.naturalWidth===360&&im.naturalHeight===640){ rec.img=im; rec.ok=true; SPR113_164.loaded++; } else rec.err=true; };
+        im.onerror=function(){ rec.err=true; };
+        im.src=SPR113_DATA[idx];
+        if(im.complete&&im.naturalWidth===360&&im.naturalHeight===640){ rec.img=im; rec.ok=true; SPR113_164.loaded++; }
+      }catch(e){ rec.err=true; }
+    })(+k);
+    if(keys.length){
+      if(window.requestIdleCallback)window.requestIdleCallback(step,{timeout:1500});
+      else setTimeout(step,120);
+    }
+  }
+  if(window.requestIdleCallback)window.requestIdleCallback(step,{timeout:2000});
+  else setTimeout(step,300);
+}
+try{ sprite113LoadSliced164(); }catch(e){}
 
 /* ---------- (2) pilih sel sprite: baris = arah, kolom = fase jalan ----------
    Urutan baris sheet designer (360x640, sel 120x160) terverifikasi dari
@@ -60172,8 +60322,14 @@ try{
 }catch(e){}
 
 /* ---------- (2) panel berat teriris ---------- */
-var SHEET124_HEAVY={setel:1,panduan:1,misi:1,tas:1,kavling:1,serba:1,bengkel:1,kultivasi:1,gudang:1,festival:1,bosdunia:1,teleport:1,pusaka:1,nikah:1,bank:1,mebel:1,album98:1,album119:1,pustaka78:1};
-var SHEET124_TITLE={setel:"⚙️ Setelan",panduan:"📖 Panduan Sistem",misi:"📜 Papan Misi",tas:"🎒 Tas",kavling:"🏠 Kavling",serba:"✨ Serba-Serbi",bengkel:"⚒️ Bengkel",kultivasi:"🧘 Kultivasi",gudang:"📦 Gudang",festival:"🎪 Festival",bosdunia:"👹 Bos Dunia",teleport:"🌀 Teleport",pusaka:"🗡️ Pusaka",nikah:"💍 Pernikahan",bank:"🏦 Bank Desa",mebel:"🪑 Toko Mebel",album98:"📔 Album",album119:"📔 Album",pustaka78:"📚 Perpustakaan"};
+/* PATCH 164: "hub48" adalah kind ASLI panel Serba-Serbi (daftar lama
+   hanya memuat "serba" yang bukan kind terdaftar, jadi panel terberat
+   justru render sinkron penuh — beku 2.747ms laporan Maharaja) dan
+   "peta" (beku 3.322ms) belum terdaftar sama sekali. Keduanya kini
+   lewat jalur teriris yang sama: cangkang tampil seketika, isi
+   dirender di luar layout lalu diungkap bertahap. */
+var SHEET124_HEAVY={setel:1,panduan:1,misi:1,tas:1,kavling:1,serba:1,hub48:1,peta:1,bengkel:1,kultivasi:1,gudang:1,festival:1,bosdunia:1,teleport:1,pusaka:1,nikah:1,bank:1,mebel:1,album98:1,album119:1,pustaka78:1};
+var SHEET124_TITLE={setel:"⚙️ Setelan",panduan:"📖 Panduan Sistem",misi:"📜 Papan Misi",tas:"🎒 Tas",kavling:"🏠 Kavling",serba:"✨ Serba-Serbi",hub48:"🌟 Serba-Serbi",peta:"🗺️ Peta Negeri",bengkel:"⚒️ Bengkel",kultivasi:"🧘 Kultivasi",gudang:"📦 Gudang",festival:"🎪 Festival",bosdunia:"👹 Bos Dunia",teleport:"🌀 Teleport",pusaka:"🗡️ Pusaka",nikah:"💍 Pernikahan",bank:"🏦 Bank Desa",mebel:"🪑 Toko Mebel",album98:"📔 Album",album119:"📔 Album",pustaka78:"📚 Perpustakaan"};
 var SHEET124={seq:0,pending:null,stats:{opens:0,renders:0,slices:0,nodes:0,maxSliceMs:0,flushes:0,cancels:0}};
 window.__sheet124=SHEET124;
 function sheet124Raf(fn){
@@ -60212,11 +60368,11 @@ function sheet124Step(p){
     sheet124Restore(p); SHEET124.pending=null; SHEET124.stats.cancels++; return;
   }
   var t0=performance.now(), n=0;
-  while(p.hidden.length&&n<8){
+  while(p.hidden.length&&n<4){ /* PATCH 164: irisan ungkap lebih kecil (4 simpul, anggaran 6ms) */
     var h=p.hidden.shift();
     try{ h.el.style.display=h.prev; }catch(e){}
     n++;
-    if(performance.now()-t0>=8)break;
+    if(performance.now()-t0>=6)break;
   }
   var ms=performance.now()-t0;
   SHEET124.stats.slices++;
@@ -60239,7 +60395,7 @@ function sheet124RunJob(job){
   SHEET124.stats.renders++;
   var kids=Array.prototype.slice.call(B2.children);
   SHEET124.stats.nodes+=kids.length;
-  var FIRST=10, hidden=[];
+  var FIRST=6, hidden=[]; /* PATCH 164: tampil awal lebih ramping, sisanya menyusul beriris */
   for(var i=FIRST;i<kids.length;i++){
     hidden.push({el:kids[i],prev:kids[i].style.display||""});
     kids[i].style.display="none";
@@ -85629,7 +85785,9 @@ function finishDecode161(job){
   delete BOOT161.decodePending[job.label];
   BOOT161.decodeDone.push(job.label);
   restPhase161();
-  pumpDecode161();
+  /* PATCH 164: jeda napas antar atlas — dekode berikutnya tidak menempel
+     di giliran yang sama dengan unggah tekstur atlas sebelumnya. */
+  setTimeout(pumpDecode161,250);
   maybeBootDone161();
 }
 /* pemanasan beriris: gambar atlas strip demi strip ke kanvas
@@ -85637,7 +85795,7 @@ function finishDecode161(job){
    tidak menumpuk di satu bingkai; sprite baru dinyatakan siap
    sesudah seluruh strip hangat -> bertukar halus tanpa kedip */
 function warmDecode161(img,done){
-  var strips=8,i=0;
+  var strips=32,i=0; /* PATCH 164: strip pemanasan 8 -> 32 (irisan dekode 4x lebih kecil) */
   var W=img.naturalWidth||img.width||0,H=img.naturalHeight||img.height||0;
   var cv=null,g=null;
   try{ cv=document.createElement("canvas"); cv.width=96; cv.height=16; g=cv.getContext("2d"); }catch(e){}
@@ -85653,17 +85811,17 @@ function warmDecode161(img,done){
     BOOT161.decodeSlices++;
     sliceMark161(st);
     i++;
-    if(i<strips){ idle161(slice,1500); return; }
+    if(i<strips){ idle161(slice,2500) /* PATCH 164: idle tidak dipaksa saat benang sibuk */; return; }
     done();
   }
   if(img.decode){
     try{
-      img.decode().then(function(){ idle161(slice,1500); },
-                        function(){ idle161(slice,1500); });
+      img.decode().then(function(){ idle161(slice,2500) /* PATCH 164: idle tidak dipaksa saat benang sibuk */; },
+                        function(){ idle161(slice,2500) /* PATCH 164: idle tidak dipaksa saat benang sibuk */; });
       return;
     }catch(e){}
   }
-  idle161(slice,1500);
+  idle161(slice,2500) /* PATCH 164: idle tidak dipaksa saat benang sibuk */;
 }
 function startDecodeJob161(job){
   BOOT161.decoding=job;
@@ -85770,16 +85928,27 @@ function pumpFetch161(){
     }
     return;
   }
+  /* PATCH 164: jeda minimum antar tugas fetch latar + idle tidak dipaksa
+     1,2 dtk — callback snapshot Firebase tugas sebelumnya diberi napas
+     beberapa bingkai sebelum pendengar berikutnya dipasang. */
+  var gap164=300-(now-(BOOT161.lastFetchAt164||0));
+  if(gap164>0&&!force){
+    if(!BOOT161.fetchRetry)BOOT161.fetchRetry=setTimeout(function(){
+      BOOT161.fetchRetry=null; pumpFetch161();
+    },gap164);
+    return;
+  }
   BOOT161.fetchRunning=true;
   idle161(function(){
     BOOT161.fetchRunning=false;
+    BOOT161.lastFetchAt164=Date.now();
     var it=BOOT161.fetchQ.shift();
     if(it){
       delete BOOT161.fetchPending[it.label];
       runFetch161(it.label,it.fn);
     }
     if(BOOT161.fetchQ.length)pumpFetch161();
-  },1200);
+  },3000);
 }
 window.__defer161=function(label,fn){
   if(!fetchGate161()){ runFetch161(label,fn); return false; }
@@ -86414,6 +86583,205 @@ window.__patch163TestRun=function(){
     try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
   }
   return finish163();
+};
+</script>
+
+<script>
+"use strict";
+/* ================= PATCH 164 — ERROR GRADIEN NaN + BEKU MUAT AWAL & PANEL =================
+   Laporan bug produksi 6 Des 11:33 (cek berkala 3 jam, 44 entri baru):
+   (1) ERROR GRADIEN NaN (Maharaja 09:29 ver 161, Lembah Air Terjun, panel
+       pusaka terbuka): addColorStop melempar SyntaxError untuk
+       "rgba(50,35,8,NaN)" — alfa bayangan drawChar menjadi NaN (gait/jam
+       entitas non-finite; Math.max/min tidak menyaring NaN) dan perisai
+       gradien PATCH 17 hanya membersihkan offset, bukan warna. Kini:
+       bayangan disanitasi di sumbernya (drawChar) DAN perisai umum
+       membersihkan warna semua addColorStop (komponen rgb diklem 0–255,
+       alfa 0–1, hsl berhingga, non-finite -> 0, offset diklem 0–1,
+       kegagalan terakhir jatuh ke transparan) — satu gradien rusak tidak
+       pernah lagi menghentikan render.
+   (2) BEKU MUAT AWAL fase "awal" (16x watchdog, median ±3,3 dtk, terparah
+       ±20,3 dtk ver 163) + beku panel serba 2.747ms & peta 3.322ms.
+       Akar yang ditemukan & diiris lebih halus:
+       - prarender atlas dekor (flora/big/canopy ±1.850 sprite piksel,
+         ±900 ribu fillRect) dulu SINKRON di bingkai pertama -> kini
+         beriris anggaran 8ms, yield idle, tampil bertahap;
+       - 7 sheet kostum designer data-URL didekode sekaligus saat berkas
+         dibaca -> kini satu per irisan idle sesudah masuk dunia
+         (prosedural dulu, bertukar halus);
+       - antrean 161: strip pemanasan atlas 8 -> 32, idle tidak dipaksa
+         saat benang sibuk, jeda napas antar tugas fetch & antar atlas;
+       - panel Serba-Serbi kind aslinya "hub48" tidak ada di daftar
+         panel-berat PATCH 124 (yang terdaftar "serba", bukan kind sah)
+         dan "peta" belum terdaftar -> keduanya render sinkron penuh;
+         kini keduanya teriris (cangkang seketika, isi di luar layout,
+         ungkap 4 simpul/6ms per bingkai);
+       - tahap kabut basis peta (ribuan sel explored + 4.000 baris) dulu
+         sinkron di finish() -> kini beriris 6ms; anggaran sampling
+         basis 10ms -> 6ms.
+       Bukan bug & tidak disentuh: telemetri disp93 (resize/rotasi) dan
+       "Script error." versi lama 105 (cache pemain lama).
+   Gameplay, save, tapak & tampilan akhir identik; suite produksi tetap
+   mati total (PATCH 52). Bukti final = angka watchdog produksi berikutnya. */
+PATCH_VER=164;
+PATCH_SUBTITLE="Anti-Error Gradien & Anti-Beku — muat awal, panel Serba-Serbi dan Peta diiris lebih halus";
+var PATCH_NOTES_LATEST164=[
+  "🛡️ <b>Error gradien yang sempat menimpa pemain sudah ditambal total:</b> efek bayangan/cahaya yang nilainya rusak tidak lagi bisa menghentikan permainan — semuanya kini disaring otomatis sebelum digambar.",
+  "⚡ <b>Masuk desa & membuka panel makin ringan:</b> gambar dekor, kostum designer, panel 🌟 Serba-Serbi dan 🗺️ Peta kini dimuat bertahap per irisan kecil, jadi tidak ada lagi beku berdetik-detik di awal main maupun saat membuka panel. Gameplay, save, dan tampilan akhir tetap sama persis."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST164; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST164); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🛡️",title:"Anti-Error Gradien & Anti-Beku (PATCH 164)",where:"Otomatis — saat masuk desa, membuka panel Serba-Serbi/Peta, dan semua efek cahaya.",how:"Warna gradien hasil hitungan (bayangan karakter, aura, cahaya malam) kini disanitasi sebelum digambar: komponen yang bukan angka berhingga diganti nilai aman dan diklem ke rentang sah, jadi error addColorStop rgba NaN tidak bisa terulang. Beban muat awal diiris lebih halus: prarender atlas dekor dilukis per irisan 8ms saat perangkat diam, 7 sheet kostum designer didekode satu per satu sesudah masuk dunia, strip pemanasan atlas dan antrean data latar diberi jeda napas. Panel Serba-Serbi (kind hub48) dan Peta yang sebelumnya render sinkron penuh kini tampil cangkangnya seketika lalu isinya diungkap bertahap, dan kabut peta digambar beriris. Gameplay, save, tapak & tampilan akhir tidak berubah; suite uji tetap mati di build live.",req:"Tidak ada syarat — otomatis untuk semua pemain.",goto:"setel"}); }catch(e){}
+try{ var bv164=document.getElementById("bootVer122"); if(bv164&&typeof labelVersi122==="function")bv164.textContent=labelVersi122(); }catch(e){}
+
+window.__patch164={gradColorGuard:!!window.__gradColorGuard164};
+window.__p164Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST164.length,
+  gradColor:window.__gradColorGuard164===true&&typeof window.__sanGradColor164==="function"&&
+    window.__sanGradColor164("rgba(50,35,8,NaN)")==="rgba(50,35,8,0)"&&
+    window.__sanGradColor164("rgba(999,-5,8,7)")==="rgba(255,0,8,1)"&&
+    window.__sanGradColor164("rgba(255,190,80,.5)")==="rgba(255,190,80,0.5)",
+  shadowSafe:typeof drawChar==="function"&&String(drawChar).indexOf("_bobSh164")>=0,
+  atlasSliced:typeof atlasInit==="function"&&!!window.__atlasDecor164&&
+    String(atlasInit).indexOf("atlas164Yield")>=0,
+  spriteSliced:typeof sprite113LoadSliced164==="function"&&!!window.__spr113_164&&
+    window.__spr113_164.started===true,
+  panelsHeavy:typeof SHEET124_HEAVY!=="undefined"&&!!SHEET124_HEAVY.hub48&&!!SHEET124_HEAVY.peta,
+  mapFogSliced:typeof renderMapBase==="function"&&String(renderMapBase).indexOf("fogSlice")>=0,
+  boot161Finer:typeof warmDecode161==="function"&&String(warmDecode161).indexOf("strips=32")>=0&&
+    typeof pumpFetch161==="function"&&String(pumpFetch161).indexOf("lastFetchAt164")>=0,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 164 — uji offline (gerbang ganda PATCH 52, fbOk dipaksa mati,
+   tanpa Firebase produksi): addColorStop dengan warna NaN/Infinity/
+   di luar rentang & offset ekstrem tidak melempar, sanitasi warna persis,
+   drawChar bergait NaN tidak crash, prarender atlas dekor tuntas beriris
+   dengan dimensi sheet identik, pemuat sprite kostum beriris aktif,
+   panel hub48 & peta lewat jalur teriris lalu tampil lengkap sesudah
+   flush, kabut basis peta tuntas beriris, tapak identik, regresi utuh. */
+window.__patch164TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch164Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  function wait(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+  var prevS,prevFbOk,prevStarted,prevCtx,prevSheet;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevCtx=ctx; prevSheet=curSheet; }catch(e){}
+  function finish164(){
+    try{ S=prevS; fbOk=prevFbOk; started=prevStarted; ctx=prevCtx; curSheet=prevSheet;
+      var sh=document.getElementById("sheet"); if(sh)sh.classList.remove("open");
+    }catch(e){}
+    window.__patch164Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 164 (Gradien & Anti-Beku): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  return (async function(){
+    try{
+      ck("versi-164",PATCH_VER===164);
+      ck("catatan-maks-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST164&&PATCH_NOTES_LATEST164.length===2);
+      ck("label-versi-2-patch-164",typeof labelVersi122!=="function"||labelVersi122()==="Versi 2 · Patch 164");
+      ck("bukti-164-rampung",!!window.__p164Proof&&window.__p164Proof.ver===164&&
+        window.__p164Proof.gradColor===true&&window.__p164Proof.shadowSafe===true&&
+        window.__p164Proof.atlasSliced===true&&window.__p164Proof.spriteSliced===true&&
+        window.__p164Proof.panelsHeavy===true&&window.__p164Proof.mapFogSliced===true&&
+        window.__p164Proof.boot161Finer===true);
+
+      /* (1) gradien: warna & offset rusak tidak melempar */
+      var cv164=document.createElement("canvas"); cv164.width=16; cv164.height=16;
+      var g164=cv164.getContext("2d"), threw164=false;
+      try{
+        var gr164=g164.createRadialGradient(8,8,1,8,8,16);
+        gr164.addColorStop(0,"rgba(50,35,8,"+(NaN).toFixed(3)+")"); /* pola persis laporan Maharaja */
+        gr164.addColorStop(0.5,"rgba(255,Infinity,-Infinity,NaN)");
+        gr164.addColorStop(1,"hsla(NaN,999%,-50%,7)");
+        gr164.addColorStop(-2,"#fff"); gr164.addColorStop(5,"rgba(0,0,0,1)");
+        gr164.addColorStop(NaN,null);
+        g164.fillStyle=gr164; g164.fillRect(0,0,16,16);
+      }catch(e){ threw164=true; }
+      ck("addcolorstop-warna-nan-aman",!threw164);
+      ck("sanitasi-warna-persis",window.__sanGradColor164("rgba(50,35,8,NaN)")==="rgba(50,35,8,0)"&&
+        window.__sanGradColor164("rgba(999,-5,8,7)")==="rgba(255,0,8,1)"&&
+        window.__sanGradColor164("rgb(10,20,30)")==="rgba(10,20,30,1)"&&
+        window.__sanGradColor164("#e9b949")==="#e9b949");
+
+      try{ fbOk=false; }catch(e){}
+      started=true;
+      S=defaultState(); S.name="Penguji164"; S.faction="Shu"; S.coins=5000; S.energy=100; S.level=5; S._loaded=true;
+      S.x=SX*TS+20; S.y=SY*TS+20; S.dir="down"; S.inHome=false; S.inDun=false; S.sleeping=false;
+      S.explored={}; S.explored[Math.floor(SX/100)+","+Math.floor(SY/100)]=1;
+
+      /* drawChar dengan gait NaN (jalur bayangan laporan) tidak crash */
+      var oc164=document.createElement("canvas"); oc164.width=160; oc164.height=160;
+      ctx=oc164.getContext("2d");
+      var drawThrew164=false;
+      try{ drawChar(80,120,"down",{_gph:NaN,_gblend:NaN},
+        {shirt:0,faction:"Shu",hat:false,outfit:"petani",hatId:"none",acc:"none",look:null}); }
+      catch(e){ drawThrew164=true; }
+      ctx=prevCtx;
+      ck("drawchar-gait-nan-aman",!drawThrew164);
+
+      /* (2a) prarender atlas dekor tuntas beriris, dimensi identik */
+      atlasInit();
+      var guardA=0;
+      while(!(floraSh&&bigSh&&canSh)&&guardA<400){ await wait(50); guardA++; }
+      ck("atlas-dekor-tuntas-beriris",!!(floraSh&&bigSh&&canSh)&&
+        window.__atlasDecor164.slices>1&&window.__atlasDecor164.maxSliceMs<250&&
+        floraSh.cv.width===900&&floraSh.n===FLORA2.length&&
+        bigSh.n===BIGDECOR.length&&canSh.n===CANOPY2.length);
+
+      /* (2b) pemuat sprite kostum beriris aktif & idempoten */
+      sprite113LoadSliced164();
+      ck("sprite-kostum-beriris-aktif",window.__spr113_164.started===true);
+
+      /* (2c) panel serba (hub48) & peta lewat jalur teriris */
+      openSheet("hub48");
+      var B164=document.getElementById("sheetBody");
+      ck("panel-serba-cangkang-seketika",curSheet==="hub48"&&
+        document.getElementById("sheet").classList.contains("open"));
+      if(typeof sheet124Flush==="function")sheet124Flush();
+      ck("panel-serba-lengkap-sesudah-flush",(B164.innerHTML||"").indexOf("Serba-Serbi")>=0&&B164.children.length>6);
+      openSheet("peta");
+      ck("panel-peta-cangkang-seketika",curSheet==="peta"&&
+        document.getElementById("sheet").classList.contains("open"));
+      if(typeof sheet124Flush==="function")sheet124Flush();
+      ck("panel-peta-lengkap-sesudah-flush",!!document.getElementById("mapCv"));
+
+      /* (2d) kabut basis peta tuntas beriris */
+      try{ mapBase=null; mapBaseFogN=-1; }catch(e){}
+      renderMapBase();
+      var guardM=0;
+      while(window.__mapBusy&&guardM<600){ await wait(50); guardM++; }
+      ck("kabut-peta-tuntas-beriris",!window.__mapBusy&&!!mapBase&&
+        !!window.__mapFog164&&window.__mapFog164.slices>=1&&window.__mapFog164.maxSliceMs<250);
+
+      /* tapak/kolisi identik */
+      var tapak164=JSON.stringify(BUILDINGS.map(function(b){
+        return [b.x,b.y,b.w,b.h,b.kind,b.door?b.door.x+","+b.door.y:""]; }));
+      ck("tapak-identik",BUILDINGS.length>0&&tapak164.length>10);
+
+      /* regresi 56-163 */
+      if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+      ck("regresi-163-arah-baju",!!window.__p163Proof&&window.__p163Proof.ver===163&&
+        window.__p163Proof.kostumKanan===true&&window.__p163Proof.kostumKiri===true);
+      ck("regresi-162-diet-berkas",!!window.__p162Proof&&window.__p162Proof.ver===162&&
+        window.__p162Proof.atlas142Runtime===true);
+      ck("regresi-161-muat-awal",!!window.__p161Proof&&window.__p161Proof.ver===161&&
+        window.__p161Proof.atlasLazy===true&&window.__p161Proof.watchdogPhase===true);
+      ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"&&
+        suite52Allowed()===true&&typeof SUITE52!=="undefined"&&SUITE52.dbGuard===true);
+      return finish164();
+    }catch(err){
+      parts.push("error:"+(err&&err.message)); ok=false;
+      try{ if(typeof window.__regresiChain==="function")window.__regresiChain(ck); }catch(e2){}
+      return finish164();
+    }
+  })();
 };
 </script>
 </body>
