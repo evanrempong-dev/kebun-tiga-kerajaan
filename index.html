@@ -88255,5 +88255,382 @@ window.__patch167TestRun=function(){
   })();
 };
 </script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 168 — VISUAL JANGAN BURIK
+   Keluhan Matthew dari screenshot HP di 167: karakter tampil
+   kotak prosedural lama, plaza polos, rumput & tanah/jalan
+   datar — sprite lukis tidak tampil di layarnya.
+   Diagnosis: (a) Mode Lite (termasuk auto-Lite penala FPS
+   PATCH 150) melewati sprite badan 165 (spr165Lite di
+   drawChar) dan menolak/melepas atlas lingkungan 142/145
+   (env142Lite + envAtlasRelease150); (b) antrean tunda
+   DEFER166 melepas aset paling terlihat paling belakangan
+   secara lambat (idle timeout s/d 4 dtk per irisan + jeda
+   napas), jadi permukaan terbesar di layar (tanah/rumput/
+   plaza) lama tampil datar.
+   Perintah Matthew: kualitas visual nomor satu (patokan
+   Stardew), berkas banyak tidak masalah.
+   Isi 168:
+   (1) Sprite badan 165 + sheet kostum designer 113 + atlas
+       TANAH (rumput/jalan/plaza) = ASET WAJIB di SEMUA mode
+       tampilan termasuk Lite/Ringan — tidak boleh dilewati
+       penala FPS/Lite; dimuat PRIORITAS PERTAMA sesudah
+       masuk dunia (gerbang DEFER166 tetap) lewat pemuat
+       img167 (timeout keras ±6 dtk tetap; gagal = cadangan
+       prosedural). Petak berganti datar -> lukis progresif
+       per irisan dekode yang sudah ada; masuk dunia TIDAK
+       menunggu atlas tanah.
+   (2) Sesudah itu atlas plaza env142, lalu env145, lalu
+       props & decor (detail semak/pohon/bangunan kecil),
+       baru fx/ui. Atlas berat lain tetap antrean tunda
+       166/167.
+   (3) Pengalih Setelan "Visual: Penuh / Ringan" tersimpan
+       per perangkat (k3ko_visual168). Penuh memaksa semua
+       atlas tampil — penala FPS tidak boleh mematikan
+       sprite/atlas visual, hanya boleh menurunkan DPR
+       (auto-Lite 150 diblokir, pelepasan atlas diblokir).
+       Ringan = perilaku Lite lama untuk beban (DPR 1,
+       partikel/cahaya/cache diringankan, fx/ui ditunda)
+       TAPI aset inti (karakter+tanah+plaza+props) tetap
+       tampil. Default Penuh, kecuali perangkat yang sudah
+       menyimpan pilihan Lite manual (k3ko_disp88="lite")
+       -> Ringan, menghormati pilihan lama. Auto-Lite bukan
+       pilihan manual, jadi tidak mengunci ke Ringan.
+   (4) Semua pengaman 167 utuh: timeout keras, penyelamat
+       muat ±20 dtk, bar jalur kritis, gerbang DEFER;
+       gameplay/save/tapak/daftar berkas identik; suite
+       produksi tetap mati (52).
+   ============================================================ */
+PATCH_VER=168;
+PATCH_SUBTITLE="Visual Jangan Burik — sprite lukis & atlas tanah wajib tampil di semua mode";
+var PATCH_NOTES_LATEST168=[
+  "🎨 <b>Visual tidak burik lagi!</b> Sprite karakter bermuka manusia, tekstur rumput & jalan, lantai plaza, dan detail bangunan kini <b>wajib tampil di semua mode</b> — termasuk Mode Lite — dan dimuat paling pertama sesudah kamu masuk dunia, jadi desa langsung terlihat lukis, bukan kotak & petak polos.",
+  "⚙️ <b>Pengalih baru di Setelan → 🎨 Visual: Penuh / Ringan.</b> Penuh (bawaan) memaksa semua gambar lukis tampil; penala kelancaran hanya boleh menurunkan ketajaman layar, tidak boleh mematikan sprite/atlas. Ringan tetap ringan untuk HP lemah, tapi karakter, tanah, dan plaza tetap lukis."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST168; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST168); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🎨",title:"Visual Penuh / Ringan (PATCH 168)",where:"⚙️ Setelan → 🎨 Visual.",how:"Sprite karakter bermuka manusia, sheet kostum designer, atlas tanah (rumput, jalan, lantai plaza), atlas plaza & wilayah, props dan decor adalah aset wajib: tampil di semua mode tampilan termasuk Lite, dimuat prioritas pertama sesudah masuk dunia dengan batas waktu keras ±6 detik per berkas (gagal = gambar prosedural cadangan, permainan lanjut). Visual Penuh (bawaan) memaksa semua atlas tampil dan penala FPS hanya boleh menurunkan ketajaman layar (DPR), tidak boleh mematikan sprite/atlas. Visual Ringan meringankan beban seperti Mode Lite lama (DPR rendah, partikel/cahaya/cache dikurangi, efek fx/ui ditunda) tetapi karakter, tanah, plaza, dan props tetap lukis. Pilihan tersimpan di perangkat; perangkat yang dulu memilih Lite manual mulai di Ringan.",req:"Tidak ada syarat — bawaan Penuh untuk semua pemain.",goto:"setel"}); }catch(e){}
+try{ var bv168=document.getElementById("bootVer122"); if(bv168&&typeof labelVersi122==="function")bv168.textContent=labelVersi122(); }catch(e){}
+
+/* ---------- pilihan Visual per perangkat ---------- */
+var VIS168={mode:"penuh",kicked:false,heldFx:null,uiHold:null,requested:{}};
+try{
+  var _v168=localStorage.getItem("k3ko_visual168");
+  if(_v168==="penuh"||_v168==="ringan")VIS168.mode=_v168;
+  else if(localStorage.getItem("k3ko_disp88")==="lite")VIS168.mode="ringan"; /* pilihan Lite manual lama dihormati; auto-Lite bukan manual */
+}catch(e){}
+function vis168Penuh(){ return VIS168.mode==="penuh"; }
+window.__visual168=VIS168;
+
+/* ---------- (1) aset inti tidak boleh dilewati Lite/penala ---------- */
+try{ spr165Lite=function(){ return false; }; }catch(e){}   /* badan 165 tampil di semua mode */
+try{ env142Lite=function(){ return false; }; }catch(e){}   /* plaza 142 + wilayah 145 tampil di semua mode (sakelar sprite pemain tetap dihormati via userOn) */
+try{
+  var _envRelease168=envAtlasRelease150;
+  envAtlasRelease150=function(){
+    /* atlas plaza/wilayah aset wajib: gambar tidak dilepas lagi;
+       hanya cache rumah dibersihkan */
+    try{ if(typeof ENV142!=="undefined")ENV142.houseCache={}; }catch(e){}
+    try{ if(typeof ENV145!=="undefined"&&ENV145.houseCache)ENV145.houseCache={}; }catch(e){}
+    return false;
+  };
+}catch(e){}
+try{
+  var _maybeAutoLite168=maybeAutoLite150;
+  maybeAutoLite150=function(){
+    if(vis168Penuh())return false; /* Penuh: penala hanya menurunkan DPR, tidak mematikan visual */
+    return _maybeAutoLite168.apply(null,arguments);
+  };
+}catch(e){}
+
+/* ---------- (2) urutan prioritas dekode: tanah setara sprite ---------- */
+try{
+  DECODE_PRIO161["atlas-ground"]=10;
+  DECODE_PRIO161["atlas142"]=20;
+  DECODE_PRIO161["atlas145"]=30;
+  DECODE_PRIO161["atlas-props"]=40;
+  DECODE_PRIO161["atlas-decor"]=50;
+  DECODE_PRIO161["atlas-fx"]=60;
+}catch(e){}
+/* sprite badan: kedua gender diminta seketika (paralel) sesudah gerbang,
+   tetap lewat img167 di spr165LoadOne (timeout keras ±6 dtk) */
+try{
+  spr165LoadSliced=function(){
+    if(SPR165_STATE.started)return;
+    SPR165_STATE.started=true;
+    ["cowok","cewek"].forEach(function(gen){
+      SPR165_STATE.slices++;
+      VIS168.requested["spr165-"+gen]=Date.now();
+      try{ spr165LoadOne(gen,function(){}); }catch(e){}
+    });
+  };
+}catch(e){}
+function kickCostume168(){
+  try{
+    if(typeof SPR113_164!=="undefined"&&SPR113_164.loaded>=7)return;
+    VIS168.requested["spr113"]=Date.now();
+    if(typeof sprite113Load==="function")sprite113Load();
+    if(typeof SPR113_164!=="undefined")SPR113_164.started=true;
+  }catch(e){}
+}
+function pullJob168(label){
+  try{
+    if(typeof DEFER166==="undefined")return null;
+    for(var i=0;i<DEFER166.jobs.length;i++){
+      if(DEFER166.jobs[i].label===label){
+        var job=DEFER166.jobs.splice(i,1)[0];
+        delete DEFER166.labels[label];
+        return job;
+      }
+    }
+  }catch(e){}
+  return null;
+}
+function queueCore168(label){
+  var job=pullJob168(label);
+  if(job){ VIS168.requested[label]=Date.now(); queueDecode161(job); return true; }
+  return false;
+}
+function uiHold168(on){
+  try{
+    if(on&&!VIS168.uiHold){
+      VIS168.uiHold=document.createElement("style");
+      VIS168.uiHold.id="uiHold168";
+      VIS168.uiHold.textContent=".sheetCard::before{background-image:none!important;}";
+      document.head.appendChild(VIS168.uiHold);
+    }else if(!on&&VIS168.uiHold){
+      if(VIS168.uiHold.parentNode)VIS168.uiHold.parentNode.removeChild(VIS168.uiHold);
+      VIS168.uiHold=null;
+    }
+  }catch(e){}
+}
+/* tendang aset inti begitu gerbang DEFER terbuka: sprite + kostum +
+   tanah pertama, lalu plaza/wilayah, props/decor, fx terakhir
+   (Ringan: fx/ui ditunda). Idempoten — aman dipanggil ulang. */
+function kick168(){
+  try{
+    if(typeof DEFER166==="undefined"||!DEFER166.released)return false;
+    try{ spr165LoadSliced(); }catch(e){}
+    kickCostume168();
+    queueCore168("atlas-ground");
+    queueCore168("atlas142");
+    queueCore168("atlas145");
+    try{ if(typeof envAtlasEnsure150==="function")envAtlasEnsure150(); }catch(e){} /* env yang dulu ditolak Lite belum terantre */
+    queueCore168("atlas-props");
+    queueCore168("atlas-decor");
+    if(vis168Penuh()){
+      if(VIS168.heldFx){ var j168=VIS168.heldFx; VIS168.heldFx=null; VIS168.requested["atlas-fx"]=Date.now(); queueDecode161(j168); }
+      else queueCore168("atlas-fx");
+      uiHold168(false);
+    }else{
+      if(!VIS168.heldFx)VIS168.heldFx=pullJob168("atlas-fx");
+      uiHold168(true);
+    }
+    VIS168.kicked=true;
+    return true;
+  }catch(e){ return false; }
+}
+try{
+  var _openGate168=openGate166;
+  openGate166=function(){
+    var r=_openGate168.apply(null,arguments);
+    kick168(); /* aset inti tidak menunggu irisan idle antrean tunda */
+    return r;
+  };
+}catch(e){}
+var _kickIv168=setInterval(function(){ if(kick168())clearInterval(_kickIv168); },500);
+
+/* ---------- (3) terapkan mode + pengalih Setelan ---------- */
+function applyVisual168(){
+  try{
+    if(vis168Penuh()){
+      if(typeof EFF88!=="undefined"&&EFF88!=="premium")EFF88="premium";
+    }else{
+      if(typeof EFF88!=="undefined"&&EFF88!=="lite")EFF88="lite";
+    }
+    if(typeof applyDisp88==="function")applyDisp88();
+  }catch(e){}
+  kick168();
+}
+function setVisual168(m){
+  VIS168.mode=(m==="ringan")?"ringan":"penuh";
+  try{ localStorage.setItem("k3ko_visual168",VIS168.mode); }catch(e){}
+  applyVisual168();
+  try{ toast(vis168Penuh()?"🎨 Visual PENUH aktif — semua sprite & atlas lukis tampil!":"🎨 Visual RINGAN aktif — beban diringankan, karakter & tanah tetap lukis."); }catch(e){}
+  return VIS168.mode;
+}
+/* pengalih Mode Tampilan lama tetap sinkron dengan Visual */
+try{
+  var _setDisp168=setDisp88;
+  setDisp88=function(p){
+    var r=_setDisp168.apply(null,arguments);
+    try{
+      if(p==="lite"&&VIS168.mode!=="ringan"){ VIS168.mode="ringan"; try{ localStorage.setItem("k3ko_visual168","ringan"); }catch(e){} }
+      else if(p==="premium"&&VIS168.mode!=="penuh"){ VIS168.mode="penuh"; try{ localStorage.setItem("k3ko_visual168","penuh"); }catch(e){} }
+      applyVisual168();
+    }catch(e){}
+    return r;
+  };
+  if(window.__disp88)window.__disp88.setPref=setDisp88;
+}catch(e){}
+try{
+  var _os168=openSheet;
+  openSheet=function(kind){
+    _os168(kind);
+    try{
+      if(kind!=="setel")return;
+      var B=document.getElementById("sheetBody"); if(!B||B.querySelector("[data-vis168-row]"))return;
+      var row=document.createElement("div");
+      row.className="row"; row.setAttribute("data-vis168-row","1");
+      row.innerHTML='<div class="grow"><div class="t">🎨 Visual — '+(vis168Penuh()?"Penuh":"Ringan")+' aktif</div><div class="d"><b>Penuh</b> = semua sprite & atlas lukis tampil (karakter, rumput/jalan, plaza, bangunan); penala kelancaran hanya boleh menurunkan ketajaman layar. <b>Ringan</b> = beban diringankan untuk HP lemah, tapi karakter, tanah, dan plaza tetap lukis. Gameplay & save tidak berubah.</div><div class="chips" style="margin-top:6px"><button class="chip'+(vis168Penuh()?" sel":"")+'" data-vis168="penuh">🎨 Penuh</button><button class="chip'+(!vis168Penuh()?" sel":"")+'" data-vis168="ringan">🍃 Ringan</button></div></div>';
+      if(B.children.length>1)B.insertBefore(row,B.children[1]); else B.appendChild(row);
+    }catch(e){}
+  };
+}catch(e){}
+document.addEventListener("click",function(e){
+  var t=e.target&&e.target.closest?e.target.closest("[data-vis168]"):null;
+  if(!t)return;
+  e.preventDefault();
+  setVisual168(t.getAttribute("data-vis168"));
+  try{ openSheet("setel"); }catch(e){}
+},false);
+applyVisual168();
+
+window.__patch168={vis:VIS168,penuh:vis168Penuh,set:setVisual168,apply:applyVisual168,kick:kick168};
+window.__p168Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST168.length,
+  spriteWajib:typeof spr165Lite==="function"&&spr165Lite()===false,
+  plazaWajib:typeof env142Lite==="function"&&env142Lite()===false,
+  prioritas:typeof DECODE_PRIO161!=="undefined"&&
+    DECODE_PRIO161["atlas-ground"]<DECODE_PRIO161["atlas142"]&&
+    DECODE_PRIO161["atlas142"]<DECODE_PRIO161["atlas145"]&&
+    DECODE_PRIO161["atlas145"]<DECODE_PRIO161["atlas-props"]&&
+    DECODE_PRIO161["atlas-props"]<DECODE_PRIO161["atlas-decor"]&&
+    DECODE_PRIO161["atlas-decor"]<DECODE_PRIO161["atlas-fx"],
+  pengalih:typeof setVisual168==="function"&&(VIS168.mode==="penuh"||VIS168.mode==="ringan"),
+  timeout167:typeof IMG167_MS!=="undefined"&&IMG167_MS===6000&&typeof img167==="function",
+  rescue167:typeof RESCUE167_MS!=="undefined"&&RESCUE167_MS===20000,
+  files166:typeof FILES166!=="undefined"&&FILES166.length===9,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 168 — uji offline (gerbang ganda PATCH 52, fbOk dipaksa
+   mati, tanpa Firebase produksi): mode Ringan/Lite terpilih ->
+   sprite 165 tetap diminta & dipakai (gerbang Lite tidak lagi
+   melewatinya) dan atlas plaza tidak ditolak; mode Penuh ->
+   penala FPS/auto-Lite tidak mematikan atlas; urutan prioritas
+   tanah setara sprite lalu plaza/props/decor/fx; pengaman 167
+   utuh; regresi bukti patch sebelumnya. */
+window.__patch168TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch168Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={};
+  try{
+    prev.fbOk=fbOk; prev.mode=VIS168.mode; prev.eff=(typeof EFF88!=="undefined")?EFF88:null;
+    prev.started165=SPR165_STATE.started; prev.loadOne=spr165LoadOne;
+    prev.released=DEFER166.released; prev.jobs=DEFER166.jobs.slice();
+    prev.labels=Object.assign({},DEFER166.labels);
+    prev.decodeQ=BOOT161.decodeQ.slice(); prev.decodePending=Object.assign({},BOOT161.decodePending);
+    prev.decoding=BOOT161.decoding; prev.doneLen=BOOT161.decodeDone.length;
+    prev.heldFx=VIS168.heldFx; prev.kicked=VIS168.kicked;
+    prev.envImg=(typeof ENV142!=="undefined")?ENV142.img:null;
+    prev.envReady=(typeof ENV142!=="undefined")?ENV142.ready:false;
+    prev.requested=Object.assign({},VIS168.requested);
+  }catch(e){}
+  function finish168(){
+    try{
+      fbOk=prev.fbOk; VIS168.mode=prev.mode;
+      if(prev.eff!==null&&typeof EFF88!=="undefined")EFF88=prev.eff;
+      SPR165_STATE.started=prev.started165; spr165LoadOne=prev.loadOne;
+      DEFER166.released=prev.released; DEFER166.jobs=prev.jobs; DEFER166.labels=prev.labels;
+      BOOT161.decodeQ=prev.decodeQ; BOOT161.decodePending=prev.decodePending;
+      BOOT161.decoding=prev.decoding; BOOT161.decodeDone.length=prev.doneLen;
+      VIS168.heldFx=prev.heldFx; VIS168.kicked=prev.kicked;
+      if(typeof ENV142!=="undefined"){ ENV142.img=prev.envImg; ENV142.ready=prev.envReady; }
+      VIS168.requested=prev.requested;
+      uiHold168(false);
+    }catch(e){}
+    window.__patch168Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 168 (Visual Jangan Burik): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    ck("versi-168",PATCH_VER===168);
+    ck("catatan-maks-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST168&&PATCH_NOTES_LATEST168.length===2);
+    ck("label-versi-2-patch-168",typeof labelVersi122!=="function"||labelVersi122()==="Versi 2 · Patch 168");
+    ck("bukti-168-rampung",!!window.__p168Proof&&window.__p168Proof.ver===168&&
+      window.__p168Proof.spriteWajib===true&&window.__p168Proof.plazaWajib===true&&
+      window.__p168Proof.prioritas===true&&window.__p168Proof.pengalih===true&&
+      window.__p168Proof.timeout167===true&&window.__p168Proof.rescue167===true&&
+      window.__p168Proof.files166===true);
+    ck("prioritas-tanah-setara-sprite",DECODE_PRIO161["atlas-ground"]<=DECODE_PRIO161["atlas142"]&&
+      DECODE_PRIO161["atlas142"]<DECODE_PRIO161["atlas145"]&&
+      DECODE_PRIO161["atlas145"]<DECODE_PRIO161["atlas-props"]&&
+      DECODE_PRIO161["atlas-props"]<DECODE_PRIO161["atlas-decor"]&&
+      DECODE_PRIO161["atlas-decor"]<DECODE_PRIO161["atlas-fx"]);
+
+    try{ fbOk=false; }catch(e){}
+
+    /* (A) Ringan/Lite terpilih: sprite 165 tetap diminta & dipakai,
+       atlas plaza tidak ditolak gerbang Lite */
+    VIS168.mode="ringan";
+    if(typeof EFF88!=="undefined")EFF88="lite";
+    ck("ringan-sprite-tidak-dilewati",spr165Lite()===false);
+    ck("ringan-plaza-tidak-ditolak",env142Lite()===false);
+    var diminta168=[];
+    spr165LoadOne=function(gen,done){ diminta168.push(gen); if(done)done(); };
+    SPR165_STATE.started=false;
+    DEFER166.released=true; /* gerbang DEFER terbuka: sesudah masuk dunia */
+    var kicked168=kick168();
+    ck("ringan-sprite165-diminta",kicked168===true&&
+      diminta168.indexOf("cowok")>=0&&diminta168.indexOf("cewek")>=0);
+    ck("ringan-kostum113-diminta",!!VIS168.requested["spr113"]);
+    spr165LoadOne=prev.loadOne;
+
+    /* (B) Penuh: penala FPS/auto-Lite tidak mematikan atlas */
+    VIS168.mode="penuh";
+    if(typeof EFF88!=="undefined")EFF88="premium";
+    var fakeImg168={naturalWidth:2048,naturalHeight:2048};
+    if(typeof ENV142!=="undefined"){ ENV142.img=fakeImg168; ENV142.ready=true; }
+    envAtlasRelease150();
+    ck("penuh-atlas-tidak-dilepas",typeof ENV142==="undefined"||ENV142.img===fakeImg168);
+    ck("penuh-auto-lite-diblokir",maybeAutoLite150()===false&&
+      (typeof EFF88==="undefined"||EFF88==="premium"));
+    if(typeof ENV142!=="undefined"){ ENV142.img=prev.envImg; ENV142.ready=prev.envReady; }
+
+    /* (C) pengaman 167 utuh */
+    ck("pengaman-167-utuh",IMG167_MS===6000&&RESCUE167_MS===20000&&
+      typeof img167==="function"&&typeof rescue167==="function"&&
+      String(spr165LoadOne).indexOf("img167")>=0);
+    ck("daftar-berkas-166-persis",FILES166.length===9&&
+      FILES166.indexOf("atlas-ground.png")>=0&&
+      FILES166.indexOf("base-cowok165.png")>=0&&
+      FILES166.indexOf("base-cewek165.png")>=0);
+
+    ck("regresi-167-anti-jebakan",!!window.__p167Proof&&window.__p167Proof.ver===167&&
+      window.__p167Proof.imgTimeout===true&&window.__p167Proof.rescue===true);
+    ck("regresi-166-atlas-terpisah",!!window.__p166Proof&&window.__p166Proof.ver===166&&
+      window.__p166Proof.groundSeparate===true&&window.__p166Proof.filesSeparate===true);
+    ck("regresi-165-sprite-tower",!!window.__p165Proof&&window.__p165Proof.ver===165&&
+      window.__p165Proof.files===true&&window.__p165Proof.sky===true);
+    ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"&&
+      suite52Allowed()===true&&typeof SUITE52!=="undefined"&&SUITE52.dbGuard===true);
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    return finish168();
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    return finish168();
+  }
+};
+</script>
 </body>
 </html>
