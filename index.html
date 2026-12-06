@@ -2302,6 +2302,13 @@ function drawChar(cx,by,dir,g,o){
   var lean75=(dir==="left"||dir==="right")?runF75v*1.3*(dir==="right"?1:-1):0;
   var tilt75=(animQ75v>=1&&blend<0.15&&typeof idleTilt75==="function")?idleTilt75(nowMs(),Math.round(g&&typeof g.x==="number"?g.x:cx)*3+Math.round(g&&typeof g.y==="number"?g.y:by)*7):0;
   ctx.save(); ctx.translate(lean75,nod+tilt75);
+  /* PATCH 169: sprite HANYA muka/kepala (krop sheet 165) menggantikan
+     kotak kepala prosedural di titik ini — badan tetap jalur lama,
+     topi & aksesori sesudahnya tetap menimpa. Krop gagal/belum siap
+     = kepala prosedural lama digambar apa adanya. */
+  var face169Drawn=false;
+  try{ face169Drawn=(typeof drawFace169==="function"&&drawFace169(x,y,dir,g,o)); }catch(e){}
+  if(!face169Drawn){
   /* BIG head — outline gelap di sekeliling wajah */
   px(x+2,y+1,24,20,"#40260f");
   px(x+3,y+2,22,17,skin);
@@ -2323,6 +2330,7 @@ function drawChar(cx,by,dir,g,o){
     if(dir==="right"){ hairPanel74(x,y,true,hair,G74,HS74,!!LK74); px(x+18,y+10,3.2,4.2,"#2b1a08"); px(x+19,y+10.6,1.2,1.4,"#fff"); px(x+22,y+13,3,2.6,"rgba(244,130,130,.55)"); px(x+20,y+15.6,3.4,1.8,"#b06a3b"); }
     else { hairPanel74(x,y,false,hair,G74,HS74,!!LK74); px(x+6.5,y+10,3.2,4.2,"#2b1a08"); px(x+7.4,y+10.6,1.2,1.4,"#fff"); px(x+3,y+13,3,2.6,"rgba(244,130,130,.55)"); px(x+4.5,y+15.6,3.4,1.8,"#b06a3b"); }
   }
+  } /* akhir kepala prosedural (dilewati bila krop muka 169 tampil) */
   /* aksesori depan: syal melingkari leher, kipas & lentera di tangan */
   if(acc==="syal"){ px(x+5,y+18,18,4,"#b3372a"); px(x+5,y+18,18,1.4,"#e2543e"); px(x+17,y+21,4,7,"#a02c20"); }
   if(acc==="syalgugur"){ px(x+5,y+18,18,4,"#c96a2e"); px(x+5,y+18,18,1.4,"#e0aa4e"); px(x+17,y+21,4,7,"#b85a24"); px(x+18,y+23,2.4,2.4,"#e0aa4e"); } /* 🍁 Syal Daun Gugur — musiman Gugur (PATCH 25) */
@@ -2333,7 +2341,7 @@ function drawChar(cx,by,dir,g,o){
     if(isNight()){ var lg2=ctx.createRadialGradient(lx2+3,y+30,1,lx2+3,y+30,17); lg2.addColorStop(0,"rgba(255,190,80,.5)"); lg2.addColorStop(1,"rgba(255,190,80,0)"); ctx.fillStyle=lg2; ctx.beginPath(); ctx.arc(lx2+3,y+30,17,0,7); ctx.fill(); } }
   /* TOPI (wardrobe): sanggul bawaan untuk none/ikat/mahkota */
   var hatId=o.hatId!==undefined?o.hatId:(o.hat?"caping":"none");
-  if((hatId==="none"||hatId==="ikat"||hatId==="mahkota")&&!(LK74&&(G74==="cewek"||HS74===1))){ px(x+11,y-4,6,5,hair); px(x+9,y-3,10,2,"#e9b949"); px(x+17,y-4,5,1.8,"#b3372a"); } /* PATCH 74: gaya rambut yang sudah berornamen atas sendiri (sanggul/kuncir/panjang/bob) tidak ditimpa sanggul bawaan */
+  if(!face169Drawn&&(hatId==="none"||hatId==="ikat"||hatId==="mahkota")&&!(LK74&&(G74==="cewek"||HS74===1))){ px(x+11,y-4,6,5,hair); px(x+9,y-3,10,2,"#e9b949"); px(x+17,y-4,5,1.8,"#b3372a"); } /* PATCH 74: gaya rambut yang sudah berornamen atas sendiri (sanggul/kuncir/panjang/bob) tidak ditimpa sanggul bawaan; PATCH 169: krop muka sudah bersanggul sendiri */
   if(hatId==="caping"){ px(x-1,y-3,30,4.5,"#f2d06b"); px(x+6,y-8,16,5,"#e9c94d"); px(x-1,y+1,30,2,"#d9b83e"); }
   else if(hatId==="jerami"){ px(x-3,y-2,34,4,"#e3cf8e"); px(x+5,y-7,18,5,"#dcc87e"); px(x-3,y+1.4,34,1.8,"#c9b268"); }
   else if(hatId==="ikat"){ var ic2=o.faction==="Wei"?"#33549e":(o.faction==="Wu"?"#a03a30":"#3f7a3a"); px(x+2,y+2,24,4.4,ic2); px(x+22,y+6,3.4,8,ic2); px(x+2,y+2,24,1.4,"rgba(255,255,255,.3)"); }
@@ -75490,7 +75498,7 @@ function env145DrawGates(g,camX,camY,t){
     function gateLoop145(){
       requestAnimationFrame(gateLoop145);
       try{
-        if(!env145On()){
+        if(!env145On()||window.__gate169Prosedural){ /* PATCH 169: gerbang kota balik gambar prosedural lama */
           if(orig&&orig.style.visibility==="hidden")orig.style.visibility="";
           if(!gc._cleared145){ gc._cleared145=true; gg.setTransform(1,0,0,1,0,0); gg.clearRect(0,0,gc.width,gc.height); }
           return;
@@ -88629,6 +88637,407 @@ window.__patch168TestRun=function(){
   }catch(err){
     parts.push("error:"+(err&&err.message)); ok=false;
     return finish168();
+  }
+};
+</script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 169 — RUMAH BALIK SEPERTI SEMULA + SPRITE CUMA MUKA
+   Koreksi tegas Matthew sesudah melihat 168 di HP-nya:
+   (1) RUMAH/BANGUNAN BALIK KE SEBELUMNYA: sprite bangunan
+       lukis atlas env142/env145 (rumah kavling, bangunan
+       Desa Awal, balai/toko ibu kota, pelabuhan, rumah desa
+       ekspansi, dermaga) dinilai jelek — semuanya kembali
+       digambar PROSEDURAL seperti sebelum gelombang sprite
+       lingkungan, termasuk gerbang kota (lapisan gerbang
+       prosedural lama ditampilkan lagi). Yang TETAP lukis
+       seperti 168: atlas tanah (rumput/jalan/lantai plaza)
+       dan props kecil env (air mancur, lapak Pasar Malam,
+       pohon berlampion, plakat, panggung, peti) + mulut goa.
+       Caranya: pemetaan bangunan->sprite env dimatikan
+       (env142SpriteFor/env145SpriteFor selalu null) sehingga
+       rantai drawBuilding lama jatuh ke gambar prosedural
+       persis seperti dulu; cache wilayah 146 dibersihkan.
+   (2) SPRITE KARAKTER = CUMA MUKA: perintah aslinya hanya
+       muka yang manusia lukis, bukan seluruh badan. Badan
+       kembali ke rendering SEBELUMNYA (prosedural + kostum
+       designer 113, rantai drawChar sebelum 165 dipakai
+       lagi apa adanya). Dari berkas base-cowok165 /
+       base-cewek165 HANYA potongan muka/kepala yang dipakai:
+       krop area wajah tiap arah & frame jalan dari sheet
+       165 digambar menimpa kotak kepala karakter prosedural
+       (hook di dalam drawChar asli, sejajar kepala, ikut
+       semua transformasi lama: pose, lompat, duduk, skala
+       NPC), untuk pemain sendiri/pemain lain/NPC, di semua
+       mode tampilan. Topi, aksesori & kostum designer tetap
+       menimpa sesudahnya. Badan lukis full-body 165 tidak
+       dipakai lagi. Krop gagal/belum siap = muka lama jadi
+       cadangan. Warna kulit/rambut pilihan tetap bekerja
+       lewat pewarnaan sel 165 yang sama.
+   (3) Pengaman 167/168 utuh: timeout keras ±6 dtk,
+       penyelamat muat, prioritas muat aset yang masih
+       dipakai (sheet muka, tanah, plaza/props, wilayah),
+       pengalih Visual Penuh/Ringan tetap ada.
+       Gameplay/save/tapak identik; suite produksi mati (52).
+   ============================================================ */
+PATCH_VER=169;
+PATCH_SUBTITLE="Rumah Balik Seperti Semula + Sprite Cuma Muka";
+var PATCH_NOTES_LATEST169=[
+  "🏠 <b>Rumah & bangunan balik seperti semula!</b> Rumahmu, bangunan Desa Awal, balai & toko ibu kota, pelabuhan, dan gerbang kota kembali digambar gaya lama yang kamu suka. Rumput, jalan, lantai plaza, dan props kecil tetap lukis seperti kemarin.",
+  "🧑 <b>Sprite karakter sekarang cuma mukanya!</b> Badan kembali ke tampilan sebelumnya (termasuk kostum designer), hanya wajahnya yang gambar manusia lukis — untuk karaktermu, pemain lain, dan warga, di semua mode tampilan."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST169; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST169); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🏠",title:"Rumah Seperti Semula + Sprite Cuma Muka (PATCH 169)",where:"Di seluruh dunia.",how:"Rumah dan semua bangunan kembali digambar prosedural gaya lama; atlas tanah (rumput/jalan/plaza) dan props kecil tetap lukis. Karakter memakai badan tampilan sebelumnya dengan hanya muka/kepala dari gambar lukis manusia (berkas base-cowok165.png & base-cewek165.png), di semua mode tampilan termasuk Ringan. Topi, aksesori, dan kostum designer tetap bekerja."}); }catch(e){}
+try{ var bv169=document.getElementById("bootVer122"); if(bv169&&typeof labelVersi122==="function")bv169.textContent=labelVersi122(); }catch(e){}
+
+/* ---------- (1) bangunan prosedural: matikan pemetaan sprite env ---------- */
+var BLD169={calls:0,spriteDraws:0};
+window.__bld169=BLD169;
+try{
+  if(typeof env142SpriteFor==="function")env142SpriteFor=function(b){ return null; };
+  if(typeof env145SpriteFor==="function")env145SpriteFor=function(b){ return null; };
+  if(window.__patch142)window.__patch142.spriteFor=env142SpriteFor;
+  if(window.__patch145)window.__patch145.spriteFor=env145SpriteFor;
+}catch(e){}
+window.__gate169Prosedural=true; /* gerbang kota: lapisan prosedural lama tampil lagi */
+try{ if(typeof BUILDINGS!=="undefined")BUILDINGS.forEach(function(b){ if(b)delete b._sn146; }); }catch(e){}
+try{ if(typeof REG146!=="undefined"){ REG146.map={}; REG146.neg={}; REG146.layerComplete=false; } }catch(e){}
+/* penghitung bukti: gambar bangunan tidak boleh memakai sprite env */
+try{
+  var _drawBuilding169=drawBuilding;
+  drawBuilding=function(b,sx,sy){
+    var d0=0;
+    try{ d0=((typeof ENV142!=="undefined"&&ENV142.draws)||0)+((typeof ENV145!=="undefined"&&ENV145.draws)||0); }catch(e){}
+    var r=_drawBuilding169(b,sx,sy);
+    try{
+      var d1=((typeof ENV142!=="undefined"&&ENV142.draws)||0)+((typeof ENV145!=="undefined"&&ENV145.draws)||0);
+      BLD169.calls++; if(d1>d0)BLD169.spriteDraws+=(d1-d0);
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+
+/* ---------- (2) muka saja: krop kepala sheet 165 di atas badan lama ---------- */
+/* krop [x,y,w,h] di dalam sel 192x256, per gender -> baris arah
+   (0 bawah,1 atas,2 kanan,3 kiri) -> kolom frame jalan (0 diam,1,2).
+   Frame jalan samping cewek kepalanya bergeser ke tengah sel,
+   jadi kropnya digeser mengikuti (diukur dari sheet aslinya). */
+var FACE169_CROPS={
+  cowok:[
+    [[64,2,64,66],[64,2,64,66],[64,2,64,66]],
+    [[64,8,64,60],[64,8,64,60],[64,8,64,60]],
+    [[60,2,70,66],[56,2,70,66],[57,2,70,66]],
+    [[60,2,70,66],[58,2,70,66],[57,2,70,66]]
+  ],
+  cewek:[
+    [[66,2,60,66],[66,2,60,66],[66,2,60,66]],
+    [[66,8,60,60],[66,8,60,60],[66,8,60,60]],
+    [[84,2,68,66],[62,2,68,66],[60,2,68,66]],
+    [[38,2,68,66],[60,2,68,66],[61,2,68,66]]
+  ]
+};
+var FACE169={draws:0,last:null};
+window.__face169=FACE169;
+function face169Crop(gen,row,col){
+  var g=FACE169_CROPS[gen]||FACE169_CROPS.cowok;
+  var r=g[Math.max(0,Math.min(3,row|0))]||g[0];
+  return r[Math.max(0,Math.min(2,col|0))]||r[0];
+}
+/* dipanggil hook di dalam drawChar asli: (x,y) = pojok kotak
+   karakter prosedural (x=cx-14, y=by-46-bob); kotak kepala lama
+   x+2..x+26 / y+1..y+21, krop muka dijangkar tengahnya. */
+function drawFace169(x,y,dir,g,o){
+  try{
+    if(!o||typeof spr165Ready!=="function"||typeof spr165Gender!=="function")return false;
+    var gen=spr165Gender(g,o);
+    if(!spr165Ready(gen))return false; /* belum siap/gagal: muka lama tetap tampil */
+    var cell=spr165Cell(dir,g);
+    var crop=face169Crop(gen,cell.row,cell.col);
+    var dh=crop[3]*26/66, dw=26*crop[2]/66;
+    var dx=x+14-dw/2, dy=y-4+(26-dh);
+    var garment=(typeof spr165Garment==="function")?spr165Garment(o):null;
+    var skinIdx=(o.look&&typeof o.look.skin==="number")?o.look.skin:0;
+    var hairHex=(typeof spr165HairTarget==="function")?spr165HairTarget(o):null;
+    var cv=(typeof spr165CellCanvas==="function")?
+      spr165CellCanvas(gen,cell.row,cell.col,garment,skinIdx,hairHex):null;
+    if(cv&&!cv.__clean169){
+      /* buang sisa fringe magenta tepi sheet (sekali per kanvas sel
+         cache): piksel magenta terang diganti cokelat gelap hangat */
+      cv.__clean169=true;
+      try{
+        var cg=cv.getContext("2d"), id=cg.getImageData(0,0,cv.width,cv.height), dd=id.data;
+        for(var i=0;i<dd.length;i+=4){
+          var rr=dd[i],gg=dd[i+1],bb=dd[i+2];
+          if(dd[i+3]>30&&rr>140&&bb>120&&gg>50&&gg<rr*0.65&&bb>gg+50){
+            dd[i]=gg*0.9; dd[i+1]=gg*0.72; dd[i+2]=gg*0.55;
+          }
+        }
+        cg.putImageData(id,0,0);
+      }catch(e){}
+    }
+    ctx.save();
+    try{ ctx.imageSmoothingEnabled=true; }catch(e){}
+    if(cv){
+      /* kanvas sel 165 berskala separuh (96x128): krop ikut separuh */
+      ctx.drawImage(cv,(cell.col*192+crop[0])/2,(cell.row*256+crop[1])/2,
+        crop[2]/2,crop[3]/2,dx,dy,dw,dh);
+    }else{
+      ctx.drawImage(SPR165_IMG[gen].img,cell.col*192+crop[0],cell.row*256+crop[1],
+        crop[2],crop[3],dx,dy,dw,dh);
+    }
+    ctx.restore();
+    FACE169.draws++;
+    FACE169.last={gen:gen,dir:dir,row:cell.row,col:cell.col,
+      crop:crop.slice(),dx:dx,dy:dy,dw:dw,dh:dh};
+    return true;
+  }catch(e){ return false; }
+}
+/* badan balik ke rantai drawChar SEBELUM 165 (prosedural + kostum
+   designer 113 + semua transformasi lama); pembungkus badan
+   full-body 165 tidak dipakai lagi. */
+try{
+  if(typeof _drawChar165==="function")drawChar=_drawChar165;
+  drawChar.__face169=true;
+}catch(e){}
+
+/* ---------- teks Setelan diselaraskan dengan tampilan 169 ---------- */
+try{
+  var _os169=openSheet;
+  openSheet=function(kind){
+    var r=_os169(kind);
+    try{
+      if(kind!=="setel")return r;
+      var B=document.getElementById("sheetBody"); if(!B)return r;
+      var row=B.querySelector("[data-sprite142-row]");
+      if(row){
+        var d=row.querySelector(".d");
+        if(d)d.innerHTML=(typeof ENV142!=="undefined"&&ENV142.userOn)
+          ?"✅ Aktif — rumput/jalan/plaza & props kecil (air mancur, lapak Pasar Malam, pohon berlampion) digambar lukis. <b>Rumah & bangunan tetap gaya lama</b> seperti semula."
+          :"Mati — gambar prosedural lama yang dipakai di semua tempat.";
+      }
+      var vrow=B.querySelector("[data-vis168-row]");
+      if(vrow){
+        var vd=vrow.querySelector(".d");
+        if(vd)vd.innerHTML="<b>Penuh</b> = muka lukis, rumput/jalan, plaza & props kecil tampil lukis; rumah & bangunan tetap gaya lama; penala kelancaran hanya boleh menurunkan ketajaman layar. <b>Ringan</b> = beban diringankan untuk HP lemah, tapi muka, tanah, dan plaza tetap lukis. Gameplay & save tidak berubah.";
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+
+window.__patch169={face:FACE169,crops:FACE169_CROPS,drawFace:drawFace169,bld:BLD169};
+window.__p169Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST169.length,
+  bangunanProsedural:(typeof env142SpriteFor!=="function"||env142SpriteFor({x:0,y:0,w:8,h:6,kind:"house",label:""})===null)&&
+    (typeof env145SpriteFor!=="function"||env145SpriteFor({x:14994,y:2886,w:5,h:3,kind:"balai",label:"Balai Luoyang",fac:"Wei"})===null)&&
+    window.__gate169Prosedural===true,
+  mukaSaja:typeof drawChar==="function"&&drawChar.__face169===true&&drawChar.__spr165!==true&&
+    typeof drawFace169==="function",
+  kropValid:["cowok","cewek"].every(function(gen){
+    return FACE169_CROPS[gen].every(function(r){
+      return r.every(function(c){ return c[0]>=0&&c[1]>=0&&c[0]+c[2]<=192&&c[1]+c[3]<=90; });
+    });
+  }),
+  tanahPrioritas:typeof DECODE_PRIO161!=="undefined"&&
+    DECODE_PRIO161["atlas-ground"]<=DECODE_PRIO161["atlas142"]&&
+    DECODE_PRIO161["atlas142"]<DECODE_PRIO161["atlas-props"],
+  pengaman167:typeof IMG167_MS!=="undefined"&&IMG167_MS===6000&&
+    typeof RESCUE167_MS!=="undefined"&&RESCUE167_MS===20000,
+  pengalih168:typeof setVisual168==="function"&&typeof VIS168!=="undefined",
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 169 — uji offline (gerbang ganda PATCH 52, fbOk dipaksa
+   mati, tanpa Firebase produksi): bangunan semua cakupan
+   env142/env145 dirender prosedural (pemakai sprite bangunan
+   env = 0) walau atlas siap & pengalih nyala, props kecil tetap
+   sprite, gerbang prosedural; drawChar memakai krop muka 165
+   di atas badan prosedural untuk 4 arah (uji piksel sheet uji
+   berwarna per sel: muka = warna sel, badan != warna sel),
+   topi menimpa muka, mode Ringan tetap bermuka lukis, cadangan
+   muka lama saat sheet belum siap; pengaman 167/168 utuh. */
+window.__patch169TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch169Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={};
+  try{
+    prev.fbOk=fbOk; prev.ctx=ctx; prev.curSheet=curSheet;
+    prev.cowok=SPR165_IMG.cowok; prev.cewek=SPR165_IMG.cewek;
+    prev.env142img=ENV142.img; prev.env142ready=ENV142.ready; prev.env142user=ENV142.userOn;
+    prev.env142draws=ENV142.draws;
+    prev.env145img=ENV145.img; prev.env145ready=ENV145.ready; prev.env145draws=ENV145.draws;
+    prev.mode=(typeof VIS168!=="undefined")?VIS168.mode:null;
+    prev.eff=(typeof EFF88!=="undefined")?EFF88:null;
+    prev.bldCalls=BLD169.calls; prev.bldSprite=BLD169.spriteDraws;
+  }catch(e){}
+  function finish169(){
+    try{
+      fbOk=prev.fbOk; ctx=prev.ctx; curSheet=prev.curSheet;
+      SPR165_IMG.cowok=prev.cowok; SPR165_IMG.cewek=prev.cewek;
+      ENV142.img=prev.env142img; ENV142.ready=prev.env142ready; ENV142.userOn=prev.env142user;
+      ENV142.draws=prev.env142draws;
+      ENV145.img=prev.env145img; ENV145.ready=prev.env145ready; ENV145.draws=prev.env145draws;
+      if(prev.mode&&typeof VIS168!=="undefined")VIS168.mode=prev.mode;
+      if(prev.eff!==null&&typeof EFF88!=="undefined")EFF88=prev.eff;
+      BLD169.calls=prev.bldCalls; BLD169.spriteDraws=prev.bldSprite;
+      try{ SPR165_CACHE={}; SPR165_CACHE_KEYS=[]; }catch(e){} /* buang kanvas sheet uji dari cache muka */
+      var sh=document.getElementById("sheet"); if(sh)sh.classList.remove("open");
+    }catch(e){}
+    window.__patch169Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 169 (Rumah Semula + Cuma Muka): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  try{
+    ck("versi-169",PATCH_VER===169);
+    ck("catatan-maks-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST169&&PATCH_NOTES_LATEST169.length===2);
+    ck("label-versi-2-patch-169",typeof labelVersi122!=="function"||labelVersi122()==="Versi 2 · Patch 169");
+    ck("bukti-169-rampung",!!window.__p169Proof&&window.__p169Proof.ver===169&&
+      window.__p169Proof.bangunanProsedural===true&&window.__p169Proof.mukaSaja===true&&
+      window.__p169Proof.kropValid===true&&window.__p169Proof.tanahPrioritas===true&&
+      window.__p169Proof.pengaman167===true&&window.__p169Proof.pengalih168===true);
+    try{ fbOk=false; }catch(e){}
+
+    /* --- (1) bangunan prosedural walau atlas siap & pengalih nyala --- */
+    var oc=document.createElement("canvas"); oc.width=420; oc.height=340;
+    var og=oc.getContext("2d");
+    var fake142=document.createElement("canvas"); fake142.width=2048; fake142.height=1643;
+    fake142.getContext("2d").fillRect(0,0,2048,1643);
+    var fake145=document.createElement("canvas"); fake145.width=2048; fake145.height=1462;
+    fake145.getContext("2d").fillRect(0,0,2048,1462);
+    ENV142.img=fake142; ENV142.ready=true; ENV142.userOn=true;
+    ENV145.img=fake145; ENV145.ready=true;
+    ck("atlas-env-siap",env142On()===true&&env145On()===true);
+    var sampel169=[
+      {x:SX+40,y:SY+40,w:8,h:6,kind:"house",label:""},
+      {x:SX-16,y:SY-13,w:4,h:3,kind:"house",label:"Penginapan Desa"},
+      {x:SX+11,y:SY-14,w:5,h:3,kind:"balai",label:"Balai Desa"},
+      {x:SX+20,y:SY-6,w:4,h:3,kind:"bengkel",label:"Bengkel"},
+      {x:SX-24,y:SY-4,w:3,h:3,kind:"toko",label:"Toko Pakaian"},
+      {x:SX+10,y:SY+14,w:7,h:4,kind:"aula",label:"Aula Besar"},
+      {x:14994,y:2886,w:5,h:3,kind:"balai",label:"Balai Luoyang",fac:"Wei"},
+      {x:6194,y:15186,w:5,h:3,kind:"balai",label:"Balai Jianye",fac:"Wu"},
+      {x:22594,y:12086,w:5,h:3,kind:"balai",label:"Balai Chengdu",fac:"Shu"},
+      {x:100975,y:9993,w:3,h:3,kind:"toko",label:"Toko Pelabuhan Samudra"},
+      {x:104150,y:9999,w:3,h:1,kind:"dock",label:"Dermaga Samudra"},
+      {x:89994,y:9986,w:5,h:3,kind:"house",label:"Rumah Warga Desa Stepa"},
+      {x:89984,y:9994,w:3,h:3,kind:"house",label:"Rumah Warga"}
+    ];
+    ck("pemetaan-sprite-bangunan-mati",sampel169.every(function(b){
+      return env142SpriteFor(b)===null&&env145SpriteFor(b)===null&&
+        (typeof spriteName146!=="function"||spriteName146(b)===null);
+    }));
+    var e142d0=ENV142.draws, e145d0=ENV145.draws, bldOk=true;
+    ctx=og;
+    try{
+      sampel169.forEach(function(b){
+        og.clearRect(0,0,420,340);
+        drawBuilding({x:b.x,y:b.y,w:b.w,h:b.h,kind:b.kind,label:b.label,fac:b.fac,
+          door:{x:b.x+1,y:b.y+b.h}},140,170);
+      });
+    }catch(err){ bldOk=false; parts.push("bangunan-error:"+(err&&err.message)); }
+    ctx=prev.ctx;
+    ck("bangunan-prosedural-tanpa-sprite-env",bldOk&&ENV142.draws===e142d0&&ENV145.draws===e145d0);
+    var adaPikselB=false;
+    try{ var ddB=og.getImageData(120,120,220,180).data;
+      for(var iB=3;iB<ddB.length;iB+=4){ if(ddB[iB]>0){ adaPikselB=true; break; } } }catch(e){}
+    ck("bangunan-prosedural-terlukis",adaPikselB);
+    ck("gerbang-prosedural",window.__gate169Prosedural===true);
+    /* props kecil tetap sprite lukis */
+    var propD0=ENV142.draws, propOk=true;
+    ctx=og;
+    try{ drawFountain(FOUNTAIN.x*TS-200,FOUNTAIN.y*TS-160,nowMs()); }
+    catch(err2){ propOk=false; }
+    ctx=prev.ctx;
+    ck("props-kecil-tetap-sprite",propOk&&ENV142.draws>propD0);
+
+    /* --- (2) muka saja di atas badan prosedural, 4 arah --- */
+    function selColor169(row,col){ return [row*60+10,col*80+10,99]; }
+    var sheetUji=document.createElement("canvas"); sheetUji.width=576; sheetUji.height=1024;
+    var sg=sheetUji.getContext("2d");
+    for(var r=0;r<4;r++)for(var c=0;c<3;c++){ var cc=selColor169(r,c);
+      sg.fillStyle="rgb("+cc[0]+","+cc[1]+","+cc[2]+")"; sg.fillRect(c*192,r*256,192,256); }
+    SPR165_IMG.cowok={img:sheetUji,ok:true,err:false};
+    SPR165_IMG.cewek={img:sheetUji,ok:true,err:false};
+    try{ SPR165_CACHE={}; SPR165_CACHE_KEYS=[]; }catch(e){}
+    function piksel169(x,y){ var d=og.getImageData(Math.round(x),Math.round(y),1,1).data; return [d[0],d[1],d[2],d[3]]; }
+    function sama169(a,b){ return Math.abs(a[0]-b[0])<=3&&Math.abs(a[1]-b[1])<=3&&Math.abs(a[2]-b[2])<=3; }
+    var lk169={gender:"cowok",hair:0,skin:0,hairCol:0,cloth:-1,clothCol:0,eye:0,nameCol:0};
+    var opts169={shirt:2,faction:"Shu",hat:false,outfit:"petani",hatId:"none",acc:"none",look:lk169};
+    function gambar169(dir,g,opts){
+      og.clearRect(0,0,420,340); ctx=og;
+      try{ drawChar(210,240,dir,g,opts); }catch(e){}
+      ctx=prev.ctx;
+    }
+    var faceD0=FACE169.draws, mukaOk=true, badanOk=true;
+    [["down",0],["up",1],["right",2],["left",3]].forEach(function(pr){
+      gambar169(pr[0],{_gph:0,_gblend:0},opts169);
+      if(!sama169(piksel169(210,203),selColor169(pr[1],0)))mukaOk=false;
+      var badan=piksel169(210,222);
+      if(sama169(badan,selColor169(pr[1],0))||badan[3]===0)badanOk=false;
+      if(!FACE169.last||FACE169.last.row!==pr[1]||FACE169.last.crop[3]>66)mukaOk=false;
+    });
+    ck("krop-muka-4-arah-terlukis",mukaOk&&FACE169.draws===faceD0+4);
+    ck("badan-prosedural-bukan-sprite",badanOk&&drawChar.__spr165!==true);
+    /* frame jalan memakai kolom frame yang sama seperti 165 */
+    gambar169("down",{_gph:Math.PI/2,_gblend:1},opts169);
+    ck("krop-muka-frame-jalan",sama169(piksel169(210,203),selColor169(0,1))&&
+      !!FACE169.last&&FACE169.last.col===1);
+    /* cewek + NPC perempuan bernama memakai sheet cewek */
+    var optsCewek={shirt:2,faction:"Shu",hat:false,outfit:"petani",hatId:"none",acc:"none",
+      look:{gender:"cewek",hair:1,skin:0,hairCol:0,cloth:-1,clothCol:0,eye:0,nameCol:0}};
+    gambar169("right",{_gph:Math.PI/2,_gblend:1},optsCewek);
+    ck("krop-muka-cewek-frame-jalan",!!FACE169.last&&FACE169.last.gen==="cewek"&&
+      FACE169.last.crop[0]===62);
+    gambar169("down",{name:"Bibi Lan",_gph:0,_gblend:0},
+      {shirt:0,faction:"Shu",hat:false,hair:"#222",outfit:"petani",hatId:"jerami",acc:"none"});
+    ck("krop-muka-npc-perempuan",!!FACE169.last&&FACE169.last.gen==="cewek");
+    /* topi tetap menimpa muka */
+    var optsHat169={shirt:2,faction:"Shu",hat:true,outfit:"petani",hatId:"caping",acc:"none",look:lk169};
+    gambar169("down",{_gph:0,_gblend:0},optsHat169);
+    ck("topi-menimpa-muka",!sama169(piksel169(210,192),selColor169(0,0)));
+    /* mode Ringan/Lite: muka lukis tetap tampil */
+    if(typeof VIS168!=="undefined")VIS168.mode="ringan";
+    if(typeof EFF88!=="undefined")EFF88="lite";
+    var faceD1=FACE169.draws;
+    gambar169("down",{_gph:0,_gblend:0},opts169);
+    ck("ringan-muka-tetap-lukis",FACE169.draws===faceD1+1&&
+      sama169(piksel169(210,203),selColor169(0,0)));
+    /* cadangan: sheet belum siap -> muka lama, tanpa error */
+    SPR165_IMG.cowok={img:null,ok:false,err:true};
+    var faceD2=FACE169.draws;
+    gambar169("down",{_gph:0,_gblend:0},opts169);
+    var adaPikselC=false;
+    try{ var ddC=og.getImageData(190,180,40,70).data;
+      for(var iC=3;iC<ddC.length;iC+=4){ if(ddC[iC]>0){ adaPikselC=true; break; } } }catch(e){}
+    ck("cadangan-muka-lama",FACE169.draws===faceD2&&adaPikselC);
+    SPR165_IMG.cowok={img:sheetUji,ok:true,err:false};
+
+    /* --- (3) pengaman 167/168 + regresi --- */
+    ck("pengaman-167-utuh",IMG167_MS===6000&&RESCUE167_MS===20000&&
+      typeof img167==="function"&&typeof rescue167==="function");
+    ck("pengalih-visual-168-ada",typeof setVisual168==="function"&&typeof VIS168!=="undefined");
+    ck("prioritas-tanah-props",DECODE_PRIO161["atlas-ground"]<=DECODE_PRIO161["atlas142"]&&
+      DECODE_PRIO161["atlas142"]<DECODE_PRIO161["atlas-props"]);
+    ck("regresi-168-visual",!!window.__p168Proof&&window.__p168Proof.ver===168&&
+      window.__p168Proof.timeout167===true&&window.__p168Proof.rescue167===true);
+    ck("regresi-165-tower",!!window.__p165Proof&&window.__p165Proof.ver===165&&
+      window.__p165Proof.files===true&&window.__p165Proof.sky===true);
+    ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"&&
+      suite52Allowed()===true&&typeof SUITE52!=="undefined"&&SUITE52.dbGuard===true);
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    return finish169();
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    return finish169();
   }
 };
 </script>
