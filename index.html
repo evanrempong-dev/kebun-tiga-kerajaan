@@ -89664,5 +89664,453 @@ window.__patch170TestRun=function(){
   }
 };
 </script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 171 — TRANSFER DYNASTY & EKSPEDISI TOWER LANGIT DARI WA
+   (perintah pemilik 6 Des 20:39 WIB: di Kebun WA pemain harus
+   bisa transfer data dari Dinasti lama dan semua command
+   dilengkapi. Bot WA mengirim dua type waActions BARU ini;
+   protokol PATCH 156 tidak berubah:
+   {type,args,ts,status:"pending"} -> "done"/"fail" + result.)
+   (1) transfer_klaim: nomor WA pemain dibaca SEGAR dari
+       waLinks/{playerId} (args nomor TIDAK dipercaya), data
+       lama dibaca dari dynastyImport/{nomor}, lalu klaim
+       dijalankan fungsi ASLI menu 🏯 Transfer Dynasty
+       PATCH 156 (wa156ClaimDynasty) — gelar "Veteran
+       Dynasty", koin Tower×10 maks 10.000, Qi alam×400 di
+       bawah ambang alam 3, mebel Panji Dynasty, faksi
+       mengikuti Dynasty bila belum terkunci. Transaksi
+       claimed=true di dynastyImport adalah SATU sumber
+       kebenaran: klaim via WA dan via menu saling mengunci.
+       Fail-closed berpesan jelas bila belum tersambung WA,
+       data transfer tidak ditemukan, atau sudah pernah klaim.
+   (2) tower_ekspedisi: ekspedisi Tower Langit meniru pola
+       Ekspedisi Dungeon PATCH 160 — biaya tiket koin
+       20+5×lantai + energi 10+lantai (maks 40, potongan
+       kultivasi sama), gerbang dungeon permanen harus sudah
+       terbuka (Tiket Gerbang hanya untuk masuk manual).
+       Tanpa argumen lantai, ekspedisi menaiki lantai rekor
+       saat ini (S.g100.sky165.max) sehingga rekor naik satu;
+       lantai lebih rendah boleh diulang dengan hadiah ulang
+       seperempat, lantai di atas rekor ditolak (tidak bisa
+       loncat). Hadiah memakai rumus manual Tower Langit
+       PATCH 165 persis (sky165RewardCalc: koin+EXP, lantai
+       boss hadiah besar + drop fosil/kristal/permatam),
+       penghitung clears/boss dan rekor sky165 diperbarui.
+   Selain dua handler ini tidak ada perubahan: pengaman 167,
+   presentasi 170, gameplay & save identik, suite produksi
+   tetap mati (52).
+   ============================================================ */
+PATCH_VER=171;
+PATCH_SUBTITLE="Transfer Dynasty & Ekspedisi Tower Langit dari WhatsApp";
+var PATCH_NOTES_LATEST171=[
+  "🏯 <b>Transfer Dynasty kini bisa diklaim dari WhatsApp!</b> Pemain lama The Dynasty yang nomor WA-nya sudah tersambung cukup mengirim perintah <b>transfer</b> ke bot WA Kebun — gelar <b>Veteran Dynasty</b>, koin & Qi pembuka, dan mebel <b>Panji Dynasty</b> langsung masuk akun yang sama. Sekali klaim per nomor: klaim dari WA dan dari menu Transfer Dynasty saling mengunci.",
+  "🗼 <b>Ekspedisi Tower Langit dari WhatsApp!</b> Kirim perintah <b>ekspedisi tower</b> ke bot WA untuk menaiki lantai rekor Tower Langit-mu (biaya tiket koin + energi seperti Ekspedisi Dungeon, hadiah koin/EXP/drop sama seperti naik manual, rekor lantai ikut naik). Syaratnya gerbang dungeon permanen sudah terbuka."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST171; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST171); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🏯",title:"Transfer Dynasty & Ekspedisi Tower dari WhatsApp (PATCH 171)",where:"Chat bot WA Kebun (akun harus sudah tersambung WhatsApp); klaim transfer juga tetap bisa di ⚙️ Setelan → 🏯 Transfer Dynasty.",how:"TRANSFER DYNASTY: kirim perintah transfer ke bot WA. Game membaca nomor WA tersambungmu, mencari data The Dynasty lama atas nomor itu, dan mengklaimnya memakai aturan menu Transfer Dynasty yang sama persis: gelar Veteran Dynasty, koin Tower×10 (maks 10.000), Qi alam×400 (dijaga di bawah ambang alam 3), mebel Panji Dynasty, dan faksi mengikuti Dynasty hanya bila belum terkunci permanen. Satu nomor hanya bisa klaim sekali — klaim lewat WA dan lewat menu saling mengunci; belum tersambung, data tidak ditemukan, atau sudah pernah klaim akan dibalas alasannya. EKSPEDISI TOWER LANGIT: kirim perintah ekspedisi tower untuk menaiki lantai rekor Tower Langit-mu saat ini (rekor naik satu lantai), atau sebut lantai lebih rendah untuk mengulanginya dengan hadiah seperempat. Biaya tiket koin 20+5×lantai + energi 10+lantai (maks 40) seperti Ekspedisi Dungeon; hadiah koin+EXP dan drop lantai boss sama seperti naik manual. Lantai di atas rekor tidak bisa diloncati.",req:"Transfer: WhatsApp tersambung dengan nomor yang sama seperti di The Dynasty lama. Ekspedisi Tower: gerbang dungeon permanen sudah terbuka (Tiket Gerbang hanya untuk masuk manual).",goto:"setel"}); }catch(e){}
+try{ var bv171=document.getElementById("bootVer122"); if(bv171&&typeof labelVersi122==="function")bv171.textContent=labelVersi122(); }catch(e){}
+
+var WA171_ACTIONS=["transfer_klaim","tower_ekspedisi"];
+try{ WA171_ACTIONS.forEach(function(t){ if(WA156_ACTIONS.indexOf(t)<0)WA156_ACTIONS.push(t); }); }catch(e){}
+
+function wa171Done(result){ return {ok:true,result:result}; }
+function wa171Fail(result){ return {ok:false,result:result}; }
+
+/* ---------- (1) transfer_klaim: klaim Transfer Dynasty asli 156 ---------- */
+function wa171TransferKlaim(){
+  if(typeof wa156ClaimDynasty!=="function"||typeof wa156LinkNum!=="function")
+    return Promise.resolve(wa171Fail("🏯 Transfer Dynasty belum tersedia untuk akun ini — klaim dari menu 🏯 Transfer Dynasty di Setelan web ya."));
+  if(typeof wa156Ready!=="function"||!wa156Ready())
+    return Promise.resolve(wa171Fail("🏯 Transfer Dynasty butuh sambungan desa — buka game web-mu sampai masuk dunia, lalu kirim lagi perintah transfer."));
+  if(WA156.claimBusy)
+    return Promise.resolve(wa171Fail("🏯 Klaim Transfer Dynasty sedang diproses — tunggu sebentar, jangan kirim ulang dulu ya."));
+  /* nomor HANYA dari waLinks/{playerId}; args tidak dipercaya */
+  return db.ref("waLinks/"+PID).once("value").then(function(snap){
+    var link=snap?snap.val():null;
+    var num=wa156LinkNum(link);
+    WA156.link=link||null; WA156.linkChecked=true; WA156.dynNum=num;
+    if(!num){
+      WA156.dyn=null;
+      try{ wa156Render(); }catch(e){}
+      return wa171Fail("🏯 Akunmu belum tersambung WhatsApp — buka Setelan → 📱 Sambung WhatsApp di web, sambungkan dengan nomor yang sama seperti di The Dynasty lama, lalu kirim lagi perintah transfer.");
+    }
+    return db.ref("dynastyImport/"+num).once("value").then(function(s2){
+      var dyn=s2?s2.val():null;
+      WA156.dyn=(dyn&&typeof dyn==="object")?dyn:null;
+      try{ wa156Render(); }catch(e){}
+      if(!dyn||typeof dyn!=="object")
+        return wa171Fail("🏯 Data The Dynasty lama untuk nomor WA tersambungmu tidak ditemukan — pastikan nomornya sama seperti yang dipakai di Dynasty. Bila tetap tidak ada, data impornya mungkin belum disiapkan pemilik.");
+      if(dyn.claimed)
+        return wa171Fail("🏯 Transfer Dynasty untuk nomor ini sudah pernah diklaim"
+          +(dyn.claimedBy===PID?" oleh akunmu":" oleh akun lain")
+          +" — satu nomor hanya bisa klaim sekali, dan klaim lewat WA maupun menu 🏯 Transfer Dynasty saling mengunci.");
+      if(WA156.claimBusy)
+        return wa171Fail("🏯 Klaim Transfer Dynasty sedang diproses — tunggu sebentar, jangan kirim ulang dulu ya.");
+      var cv=wa156DynConvert(dyn);
+      var nama=String(dyn.name||"Petani Dynasty");
+      /* logika klaim ASLI menu PATCH 156: transaksi claimed,
+         gelar, koin, Qi, Panji Dynasty & aturan faksi sama */
+      return wa156ClaimDynasty().then(function(okClaim){
+        if(!okClaim){
+          return db.ref("dynastyImport/"+num).once("value").then(function(s3){
+            var dyn3=s3?s3.val():null;
+            if(dyn3&&dyn3.claimed)
+              return wa171Fail("🏯 Transfer Dynasty untuk nomor ini sudah pernah diklaim"
+                +(dyn3.claimedBy===PID?" oleh akunmu":" oleh akun lain")
+                +" — satu nomor hanya bisa klaim sekali, dan klaim lewat WA maupun menu 🏯 Transfer Dynasty saling mengunci.");
+            return wa171Fail("🏯 Klaim Transfer Dynasty gagal — tidak ada yang diklaim. Periksa sambungan lalu coba lagi, atau klaim dari menu 🏯 Transfer Dynasty di Setelan web.");
+          }).catch(function(){
+            return wa171Fail("🏯 Klaim Transfer Dynasty gagal — periksa sambungan lalu coba lagi, atau klaim dari menu 🏯 Transfer Dynasty di Setelan web.");
+          });
+        }
+        return wa171Done("🏯✅ TRANSFER DYNASTY BERHASIL! Data "+nama
+          +" (Tower Lt."+wa156Fmt(cv.tower)+") sudah pindah ke Kebun: gelar Veteran Dynasty · +"
+          +wa156Fmt(cv.coins)+" 🪙 · +"+wa156Fmt(cv.qi)+" Qi · 🏯 Panji Dynasty masuk tas mebel."
+          +(cv.factionChange?(" Faksi Kebunmu kini "+cv.faction+".")
+            :(cv.factionKept?(" Faksi tetap "+cv.locked+" (terkunci permanen)."):""))
+          +" Saldo koin sekarang "+wa156Fmt(S.coins)+" 🪙.");
+      });
+    });
+  }).catch(function(){
+    return wa171Fail("🏯 Transfer Dynasty gagal dibaca dari server — tidak ada yang diklaim. Periksa sambungan lalu coba lagi.");
+  });
+}
+
+/* ---------- (2) tower_ekspedisi: pola ekspedisi 160, hadiah manual 165 ---------- */
+function wa171TowerEkspedisi(args){
+  args=(args&&typeof args==="object")?args:{};
+  if(typeof S==="undefined"||!S||!S.dun||typeof sky165St!=="function"||typeof sky165RewardCalc!=="function")
+    return wa171Fail("🗼 Tower Langit belum tersedia untuk akun ini.");
+  if(S.inDun)
+    return wa171Fail("🗼 Kamu sedang di dalam dungeon/Tower Langit — keluar dulu, baru kirim ekspedisi Tower.");
+  if(!S.dun.unlocked)
+    return wa171Fail("🗼 Tower Langit belum terbuka untukmu — ekspedisi butuh gerbang dungeon permanen terbuka (misi Penjaga Sungai di Lembah Air Terjun), sama seperti Ekspedisi Dungeon. Tiket Gerbang hanya untuk masuk manual sekali.");
+  var st=sky165St();
+  var raw=(args.lantai!==undefined)?args.lantai:((args.floor!==undefined)?args.floor:args.target);
+  var f=(raw===undefined||raw===null||raw==="")?st.max:Math.floor(+raw);
+  if(!(f>=1))
+    return wa171Fail("🗼 Sebut lantai yang benar, atau kosongkan untuk menaiki lantai rekormu L"+st.max+".");
+  if(f>99)
+    return wa171Fail("🗼 Tower Langit hanya 99 lantai — rekor tertinggimu L"+st.max+"/99.");
+  if(f>st.max)
+    return wa171Fail("🗼 Lantai "+f+" belum pernah kamu capai — ekspedisi menaiki lantai rekormu L"+st.max
+      +" untuk membuka lantai berikutnya, tidak bisa loncat. Naik bertahap ya.");
+  var cost=(typeof expDun160Cost==="function")?expDun160Cost(f)
+    :{ticket:20+f*5,energy:Math.min(40,10+f)};
+  if(S.coins<cost.ticket)
+    return wa171Fail("🎟️ Koin kurang untuk tiket Ekspedisi Tower Lantai "+f+": butuh "
+      +wa156Fmt(cost.ticket)+" 🪙, koinmu "+wa156Fmt(S.coins)+" 🪙.");
+  var effEnergy=cost.energy;
+  if(S.cult&&S.cult.realm>0)effEnergy=Math.max(1,Math.round(cost.energy*(1-0.02*S.cult.realm)));
+  if(S.energy<effEnergy)
+    return wa171Fail("⚡ Energi kurang untuk Ekspedisi Tower Lantai "+f+": butuh "+effEnergy
+      +" ⚡, energimu "+Math.floor(S.energy)+". Makan/istirahat dulu ya.");
+  var maxBefore=st.max;
+  var isNew=f>=st.max;
+  var rw=sky165RewardCalc(f,isNew);
+  S.coins-=cost.ticket;
+  if(!spendEnergy(cost.energy)){
+    S.coins+=cost.ticket;
+    return wa171Fail("⚡ Energi kurang untuk Ekspedisi Tower — makan/istirahat dulu ya.");
+  }
+  /* hadiah jalur manual Tower Langit PATCH 165 persis */
+  S.coins+=rw.coins;
+  if(S.stats)S.stats.earned=(S.stats.earned||0)+rw.coins;
+  try{ gainXp(rw.xp); }catch(e){}
+  var kills=(typeof monCount==="function"?monCount(f):1)+Math.floor(f/25)+(rw.boss?1:0);
+  S.dun.kills=(S.dun.kills||0)+kills;
+  st.clears++;
+  var dropTxt="";
+  if(rw.boss){
+    st.boss++;
+    var dropId=f>=67?"permatam":(f>=21?"kristal":"fosil");
+    if(typeof addBag==="function"&&typeof bagCount==="function"
+      &&(bagCount()<12||(S.bag&&S.bag[dropId]))){
+      addBag(dropId,1);
+      dropTxt=" · Drop boss: "+itemName(dropId);
+    }else{
+      dropTxt=" · Drop boss "+itemName(dropId)+" tertinggal (tas penuh)";
+    }
+  }
+  if(f>=st.max&&f<99)st.max=f+1;
+  try{ queueSave(); refreshHud(); sfx("levelup"); }catch(e){}
+  return wa171Done("🗼✅ Ekspedisi Tower Langit Lantai "+f+" tuntas"
+    +(rw.boss?(" — BOSS Penjaga Langit "+bossNameOf(f)+" kalah!"):"!")
+    +" "+kills+" monster dikalahkan. Biaya tiket "+wa156Fmt(cost.ticket)+" 🪙 + "+effEnergy+" ⚡."
+    +" Hadiah: +"+wa156Fmt(rw.coins)+" 🪙 +"+rw.xp+" EXP"+dropTxt+"."
+    +" Rekor Tower Langit: L"+st.max+"/99"
+    +(st.max>maxBefore?(" (naik dari L"+maxBefore+")"):(f>=99?" (puncak!)":""))+"."
+    +" Saldo "+wa156Fmt(S.coins)+" 🪙, energi sisa "+Math.floor(S.energy)+" ⚡.");
+}
+
+/* Perluas pemroses PATCH 156–160. */
+var _waApply160=wa156ApplyAction;
+wa156ApplyAction=function(type,args){
+  args=(args&&typeof args==="object")?args:{};
+  try{
+    if(type==="transfer_klaim")return wa171TransferKlaim();
+    if(type==="tower_ekspedisi")return wa171TowerEkspedisi(args);
+  }catch(err){
+    return wa171Fail("⚠️ Aksi WA gagal diterapkan dengan aman ("+((err&&err.message)||err)+"). Coba lagi dari web bila perlu.");
+  }
+  if(WA156_ACTIONS.indexOf(type)>=0)return _waApply160(type,args);
+  return wa171Fail("❓ Perintah WA tidak dikenal: "+String(type||"(kosong)")
+    +". Yang didukung: panen, siram, tanam, upeti, tambang, pakan, ambil_bisnis, panen_empang, "
+    +"jual, jual_semua, beli, klaim_harian, bank_nabung, bank_tarik, warung_buka, warung_tutup, "
+    +"trade_buat, trade_terima, trade_tolak, kos_ambil, craft, kontes, kasus_tuduh, misi_klaim, "
+    +"perang_serang, ganti, ekspedisi_dungeon, ekspedisi_ambil, ekspedisi_kapal, ekspedisi_kapal_ambil, denah, "
+    +"transfer_klaim, tower_ekspedisi.");
+};
+/* menu Sambung WhatsApp & Transfer Dynasty menyebut jalur WA baru */
+try{
+  var _waBox160=wa156BoxHtml;
+  wa156BoxHtml=function(){
+    return _waBox160()
+      .replace("preset denah)","preset denah, klaim Transfer Dynasty, ekspedisi Tower Langit)")
+      .replace("bisa diklaim ke Kebun di sini.","bisa diklaim ke Kebun di sini atau dari chat WA (perintah transfer).")
+      .replace("Klaim memberi:","Klaim di sini atau dari chat WA (perintah transfer) memberi:");
+  };
+}catch(e){}
+try{
+  if(window.__patch156){
+    window.__patch156.applyAction=wa156ApplyAction;
+    window.__patch156.actions=WA156_ACTIONS.slice();
+    window.__patch156.boxHtml=wa156BoxHtml;
+  }
+}catch(e){}
+
+window.__patch171={applyAction:wa156ApplyAction,actions:WA171_ACTIONS.slice(),
+  transferKlaim:wa171TransferKlaim,towerEkspedisi:wa171TowerEkspedisi};
+window.__p171Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST171.length,
+  transfer:typeof wa171TransferKlaim==="function"
+    &&WA156_ACTIONS.indexOf("transfer_klaim")>=0
+    &&typeof wa156ClaimDynasty==="function"&&typeof wa156DynConvert==="function",
+  tower:typeof wa171TowerEkspedisi==="function"
+    &&WA156_ACTIONS.indexOf("tower_ekspedisi")>=0
+    &&typeof sky165St==="function"&&typeof sky165RewardCalc==="function"
+    &&sky165RewardCalc(1,true).coins===24&&sky165RewardCalc(10,true).boss===true,
+  guards167:typeof IMG167_MS!=="undefined"&&IMG167_MS===6000
+    &&typeof RESCUE167_MS!=="undefined"&&RESCUE167_MS===20000
+    &&typeof DEFER166!=="undefined",
+  face170:typeof drawChar==="function"&&drawChar.__face170===true
+    &&drawChar.__spr165!==true,
+  buildings169:window.__gate169Prosedural===true,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 171 — uji offline (gerbang ganda PATCH 52, db mock lokal,
+   fbOk hanya menunjuk mock: TIDAK menyentuh Firebase produksi):
+   transfer_klaim belum tersambung & nomor tanpa data tertolak
+   ramah tanpa kredit, klaim sukses sekali memakai logika asli
+   156 (gelar/koin/Qi/Panji/faksi terkunci) lalu tertolak pada
+   klaim kedua dan menu ikut terkunci; tower_ekspedisi menolak
+   bila gerbang belum terbuka / lantai di atas rekor / energi
+   kurang, lalu menaikkan rekor sky165 dengan biaya pola 160
+   dan hadiah manual 165 termasuk drop boss; antrean waActions
+   menulis status/result benar; regresi 156/160/165/167/169/170. */
+window.__patch171TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch171Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={};
+  try{
+    prev.fbOk=fbOk; prev.db=db; prev.started=started; prev.S=S;
+    prev.sheet=curSheet;
+    prev.link=WA156.link; prev.dyn=WA156.dyn; prev.dynNum=WA156.dynNum;
+    prev.checked=WA156.linkChecked; prev.startedSeen=WA156.startedSeen;
+  }catch(e){}
+  function finish171(){
+    try{
+      WA156.link=prev.link; WA156.dyn=prev.dyn; WA156.dynNum=prev.dynNum;
+      WA156.linkChecked=prev.checked; WA156.startedSeen=prev.startedSeen;
+      WA156.busyInbox=false; WA156.busyAct=false; WA156.claimBusy=false;
+      fbOk=prev.fbOk; db=prev.db; started=prev.started; S=prev.S;
+      curSheet=prev.sheet;
+      try{ closeSheet(); }catch(e){}
+    }catch(e){}
+    window.__patch171Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 171 (Transfer Dynasty & Ekspedisi Tower dari WA): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  (async function(){
+    try{
+      var tree171={};
+      function get171(path){ var cur=tree171,a=path.split("/");
+        for(var i=0;i<a.length;i++){ if(cur===null||typeof cur!=="object")return null;
+          cur=cur[a[i]]; if(cur===undefined)return null; } return cur; }
+      function set171(path,v){ var a=path.split("/"),cur=tree171;
+        for(var i=0;i<a.length-1;i++){ if(typeof cur[a[i]]!=="object"||cur[a[i]]===null)cur[a[i]]={}; cur=cur[a[i]]; }
+        if(v===null||v===undefined)delete cur[a[a.length-1]];
+        else cur[a[a.length-1]]=JSON.parse(JSON.stringify(v)); }
+      function ref171(path){
+        return {
+          once:function(){ return Promise.resolve({val:function(){ var v=get171(path);
+            return v===undefined?null:JSON.parse(JSON.stringify(v)); }}); },
+          set:function(v){ set171(path,v); return Promise.resolve(); },
+          update:function(o){ for(var k in o)set171(path+"/"+k,o[k]); return Promise.resolve(); },
+          remove:function(){ set171(path,null); return Promise.resolve(); },
+          push:function(v){ var key="k"+Math.random().toString(36).slice(2,9);
+            set171(path+"/"+key,v); var pr=Promise.resolve(); pr.key=key; return pr; },
+          transaction:function(fn,cb){ var cur=get171(path);
+            var cc=(cur===undefined||cur===null)?null:JSON.parse(JSON.stringify(cur));
+            var nv=fn(cc);
+            if(nv===undefined){ if(cb)cb(null,false); return Promise.resolve({committed:false,snapshot:{val:function(){ return cc; }}}); }
+            set171(path,nv); if(cb)cb(null,true);
+            return Promise.resolve({committed:true,snapshot:{val:function(){ return JSON.parse(JSON.stringify(nv)); }}}); },
+          on:function(){ return ref171(path); }
+        };
+      }
+      db={ref:function(p){ return ref171(p||""); }};
+      fbOk=true; started=true;
+      WA156.link=null; WA156.dyn=null; WA156.dynNum=""; WA156.linkChecked=false;
+      WA156.startedSeen=true; WA156.busyAct=false; WA156.claimBusy=false;
+
+      ck("versi-171",PATCH_VER===171);
+      ck("catatan-maks-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST171&&PATCH_NOTES_LATEST171.length===2);
+      ck("label-versi-2-patch-171",typeof labelVersi122!=="function"||labelVersi122()==="Versi 2 · Patch 171");
+      ck("bukti-171-rampung",!!window.__p171Proof&&window.__p171Proof.ver===171
+        &&window.__p171Proof.transfer===true&&window.__p171Proof.tower===true
+        &&window.__p171Proof.guards167===true&&window.__p171Proof.face170===true
+        &&window.__p171Proof.buildings169===true);
+      ck("dua-jenis-aksi-baru-terdaftar",
+        WA171_ACTIONS.every(function(t){ return WA156_ACTIONS.indexOf(t)>=0; }));
+
+      S=defaultState(); S.name="Petani Uji171"; S.faction="Shu"; S._loaded=true;
+      S.level=10; S.xp=0; S.coins=1000; S.energy=100; S.bag={};
+      S.x=SX*TS+20; S.y=SY*TS+20;
+      try{ checkTitles(); }catch(e){}
+
+      /* transfer: belum tersambung WA -> fail ramah, tanpa kredit */
+      var rBelum=await wa156ApplyAction("transfer_klaim",{});
+      ck("transfer-belum-tersambung-fail",rBelum.ok===false
+        &&rBelum.result.indexOf("belum tersambung")>=0&&S.coins===1000);
+
+      /* transfer: tersambung tapi nomor tanpa data lama -> fail ramah */
+      set171("waLinks/"+PID,{wa:"628111222333",name:S.name,ts:Date.now()});
+      var rTanpa=await wa156ApplyAction("transfer_klaim",{});
+      ck("transfer-tanpa-data-fail",rTanpa.ok===false
+        &&rTanpa.result.indexOf("tidak ditemukan")>=0&&S.coins===1000);
+
+      /* transfer: sukses sekali lewat logika asli 156, faksi terkunci utuh */
+      set171("waLinks/"+PID,{wa:"628123456789",name:S.name,ts:Date.now()});
+      set171("dynastyImport/628123456789",
+        {name:"Veteran Uji171",faction:"Wei",tower:836,realm:8,gold:999,claimed:false});
+      S.g100.p85={faction:"Shu"};
+      var rKlaim=await wa156ApplyAction("transfer_klaim",{});
+      ck("transfer-klaim-sukses",rKlaim.ok===true
+        &&rKlaim.result.indexOf("TRANSFER DYNASTY BERHASIL")>=0
+        &&S.coins===1000+8360&&(S.cult.qi||0)===2999
+        &&S.title==="Veteran Dynasty"
+        &&((S.home.owned||{}).panjiDynasty||0)===1
+        &&S.faction==="Shu");
+      var dynRec=get171("dynastyImport/628123456789");
+      ck("transfer-tercatat-server",!!dynRec&&dynRec.claimed===true&&dynRec.claimedBy===PID);
+
+      /* klaim kedua via WA tertolak; menu ikut terkunci (satu kebenaran) */
+      var coinsSesudah=S.coins;
+      var rKlaim2=await wa156ApplyAction("transfer_klaim",{});
+      ck("transfer-klaim-kedua-tertolak",rKlaim2.ok===false
+        &&rKlaim2.result.indexOf("sudah pernah diklaim")>=0
+        &&S.coins===coinsSesudah&&((S.home.owned||{}).panjiDynasty||0)===1);
+      var menuKlaim=await wa156ClaimDynasty();
+      ck("transfer-menu-ikut-terkunci",menuKlaim===false&&S.coins===coinsSesudah);
+
+      /* tower: gerbang belum terbuka -> fail ramah, rekor & biaya utuh */
+      S.dun.unlocked=false;
+      S.g100.sky165={max:1,clears:0,boss:0};
+      S.coins=1000; S.energy=100;
+      var rTerkunci=wa156ApplyAction("tower_ekspedisi",{});
+      ck("tower-belum-terbuka-fail",rTerkunci.ok===false
+        &&rTerkunci.result.indexOf("belum terbuka")>=0
+        &&sky165St().max===1&&S.coins===1000&&S.energy===100);
+
+      /* tower: sukses menaiki lantai rekor, rekor sky165 naik */
+      S.dun.unlocked=true;
+      var rTower=wa156ApplyAction("tower_ekspedisi",{});
+      ck("tower-rekor-naik",rTower.ok===true
+        &&rTower.result.indexOf("Lantai 1")>=0
+        &&sky165St().max===2&&sky165St().clears===1
+        &&S.coins===1000-25+24&&S.energy===100-11);
+
+      /* tower: lantai di atas rekor ditolak, tidak bisa loncat */
+      var coinsT=S.coins, energyT=S.energy;
+      var rLoncat=wa156ApplyAction("tower_ekspedisi",{lantai:9});
+      ck("tower-loncat-lantai-fail",rLoncat.ok===false
+        &&rLoncat.result.indexOf("belum pernah kamu capai")>=0
+        &&sky165St().max===2&&S.coins===coinsT&&S.energy===energyT);
+
+      /* tower: lantai boss hadiah manual besar + drop, rekor naik */
+      S.g100.sky165={max:10,clears:1,boss:0};
+      S.coins=1000; S.energy=100; S.bag={};
+      var rBoss=wa156ApplyAction("tower_ekspedisi",{});
+      ck("tower-boss-hadiah-drop",rBoss.ok===true
+        &&sky165St().max===11&&sky165St().boss===1
+        &&S.coins===1000-70+250&&S.energy===100-20
+        &&(S.bag.fosil||0)===1);
+
+      /* tower: energi kurang fail aman tanpa pingsan / tanpa biaya */
+      S.coins=1000; S.energy=5;
+      var rEnergi=wa156ApplyAction("tower_ekspedisi",{});
+      ck("tower-energi-kurang-fail",rEnergi.ok===false
+        &&rEnergi.result.indexOf("Energi kurang")>=0
+        &&sky165St().max===11&&S.coins===1000&&S.energy===5);
+
+      /* antrean waActions: tower done menaikkan rekor, transfer fail tercatat */
+      S.energy=100;
+      set171("waActions/"+PID,{
+        q1:{type:"tower_ekspedisi",args:{},ts:1,status:"pending"},
+        q2:{type:"transfer_klaim",args:{},ts:2,status:"pending"}
+      });
+      WA156.busyAct=false;
+      var nAct=await wa156PollActions();
+      var q1=get171("waActions/"+PID+"/q1"), q2=get171("waActions/"+PID+"/q2");
+      ck("antrean-wa171-status-result",nAct===2
+        &&q1.status==="done"&&q1.result.indexOf("Tower Langit")>=0
+        &&q2.status==="fail"&&q2.result.indexOf("sudah pernah diklaim")>=0
+        &&sky165St().max===12);
+
+      /* aksi tak dikenal menyebut dua type baru; panel WA menyebutnya */
+      var rUnknown=wa156ApplyAction("terbang171",{});
+      ck("aksi-tak-dikenal-daftar-lengkap",rUnknown.ok===false
+        &&rUnknown.result.indexOf("transfer_klaim")>=0
+        &&rUnknown.result.indexOf("tower_ekspedisi")>=0);
+      var box171=wa156BoxHtml();
+      ck("panel-wa-menyebut-171",box171.indexOf("klaim Transfer Dynasty")>=0
+        &&box171.indexOf("ekspedisi Tower Langit")>=0);
+
+      /* regresi yang dipertahankan */
+      ck("regresi-170-muka-kamera",!!window.__p170Proof&&window.__p170Proof.ver===170
+        &&window.__p170Proof.faceOriginal===true&&window.__p170Proof.camera167===true);
+      ck("regresi-169-bangunan",!!window.__p169Proof&&window.__p169Proof.ver===169
+        &&window.__p169Proof.bangunanProsedural===true);
+      ck("regresi-167-anti-jebakan",!!window.__p167Proof&&window.__p167Proof.ver===167
+        &&window.__p167Proof.imgTimeout===true&&window.__p167Proof.rescue===true);
+      ck("regresi-165-tower",!!window.__p165Proof&&window.__p165Proof.ver===165
+        &&window.__p165Proof.sky===true);
+      ck("regresi-160-ekspedisi",!!window.__p160Proof&&window.__p160Proof.ver===160
+        &&window.__p160Proof.ekspedisiDungeon===true);
+      ck("regresi-156-jembatan-wa",!!window.__p156Proof&&window.__p156Proof.ver===156
+        &&window.__p156Proof.dynasty===true);
+      ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"
+        &&suite52Allowed()===true&&typeof SUITE52!=="undefined"&&SUITE52.dbGuard===true);
+      if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+      return finish171();
+    }catch(err){
+      parts.push("error:"+(err&&err.message)); ok=false;
+      return finish171();
+    }
+  })();
+};
+</script>
 </body>
 </html>
