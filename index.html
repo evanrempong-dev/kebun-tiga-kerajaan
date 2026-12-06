@@ -81972,7 +81972,15 @@ function wa156DynConvert(dyn){
   if(["Shu","Wei","Wu"].indexOf(fac)<0)fac="";
   var locked="";
   try{ locked=(S&&S.g100&&S.g100.p85&&S.g100.p85.faction)?String(S.g100.p85.faction):""; }catch(e){}
+  /* PATCH 172: jumlah Tower Dynasty ikut pindah jadi rekor Tower
+     Langit — diklem ke puncak 99 dan tidak pernah menurunkan rekor
+     sky165 yang sudah lebih tinggi. */
+  var sky172Floor=Math.min(99,tower);
+  var sky172Before=1;
+  try{ sky172Before=Math.max(1,Math.min(99,parseInt(((typeof S!=="undefined"&&S&&S.g100&&S.g100.sky165)||{}).max,10)||1)); }catch(e){}
+  var sky172Record=Math.max(sky172Before,sky172Floor);
   return {tower:tower,realmIdx:realmIdx,coins:coins,qi:qi,faction:fac,locked:locked,
+    skyFloor:sky172Floor,skyBefore:sky172Before,skyRecord:sky172Record,
     factionChange:!!(fac&&!locked),factionKept:!!(fac&&locked&&locked!==fac)};
 }
 function wa156BoxHtml(){
@@ -82018,6 +82026,8 @@ function wa156BoxHtml(){
       +" · Tower <b>Lt."+wa156Fmt(cv.tower)+"</b> · alam kultivasi <b>"+esc(realmName)+"</b>.<br>"
       +"Klaim memberi: gelar <b>Veteran Dynasty</b> · <b>+"+wa156Fmt(cv.coins)+" 🪙</b> (Tower×10, maks 10.000)"
       +" · <b>+"+wa156Fmt(cv.qi)+" Qi</b> (alam×400, dijaga di bawah ambang alam 3)"
+      +" · rekor <b>🗼 Tower Langit L"+cv.skyRecord+"/99</b> (jumlah Tower Dynasty Lt."+wa156Fmt(cv.tower)+" ikut pindah, maks 99"
+      +(cv.skyRecord>cv.skyFloor?"; rekormu yang lebih tinggi tidak diturunkan":"")+")"
       +" · mebel eksklusif <b>🏯 Panji Dynasty</b> ke tas mebel."
       +(cv.factionChange?("<br>Faksi Kebunmu akan mengikuti faksi Dynasty: <b>"+esc(cv.faction)+"</b>.")
         :(cv.factionKept?("<br>Faksi Kebunmu sudah terkunci permanen sebagai <b>"+esc(cv.locked)+"</b> — faksi tidak diubah (aturan faksi permanen tetap menang)."):""));
@@ -82123,8 +82133,23 @@ function wa156ClaimDynasty(){
     /* pemberian memakai jalur game yang sudah ada */
     if(cv.coins>0){ S.coins+=cv.coins; if(S.stats)S.stats.earned=(S.stats.earned||0)+cv.coins; }
     if(cv.qi>0&&typeof cultGainQi==="function")cultGainQi(cv.qi);
+    /* PATCH 172: rekor Tower Langit (S.g100.sky165) diisi jumlah
+       Tower Dynasty (maks 99); rekor lama yang lebih tinggi tidak
+       pernah diturunkan. Satu-satunya jalur klaim — menu & WA sama. */
+    try{
+      var sky172St=(typeof sky165St==="function")?sky165St():null;
+      if(!sky172St){
+        if(!S.g100||typeof S.g100!=="object")S.g100={};
+        if(!S.g100.sky165||typeof S.g100.sky165!=="object")S.g100.sky165={max:1,clears:0,boss:0};
+        sky172St=S.g100.sky165;
+        sky172St.max=Math.max(1,Math.min(99,parseInt(sky172St.max,10)||1));
+      }
+      cv.skyBefore=sky172St.max;
+      sky172St.max=Math.max(sky172St.max,cv.skyFloor);
+      cv.skyRecord=sky172St.max;
+    }catch(e){}
     try{ ensureHome(); S.home.owned.panjiDynasty=(S.home.owned.panjiDynasty||0)+1; }catch(e){}
-    var st=wa156St(true); st.veteran=1; st.dynClaimed=num;
+    var st=wa156St(true); st.veteran=1; st.dynClaimed=num; st.dynTower=cv.tower; st.skyRecord=cv.skyRecord;
     S.title="Veteran Dynasty";
     try{ checkTitles(); S.title="Veteran Dynasty"; }catch(e){}
     if(cv.factionChange){
@@ -82134,6 +82159,7 @@ function wa156ClaimDynasty(){
     WA156.dyn=dyn; WA156.stats.dynClaims++;
     try{ profileWrite(true); presenceWrite(true); refreshHud(); queueSave(); sfx("levelup"); }catch(e){}
     try{ toast("🏯 TRANSFER DYNASTY BERHASIL! Gelar Veteran Dynasty · +"+wa156Fmt(cv.coins)+" 🪙 · +"+wa156Fmt(cv.qi)+" Qi · 🏯 Panji Dynasty masuk tas mebel."
+      +" Rekor 🗼 Tower Langit "+(cv.skyRecord>cv.skyBefore?"kini":"tetap")+" L"+cv.skyRecord+"/99 (Tower Dynasty Lt."+wa156Fmt(cv.tower)+" ikut pindah)."
       +(cv.factionChange?(" Faksi Kebunmu kini "+cv.faction+".")
         :(cv.factionKept?(" Faksi tetap "+cv.locked+" (terkunci permanen)."):"")),5600); }catch(e){}
     wa156Render();
@@ -89765,9 +89791,12 @@ function wa171TransferKlaim(){
             return wa171Fail("🏯 Klaim Transfer Dynasty gagal — periksa sambungan lalu coba lagi, atau klaim dari menu 🏯 Transfer Dynasty di Setelan web.");
           });
         }
+        var sky172Now=cv.skyRecord;
+        try{ if(typeof sky165St==="function")sky172Now=sky165St().max; }catch(e){}
         return wa171Done("🏯✅ TRANSFER DYNASTY BERHASIL! Data "+nama
           +" (Tower Lt."+wa156Fmt(cv.tower)+") sudah pindah ke Kebun: gelar Veteran Dynasty · +"
           +wa156Fmt(cv.coins)+" 🪙 · +"+wa156Fmt(cv.qi)+" Qi · 🏯 Panji Dynasty masuk tas mebel."
+          +" Rekor 🗼 Tower Langit "+(sky172Now>cv.skyBefore?"kini":"tetap")+" L"+sky172Now+"/99 (jumlah Tower ikut pindah, maks 99)."
           +(cv.factionChange?(" Faksi Kebunmu kini "+cv.faction+".")
             :(cv.factionKept?(" Faksi tetap "+cv.locked+" (terkunci permanen)."):""))
           +" Saldo koin sekarang "+wa156Fmt(S.coins)+" 🪙.");
@@ -90108,6 +90137,230 @@ window.__patch171TestRun=function(){
     }catch(err){
       parts.push("error:"+(err&&err.message)); ok=false;
       return finish171();
+    }
+  })();
+};
+</script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 172 — TRANSFER DYNASTY IKUT MEMINDAHKAN JUMLAH TOWER
+   (perintah pemilik 6 Des 20:52 WIB: "bisa transfer jumlah
+   tower jg yah".)
+   Fungsi klaim Transfer Dynasty ASLI PATCH 156
+   (wa156ClaimDynasty — satu-satunya jalur klaim, dipakai menu
+   🏯 Transfer Dynasty dan handler waActions transfer_klaim
+   PATCH 171) kini juga mengisi rekor Tower Langit pemain
+   (S.g100.sky165.max) dari lantai Tower Dynasty pemain
+   (field tower di dynastyImport/{nomorWA}):
+     lantai pindah = min(99, tower Dynasty);
+     rekor akhir   = max(rekor sky165 lama, lantai pindah)
+   — Tower 836 menjadi rekor L99/99, Tower 40 menjadi L40/99,
+   dan rekor lama yang lebih tinggi TIDAK PERNAH diturunkan.
+   Konversi wa156DynConvert membawa skyFloor/skyBefore/
+   skyRecord; panel Transfer menampilkan rekor hasil klaim,
+   toast menu dan balasan WA menyebut lantai Tower yang ikut
+   pindah. Gelar Veteran Dynasty, koin Tower×10 maks 10.000,
+   Qi alam×400 di bawah ambang alam 3, mebel Panji Dynasty,
+   aturan faksi, dan transaksi claimed sekali per nomor tidak
+   berubah. Selain itu tidak ada perubahan: pengaman loading
+   167, presentasi 170, handler 171, gameplay & save lain
+   identik, suite produksi tetap mati total (PATCH 52).
+   ============================================================ */
+PATCH_VER=172;
+PATCH_SUBTITLE="Transfer Dynasty Ikut Memindahkan Jumlah Tower";
+var PATCH_NOTES_LATEST172=[
+  "🗼 <b>Jumlah Tower Dynasty kini ikut pindah!</b> Klaim <b>🏯 Transfer Dynasty</b> (di Setelan atau perintah <b>transfer</b> dari WhatsApp) mengisi rekor <b>Tower Langit</b>-mu mengikuti lantai Tower Dynasty lamamu — Tower Lt.836 jadi rekor L99/99, Tower Lt.40 jadi L40/99.",
+  "🏯 <b>Rekor tidak pernah turun:</b> bila rekor Tower Langitmu sudah lebih tinggi dari Tower Dynasty, rekor lamamu tetap dipakai. Gelar Veteran Dynasty, koin, Qi, Panji Dynasty, aturan faksi & sekali klaim per nomor tidak berubah."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST172; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST172); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🗼",title:"Transfer Dynasty Ikut Memindahkan Tower (PATCH 172)",where:"⚙️ Setelan → 🏯 Transfer Dynasty, atau perintah transfer ke bot WA Kebun (nomor WA tersambung sama seperti di The Dynasty lama).",how:"Saat klaim Transfer Dynasty berhasil, jumlah lantai Tower Dynasty lamamu ikut pindah menjadi rekor Tower Langit (S.g100.sky165): lantai pindah adalah jumlah Tower Dynasty diklem ke puncak 99 (Tower Lt.836 menjadi rekor L99/99, Tower Lt.40 menjadi L40/99). Bila rekor Tower Langitmu yang sudah ada lebih tinggi, rekor lama itu yang dipertahankan — transfer tidak pernah menurunkan rekor. Jalurnya satu: fungsi klaim asli yang sama dipakai menu Transfer Dynasty dan perintah transfer WhatsApp, dengan transaksi sekali klaim per nomor yang saling mengunci. Gelar Veteran Dynasty, koin Tower×10 (maks 10.000), Qi alam×400 (dijaga di bawah ambang alam 3), mebel Panji Dynasty, dan aturan faksi tidak berubah.",req:"Data The Dynasty lama atas nomor WA tersambungmu dan belum pernah diklaim.",goto:"setel"}); }catch(e){}
+try{ var bv172=document.getElementById("bootVer122"); if(bv172&&typeof labelVersi122==="function")bv172.textContent=labelVersi122(); }catch(e){}
+
+window.__patch172={claim:wa156ClaimDynasty,convert:wa156DynConvert};
+window.__p172Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST172.length,
+  cap99:typeof wa156DynConvert==="function"&&wa156DynConvert({tower:836}).skyFloor===99,
+  floor40:typeof wa156DynConvert==="function"&&wa156DynConvert({tower:40}).skyFloor===40,
+  claimWritesSky:typeof wa156ClaimDynasty==="function"
+    &&String(wa156ClaimDynasty).indexOf("sky172St.max=Math.max")>=0
+    &&String(wa156ClaimDynasty).indexOf("cv.skyFloor")>=0,
+  waMessage:typeof wa171TransferKlaim==="function"
+    &&String(wa171TransferKlaim).indexOf("Tower Langit")>=0
+    &&String(wa171TransferKlaim).indexOf("sky172Now")>=0,
+  handler171:!!window.__p171Proof&&window.__p171Proof.ver===171
+    &&window.__p171Proof.transfer===true&&window.__p171Proof.tower===true,
+  guards167:typeof IMG167_MS!=="undefined"&&IMG167_MS===6000
+    &&typeof RESCUE167_MS!=="undefined"&&RESCUE167_MS===20000
+    &&typeof DEFER166!=="undefined",
+  face170:typeof drawChar==="function"&&drawChar.__face170===true
+    &&drawChar.__spr165!==true,
+  buildings169:window.__gate169Prosedural===true,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 172 — uji offline (gerbang ganda PATCH 52, db mock lokal,
+   fbOk hanya menunjuk mock: TIDAK menyentuh Firebase produksi):
+   klaim Tower 836 lewat WA mengisi sky165 jadi 99 dan pesan hasil
+   menyebut L99/99; klaim kedua tidak mengubah apa pun; klaim
+   Tower 40 lewat menu mengisi sky165 jadi 40; rekor lama 55 +
+   transfer Tower 40 tetap 55 (pesan WA menyebut tetap L55/99);
+   panel Transfer menampilkan rekor hasil klaim; regresi
+   156/165/167/169/170/171 utuh. */
+window.__patch172TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch172Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={};
+  try{
+    prev.fbOk=fbOk; prev.db=db; prev.started=started; prev.S=S;
+    prev.sheet=curSheet;
+    prev.link=WA156.link; prev.dyn=WA156.dyn; prev.dynNum=WA156.dynNum;
+    prev.checked=WA156.linkChecked; prev.startedSeen=WA156.startedSeen;
+  }catch(e){}
+  function finish172(){
+    try{
+      WA156.link=prev.link; WA156.dyn=prev.dyn; WA156.dynNum=prev.dynNum;
+      WA156.linkChecked=prev.checked; WA156.startedSeen=prev.startedSeen;
+      WA156.busyInbox=false; WA156.busyAct=false; WA156.claimBusy=false;
+      fbOk=prev.fbOk; db=prev.db; started=prev.started; S=prev.S;
+      curSheet=prev.sheet;
+      try{ closeSheet(); }catch(e){}
+    }catch(e){}
+    window.__patch172Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 172 (Transfer Jumlah Tower): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  (async function(){
+    try{
+      var tree172={};
+      function get172(path){ var cur=tree172,a=path.split("/");
+        for(var i=0;i<a.length;i++){ if(cur===null||typeof cur!=="object")return null;
+          cur=cur[a[i]]; if(cur===undefined)return null; } return cur; }
+      function set172(path,v){ var a=path.split("/"),cur=tree172;
+        for(var i=0;i<a.length-1;i++){ if(typeof cur[a[i]]!=="object"||cur[a[i]]===null)cur[a[i]]={}; cur=cur[a[i]]; }
+        if(v===null||v===undefined)delete cur[a[a.length-1]];
+        else cur[a[a.length-1]]=JSON.parse(JSON.stringify(v)); }
+      function ref172(path){
+        return {
+          once:function(){ return Promise.resolve({val:function(){ var v=get172(path);
+            return v===undefined?null:JSON.parse(JSON.stringify(v)); }}); },
+          set:function(v){ set172(path,v); return Promise.resolve(); },
+          update:function(o){ for(var k in o)set172(path+"/"+k,o[k]); return Promise.resolve(); },
+          remove:function(){ set172(path,null); return Promise.resolve(); },
+          push:function(v){ var key="k"+Math.random().toString(36).slice(2,9);
+            set172(path+"/"+key,v); var pr=Promise.resolve(); pr.key=key; return pr; },
+          transaction:function(fn,cb){ var cur=get172(path);
+            var cc=(cur===undefined||cur===null)?null:JSON.parse(JSON.stringify(cur));
+            var nv=fn(cc);
+            if(nv===undefined){ if(cb)cb(null,false); return Promise.resolve({committed:false,snapshot:{val:function(){ return cc; }}}); }
+            set172(path,nv); if(cb)cb(null,true);
+            return Promise.resolve({committed:true,snapshot:{val:function(){ return JSON.parse(JSON.stringify(nv)); }}}); },
+          on:function(){ return ref172(path); }
+        };
+      }
+      db={ref:function(p){ return ref172(p||""); }};
+      fbOk=true; started=true;
+      WA156.link=null; WA156.dyn=null; WA156.dynNum=""; WA156.linkChecked=false;
+      WA156.startedSeen=true; WA156.busyAct=false; WA156.claimBusy=false;
+
+      ck("versi-172",PATCH_VER===172);
+      ck("catatan-maks-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST172&&PATCH_NOTES_LATEST172.length===2);
+      ck("label-versi-2-patch-172",typeof labelVersi122!=="function"||labelVersi122()==="Versi 2 · Patch 172");
+      ck("bukti-172-rampung",!!window.__p172Proof&&window.__p172Proof.ver===172
+        &&window.__p172Proof.cap99===true&&window.__p172Proof.floor40===true
+        &&window.__p172Proof.claimWritesSky===true&&window.__p172Proof.waMessage===true
+        &&window.__p172Proof.handler171===true&&window.__p172Proof.guards167===true
+        &&window.__p172Proof.face170===true&&window.__p172Proof.buildings169===true);
+      ck("konversi-836-diklem-99",wa156DynConvert({tower:836}).skyFloor===99);
+      ck("konversi-40-utuh",wa156DynConvert({tower:40}).skyFloor===40);
+
+      function fresh172(skyMax){
+        S=defaultState(); S.name="Petani Uji172"; S.faction="Shu"; S._loaded=true;
+        S.level=10; S.xp=0; S.coins=1000; S.energy=100; S.bag={};
+        S.x=SX*TS+20; S.y=SY*TS+20;
+        if(!S.g100||typeof S.g100!=="object")S.g100={};
+        if(skyMax)S.g100.sky165={max:skyMax,clears:3,boss:1};
+        else delete S.g100.sky165;
+        WA156.claimBusy=false;
+        try{ checkTitles(); }catch(e){}
+      }
+
+      /* (1) Tower 836 lewat WA -> rekor sky165 terisi 99 (klem puncak) */
+      fresh172(0);
+      set172("waLinks/"+PID,{wa:"628123456700",name:S.name,ts:Date.now()});
+      set172("dynastyImport/628123456700",
+        {name:"Veteran Uji172",faction:"Wei",tower:836,realm:8,gold:999,claimed:false});
+      S.g100.p85={faction:"Shu"};
+      var r836=await wa156ApplyAction("transfer_klaim",{});
+      ck("tower-836-jadi-rekor-99",r836.ok===true
+        &&sky165St().max===99
+        &&r836.result.indexOf("L99/99")>=0
+        &&S.coins===1000+8360&&S.title==="Veteran Dynasty"
+        &&((S.home.owned||{}).panjiDynasty||0)===1&&S.faction==="Shu");
+
+      /* (2) klaim kedua tidak mengubah apa pun */
+      var coins836=S.coins;
+      var r836b=await wa156ApplyAction("transfer_klaim",{});
+      ck("klaim-kedua-tidak-mengubah",r836b.ok===false
+        &&r836b.result.indexOf("sudah pernah diklaim")>=0
+        &&sky165St().max===99&&S.coins===coins836
+        &&((S.home.owned||{}).panjiDynasty||0)===1);
+
+      /* (3) Tower 40 lewat menu klaim asli -> rekor sky165 terisi 40 */
+      fresh172(0);
+      WA156.link={wa:"628123456701",name:S.name,ts:Date.now()};
+      WA156.dynNum="628123456701"; WA156.dyn=null;
+      set172("dynastyImport/628123456701",
+        {name:"Veteran EmpatPuluh",faction:"Wu",tower:40,realm:2,claimed:false});
+      var ok40=await wa156ClaimDynasty();
+      ck("tower-40-jadi-rekor-40",ok40===true
+        &&sky165St().max===40&&S.coins===1000+400&&S.faction==="Wu"
+        &&S.title==="Veteran Dynasty");
+
+      /* (4) rekor lama 55 + transfer Tower 40 -> tetap 55, tidak turun */
+      fresh172(55);
+      WA156.link={wa:"628123456702",name:S.name,ts:Date.now()};
+      WA156.dynNum="628123456702";
+      WA156.dyn={name:"Veteran LimaLima",faction:"Shu",tower:40,realm:1,claimed:false};
+      var box172=wa156BoxHtml();
+      ck("panel-menampilkan-rekor-hasil",box172.indexOf("Tower Langit L55/99")>=0
+        &&box172.indexOf("tidak diturunkan")>=0);
+      set172("waLinks/"+PID,{wa:"628123456702",name:S.name,ts:Date.now()});
+      set172("dynastyImport/628123456702",
+        {name:"Veteran LimaLima",faction:"Shu",tower:40,realm:1,claimed:false});
+      var r55=await wa156ApplyAction("transfer_klaim",{});
+      ck("rekor-55-tidak-diturunkan",r55.ok===true
+        &&sky165St().max===55&&sky165St().clears===3&&sky165St().boss===1
+        &&r55.result.indexOf("tetap L55/99")>=0);
+
+      /* regresi yang dipertahankan */
+      ck("regresi-171-handler-wa",!!window.__p171Proof&&window.__p171Proof.ver===171
+        &&window.__p171Proof.transfer===true&&window.__p171Proof.tower===true);
+      ck("regresi-170-muka-kamera",!!window.__p170Proof&&window.__p170Proof.ver===170
+        &&window.__p170Proof.faceOriginal===true&&window.__p170Proof.camera167===true);
+      ck("regresi-169-bangunan",!!window.__p169Proof&&window.__p169Proof.ver===169
+        &&window.__p169Proof.bangunanProsedural===true);
+      ck("regresi-167-anti-jebakan",!!window.__p167Proof&&window.__p167Proof.ver===167
+        &&window.__p167Proof.imgTimeout===true&&window.__p167Proof.rescue===true);
+      ck("regresi-165-tower",!!window.__p165Proof&&window.__p165Proof.ver===165
+        &&window.__p165Proof.sky===true);
+      ck("regresi-156-jembatan-wa",!!window.__p156Proof&&window.__p156Proof.ver===156
+        &&window.__p156Proof.dynasty===true);
+      ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"
+        &&suite52Allowed()===true&&typeof SUITE52!=="undefined"&&SUITE52.dbGuard===true);
+      if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+      return finish172();
+    }catch(err){
+      parts.push("error:"+(err&&err.message)); ok=false;
+      return finish172();
     }
   })();
 };
