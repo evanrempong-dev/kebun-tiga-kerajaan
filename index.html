@@ -94936,5 +94936,393 @@ window.__patch180TestRun=function(){
   return finish180();
 };
 </script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 181 — TAS KOLOM SLOT
+   Perintah Matthew dari screenshot pemain "Bapakmu": panel Tas
+   masih daftar panjang berisi baris barang + tombol 📌 Pin
+   besar; diminta dibuat kolom slot saja, lebih sederhana &
+   mudah dipahami.
+   Isi (murni tampilan panel Tas — data tas/benih, harga, dan
+   sistem barang TIDAK diubah; suite produksi tetap mati,
+   gerbang ganda PATCH 52):
+   (1) "Isi tas" diganti GRID SLOT rapat mengikuti isi tas
+       (slot kosong tidak ditampilkan): tiap barang satu petak
+       berisi ikon besar + lencana jumlah di pojok + penanda 📌
+       bila ter-pin. Nama barang tidak memenuhi baris lagi.
+   (2) Mengetuk slot memilihnya; strip detail ringkas di bawah
+       grid menampilkan nama, jumlah, keterangan singkat, dan
+       tombol aksi yang sama persis seperti sebelumnya
+       (Makan mantou/masakan, Pakai Umpan Premium, Tetaskan
+       Telur Misteri, Pin/Lepas Pin) dengan atribut data yang
+       sama, jadi handler aslinya yang bekerja.
+   (3) Urutan: yang ter-pin di depan (urutan pin), lalu urutan
+       tas yang ada sekarang. Benih terpilih, pencarian lintas
+       penyimpanan (cari36), Tanam/Panen Massal, Urutkan,
+       Gudang Dungeon, dan seksi Kontes tetap ada; daftar
+       "📌 Item Ter-pin" dan kolom cari ganda (bagSearch)
+       dilepas karena sudah terwakili grid + cari36.
+   ============================================================ */
+PATCH_VER=181;
+PATCH_SUBTITLE="Tas Kolom Slot — Grid Ransel Sederhana";
+var PATCH_NOTES_LATEST181=[
+  "🎒 <b>Tas kini kolom slot!</b> Isi ransel tampil sebagai petak-petak slot: ikon barang besar, lencana jumlah di pojok, dan penanda 📌 untuk barang ter-pin yang selalu tampil di depan. Tidak ada lagi daftar baris panjang dengan tombol Pin besar-besar.",
+  "👆 <b>Ketuk slot untuk detailnya</b> — nama, jumlah, keterangan singkat, dan tombol aksinya (Makan, Pakai, Tetaskan, Pin/Lepas Pin) muncul di strip detail di bawah grid. Semua aksi lama tetap sama persis, hanya tempatnya yang lebih rapi dan mudah dipahami."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST181; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST181); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🎒",title:"Tas Kolom Slot (PATCH 181)",where:"Panel 🎒 Tas → Isi tas.",how:"Isi ransel tampil sebagai grid slot: tiap petak berisi ikon barang, lencana jumlah (×N) di pojok kanan bawah, dan penanda 📌 di pojok kiri atas bila barang itu ter-pin — barang ter-pin selalu di depan. Ketuk satu slot untuk memilihnya: strip detail di bawah grid menampilkan nama, jumlah, keterangan singkat (efek makan/buff, harga jual, status pin), dan tombol aksinya — Makan untuk mantou & masakan, Pakai untuk Umpan Premium, Tetaskan untuk Telur Misteri, serta Pin/Lepas Pin. Benih terpilih, pencarian barang, Tanam/Panen Massal, dan tombol Urutkan tetap ada di panel yang sama.",req:"Tidak ada syarat — tampilan baru untuk semua pemain; isi tas dan aturan pin/jual tidak berubah.",goto:"tas"}); }catch(e){}
+try{ var bv181=document.getElementById("bootVer122"); if(bv181&&typeof labelVersi122==="function")bv181.textContent=labelVersi122(); }catch(e){}
+
+var TAS181={sel:null,renders:0,lastCount:0};
+window.__tas181=TAS181;
+
+/* gaya grid slot (sekali pasang, mengikuti palet panel) */
+try{
+  var st181=document.createElement("style");
+  st181.id="tas181Style";
+  st181.textContent=
+    "#tasGrid181{display:grid;grid-template-columns:repeat(auto-fill,minmax(66px,1fr));gap:8px;margin:6px 0 8px}"+
+    ".slot181{position:relative;aspect-ratio:1/1;border:2px solid var(--line);border-radius:14px;background:linear-gradient(180deg,#fffdf4,#fdf3da);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 1px 2px rgba(90,60,20,.10)}"+
+    ".slot181:active{transform:scale(.96)}"+
+    ".slot181.sel{border-color:#dfa531;background:linear-gradient(180deg,#fff3cf,#f7df9e);box-shadow:0 0 0 2px rgba(233,185,73,.55),0 2px 6px rgba(90,60,20,.18)}"+
+    ".slotIco181{font-size:32px;line-height:1}"+
+    ".slotQty181{position:absolute;right:5px;bottom:4px;font-size:12px;font-weight:900;color:#4a2403;background:rgba(244,201,93,.94);border:1.5px solid var(--wood2);border-radius:999px;padding:0 6px;line-height:1.5}"+
+    ".slotPin181{position:absolute;left:4px;top:3px;font-size:13px;line-height:1}"+
+    "#tasDetail181{align-items:center}"+
+    "#tasDetail181 .tasAct181{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}";
+  document.head.appendChild(st181);
+}catch(e){}
+
+/* daftar barang tas: ter-pin di depan (urutan pin), sisanya urutan tas sekarang */
+function tas181Pins(){
+  try{
+    var p=(typeof S!=="undefined"&&S&&S.g100&&S.g100.p36&&S.g100.p36.pins)||[];
+    return Array.isArray(p)?p:[];
+  }catch(e){ return []; }
+}
+function tas181Items(){
+  if(typeof S==="undefined"||!S||!S.bag)return [];
+  var ids=Object.keys(S.bag).filter(function(id){ return S.bag[id]>0; });
+  var pins=tas181Pins().filter(function(id){ return ids.indexOf(id)>=0; });
+  var rest=ids.filter(function(id){ return pins.indexOf(id)<0; });
+  return pins.concat(rest);
+}
+/* pisah ikon & nama dari itemName ("🪨 Batu" -> ikon 🪨, nama Batu) */
+function tas181Split(id){
+  var nm=""; try{ nm=itemName(id); }catch(e){ nm=String(id); }
+  var m=String(nm).match(/^(\S+)\s+([\s\S]+)$/);
+  if(m&&!/[A-Za-z0-9]/.test(m[1]))return {icon:m[1],name:m[2]};
+  return {icon:"🎒",name:String(nm)};
+}
+function tas181Desc(id){
+  var parts=[];
+  try{
+    if(id==="mantou")parts.push("Makan: +25⚡ energi");
+    else if(typeof FOODS!=="undefined"&&FOODS[id]){
+      var f=FOODS[id], d="Makan: +"+f.energy+"⚡ energi";
+      if(f.buffs&&f.buffs.length)d+=" · Buff: "+f.buffs.map(function(b){
+        return (typeof BUFF_INFO!=="undefined"&&BUFF_INFO[b[0]])?BUFF_INFO[b[0]][1]:b[0];
+      }).join(", ");
+      parts.push(d);
+    }
+    if(id==="umpanPro")parts.push("Pakai: buff Hoki Mancing & Cepat Menggigit 15 menit");
+    if(id==="telurMisteri")parts.push("Tetaskan jadi pendamping tempur acak");
+    if(id==="umpan")parts.push("Pasang saat mancing: peluang ikan langka naik");
+    if(typeof priceOf==="function"){
+      var pr=priceOf(id);
+      if(pr>0)parts.push("Harga jual ±"+Math.round(pr*((typeof sellMult==="function")?sellMult():1))+" 🪙/pcs");
+    }
+    if(tas181Pins().indexOf(id)>=0)parts.push("📌 Ter-pin — tidak ikut Jual Semua");
+  }catch(e){}
+  return parts.join(" · ")||"Barang di ranselmu — jual di Pasar atau pakai untuk resep & misi.";
+}
+/* tombol aksi per barang: atribut data SAMA dengan tombol lama,
+   jadi handler asli (makan/pakai/tetaskan/pin) yang bekerja */
+function tas181Actions(id){
+  var h="";
+  if(id==="mantou")h+='<button class="btn jade" data-eat="1">🥟 Makan (+25⚡)</button>';
+  else if(typeof FOODS!=="undefined"&&FOODS[id])
+    h+='<button class="btn jade" data-eatdish="'+esc(id)+'">🍽️ Makan (+'+FOODS[id].energy+"⚡"+(FOODS[id].buffs&&FOODS[id].buffs.length?"+buff":"")+')</button>';
+  if(id==="umpanPro")h+='<button class="btn jade" data-useumpanpro="1">🪱 Pakai Umpan Premium</button>';
+  if(id==="telurMisteri")h+='<button class="btn jade" data-hatch="1">🥚 Tetaskan Telur Misteri</button>';
+  h+='<button class="btn" data-pin36="'+esc(id)+'">'+(tas181Pins().indexOf(id)>=0?"📌 Lepas Pin":"📌 Pin")+'</button>';
+  return h;
+}
+/* gambar ulang grid + strip detail dari keadaan tas sekarang */
+function tas181Paint(){
+  var grid=document.getElementById("tasGrid181"), det=document.getElementById("tasDetail181");
+  if(!grid||!det)return false;
+  var items=tas181Items(), pins=tas181Pins();
+  TAS181.lastCount=items.length;
+  if(!items.length){
+    grid.innerHTML="";
+    det.innerHTML='<div class="grow"><div class="d">Tas kosong. Panen, mancing, atau tebang pohon buat mengisinya — jual di Pasar.</div></div>';
+    return true;
+  }
+  if(!TAS181.sel||items.indexOf(TAS181.sel)<0)TAS181.sel=items[0];
+  grid.innerHTML=items.map(function(id){
+    var sp=tas181Split(id), pinned=pins.indexOf(id)>=0;
+    return '<button class="slot181'+(id===TAS181.sel?" sel":"")+'" data-slot181="'+esc(id)+'"'+
+      ' aria-label="'+esc(sp.name)+" ×"+S.bag[id]+(pinned?" (ter-pin)":"")+'" title="'+esc(sp.name)+'">'+
+      (pinned?'<span class="slotPin181">📌</span>':"")+
+      '<span class="slotIco181">'+esc(sp.icon)+'</span>'+
+      '<span class="slotQty181">×'+S.bag[id]+'</span></button>';
+  }).join("");
+  var sel=TAS181.sel, sp2=tas181Split(sel);
+  det.innerHTML='<div class="grow"><div class="t">'+esc(sp2.icon)+" "+esc(sp2.name)+
+    ' <span class="mut">×'+S.bag[sel]+'</span></div>'+
+    '<div class="d">'+esc(tas181Desc(sel))+'</div></div>'+
+    '<div class="tasAct181">'+tas181Actions(sel)+'</div>';
+  return true;
+}
+/* ubah daftar baris "Isi tas" yang sudah ter-render jadi grid slot */
+function tas181Decorate(){
+  var B=$("sheetBody");
+  if(!B||typeof S==="undefined"||!S||!S.bag)return false;
+  if(B.querySelector("#tasGrid181"))return tas181Paint();
+  var anchor=null;
+  B.querySelectorAll("h3").forEach(function(h){
+    if(!anchor&&h.textContent.indexOf("Isi tas")===0)anchor=h;
+  });
+  if(!anchor)return false;
+  var items=tas181Items();
+  /* buang baris barang lama (anak langsung panel, judulnya nama barang) */
+  var names={};
+  items.forEach(function(id){ try{ names[itemName(id)]=1; }catch(e){} });
+  Array.prototype.slice.call(B.children).forEach(function(el){
+    if(!el.classList||!el.classList.contains("row"))return;
+    var t=el.querySelector(".t");
+    if(t&&names[t.textContent.replace(/^📌 /,"")])el.remove();
+  });
+  /* tombol khusus lebar-penuh di atas panel pindah ke strip detail */
+  B.querySelectorAll("[data-useumpanpro],[data-hatch]").forEach(function(b){ b.remove(); });
+  /* kolom cari ganda dilepas (cari36 tetap); tombol Urutkan dipindah
+     ke baris petunjuk di atas grid */
+  var bs=document.getElementById("bagSearch");
+  if(bs){ var wrap=bs.parentElement; if(wrap&&wrap!==B)wrap.remove(); else bs.remove(); }
+  /* daftar "📌 Item Ter-pin" terwakili penanda pin + urutan grid */
+  var pl=document.getElementById("pinList36");
+  if(pl){
+    var prev=pl.previousElementSibling;
+    if(prev&&prev.tagName==="H3"&&prev.textContent.indexOf("Item Ter-pin")>=0)prev.remove();
+    pl.remove();
+  }
+  var box=document.createElement("div");
+  box.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">'+
+      '<span class="mut">Ketuk slot untuk detail & aksinya</span>'+
+      '<button class="btn alt" data-sortbag="1" style="padding:3px 10px;font-size:12px">↕️ Urutkan</button></div>'+
+    '<div id="tasGrid181"></div><div id="tasDetail181" class="row"></div>';
+  anchor.insertAdjacentElement("afterend",box);
+  TAS181.renders++;
+  return tas181Paint();
+}
+try{
+  var _os181=openSheet;
+  openSheet=function(kind){
+    var r=_os181.apply(null,arguments);
+    try{
+      if(kind==="tas"&&!tas181Decorate()){
+        /* panel Tas berat (PATCH 124): isi asli baru dirender
+           seframe kemudian — coba lagi beberapa frame */
+        var tries181=0;
+        var retry181=function(){
+          tries181++;
+          try{
+            if(typeof curSheet!=="undefined"&&curSheet!=="tas")return;
+            if(tas181Decorate())return;
+          }catch(e){}
+          if(tries181<12&&typeof requestAnimationFrame==="function")
+            requestAnimationFrame(retry181);
+        };
+        if(typeof requestAnimationFrame==="function")requestAnimationFrame(retry181);
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+/* kait utama: sesudah job render teriris PATCH 124 selesai,
+   isi tas asli sudah di DOM — baru grid slot dipasang */
+try{
+  if(typeof sheet124RunJob==="function"){
+    var _run124_181=sheet124RunJob;
+    sheet124RunJob=function(job){
+      var r=_run124_181.apply(null,arguments);
+      try{ if(job&&job.kind==="tas")tas181Decorate(); }catch(e){}
+      return r;
+    };
+    window.__sheet124RunJob=sheet124RunJob;
+  }
+}catch(e){}
+try{
+  $("sheetBody").addEventListener("click",function(e){
+    var b=(e.target&&e.target.closest)?e.target.closest("[data-slot181]"):null;
+    if(!b)return;
+    TAS181.sel=b.getAttribute("data-slot181");
+    try{ sfx("click"); }catch(x){}
+    tas181Paint();
+  });
+}catch(e){}
+
+window.__patch181={items:tas181Items,paint:tas181Paint,decorate:tas181Decorate,
+  split:tas181Split,desc:tas181Desc,state:TAS181};
+window.__p181Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST181.length,
+  grid:typeof tas181Decorate==="function"&&typeof tas181Paint==="function",
+  actions:tas181Actions("mantou").indexOf("data-eat")>=0&&
+    tas181Actions("umpanPro").indexOf("data-useumpanpro")>=0&&
+    tas181Actions("telurMisteri").indexOf("data-hatch")>=0&&
+    tas181Actions("kayu").indexOf("data-pin36")>=0,
+  guards52:typeof window.__suite52Gate==="function"&&
+    typeof SUITE52!=="undefined"&&(SUITE52.dbGuard===true||
+      typeof db==="undefined"||!db),
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 181 — uji offline (gerbang ganda PATCH 52): tas contoh
+   20+ barang → grid slot ter-render semua dengan jumlah benar,
+   yang ter-pin di depan; memilih slot menampilkan nama +
+   aksi yang benar per jenis barang; regresi pin & makan/pakai
+   dari strip detail; benih/cari/massal/urutkan tetap ada;
+   regresi 180/52. Suite produksi tetap mati. */
+window.__patch181TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch181Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS,prevFbOk,prevStarted,prevSel,prevSheetHtml,prevSheetOpen,prevCurSheet;
+  try{
+    prevS=S; prevFbOk=fbOk; prevStarted=started; prevSel=TAS181.sel;
+    prevSheetHtml=$("sheetBody").innerHTML;
+    prevSheetOpen=$("sheet").classList.contains("open");
+    prevCurSheet=(typeof curSheet!=="undefined")?curSheet:null;
+  }catch(e){}
+  function finish181(){
+    try{
+      S=prevS; fbOk=prevFbOk; started=prevStarted; TAS181.sel=prevSel;
+      $("sheetBody").innerHTML=prevSheetHtml||"";
+      if(prevSheetOpen)$("sheet").classList.add("open");
+      else $("sheet").classList.remove("open");
+      if(typeof curSheet!=="undefined"&&prevCurSheet!==null)curSheet=prevCurSheet;
+    }catch(e){}
+    window.__patch181Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 181 (Tas Kolom Slot): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch181Test;
+  }
+  function flush181(){ try{ if(typeof sheet124Flush==="function")sheet124Flush(); }catch(e){} }
+  function slotOf(id){ return document.querySelector('[data-slot181="'+id+'"]'); }
+  function detail(){ return document.getElementById("tasDetail181"); }
+  try{
+    ck("versi-181",PATCH_VER===181);
+    ck("label-versi-181",typeof labelVersi122!=="function"||
+      labelVersi122()==="Versi 2 · Patch 181");
+    ck("bukti-181",!!window.__p181Proof&&window.__p181Proof.ver===181&&
+      window.__p181Proof.grid===true&&window.__p181Proof.actions===true&&
+      window.__p181Proof.guards52===true);
+    ck("catatan-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST181&&
+      PATCH_NOTES_LATEST181.length===2);
+
+    try{ fbOk=false; }catch(e){}
+    started=true;
+    S=defaultState(); S.name="Petani Uji181"; S.faction="Shu";
+    S.coins=1000; S.energy=50; S.level=3; S._loaded=true; S.tutStep=-1;
+    S.bag={batu:3,beri:3,bunga:2,fragmen:5,jamur:4,herba:6,susu:2,telur:4,
+      madu:1,umpan:3,mantou:2,m_supsayur:2,ikan0:2,ikan1:1,padi:8,lobak:5,
+      jahe:3,teh:2,umpanPro:2,telurMisteri:1,bijih:4,emas:1,kayu:20};
+    var nItems=Object.keys(S.bag).length;
+    S.g100.p36={pins:["kayu","mantou"],favRec:[],favFr:[]};
+    TAS181.sel=null;
+    openSheet("tas"); flush181();
+
+    var slots=document.querySelectorAll("#tasGrid181 .slot181");
+    ck("grid-semua-slot",nItems>=20&&slots.length===nItems);
+    ck("jumlah-slot-benar",!!slotOf("kayu")&&
+      slotOf("kayu").textContent.indexOf("×20")>=0&&
+      slotOf("batu").textContent.indexOf("×3")>=0&&
+      slotOf("fragmen").textContent.indexOf("×5")>=0);
+    ck("pin-di-depan",slots.length>2&&
+      slots[0].getAttribute("data-slot181")==="kayu"&&
+      slots[1].getAttribute("data-slot181")==="mantou"&&
+      slots[0].querySelector(".slotPin181")!==null&&
+      slotOf("batu").querySelector(".slotPin181")===null);
+    ck("tanpa-baris-jumlah-lama",
+      $("sheetBody").textContent.indexOf("Jumlah:")<0);
+    ck("detail-awal-terpin",!!detail()&&
+      detail().textContent.indexOf("Kayu")>=0&&
+      !!detail().querySelector('[data-pin36="kayu"]')&&
+      detail().textContent.indexOf("Lepas Pin")>=0);
+    ck("seksi-lain-tetap-ada",!!document.querySelector("[data-seed]")&&
+      !!document.getElementById("cari36")&&
+      !!document.querySelector("[data-mplant36]")&&
+      !!document.querySelector("[data-sortbag]")&&
+      !document.getElementById("bagSearch")&&
+      !document.getElementById("pinList36"));
+
+    /* memilih slot mantou → nama + tombol Makan asli */
+    slotOf("mantou").click();
+    ck("pilih-mantou-aksi-makan",!!detail()&&
+      detail().textContent.indexOf("Mantou")>=0&&
+      !!detail().querySelector("[data-eat]"));
+    var en0=S.energy;
+    detail().querySelector("[data-eat]").click(); flush181();
+    ck("makan-dari-detail",S.bag.mantou===1&&S.energy===en0+25&&
+      !!document.getElementById("tasGrid181")&&
+      detail().textContent.indexOf("Mantou")>=0);
+
+    /* masakan → data-eatdish; makan mengurangi jumlah */
+    slotOf("m_supsayur").click();
+    ck("pilih-masakan-aksi-makan",!!detail()&&
+      detail().textContent.indexOf("Sup Sayur")>=0&&
+      !!detail().querySelector('[data-eatdish="m_supsayur"]'));
+    detail().querySelector('[data-eatdish="m_supsayur"]').click(); flush181();
+    ck("makan-masakan-dari-detail",S.bag.m_supsayur===1);
+
+    /* umpan premium & telur misteri: aksi hanya di strip detail */
+    slotOf("umpanPro").click();
+    ck("pilih-umpanpro-aksi-pakai",!!detail()&&
+      !!detail().querySelector("[data-useumpanpro]")&&
+      document.querySelectorAll("[data-useumpanpro]").length===1);
+    detail().querySelector("[data-useumpanpro]").click(); flush181();
+    ck("pakai-umpanpro-dari-detail",S.bag.umpanPro===1);
+    slotOf("telurMisteri").click();
+    ck("pilih-telurmisteri-aksi-tetaskan",!!detail()&&
+      !!detail().querySelector("[data-hatch]")&&
+      document.querySelectorAll("[data-hatch]").length===1);
+
+    /* regresi pin dari strip detail: pin batu → naik ke depan */
+    slotOf("batu").click();
+    ck("pilih-batu-tombol-pin",!!detail()&&
+      !!detail().querySelector('[data-pin36="batu"]')&&
+      detail().textContent.indexOf("📌 Pin")>=0);
+    detail().querySelector('[data-pin36="batu"]').click(); flush181();
+    var slots2=document.querySelectorAll("#tasGrid181 .slot181");
+    ck("pin-dari-detail",window.p36IsPinned("batu")===true&&
+      slots2.length===nItems&&
+      slots2[2].getAttribute("data-slot181")==="batu"&&
+      detail().textContent.indexOf("Lepas Pin")>=0);
+    detail().querySelector('[data-pin36="batu"]').click(); flush181();
+    ck("lepas-pin-dari-detail",window.p36IsPinned("batu")===false&&
+      document.querySelectorAll("#tasGrid181 .slot181").length===nItems);
+
+    ck("data-tas-utuh",Object.keys(S.bag).length===nItems&&
+      S.bag.kayu===20&&S.seeds.lobak===3);
+    ck("regresi-180-kavling",!!window.__p180Proof&&
+      window.__p180Proof.ver===180&&window.__p180Proof.validator===true);
+    ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"&&
+      typeof SUITE52!=="undefined"&&(SUITE52.dbGuard===true||
+        typeof db==="undefined"||!db));
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+  }
+  return finish181();
+};
+</script>
 </body>
 </html>
