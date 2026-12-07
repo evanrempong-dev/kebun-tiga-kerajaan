@@ -95324,5 +95324,1062 @@ window.__patch181TestRun=function(){
   return finish181();
 };
 </script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 182 + 183 — BENGKEL SERVIS & BEDAH BEKU DEKODE ATLAS
+   (perintah Matthew 7 Des 17:26 WIB: "2 2 nya" — gas Bengkel
+   Servis DAN beresin beku atlas sekaligus)
+
+   PATCH 182 — BENGKEL SERVIS (ide pemain dari game Servis Jaya):
+   (1) Gedung bisnis ke-9 di kavling, sekeluarga biz126 persis:
+       "🔧 Bengkel Servis" dibangun & naik level (maks Lv.5) dari
+       🏢 Panel Bisnis dengan aturan yang sama — tanpa syarat
+       tahap rumah (gedung bisnis memang tidak terkunci tahap;
+       gerbangnya kavling + biaya), ikut Tata Kavling, terlihat
+       pengunjung, pemasukan pasif menumpuk seperti gedung lain.
+   (2) Pelanggan NPC datang membawa barang rusak (cangkul patah,
+       gerobak rusak, lentera mati, alat pancing putus, dst).
+       Pemain memperbaiki dari seksi Bengkel Servis di Panel
+       Bisnis: bahan dari tas (kayu/batu/bijih/papan/fragmen/
+       emas — semua barang yang sudah ada) terpotong, lalu
+       dibayar koin + reputasi bengkel, pola layani pelanggan
+       warung115. Antrean order tersimpan di save.
+   (3) Level bengkel lebih tinggi membuka order lebih mahal &
+       langka; Lv.5 sesekali pendekar membawa pusaka rusak.
+   (4) State S.g100.servis182 {level,rep,ordersDone,stored,
+       lastTick,orders,...} (level/stored/lastTick cermin entri
+       biz126 bengkel) — ikut snapshot save yang sama.
+   (5) Handler WA "servis" siap di sisi web (daftar order /
+       perbaiki) memakai fungsi & gerbang web yang sama persis;
+       bot tinggal memetakan perintahnya.
+
+   PATCH 183 — BEDAH BEKU DEKODE ATLAS:
+   Sisa masalah #1 cek bug 14:32: 15 laporan beku 2,1–5,3 dtk
+   SAAT DEKODE atlas di versi 178. Penjadwalan 161/166/168/178
+   sudah rapi, tetapi dekode gambar besarnya sendiri masih bisa
+   memblokir benang utama:
+   - kickCostume168 memuat 7 sheet kostum data-URL SEKALIGUS
+     paralel (sprite113Load) begitu gerbang dekode terbuka;
+   - warmDecode161 memanaskan atlas strip full-width per irisan
+     idle yang DIPAKSA timeout 2,5 dtk, dan drawImage pertama
+     atlas besar bisa memicu dekode/unggah sinkron di WebView;
+   - prioritas lama menaruh atlas lingkungan/dekor sejajar
+     tanah, padahal tanah + karakter yang paling terlihat.
+   Obat (kualitas visual akhir TIDAK berubah — resolusi &
+   gambar yang tampil sama persis, hanya cara/waktu dekode):
+   (1) Dekode di luar benang utama: fetch berkas -> Blob ->
+       createImageBitmap (dekode async di worker browser)
+       untuk semua atlas & sheet kostum; hasil ImageBitmap
+       dipakai drawImage dengan rect yang sama persis.
+       Fallback aman tanpa createImageBitmap/fetch: Image
+       decoding=async + img.decode(), pemanasan per ubin
+       256×256 satu per irisan idle (bukan strip full-width,
+       tidak dipaksa timeout pendek).
+   (2) Satu antrean dekode berprioritas: atlas tanah dulu,
+       lalu sheet karakter/kostum, props/fx, dan dekor
+       (lingkungan 142/145 + atlas-decor) menyusul saat kamera
+       diam/idle (maks tunggu 20 dtk agar tetap termuat).
+       Sheet kostum tidak lagi paralel — masuk antrean yang
+       sama satu-satu.
+   (3) Telemetri beku mencatat subsistem "decode" terpisah
+       (label atlas aktif, antrean, jalur bitmap/fallback,
+       irisan terpanjang) supaya penurunannya terverifikasi.
+   Timeout keras 167, gerbang DEFER166, presentasi 170, dan
+   suite produksi mati (PATCH 52) tetap utuh.
+   ============================================================ */
+PATCH_VER=183;
+PATCH_SUBTITLE="Bengkel Servis & Dekode Atlas Anti-Beku";
+var PATCH_NOTES_LATEST183=[
+  "🔧 <b>Bengkel Servis kini bisa dibangun!</b> Gedung bisnis baru di kavlingmu (Panel Bisnis): pelanggan datang membawa cangkul patah, gerobak rusak, lentera mati & barang rusak lainnya — perbaiki pakai kayu/batu/bijih dari tasmu, lalu terima bayaran koin + reputasi bengkel. Makin tinggi level bengkel, makin mahal orderannya — di Lv.5 sesekali pendekar membawa <b>pusaka rusak</b>!",
+  "⚡ <b>Dekode gambar besar tidak membekukan game lagi!</b> Atlas tanah, sheet kostum, dan dekor kini didekode di latar belakang satu-satu berprioritas (tanah & karakter dulu, dekor menyusul saat kamera diam) — tampilan akhir tetap sama persis kualitasnya, hanya cara memuatnya yang tidak lagi mengganjal permainan."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST183; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST183); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🔧",title:"Bengkel Servis (PATCH 182)",where:"🏠 Kavling → 🏢 Panel Bisnis → bangun 🔧 Bengkel Servis, lalu seksi order servis di panel yang sama; ketuk gedungnya di kavling untuk membuka panel.",how:"BANGUN & NAIK LEVEL seperti gedung bisnis lain (maks Lv.5, tanpa syarat tahap rumah — gerbangnya kavling + biaya kayu/batu/koin), ikut Tata Kavling dan menghasilkan pemasukan pasif per jam game. ORDER SERVIS: pelanggan NPC menitipkan barang rusak di antrean bengkel (kapasitas naik per level, pelanggan baru datang berkala); ketuk 🔧 Perbaiki, bahan dari tasmu (kayu, batu, bijih besi, papan, fragmen, emas) terpotong dan kamu dibayar koin + reputasi bengkel + EXP. Level bengkel membuka order lebih mahal & langka: Lv.2 roda kereta & pompa sumur, Lv.3 zirah penyok & perahu bocor, Lv.4 meriam kecil macet, Lv.5 sesekali pusaka rusak dari pendekar lewat dengan bayaran terbesar. Reputasi menaikkan gelar bengkelmu dari Bengkel Kampung sampai Maestro Servis. Handler WhatsApp servis siap di sisi web dengan aturan yang sama.",req:"Kavling milik sendiri. Tanpa syarat tahap rumah — sama seperti gedung bisnis lain.",goto:"kavling"}); }catch(e){}
+try{ SYS_GUIDE.push({icon:"⚡",title:"Dekode Atlas Anti-Beku (PATCH 183)",where:"Otomatis — sesudah masuk dunia, selama gambar besar dimuat.",how:"Semua atlas (tanah, props, efek, lingkungan, dekor) dan sheet kostum kini didekode di luar benang utama lewat createImageBitmap satu-satu dalam satu antrean berprioritas: atlas tanah dulu, lalu karakter/kostum, props/efek, dan dekor menyusul saat kamera diam atau perangkat idle. Browser tanpa createImageBitmap memakai jalur cadangan Image async + img.decode() dengan pemanasan per ubin kecil per irisan idle. Resolusi dan tampilan akhir tidak berubah sama sekali — yang diubah hanya cara dan waktu dekode. Laporan pembekuan kini mencatat subsistem decode terpisah (atlas yang sedang didekode, sisa antrean, jalur yang dipakai) agar perbaikan ini bisa diverifikasi dari data.",req:"Tidak ada syarat — otomatis untuk semua pemain.",goto:"setel"}); }catch(e){}
+try{ var bv183=document.getElementById("bootVer122"); if(bv183&&typeof labelVersi122==="function")bv183.textContent=labelVersi122(); }catch(e){}
+
+/* ================= PATCH 182 — BENGKEL SERVIS ================= */
+var SERV182_ID="bengkel182";
+var SERV182_INTERVAL=150000; /* pelanggan baru tiap ±2,5 menit asli */
+var SERV182_JOBS=[
+  /* tingkat 1 — bengkel kampung */
+  {id:"cangkul", tier:1,icon:"⛏️",name:"Cangkul Patah",       need:{kayu:2,bijih:1},        pay:150, rep:2},
+  {id:"gerobak", tier:1,icon:"🛒",name:"Gerobak Rusak",       need:{kayu:4,batu:2},         pay:165, rep:2},
+  {id:"lentera", tier:1,icon:"🏮",name:"Lentera Mati",        need:{batu:1,bijih:1},        pay:110, rep:2},
+  {id:"pancing", tier:1,icon:"🎣",name:"Alat Pancing Putus",  need:{kayu:2},                pay:80,  rep:1},
+  {id:"sabit",   tier:1,icon:"🌾",name:"Sabit Tumpul",        need:{bijih:2},               pay:170, rep:2},
+  {id:"ember",   tier:1,icon:"🪣",name:"Ember Bocor",         need:{batu:3},                pay:60,  rep:1},
+  /* tingkat 2 */
+  {id:"roda",    tier:2,icon:"🛞",name:"Roda Kereta Retak",   need:{kayu:5,bijih:2},        pay:330, rep:3},
+  {id:"tungku",  tier:2,icon:"🔥",name:"Tungku Dapur Retak",  need:{batu:6,bijih:1},        pay:190, rep:3},
+  {id:"jala",    tier:2,icon:"🕸️",name:"Jala Nelayan Robek",  need:{kayu:2,papan:2},        pay:150, rep:3},
+  {id:"pompa",   tier:2,icon:"🚰",name:"Pompa Sumur Macet",   need:{bijih:3,batu:2},        pay:290, rep:3},
+  /* tingkat 3 */
+  {id:"zirah",   tier:3,icon:"🥋",name:"Zirah Penyok",        need:{bijih:4,batu:2},        pay:380, rep:5},
+  {id:"perahu",  tier:3,icon:"⛵",name:"Perahu Bocor",        need:{kayu:8,papan:3},        pay:400, rep:5},
+  {id:"lonceng", tier:3,icon:"🔔",name:"Lonceng Balai Sumbang",need:{bijih:3,emas:1},       pay:560, rep:6},
+  /* tingkat 4 */
+  {id:"meriam",  tier:4,icon:"💣",name:"Meriam Kecil Macet",  need:{bijih:6,fragmen:2},     pay:950, rep:8},
+  {id:"kereta",  tier:4,icon:"🐴",name:"Kereta Kuda Mewah",   need:{kayu:8,bijih:4,emas:1}, pay:920, rep:8},
+  /* tingkat 5 — pusaka rusak dari pendekar lewat */
+  {id:"pusaka",  tier:5,icon:"🗡️",name:"Pusaka Retak",        need:{fragmen:4,emas:2,bijih:3},pay:1750,rep:12},
+  {id:"tombak",  tier:5,icon:"🔱",name:"Tombak Pusaka Bengkok",need:{fragmen:3,emas:2,bijih:2},pay:1450,rep:11}
+];
+var SERV182_CUST=["Pak Dedi","Bu Sari","A-Mei","Kakek Rong","Lao Chen","Bu Tini",
+  "Pak Umar","Nona Fang","A-Gui","Bu Lastri","Pak Bambang","Xiao Hua",
+  "Bu Ratna","Pak Jaya","A-Lan","Nek Sui","Petani Luo","Nelayan Bara"];
+var SERV182_HERO=["Pendekar Jianghu","Pengembara Berpedang","Utusan Sekte",
+  "Panglima Pensiun","Pemburu Hadiah"];
+var SERV182_TIER_W=[40,25,18,10,7]; /* bobot tingkat 1..5 (langka di atas) */
+
+/* gedung ke-9 katalog bisnis: aturan biz126 persis */
+try{
+  if(typeof BIZ126!=="undefined"&&!biz126Def(SERV182_ID)){
+    BIZ126.push({id:SERV182_ID,icon:"🔧",name:"Bengkel Servis",short:"BENGKEL",
+      rate:44,cost:{coins:2400,kayu:60,batu:45},def:[6,2],
+      wall:"#f3e2c2",roof:"#8a4b1f",
+      desc:"Pelanggan menitipkan barang rusak untuk diperbaiki — bayaran order servis + pemasukan pasif per jam game."});
+  }
+  if(typeof EL90!=="undefined"&&typeof elDef90==="function"&&!elDef90(biz126ElId(SERV182_ID))){
+    EL90.push({id:biz126ElId(SERV182_ID),name:"Bengkel Servis",icon:"🔧",w:2,h:2,
+      def:function(p){ return [Math.min(6,Math.max(0,p.w-2)),Math.min(2,Math.max(0,p.h-2))]; },
+      buildHint:"Bangun dari 🏢 Panel Bisnis (panel 🏠 Kavling)."});
+  }
+}catch(e){}
+
+function servis182Job(id){
+  for(var i=0;i<SERV182_JOBS.length;i++)if(SERV182_JOBS[i].id===id)return SERV182_JOBS[i];
+  return null;
+}
+function servis182Level(){
+  try{ var e=biz126Entry(SERV182_ID); return e?e.level:0; }catch(x){ return 0; }
+}
+function servis182Cap(lv){ return Math.min(6,2+Math.max(1,lv||1)); }
+function servis182Title(rep){
+  if(rep>=250)return "Maestro Servis";
+  if(rep>=120)return "Bengkel Legendaris";
+  if(rep>=50)return "Bengkel Terpercaya";
+  if(rep>=20)return "Tukang Andal";
+  return "Bengkel Kampung";
+}
+/* state S.g100.servis182 — level/stored/lastTick cermin biz126 */
+function servis182St(){
+  if(typeof S==="undefined"||!S)return null;
+  if(!S.g100||typeof S.g100!=="object")S.g100={};
+  var st=S.g100.servis182;
+  if(!st||typeof st!=="object"||Array.isArray(st))
+    st=S.g100.servis182={level:0,rep:0,ordersDone:0,stored:0,lastTick:0,
+      orders:[],nextAt:0,seq:0,earned:0,seeded:0};
+  st.rep=Math.max(0,Math.floor(+st.rep||0));
+  st.ordersDone=Math.max(0,Math.floor(+st.ordersDone||0));
+  st.earned=Math.max(0,Math.floor(+st.earned||0));
+  st.seq=Math.max(0,Math.floor(+st.seq||0));
+  st.nextAt=(isFinite(+st.nextAt)&&+st.nextAt>0)?+st.nextAt:0;
+  if(!Array.isArray(st.orders))st.orders=[];
+  st.orders=st.orders.filter(function(o){
+    return o&&typeof o==="object"&&servis182Job(o.job)&&o.need&&
+      typeof o.need==="object"&&+o.pay>0;
+  }).slice(0,6);
+  try{
+    var e=biz126Entry(SERV182_ID);
+    if(e){ st.level=e.level; st.stored=Math.floor(e.stored); st.lastTick=e.lastTick; }
+  }catch(x){}
+  return st;
+}
+/* buat satu order acak sesuai level (rand bisa disuntik untuk uji) */
+function servis182MakeOrder(lv,rand){
+  rand=(typeof rand==="function")?rand:Math.random;
+  lv=Math.max(1,Math.min(5,lv||1));
+  var total=0,i;
+  for(i=0;i<lv;i++)total+=SERV182_TIER_W[i];
+  var roll=rand()*total,tier=1,acc=0;
+  for(i=0;i<lv;i++){ acc+=SERV182_TIER_W[i]; if(roll<acc){ tier=i+1; break; } tier=i+1; }
+  var pool=SERV182_JOBS.filter(function(j){ return j.tier===tier; });
+  var job=pool[Math.min(pool.length-1,Math.floor(rand()*pool.length))];
+  var names=tier>=5?SERV182_HERO:SERV182_CUST;
+  var cust=names[Math.min(names.length-1,Math.floor(rand()*names.length))];
+  var need={}; for(var k in job.need)need[k]=job.need[k];
+  return {job:job.id,cust:cust,need:need,pay:job.pay,rep:job.rep,tier:tier};
+}
+/* pelanggan datang: antrean awal penuh, sesudahnya berkala */
+function servis182EnsureOrders(now,save){
+  var st=servis182St(); if(!st)return 0;
+  var lv=servis182Level(); if(lv<1)return 0;
+  now=now||Date.now();
+  var cap=servis182Cap(lv),added=0;
+  function addOne(){
+    var o=servis182MakeOrder(lv);
+    o.id="sv"+(++st.seq); o.at=now;
+    st.orders.push(o); added++;
+  }
+  if(!st.seeded){
+    while(st.orders.length<cap)addOne();
+    st.seeded=1; st.nextAt=now+SERV182_INTERVAL;
+  }else if(st.orders.length<cap&&now>=st.nextAt){
+    var n=Math.min(cap-st.orders.length,
+      1+Math.floor((now-st.nextAt)/SERV182_INTERVAL));
+    while(n-->0)addOne();
+    st.nextAt=now+SERV182_INTERVAL;
+  }
+  if(added&&save){ try{ queueSave(); }catch(e){} }
+  return added;
+}
+function servis182NeedText(need){
+  var parts=[];
+  for(var k in need){
+    var have=0; try{ have=countIng(k); }catch(e){ have=(S&&S.bag&&S.bag[k])||0; }
+    var label=k; try{ label=ingLabel(k); }catch(e){}
+    parts.push(label+" ×"+need[k]+" (di tas ×"+have+")");
+  }
+  return parts.join(" · ");
+}
+/* perbaiki satu order: bahan terpotong -> koin + reputasi.
+   Mengembalikan {ok,...} agar panel & handler WA berbagi hasil. */
+function servis182Repair(idOrIdx,quiet){
+  var st=servis182St();
+  if(!st||servis182Level()<1)
+    return {ok:false,why:"belum-bangun",
+      msg:"🔧 Bengkel Servis belum dibangun — bangun dulu dari 🏢 Panel Bisnis di kavlingmu."};
+  servis182EnsureOrders(Date.now(),false);
+  var idx=-1,i;
+  if(typeof idOrIdx==="number")idx=idOrIdx;
+  else for(i=0;i<st.orders.length;i++)
+    if(st.orders[i].id===idOrIdx){ idx=i; break; }
+  var o=st.orders[idx];
+  if(!o)return {ok:false,why:"order-tidak-ada",
+    msg:"🔧 Order servis itu sudah tidak ada di antrean — pelanggan baru datang berkala."};
+  var job=servis182Job(o.job);
+  if(typeof canMake!=="function"||!canMake(o.need)){
+    var kurang="🔧 Bahan kurang untuk "+job.icon+" "+job.name+" — butuh "+
+      servis182NeedText(o.need)+".";
+    if(!quiet){ try{ toast(kurang); sfx("error"); }catch(e){} }
+    return {ok:false,why:"bahan-kurang",msg:kurang,order:o};
+  }
+  for(var k in o.need)consumeIng(k,o.need[k]);
+  st.orders.splice(idx,1);
+  S.coins+=o.pay;
+  if(S.stats)S.stats.earned=(S.stats.earned||0)+o.pay;
+  st.rep+=o.rep; st.ordersDone++; st.earned+=o.pay;
+  if(!st.nextAt||st.nextAt<Date.now())st.nextAt=Date.now()+SERV182_INTERVAL;
+  try{ sfx("forge"); }catch(e){}
+  try{ gainXp(8+o.tier*4); }catch(e){}
+  try{ addFloat(S.x,S.y-54,"+"+o.pay+" 🪙","#ffd94d"); }catch(e){}
+  var msg="🔧 "+job.icon+" "+job.name+" milik "+o.cust+" beres diperbaiki: +"+
+    o.pay+" 🪙 · reputasi bengkel +"+o.rep+" (total "+st.rep+" — "+
+    servis182Title(st.rep)+").";
+  if(!quiet){ try{ toast(msg); }catch(e){} }
+  try{ queueSave(); }catch(e){}
+  try{ if(typeof biz126Refresh==="function")biz126Refresh(); }catch(e){}
+  return {ok:true,pay:o.pay,rep:o.rep,order:o,msg:msg};
+}
+/* seksi order servis di Panel Bisnis */
+function servis182Html(){
+  var st=servis182St(); if(!st)return "";
+  var lv=servis182Level(); if(lv<1)return "";
+  servis182EnsureOrders(Date.now(),false);
+  var h="<h3>🔧 Order Servis — Bengkelmu Lv."+lv+"</h3>";
+  h+='<div class="row"><div class="grow"><div class="t">⭐ Reputasi '+st.rep+
+    ' <span class="mut">('+servis182Title(st.rep)+')</span></div>'+
+    '<div class="d">Order beres: <b>'+st.ordersDone+'</b> · total bayaran servis <b>'+
+    biz126Fmt(st.earned)+' 🪙</b> · antrean '+st.orders.length+'/'+servis182Cap(lv)+
+    '. Pelanggan baru datang berkala; level bengkel lebih tinggi membuka order lebih mahal & langka'+
+    (lv>=5?' — termasuk pusaka rusak dari pendekar lewat!':' (Lv.5: pusaka rusak!).')+
+    '</div></div></div>';
+  if(!st.orders.length)
+    h+='<p class="mut">Antrean kosong — pelanggan berikutnya sedang dalam perjalanan ke bengkelmu.</p>';
+  st.orders.forEach(function(o){
+    var job=servis182Job(o.job); if(!job)return;
+    var can=(typeof canMake==="function")&&canMake(o.need);
+    h+='<div class="row"><div class="grow"><div class="t">'+job.icon+" "+job.name+
+      ' <span class="mut">— '+esc(o.cust)+'</span></div>'+
+      '<div class="d">Bahan: '+servis182NeedText(o.need)+
+      '<br>Bayaran <b>'+biz126Fmt(o.pay)+' 🪙</b> · reputasi +'+o.rep+
+      (o.tier>=5?' · <b style="color:#b3372a">PUSAKA LANGKA</b>':'')+
+      '</div></div>'+
+      '<button class="btn jade" data-serv182repair="'+esc(o.id)+'"'+
+      (can?"":" disabled")+'>🔧 Perbaiki</button></div>';
+  });
+  return h;
+}
+/* panel bisnis: 9 gedung + seksi order servis */
+try{
+  var _bizHtml182=biz126Html;
+  biz126Html=function(){
+    var h=_bizHtml182.apply(null,arguments);
+    h=h.replace("Kedelapan gedung bisnis sudah berdiri",
+      "Kesembilan gedung bisnis sudah berdiri");
+    try{ h+=servis182Html(); }catch(e){}
+    return h;
+  };
+  var _bizEntry182=biz126EntryHtml;
+  biz126EntryHtml=function(){
+    return _bizEntry182.apply(null,arguments)
+      .replace("Bangun 8 gedung usaha khas Tiga Kerajaan (Akademi, Penginapan, Dermaga, Balai Tabib, Menara Kos Agung, Stasiun Kereta Kuda, Opera, Rumah Sewaan)",
+        "Bangun 9 gedung usaha khas Tiga Kerajaan (Akademi, Penginapan, Dermaga, Balai Tabib, Menara Kos Agung, Stasiun Kereta Kuda, Opera, Rumah Sewaan, Bengkel Servis)");
+  };
+}catch(e){}
+try{
+  document.addEventListener("click",function(e){
+    var t=e.target&&e.target.closest?e.target:null; if(!t||!t.closest)return;
+    var b=t.closest("[data-serv182repair]");
+    if(b){ e.preventDefault(); servis182Repair(b.getAttribute("data-serv182repair")); }
+  },false);
+}catch(e){}
+/* bangun/naik level bengkel: antrean order langsung terisi */
+try{
+  var _bizBuild182=biz126Build;
+  biz126Build=function(id){
+    var r=_bizBuild182.apply(null,arguments);
+    if(r&&id===SERV182_ID){
+      servis182EnsureOrders(Date.now(),true);
+      try{ toast("🔧 Pelanggan pertama sudah mengantre di Bengkel Servis — buka seksi Order Servis di Panel Bisnis untuk memperbaiki barang mereka!"); }catch(e){}
+      try{ biz126Refresh(); }catch(e){}
+    }
+    return r;
+  };
+  var _bizUp182=biz126Upgrade;
+  biz126Upgrade=function(id){
+    var r=_bizUp182.apply(null,arguments);
+    if(r&&id===SERV182_ID){
+      servis182EnsureOrders(Date.now(),true);
+      try{ biz126Refresh(); }catch(e){}
+    }
+    return r;
+  };
+}catch(e){}
+/* state servis ikut snapshot (g100) dengan cermin level terbaru */
+try{
+  var _snap182=snapshot;
+  snapshot=function(){
+    var s=_snap182.apply(null,arguments);
+    try{ if(s&&typeof S!=="undefined"&&S)servis182St(); }catch(e){}
+    return s;
+  };
+}catch(e){}
+/* pelanggan datang berkala walau panel tertutup */
+try{
+  setInterval(function(){
+    try{
+      if(typeof started==="undefined"||!started||typeof S==="undefined"||!S)return;
+      if(servis182Level()<1)return;
+      if(servis182EnsureOrders(Date.now(),true)>0&&
+         typeof curSheet!=="undefined"&&curSheet==="bisnis126")
+        biz126Refresh();
+    }catch(e){}
+  },45000);
+}catch(e){}
+/* gambar bengkel: roda gigi + landasan di atas gedung generik */
+try{
+  var _drawBiz182=drawBiz126One;
+  drawBiz126One=function(d,lv,sx,sy,own){
+    var r=_drawBiz182.apply(null,arguments);
+    if(d&&d.id===SERV182_ID&&typeof ctx!=="undefined"){
+      try{
+        /* roda gigi di sudut kanan atas */
+        var gx=sx+64,gy=sy+34;
+        ctx.fillStyle="#8a4b1f";
+        for(var i=0;i<8;i++){
+          var a=i*Math.PI/4;
+          px(gx+Math.cos(a)*7-1.6,gy+Math.sin(a)*7-1.6,3.2,3.2,"#8a4b1f");
+        }
+        ctx.beginPath(); ctx.arc(gx,gy,6.4,0,7); ctx.fillStyle="#c98a3d"; ctx.fill();
+        ctx.beginPath(); ctx.arc(gx,gy,2.6,0,7); ctx.fillStyle="#5d3a1e"; ctx.fill();
+        /* landasan + peti perkakas di depan */
+        px(sx+10,sy+60,14,4,"#4a4a52"); px(sx+14,sy+64,6,4,"#33333a");
+        px(sx+8,sy+58,5,2.4,"#6a6a74");
+        px(sx+56,sy+60,13,8,"#b3372a"); px(sx+56,sy+60,13,2.4,"#8f1d1d");
+        px(sx+60,sy+57,5,3,"#5d3a1e");
+      }catch(e){}
+    }
+    return r;
+  };
+}catch(e){}
+/* handler WA "servis": fungsi & gerbang web yang sama persis */
+function wa182Servis(args){
+  args=(args&&typeof args==="object")?args:{};
+  function done(m){ return {ok:true,result:m}; }
+  function fail(m){ return {ok:false,result:m}; }
+  if(typeof S==="undefined"||!S)
+    return fail("🔧 Bengkel Servis belum tersedia — buka game web-mu sampai masuk dunia dulu ya.");
+  if(servis182Level()<1)
+    return fail("🔧 Bengkel Servis belum dibangun — bangun dulu dari 🏢 Panel Bisnis di kavlingmu (web), lalu order servis bisa dikerjakan dari sini.");
+  var st=servis182St();
+  servis182EnsureOrders(Date.now(),false);
+  var aksi=String(args.aksi||args.action||"").toLowerCase();
+  var nomor=parseInt(args.nomor||args.idx||args.no,10);
+  if(aksi==="perbaiki"||aksi==="repair"||nomor>=1){
+    var idx=(nomor>=1)?nomor-1:-1;
+    if(idx<0){ /* nomor tidak disebut: order pertama yang bahannya cukup */
+      for(var i=0;i<st.orders.length;i++)
+        if(typeof canMake==="function"&&canMake(st.orders[i].need)){ idx=i; break; }
+      if(idx<0)idx=0;
+    }
+    var r=servis182Repair(idx,true);
+    return r.ok?done(r.msg):fail(r.msg);
+  }
+  if(!st.orders.length)
+    return done("🔧 Bengkel Servis Lv."+servis182Level()+" · reputasi "+st.rep+
+      " ("+servis182Title(st.rep)+"). Antrean order kosong — pelanggan baru datang berkala.");
+  var lines=st.orders.map(function(o,i){
+    var job=servis182Job(o.job);
+    return (i+1)+". "+job.icon+" "+job.name+" ("+o.cust+") — bahan "+
+      servis182NeedText(o.need)+" → bayaran "+o.pay+" 🪙 + reputasi "+o.rep;
+  });
+  return done("🔧 Order Servis Bengkelmu Lv."+servis182Level()+" · reputasi "+
+    st.rep+" ("+servis182Title(st.rep)+"):\n"+lines.join("\n")+
+    "\nPerbaiki dengan: kebun servis perbaiki <nomor>.");
+}
+try{
+  if(typeof WA156_ACTIONS!=="undefined"&&WA156_ACTIONS.indexOf("servis")<0)
+    WA156_ACTIONS.push("servis");
+  var _waApply182=wa156ApplyAction;
+  wa156ApplyAction=function(type,args){
+    if(type==="servis"){
+      try{ return wa182Servis(args); }
+      catch(err){ return {ok:false,result:"⚠️ Aksi servis gagal diterapkan dengan aman ("+((err&&err.message)||err)+")."}; }
+    }
+    return _waApply182.apply(null,arguments);
+  };
+  if(window.__patch156){
+    window.__patch156.applyAction=wa156ApplyAction;
+    if(typeof WA156_ACTIONS!=="undefined")
+      window.__patch156.actions=WA156_ACTIONS.slice();
+  }
+}catch(e){}
+
+/* ================= PATCH 183 — DEKODE ATLAS ANTI-BEKU ================= */
+var DEC183={active:null,activeSince:0,queue:[],done:[],slices:0,
+  maxSliceMs:0,bitmap:0,fallback:0,deferredDecor:0,lastLabel:null,
+  lastMs:0,forceFallback:false,bitmapImpl:null,fetchImpl:null,
+  retryTimer:null};
+window.__dec183=DEC183;
+/* prioritas: tanah -> karakter/kostum -> props/fx -> dekor */
+function prio183(label){
+  label=String(label||"");
+  if(label==="atlas-ground")return 10;
+  if(label.indexOf("spr113-")===0)return 20;
+  if(label==="atlas-props")return 30;
+  if(label==="atlas-fx")return 35;
+  if(label==="atlas142")return 40;
+  if(label==="atlas145")return 45;
+  if(label==="atlas-decor")return 50;
+  return 60;
+}
+function decorTier183(label){ return prio183(label)>=40; }
+function sortJobs183(jobs){
+  return (jobs||[]).slice().sort(function(a,b){
+    return prio183(a&&a.label)-prio183(b&&b.label);
+  });
+}
+try{
+  if(typeof DECODE_PRIO161!=="undefined"){
+    DECODE_PRIO161["atlas-ground"]=10;
+    for(var _k183=9;_k183<=15;_k183++)DECODE_PRIO161["spr113-"+_k183]=20;
+    DECODE_PRIO161["atlas-props"]=30;
+    DECODE_PRIO161["atlas-fx"]=35;
+    DECODE_PRIO161["atlas142"]=40;
+    DECODE_PRIO161["atlas145"]=45;
+    DECODE_PRIO161["atlas-decor"]=50;
+  }
+  if(typeof DEFER166!=="undefined"&&DEFER166.jobs)
+    DEFER166.jobs=sortJobs183(DEFER166.jobs);
+  if(typeof BOOT161!=="undefined"&&BOOT161.decodeQ)
+    BOOT161.decodeQ=sortJobs183(BOOT161.decodeQ);
+}catch(e){}
+/* kamera diam? (CAM170 mencatat gerak kamera sejak PATCH 170) */
+function camStill183(now){
+  now=now||Date.now();
+  try{
+    if(typeof started==="undefined"||!started)return true;
+    if(typeof CAM170!=="undefined"&&CAM170)
+      return !CAM170.moving&&(now-CAM170.stillSince>=800);
+  }catch(e){}
+  return true;
+}
+function idle183(fn){
+  if(typeof window!=="undefined"&&window.requestIdleCallback)
+    window.requestIdleCallback(fn,{timeout:3000});
+  else setTimeout(fn,50);
+}
+function markDecode183(label){
+  DEC183.active=label; DEC183.activeSince=Date.now(); DEC183.lastLabel=label;
+  try{
+    if(typeof TEL176!=="undefined"){
+      if(!TEL176.cur)TEL176.cur={name:"",at:0};
+      TEL176.cur.name="decode"; TEL176.cur.at=Date.now();
+    }
+    if(typeof mark176==="function")mark176("decode",0,true);
+    if(typeof BOOT178!=="undefined")
+      BOOT178.curInit={name:"decode:"+label,at:Date.now()};
+    if(typeof trace58==="function")trace58("decode183 mulai: "+label);
+  }catch(e){}
+}
+function unmarkDecode183(label){
+  if(DEC183.active===label){
+    DEC183.lastMs=Date.now()-DEC183.activeSince;
+    DEC183.active=null;
+  }
+  DEC183.done.push(label); if(DEC183.done.length>24)DEC183.done.shift();
+  try{
+    if(typeof TEL176!=="undefined"&&TEL176.cur&&TEL176.cur.name==="decode")
+      TEL176.cur.name="";
+    if(typeof mark176==="function")mark176("decode",DEC183.lastMs,true);
+    if(typeof BOOT178!=="undefined"&&BOOT178.curInit&&
+       BOOT178.curInit.name==="decode:"+label)BOOT178.curInit=null;
+  }catch(e){}
+}
+/* finishDecode161 lama (167+178) tetap dipakai; tambahkan
+   pencatatan subsistem decode terpisah di sekelilingnya */
+try{
+  var _finish183=finishDecode161;
+  finishDecode161=function(job){
+    var label=job&&job.label;
+    var wasDecoding=(typeof BOOT161!=="undefined"&&BOOT161.decoding===job);
+    var r=_finish183.apply(null,arguments);
+    if(label&&(wasDecoding||DEC183.active===label))unmarkDecode183(label);
+    return r;
+  };
+}catch(e){}
+/* ImageBitmap tidak selalu menerima expando _id146 */
+try{
+  if(typeof imgId146==="function"&&typeof WeakMap!=="undefined"){
+    var _ids183=new WeakMap(),_nextId183=1000000;
+    imgId146=function(im){
+      if(!im)return 0;
+      var id=_ids183.get(im);
+      if(!id){ id=++_nextId183; try{ _ids183.set(im,id); }catch(e){} }
+      return id;
+    };
+  }
+}catch(e){}
+
+function imgSize183(im){
+  if(!im)return {w:0,h:0};
+  return {w:im.naturalWidth||im.width||0,h:im.naturalHeight||im.height||0};
+}
+/* pasang hasil dekode ke tujuan job (rect gambar tidak berubah) */
+function install183(job,im,via){
+  var size=imgSize183(im);
+  if(job.kind==="env"){
+    var env=job.env;
+    if(!env)return false;
+    env.loading=false;
+    if((env.gen150||0)===(job._gen183||0)&&
+       !(typeof env142Lite==="function"&&env142Lite())){
+      env.img=im; env.ready=true; env.failed=false;
+    }
+    return true;
+  }
+  if(job.kind==="spr113"){
+    if(size.w!==360||size.h!==640)return false;
+    var rec=(typeof SPR113_IMG!=="undefined")?SPR113_IMG[job.idx]:null;
+    if(!rec)rec=SPR113_IMG[job.idx]={img:null,ok:false,err:false};
+    if(!rec.ok){
+      rec.img=im; rec.ok=true; rec.err=false;
+      try{ if(typeof SPR113_164!=="undefined")SPR113_164.loaded++; }catch(e){}
+    }
+    return true;
+  }
+  if(typeof ATL!=="undefined"&&job.key){ ATL[job.key]=im; return true; }
+  return false;
+}
+function fail183(job){
+  if(job.kind==="env"&&job.env){
+    job.env.loading=false; job.env.failed=true; job.env.ready=false;
+  }
+  if(job.kind==="spr113"&&typeof SPR113_IMG!=="undefined"){
+    var rec=SPR113_IMG[job.idx]||(SPR113_IMG[job.idx]={img:null,ok:false,err:false});
+    if(!rec.ok)rec.err=true;
+  }
+}
+/* pemanasan fallback per ubin 256×256, satu ubin per irisan idle */
+function warm183(img,done){
+  var size=imgSize183(img),W=size.w,H=size.h;
+  if(!W||!H){ done(); return; }
+  var tile=256,cols=Math.ceil(W/tile),rows=Math.ceil(H/tile),i=0;
+  var cv=null,g=null;
+  try{
+    cv=document.createElement("canvas"); cv.width=32; cv.height=32;
+    g=cv.getContext("2d");
+  }catch(e){}
+  if(!g){ done(); return; }
+  function slice(){
+    var t0=(typeof performance!=="undefined")?performance.now():Date.now();
+    try{
+      var tx=(i%cols)*tile,ty=Math.floor(i/cols)*tile;
+      g.drawImage(img,tx,ty,Math.min(tile,W-tx),Math.min(tile,H-ty),0,0,32,32);
+    }catch(e){}
+    var dur=((typeof performance!=="undefined")?performance.now():Date.now())-t0;
+    DEC183.slices++;
+    if(dur>DEC183.maxSliceMs)DEC183.maxSliceMs=Math.round(dur*10)/10;
+    try{ if(typeof BOOT161!=="undefined")BOOT161.decodeSlices++; }catch(e){}
+    i++;
+    if(i<cols*rows){ idle183(slice); return; }
+    done();
+  }
+  idle183(slice);
+}
+/* jalur cadangan: Image async + img.decode() + pemanasan ubin */
+function decodeFallback183(job,srcs,done){
+  var idx=0;
+  function attempt(){
+    if(idx>=srcs.length){ done(false); return; }
+    var src=srcs[idx++],im,settled=false;
+    try{ im=new Image(); }catch(e){ attempt(); return; }
+    try{ im.decoding="async"; }catch(e){}
+    function ok(){
+      if(settled)return; settled=true;
+      var proceed=function(){ warm183(im,function(){ done(install183(job,im,"fallback")); }); };
+      if(im.decode){
+        try{ im.decode().then(proceed,proceed); return; }catch(e){}
+      }
+      proceed();
+    }
+    im.onload=ok;
+    im.onerror=function(){ if(!settled){ settled=true; attempt(); } };
+    try{ im.src=src; }catch(e){ if(!settled){ settled=true; attempt(); } return; }
+    if(im.complete&&im.naturalWidth>0)ok();
+  }
+  attempt();
+}
+/* jalur utama: fetch -> Blob -> createImageBitmap (di luar
+   benang utama); gagal apa pun jatuh ke jalur cadangan */
+function decodeJob183(job,done){
+  var srcs=[job.src];
+  if(typeof job.src==="string"&&job.src.indexOf("assets/")===0)
+    srcs.push(job.src.slice(7));
+  var fetchFn=DEC183.fetchImpl||
+    ((typeof window!=="undefined"&&window.fetch)?window.fetch.bind(window):null);
+  var bmpFn=DEC183.bitmapImpl||
+    ((typeof window!=="undefined"&&window.createImageBitmap)?
+      window.createImageBitmap.bind(window):null);
+  if(DEC183.forceFallback||!fetchFn||!bmpFn){
+    DEC183.fallback++;
+    decodeFallback183(job,srcs,done);
+    return;
+  }
+  var idx=0;
+  function attempt(){
+    if(idx>=srcs.length){
+      DEC183.fallback++;
+      decodeFallback183(job,srcs,done);
+      return;
+    }
+    var src=srcs[idx++];
+    var p;
+    try{ p=fetchFn(src); }catch(e){ attempt(); return; }
+    Promise.resolve(p).then(function(res){
+      if(!res||(res.ok===false))throw new Error("fetch gagal");
+      return res.blob();
+    }).then(function(blob){
+      return bmpFn(blob);
+    }).then(function(bmp){
+      if(install183(job,bmp,"bitmap")){ DEC183.bitmap++; done(true); }
+      else attempt();
+    }).catch(function(){ attempt(); });
+  }
+  attempt();
+}
+/* pengganti startDecodeJob161: satu aliran, async, berprioritas.
+   Timeout 167 & finish lama tetap menjaga antrean tidak macet. */
+function startDecode183(job){
+  if(!job)return;
+  if(typeof BOOT161!=="undefined")BOOT161.decoding=job;
+  try{ if(typeof setPhase161==="function")setPhase161("decode"); }catch(e){}
+  markDecode183(job.label);
+  var env=job.kind==="env"?job.env:null;
+  if(env){
+    if(env.img||env.failed||
+       (typeof env142Lite==="function"&&env142Lite())){
+      finishDecode161(job); return;
+    }
+    env.loading=true; env.tries150=(env.tries150||0)+1;
+    job._gen183=env.gen150||0;
+  }else if(job.kind==="atl"&&typeof ATL!=="undefined"&&ATL[job.key]){
+    finishDecode161(job); return;
+  }else if(job.kind==="spr113"&&typeof SPR113_IMG!=="undefined"&&
+           SPR113_IMG[job.idx]&&SPR113_IMG[job.idx].ok){
+    finishDecode161(job); return;
+  }
+  try{ if(typeof BOOT161!=="undefined")BOOT161.atlasStarted++; }catch(e){}
+  var t0=(typeof performance!=="undefined")?performance.now():Date.now();
+  decodeJob183(job,function(ok){
+    if(!ok)fail183(job);
+    finishDecode161(job);
+  });
+  var dur=((typeof performance!=="undefined")?performance.now():Date.now())-t0;
+  if(dur>DEC183.maxSliceMs)DEC183.maxSliceMs=Math.round(dur*10)/10;
+}
+try{ startDecodeJob161=startDecode183; }catch(e){}
+/* dekor menyusul saat kamera diam/idle (maks tunggu 20 dtk) */
+try{
+  var _pump183=pumpDecode161;
+  pumpDecode161=function(){
+    try{
+      if(typeof BOOT161!=="undefined"&&!BOOT161.decoding&&BOOT161.decodeQ.length){
+        BOOT161.decodeQ=sortJobs183(BOOT161.decodeQ);
+        var next=BOOT161.decodeQ[0];
+        var bypass=(typeof suiteBypass161==="function"&&suiteBypass161());
+        if(next&&decorTier183(next.label)&&!bypass&&!camStill183()){
+          if(!next._wait183)next._wait183=Date.now();
+          if(Date.now()-next._wait183<20000){
+            DEC183.deferredDecor++;
+            if(!DEC183.retryTimer)
+              DEC183.retryTimer=setTimeout(function(){
+                DEC183.retryTimer=null; pumpDecode161();
+              },700);
+            return;
+          }
+        }
+      }
+    }catch(e){}
+    return _pump183.apply(null,arguments);
+  };
+}catch(e){}
+/* sheet kostum masuk antrean dekode yang sama (tidak paralel lagi) */
+function queueCostume183(){
+  var queued=0;
+  try{
+    if(typeof SPR113_DATA==="undefined")return 0;
+    Object.keys(SPR113_DATA).forEach(function(k){
+      var idx=+k,label="spr113-"+idx;
+      if(typeof SPR113_IMG!=="undefined"&&SPR113_IMG[idx]&&SPR113_IMG[idx].ok)return;
+      if(typeof BOOT161!=="undefined"&&BOOT161.decodePending[label])return;
+      if(typeof DEFER166!=="undefined"&&DEFER166.labels&&DEFER166.labels[label])return;
+      if(typeof queueDecode161==="function"&&
+         queueDecode161({kind:"spr113",idx:idx,src:SPR113_DATA[idx],label:label}))
+        queued++;
+    });
+    if(typeof SPR113_164!=="undefined")SPR113_164.started=true;
+  }catch(e){}
+  return queued;
+}
+try{ sprite113Load=function(){ return queueCostume183(); }; }catch(e){}
+try{
+  sprite113LoadSliced164=function(){
+    if(typeof SPR113_164!=="undefined"&&SPR113_164.started&&
+       SPR113_164.loaded>=7)return;
+    queueCostume183();
+  };
+}catch(e){}
+/* telemetri: subsistem decode terpisah di laporan beku */
+try{
+  var _wd183=wd58Report;
+  wd58Report=function(lag){
+    var prevSink=(typeof WD58!=="undefined")?WD58.sink:null;
+    if(typeof WD58!=="undefined"){
+      WD58.sink=function(rec){
+        rec.subsistem183=DEC183.active?("decode:"+DEC183.active):"decode:-";
+        rec.decode183={
+          aktif:DEC183.active,
+          antre:(typeof BOOT161!=="undefined")?
+            BOOT161.decodeQ.map(function(j){ return j.label; }):[],
+          selesai:DEC183.done.slice(),
+          jalurBitmap:DEC183.bitmap,jalurFallback:DEC183.fallback,
+          dekorDitunda:DEC183.deferredDecor,
+          irisanTerpanjangMs:DEC183.maxSliceMs
+        };
+        rec.msg=String(rec.msg||"")+" · subsistem decode: "+
+          (DEC183.active||"-");
+        if(typeof prevSink==="function"){ prevSink(rec); return; }
+        try{
+          if(typeof fbOk!=="undefined"&&fbOk&&typeof db!=="undefined"&&db)
+            db.ref("bugs").push(rec);
+        }catch(e){}
+      };
+    }
+    try{ return _wd183(lag); }
+    finally{ if(typeof WD58!=="undefined")WD58.sink=prevSink; }
+  };
+}catch(e){}
+
+window.__patch182={id:SERV182_ID,jobs:SERV182_JOBS,st:servis182St,
+  level:servis182Level,cap:servis182Cap,title:servis182Title,
+  makeOrder:servis182MakeOrder,ensure:servis182EnsureOrders,
+  repair:servis182Repair,html:servis182Html,wa:wa182Servis};
+window.__patch183={dec:DEC183,prio:prio183,sort:sortJobs183,
+  camStill:camStill183,start:startDecode183,queueCostume:queueCostume183,
+  warm:warm183,install:install183};
+window.__p182Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST183.length,
+  gedung:typeof BIZ126!=="undefined"&&BIZ126.length===9&&
+    !!biz126Def(SERV182_ID)&&biz126Def(SERV182_ID).name==="Bengkel Servis"&&
+    typeof elDef90==="function"&&!!elDef90(biz126ElId(SERV182_ID)),
+  order:SERV182_JOBS.length>=16&&
+    SERV182_JOBS.some(function(j){ return j.tier===5&&j.pay>=1400; })&&
+    typeof servis182Repair==="function"&&typeof servis182EnsureOrders==="function",
+  wa:typeof wa182Servis==="function"&&
+    (typeof WA156_ACTIONS==="undefined"||WA156_ACTIONS.indexOf("servis")>=0),
+  ts:Date.now()
+};
+window.__p183Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST183.length,
+  prioritas:prio183("atlas-ground")<prio183("spr113-9")&&
+    prio183("spr113-9")<prio183("atlas-props")&&
+    prio183("atlas-props")<prio183("atlas142")&&
+    prio183("atlas142")<prio183("atlas-decor"),
+  asyncBitmap:typeof startDecode183==="function"&&
+    typeof decodeJob183==="function"&&typeof warm183==="function",
+  kostumAntre:typeof queueCostume183==="function"&&
+    String(sprite113Load).indexOf("queueCostume183")>=0,
+  telemetri:typeof markDecode183==="function"&&
+    String(wd58Report).indexOf("subsistem183")>=0,
+  guards167:typeof IMG167_MS!=="undefined"&&IMG167_MS===6000&&
+    typeof RESCUE167_MS!=="undefined"&&RESCUE167_MS===20000&&
+    typeof DEFER166!=="undefined",
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 182+183 — uji offline (gerbang ganda PATCH 52, fbOk
+   dipaksa mati): bengkel dibangun di kavling tahap 0 (tanpa
+   gerbang tahap rumah), order terisi, perbaikan memotong bahan
+   tepat & membayar koin+reputasi, bahan kurang ditolak tanpa
+   perubahan, naik level membuka order pusaka tingkat 5, panel
+   & handler WA servis jalan; dekode: urutan prioritas benar,
+   jalur createImageBitmap memasang hasil, fallback Image
+   memasang hasil, gerbang kamera dekor bekerja, telemetri
+   subsistem decode tercatat; regresi 179/180/181/Chef Maior/
+   178/52. Suite produksi tetap mati. */
+window.__patch182183TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch182183Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={};
+  try{
+    prev.S=S; prev.fbOk=fbOk; prev.started=started;
+    prev.myPlot=myPlot; prev.myPlotId=myPlotId;
+    prev.sheetHtml=$("sheetBody").innerHTML;
+    prev.sheetOpen=$("sheet").classList.contains("open");
+    prev.curSheet=(typeof curSheet!=="undefined")?curSheet:null;
+    prev.sink=(typeof WD58!=="undefined")?WD58.sink:null;
+    prev.forceFallback=DEC183.forceFallback;
+    prev.bitmapImpl=DEC183.bitmapImpl; prev.fetchImpl=DEC183.fetchImpl;
+  }catch(e){}
+  function finish(){
+    try{
+      S=prev.S; fbOk=prev.fbOk; started=prev.started;
+      myPlot=prev.myPlot; myPlotId=prev.myPlotId;
+      $("sheetBody").innerHTML=prev.sheetHtml||"";
+      if(prev.sheetOpen)$("sheet").classList.add("open");
+      else $("sheet").classList.remove("open");
+      if(typeof curSheet!=="undefined"&&prev.curSheet!==null)
+        curSheet=prev.curSheet;
+      if(typeof WD58!=="undefined")WD58.sink=prev.sink;
+      DEC183.forceFallback=prev.forceFallback;
+      DEC183.bitmapImpl=prev.bitmapImpl; DEC183.fetchImpl=prev.fetchImpl;
+      if(typeof ATL!=="undefined"){ delete ATL.uji183bmp; delete ATL.uji183fb; }
+    }catch(e){}
+    window.__patch182183Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 182+183 (Bengkel Servis & Dekode Atlas): "+
+      (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch182183Test;
+  }
+  function wait(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+  try{
+    ck("versi-183",PATCH_VER===183);
+    ck("label-versi-183",typeof labelVersi122!=="function"||
+      labelVersi122()==="Versi 2 · Patch 183");
+    ck("catatan-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST183&&
+      PATCH_NOTES_LATEST183.length===2);
+    ck("bukti-182",!!window.__p182Proof&&window.__p182Proof.ver===183&&
+      window.__p182Proof.gedung===true&&window.__p182Proof.order===true&&
+      window.__p182Proof.wa===true);
+    ck("bukti-183",!!window.__p183Proof&&window.__p183Proof.ver===183&&
+      window.__p183Proof.prioritas===true&&
+      window.__p183Proof.asyncBitmap===true&&
+      window.__p183Proof.kostumAntre===true&&
+      window.__p183Proof.telemetri===true&&
+      window.__p183Proof.guards167===true);
+
+    /* ---------- 182: bangun bengkel (kavling tahap 0) ---------- */
+    try{ fbOk=false; }catch(e){}
+    started=true;
+    var OX=900,OY=200;
+    S=defaultState(); S.name="Petani Uji182"; S.faction="Shu";
+    S.coins=100000; S.energy=100; S.level=8; S._loaded=true; S.tutStep=-1;
+    S.x=(OX+7)*TS+20; S.y=(OY+12)*TS+14; S.dir="up";
+    S.bag={kayu:999,batu:999,bijih:99,papan:99,fragmen:99,emas:99};
+    myPlot={ownerId:PID,ownerName:"Petani Uji182",x:OX,y:OY,w:14,h:14,
+      stage:0,updatedAt:nowMs()};
+    myPlotId="uji182plot";
+    try{ plotsNear[myPlotId]=myPlot; }catch(e){}
+    var def182=biz126Def(SERV182_ID);
+    var koin0=S.coins,kayu0=S.bag.kayu,batu0=S.bag.batu;
+    ck("bangun-bengkel-tanpa-tahap-rumah",
+      biz126Build(SERV182_ID)===true&&servis182Level()===1&&myPlot.stage===0);
+    ck("biaya-bangun-tepat",S.coins===koin0-def182.cost.coins&&
+      S.bag.kayu===kayu0-def182.cost.kayu&&S.bag.batu===batu0-def182.cost.batu);
+    ck("cermin-kavling-bengkel",!!myPlot.biz126&&myPlot.biz126[SERV182_ID]===1&&
+      elBuilt90(myPlot,biz126ElId(SERV182_ID))===true);
+    var st182=servis182St();
+    ck("order-awal-terisi",st182.orders.length===servis182Cap(1)&&
+      st182.orders.every(function(o){ return o.tier===1; }));
+    ck("state-di-save",!!snapshot().g100.servis182&&
+      snapshot().g100.servis182.level===1&&
+      snapshot().biz126[SERV182_ID].level===1);
+
+    /* perbaiki order pertama: bahan tepat, bayaran + reputasi */
+    var o1=st182.orders[0],need1={};
+    for(var kk in o1.need)need1[kk]=o1.need[kk];
+    var bag0={}; for(var kb in need1)bag0[kb]=S.bag[kb]||0;
+    var koin1=S.coins;
+    var r1=servis182Repair(o1.id,true);
+    var bahanTepat=true;
+    for(var k2 in need1)if((S.bag[k2]||0)!==bag0[k2]-need1[k2])bahanTepat=false;
+    ck("perbaiki-berhasil",r1.ok===true&&r1.pay===o1.pay);
+    ck("bahan-terpotong-tepat",bahanTepat);
+    ck("bayaran-reputasi-masuk",S.coins===koin1+o1.pay&&
+      st182.rep===o1.rep&&st182.ordersDone===1&&st182.earned===o1.pay);
+
+    /* bahan kurang: ditolak tanpa perubahan */
+    var o2=st182.orders[0];
+    var bagSimpan=S.bag; S.bag={};
+    var koin2=S.coins,rep2=st182.rep,nOrd2=st182.orders.length;
+    var r2=servis182Repair(o2.id,true);
+    ck("bahan-kurang-ditolak",r2.ok===false&&r2.why==="bahan-kurang"&&
+      S.coins===koin2&&st182.rep===rep2&&st182.orders.length===nOrd2);
+    S.bag=bagSimpan;
+
+    /* panel bisnis memuat seksi order + tombol perbaiki */
+    var html182=biz126Html();
+    ck("panel-order-servis",html182.indexOf("Order Servis")>=0&&
+      html182.indexOf("Bengkel Servis")>=0&&
+      html182.indexOf("data-serv182repair")>=0&&
+      html182.indexOf("Reputasi")>=0);
+
+    /* naik level sampai 5 membuka order pusaka tingkat 5 */
+    var upOk=true;
+    for(var u=0;u<4;u++)if(biz126Upgrade(SERV182_ID)!==true)upOk=false;
+    ck("naik-level-5",upOk&&servis182Level()===5&&
+      servis182Cap(5)===6&&st182.level===5);
+    var seqRand=[0.99,0,0],seqI=0;
+    var pusaka=servis182MakeOrder(5,function(){ return seqRand[seqI++%3]; });
+    ck("order-pusaka-tingkat5",pusaka.tier===5&&pusaka.pay>=1400&&
+      !!pusaka.need.fragmen);
+    var rendah=servis182MakeOrder(1,function(){ return 0.99; });
+    ck("level1-hanya-tingkat1",rendah.tier===1);
+    st182.orders=[{id:"svUjiPusaka",job:pusaka.job,cust:pusaka.cust,
+      need:pusaka.need,pay:pusaka.pay,rep:pusaka.rep,tier:5,at:Date.now()}];
+    var koin3=S.coins;
+    var r3=servis182Repair("svUjiPusaka",true);
+    ck("perbaiki-pusaka-dibayar",r3.ok===true&&S.coins===koin3+pusaka.pay&&
+      st182.ordersDone===2);
+
+    /* handler WA servis: daftar + perbaiki */
+    st182.seeded=0; st182.orders=[];
+    servis182EnsureOrders(Date.now(),false);
+    var waList=wa156ApplyAction("servis",{});
+    ck("wa-servis-daftar",!!waList&&waList.ok===true&&
+      String(waList.result).indexOf("Order Servis")>=0);
+    var waFix=wa156ApplyAction("servis",{aksi:"perbaiki",nomor:1});
+    ck("wa-servis-perbaiki",!!waFix&&waFix.ok===true&&st182.ordersDone===3);
+
+    /* ---------- 183: prioritas & gerbang kamera ---------- */
+    var urut=sortJobs183([
+      {label:"atlas-decor"},{label:"atlas142"},{label:"atlas-props"},
+      {label:"spr113-9"},{label:"atlas-ground"},{label:"atlas-fx"}
+    ]).map(function(j){ return j.label; }).join(",");
+    ck("urutan-prioritas-dekode",
+      urut==="atlas-ground,spr113-9,atlas-props,atlas-fx,atlas142,atlas-decor");
+    var camSimpan=null;
+    try{
+      if(typeof CAM170!=="undefined"){
+        camSimpan={moving:CAM170.moving,stillSince:CAM170.stillSince};
+        CAM170.moving=true; CAM170.stillSince=Date.now();
+        ck("kamera-bergerak-dekor-menunggu",camStill183()===false);
+        CAM170.moving=false; CAM170.stillSince=Date.now()-5000;
+        ck("kamera-diam-dekor-jalan",camStill183()===true);
+        CAM170.moving=camSimpan.moving; CAM170.stillSince=camSimpan.stillSince;
+      }else ck("kamera-diam-dekor-jalan",camStill183()===true);
+    }catch(e){ ck("gerbang-kamera",false); }
+
+    /* telemetri subsistem decode tercatat di laporan beku */
+    var captured183=null;
+    try{
+      if(typeof WD58!=="undefined")
+        WD58.sink=function(rec){ captured183=rec; };
+      DEC183.active="atlas-ground";
+      wd58Report(3200);
+      DEC183.active=null;
+    }catch(e){}
+    ck("telemetri-subsistem-decode",!!captured183&&
+      captured183.subsistem183==="decode:atlas-ground"&&
+      !!captured183.decode183&&
+      String(captured183.msg).indexOf("subsistem decode")>=0);
+
+    /* regresi bukti patch sebelumnya */
+    ck("regresi-181-tas-slot",!!window.__p181Proof&&
+      window.__p181Proof.ver===181&&window.__p181Proof.grid===true);
+    ck("regresi-180-kavling",!!window.__p180Proof&&
+      window.__p180Proof.ver===180&&window.__p180Proof.validator===true);
+    ck("regresi-179-save-latar",!!window.__p179Proof&&
+      window.__p179Proof.ver===179&&window.__p179Proof.queue===true&&
+      window.__p179Proof.silentUi===true);
+    ck("regresi-chef-maior",!!window.__p177in178Proof&&
+      window.__p177in178Proof.ver===178&&
+      window.__p177in178Proof.npc===true&&
+      window.__p177in178Proof.misi===true);
+    ck("regresi-178-init",!!window.__p178Proof&&
+      window.__p178Proof.ver===178&&window.__p178Proof.scheduler===true);
+    ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"&&
+      typeof SUITE52!=="undefined"&&(SUITE52.dbGuard===true||
+        typeof db==="undefined"||!db));
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+
+    /* jalur bitmap: fetch+createImageBitmap suntikan memasang hasil
+       tanpa tugas sinkron panjang di benang utama */
+    DEC183.forceFallback=false;
+    DEC183.fetchImpl=function(){ return Promise.resolve({
+      ok:true,blob:function(){ return Promise.resolve({}); } }); };
+    DEC183.bitmapImpl=function(){
+      return Promise.resolve({width:2048,height:2048}); };
+    var bmp0=DEC183.bitmap;
+    var jobBmp={kind:"atl",key:"uji183bmp",src:"atlas-ground.png",
+      label:"atlas-uji183bmp"};
+    var tBmp=Date.now();
+    startDecode183(jobBmp);
+    ck("dekode-bitmap-tidak-sinkron",Date.now()-tBmp<50&&
+      DEC183.active==="atlas-uji183bmp");
+    return wait(60).then(function(){
+      ck("bitmap-terpasang",!!ATL.uji183bmp&&ATL.uji183bmp.width===2048&&
+        DEC183.bitmap===bmp0+1&&DEC183.active===null);
+      /* jalur fallback: Image data-URL 1×1 memasang hasil */
+      DEC183.forceFallback=true;
+      DEC183.fetchImpl=null; DEC183.bitmapImpl=null;
+      var fb0=DEC183.fallback;
+      var jobFb={kind:"atl",key:"uji183fb",
+        src:"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=",
+        label:"atlas-uji183fb"};
+      startDecode183(jobFb);
+      var tungguFb=0;
+      function pollFb(){
+        if(ATL.uji183fb||tungguFb>=40)return Promise.resolve();
+        tungguFb++; return wait(100).then(pollFb);
+      }
+      return pollFb().then(function(){
+        ck("fallback-terpasang",!!ATL.uji183fb&&DEC183.fallback===fb0+1&&
+          DEC183.active===null);
+        ck("irisan-dekode-pendek",DEC183.maxSliceMs<100);
+        return finish();
+      });
+    }).catch(function(err){
+      parts.push("error-async:"+(err&&err.message)); ok=false;
+      return finish();
+    });
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    return finish();
+  }
+};
+</script>
 </body>
 </html>
