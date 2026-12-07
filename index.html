@@ -10365,7 +10365,7 @@ var _mapPoisG=mapPois;
 mapPois=function(){ var l=_mapPoisG(); if(myPlot&&myPlot.name)l.forEach(function(p){ if(p.id==="rumah")p.name="Rumahku · "+myPlot.name; }); return l; };
 /* status kehadiran terlihat (65) */
 var _presence0=presenceWrite, _lastStatus="";
-presenceWrite=function(force){ _presence0(force); var g=gNorm(); var st=g.status||"aktif";
+presenceWrite=function(force){ _presence0(force); var g=gNorm(); var st=(g&&g.status)||"aktif"; /* PATCH 184: gNorm() null bila S belum siap — jangan baca .status dari null */
   if(fbOk&&S&&S.name&&(force||st!==_lastStatus)){ _lastStatus=st; try{ db.ref("players/"+PID).update({status:st}); }catch(e){} } };
 /* kandidat tambahan: pedagang keliling (49), tungku luar (81), buku tamu (63) */
 var _proxK2=proxCandidates;
@@ -96378,6 +96378,262 @@ window.__patch182183TestRun=function(){
   }catch(err){
     parts.push("error:"+(err&&err.message)); ok=false;
     return finish();
+  }
+};
+</script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 184 — HOTFIX PRESENCE
+   Dari cek bug 17:32 (7 Des):
+   (1) Error runtime baru 1× pukul 15:14: TypeError "Cannot
+       read properties of null (reading 'status')" di
+       presenceWrite. Akar: pembungkus status kehadiran lama
+       membaca gNorm().status, padahal gNorm() mengembalikan
+       null bila state pemain (S) belum siap / sudah keluar
+       (presenceWrite terpanggil sebelum muat selesai atau
+       sesudah sesi berganti). Diperbaiki di akarnya
+       ((g&&g.status)) + penjaga null di pembungkus terluar
+       patch ini: penulisan dilewati diam-diam, tanpa error,
+       perilaku kasus normal tidak berubah.
+   (2) Satu beku saat bermain ±2,2 dtk di panel peta dengan
+       subsistem presence. Jalur paksa presenceWrite(true)
+       selama ini menembus penjadwal irisan 176 dan menulis
+       sinkron di frame pemanggil — chat, teleport, ganti
+       penampilan, heartbeat, dan buka panel bisa beruntun
+       dalam frame yang sama. Kini SEMUA panggilan presence
+       dikoalesensi: ledakan perubahan menjadi SATU
+       penulisan, dijalankan sebagai tugas berat penjadwal
+       176 (anggaran 6ms, maks satu tugas berat per frame)
+       dengan jaminan maju timer 120ms bila pompa frame
+       berhenti (panel lama / tab tak aktif), plus jeda
+       minimum antar-penulisan (160ms biasa / 280ms paksa)
+       supaya burst tidak menelan frame berikutnya. Isi
+       penulisan dibaca saat flush, jadi keadaan TERAKHIR
+       yang terkirim — sama seperti sebelumnya.
+   Skema node players/profiles dan perilaku yang terlihat
+   pemain (pemain terlihat, peta, status, gelembung chat)
+   TIDAK berubah; suite produksi tetap mati (gerbang 52).
+   ============================================================ */
+PATCH_VER=184;
+PATCH_SUBTITLE="Hotfix Presence — Anti-Error & Anti-Beku";
+var PATCH_NOTES_LATEST184=[
+  "🛡️ <b>Perbaikan error kehadiran!</b> Error langka yang bisa muncul saat status kehadiran dibaca sebelum data pemain siap kini dijaga — penulisan kehadiran dilewati diam-diam tanpa mengganggu permainan.",
+  "⚡ <b>Kehadiran tidak membekukan game lagi!</b> Kiriman posisi/status yang beruntun (chat, teleport, ganti penampilan, buka peta) kini digabung jadi satu penulisan dan diiris antar-frame — pemain lain tetap melihatmu sama seperti sebelumnya, hanya tanpa sentakan."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST184; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST184); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🛡️",title:"Hotfix Presence (PATCH 184)",where:"Otomatis — selama bermain, termasuk saat membuka panel peta.",how:"Penulisan kehadiran (posisi, status, gelembung chat, penampilan) kini dijaga dari state pemain yang belum siap: bila data pemain belum ada, penulisan dilewati diam-diam tanpa error. Semua panggilan kehadiran juga dikoalesensi — ledakan perubahan dalam satu frame menjadi satu penulisan yang dijalankan lewat penjadwal irisan antar-frame dengan jeda minimum antar-penulisan, dan keadaan terakhirlah yang terkirim. Skema data kehadiran/profil dan tampilan pemain lain di dunia & peta tidak berubah.",req:"Tidak ada syarat — otomatis untuk semua pemain.",goto:"setel"}); }catch(e){}
+try{ var bv184=document.getElementById("bootVer122"); if(bv184&&typeof labelVersi122==="function")bv184.textContent=labelVersi122(); }catch(e){}
+
+var PRES184={pending:false,pendingForce:false,queued:false,timer:null,
+  lastRunAt:0,calls:0,writes:0,coalesced:0,nullSkips:0,rateLimited:0,
+  errors:0,minGap:160,forceGap:280,testMode:false};
+window.__pres184=PRES184;
+function pres184Ready(){
+  try{ return typeof S!=="undefined"&&!!S&&!!S.name; }catch(e){ return false; }
+}
+function pres184Bypass(){
+  if(PRES184.testMode)return false;
+  try{ return typeof suite52Allowed==="function"&&suite52Allowed(); }
+  catch(e){ return false; }
+}
+var _presence184=presenceWrite;
+function pres184Flush(){
+  PRES184.queued=false;
+  if(PRES184.timer){ clearTimeout(PRES184.timer); PRES184.timer=null; }
+  if(!PRES184.pending)return;
+  if(!pres184Ready()){
+    PRES184.pending=false; PRES184.pendingForce=false;
+    PRES184.nullSkips++; return;
+  }
+  var now=Date.now();
+  var gap=PRES184.pendingForce?PRES184.forceGap:PRES184.minGap;
+  var wait=PRES184.lastRunAt?(gap-(now-PRES184.lastRunAt)):0;
+  if(wait>0){
+    PRES184.rateLimited++; PRES184.queued=true;
+    PRES184.timer=setTimeout(pres184Flush,wait+5);
+    return;
+  }
+  var force=PRES184.pendingForce;
+  PRES184.pending=false; PRES184.pendingForce=false;
+  PRES184.lastRunAt=now; PRES184.writes++;
+  try{ _presence184(force); }catch(e){ PRES184.errors++; }
+}
+function pres184Schedule(){
+  if(PRES184.queued)return;
+  PRES184.queued=true;
+  try{
+    if(typeof queue176==="function")
+      queue176("presence184",function(){ pres184Flush(); },true);
+  }catch(e){}
+  /* jaminan maju bila pompa frame berhenti (panel lama/tab tak
+     aktif) — flush idempoten lewat bendera pending, pola 179 */
+  PRES184.timer=setTimeout(pres184Flush,120);
+}
+try{
+  presenceWrite=function(force){
+    PRES184.calls++;
+    if(!pres184Ready()){ PRES184.nullSkips++; return; }
+    if(pres184Bypass()){
+      PRES184.writes++; PRES184.lastRunAt=Date.now();
+      return _presence184(force);
+    }
+    if(PRES184.pending)PRES184.coalesced++;
+    PRES184.pending=true;
+    if(force)PRES184.pendingForce=true;
+    pres184Schedule();
+  };
+}catch(e){}
+window.__patch184={state:PRES184,flush:pres184Flush,ready:pres184Ready,
+  raw:function(f){ return _presence184(f); }};
+window.__p184Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST184.length,
+  nullGuard:typeof pres184Ready==="function"&&
+    String(presenceWrite).indexOf("pres184Ready")>=0,
+  coalesce:typeof pres184Schedule==="function"&&
+    typeof queue176==="function"&&SCH176.budget===6,
+  rateLimit:PRES184.minGap>0&&PRES184.forceGap>PRES184.minGap,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 184 — uji offline (gerbang ganda PATCH 52, fbOk
+   dipaksa mati + stempel svTs ditahan agar rantai presence
+   lama tidak menyentuh DB sungguhan): presenceWrite dengan
+   S null / tanpa nama tidak melempar error dan tidak
+   menulis; rantai asli di bawahnya juga aman dari null
+   (akar .status); ledakan 25 panggilan paksa terkoalesensi
+   jadi satu penulisan lewat antrean penjadwal 176; jeda
+   minimum menahan burst berikutnya lalu melepasnya;
+   regresi 179/180/181/182/183 + rantai lama. Suite
+   produksi tetap mati. */
+window.__patch184TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch184Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={};
+  try{
+    prev.S=S; prev.fbOk=fbOk; prev.started=started;
+    prev.svTsLast=(typeof _svTsLast!=="undefined")?_svTsLast:0;
+    prev.pres={pending:PRES184.pending,pendingForce:PRES184.pendingForce,
+      queued:PRES184.queued,lastRunAt:PRES184.lastRunAt,
+      calls:PRES184.calls,writes:PRES184.writes,
+      coalesced:PRES184.coalesced,nullSkips:PRES184.nullSkips,
+      rateLimited:PRES184.rateLimited,errors:PRES184.errors,
+      testMode:PRES184.testMode};
+  }catch(e){}
+  function finish184(){
+    try{
+      if(PRES184.timer){ clearTimeout(PRES184.timer); PRES184.timer=null; }
+      S=prev.S; fbOk=prev.fbOk; started=prev.started;
+      try{ _svTsLast=prev.svTsLast; }catch(e){}
+      if(prev.pres)for(var k in prev.pres)PRES184[k]=prev.pres[k];
+    }catch(e){}
+    window.__patch184Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 184 (Hotfix Presence): "+
+      (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch184Test;
+  }
+  function wait(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+  try{
+    ck("versi-184",PATCH_VER===184);
+    ck("label-versi-184",typeof labelVersi122!=="function"||
+      labelVersi122()==="Versi 2 · Patch 184");
+    ck("catatan-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST184&&
+      PATCH_NOTES_LATEST184.length===2);
+    ck("bukti-184",!!window.__p184Proof&&window.__p184Proof.ver===184&&
+      window.__p184Proof.nullGuard===true&&
+      window.__p184Proof.coalesce===true&&
+      window.__p184Proof.rateLimit===true);
+
+    try{ fbOk=false; }catch(e){}
+    started=false;
+    PRES184.testMode=true;
+    PRES184.pending=false; PRES184.pendingForce=false;
+    PRES184.queued=false; PRES184.lastRunAt=0;
+    if(PRES184.timer){ clearTimeout(PRES184.timer); PRES184.timer=null; }
+    try{ _svTsLast=Date.now(); }catch(e){}
+
+    /* ---------- (1) null: tidak error, tidak menulis ---------- */
+    var w0=PRES184.writes,n0=PRES184.nullSkips,threw=false;
+    S=null;
+    try{ presenceWrite(true); presenceWrite(false); }catch(e){ threw=true; }
+    ck("null-tidak-error",!threw);
+    ck("null-dilewati-tanpa-menulis",PRES184.writes===w0&&
+      PRES184.nullSkips>=n0+2&&PRES184.pending===false);
+    threw=false;
+    try{ window.__patch184.raw(true); }catch(e){ threw=true; }
+    ck("rantai-asli-null-aman",!threw);
+    S={};
+    threw=false;
+    try{ presenceWrite(true); }catch(e){ threw=true; }
+    ck("tanpa-nama-dilewati",!threw&&PRES184.writes===w0&&
+      PRES184.pending===false);
+
+    /* ---------- (2) ledakan terkoalesensi satu penulisan ---------- */
+    S=defaultState(); S.name="Petani Uji184"; S.faction="Shu";
+    S._loaded=true; S.tutStep=-1;
+    PRES184.lastRunAt=0;
+    var w1=PRES184.writes,c1=PRES184.coalesced;
+    for(var i=0;i<25;i++)presenceWrite(true);
+    ck("ledakan-tidak-menulis-sinkron",PRES184.writes===w1&&
+      PRES184.pending===true&&PRES184.pendingForce===true);
+    ck("ledakan-terkoalesensi",PRES184.coalesced-c1===24);
+    ck("antre-penjadwal-176",typeof SCH176!=="undefined"&&
+      !!SCH176.byName["presence184"]);
+    pres184Flush();
+    ck("satu-penulisan-dari-ledakan",PRES184.writes===w1+1&&
+      PRES184.pending===false);
+
+    /* jeda minimum: burst berikutnya ditahan, lalu dilepas timer */
+    var r1=PRES184.rateLimited;
+    for(var j=0;j<10;j++)presenceWrite(true);
+    pres184Flush();
+    ck("jeda-minimum-menahan",PRES184.writes===w1+1&&
+      PRES184.pending===true&&PRES184.rateLimited>r1);
+
+    /* regresi bukti patch sebelumnya */
+    ck("regresi-183-dekode",!!window.__p183Proof&&
+      window.__p183Proof.ver===183&&
+      window.__p183Proof.prioritas===true&&
+      window.__p183Proof.asyncBitmap===true);
+    ck("regresi-182-bengkel",!!window.__p182Proof&&
+      window.__p182Proof.ver===183&&window.__p182Proof.gedung===true&&
+      window.__p182Proof.order===true&&window.__p182Proof.wa===true);
+    ck("regresi-181-tas-slot",!!window.__p181Proof&&
+      window.__p181Proof.ver===181&&window.__p181Proof.grid===true);
+    ck("regresi-180-kavling",!!window.__p180Proof&&
+      window.__p180Proof.ver===180&&window.__p180Proof.validator===true);
+    ck("regresi-179-save-latar",!!window.__p179Proof&&
+      window.__p179Proof.ver===179&&window.__p179Proof.queue===true&&
+      window.__p179Proof.silentUi===true);
+    ck("regresi-chef-maior",!!window.__p177in178Proof&&
+      window.__p177in178Proof.ver===178&&
+      window.__p177in178Proof.npc===true);
+    ck("regresi-178-init",!!window.__p178Proof&&
+      window.__p178Proof.ver===178&&window.__p178Proof.scheduler===true);
+    ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"&&
+      typeof SUITE52!=="undefined"&&(SUITE52.dbGuard===true||
+        typeof db==="undefined"||!db));
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+
+    return wait(500).then(function(){
+      ck("burst-tertahan-akhirnya-terkirim",PRES184.writes===w1+2&&
+        PRES184.pending===false);
+      return finish184();
+    }).catch(function(err){
+      parts.push("error-async:"+(err&&err.message)); ok=false;
+      return finish184();
+    });
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    return finish184();
   }
 };
 </script>
