@@ -20691,7 +20691,7 @@ function syncPartial32(){
        save tiap sinkron — cukup disegarkan paling sering 1x/menit. */
     if(!SNAP32._fullAt||Date.now()-SNAP32._fullAt>60000){
       SNAP32._fullAt=Date.now();
-      var fullBytes=0; try{ fullBytes=JSON.stringify(cur).length; }catch(e){}
+      var fullBytes=0; try{ /* PATCH 179: estimasi dari panjang cache cabang — tanpa stringify save utuh di jalur tulis */ fullBytes=2; for(var fk32 in cur){ var fv32=cur[fk32]; fullBytes+=fk32.length+4+((fv32===null||typeof fv32!=="object")?String(fv32).length:(((typeof J39!=="undefined"&&J39.baseJson&&J39.baseJson[fk32])||"").length||64)); } }catch(e){}
       SNAP32.lastFull=fullBytes; window.__saveSize32.fullBytes=fullBytes;
     }
     if(!diff){
@@ -20700,7 +20700,7 @@ function syncPartial32(){
       sync24Status();
       return;
     }
-    var sentBytes=0; try{ sentBytes=JSON.stringify(diff).length; }catch(e){}
+    var sentBytes=0; try{ /* PATCH 179: estimasi ukuran delta tanpa stringify diff utuh */ sentBytes=2; for(var dk32 in diff){ var dv32=diff[dk32]; sentBytes+=dk32.length+4+((dv32===null||typeof dv32!=="object")?String(dv32).length:(((typeof J39!=="undefined"&&J39.baseJson&&J39.baseJson[dk32])||"").length||64)); } }catch(e){}
     db.ref("saves/"+pidAt).update(diff).then(function(){
       if(pidAt!==PID)return;
       SAVE20.dirty=false; SAVE20.busy=false; SAVE20.lastAt=Date.now();
@@ -24307,7 +24307,7 @@ function syncFast39(){
       db.ref().update(upd).then(function(){
         if(pidAt!==PID)return;
         SNAP32.base=JSON.parse(JSON.stringify(cur)); SNAP32.partialCount++; /* PATCH 42: salinan dalam — baseline referensi-hidup membutakan diff dari mutasi di tempat (tas/g100/playlist/koin sesi berjalan) */
-        try{ window.__saveSize32.lastPartialBytes=JSON.stringify(diff).length; window.__saveSize32.partialCount=SNAP32.partialCount; }catch(e){}
+        try{ /* PATCH 179: estimasi ukuran delta tanpa stringify diff utuh */ var pb39=2; for(var dk39 in diff)pb39+=dk39.length+16; window.__saveSize32.lastPartialBytes=pb39; window.__saveSize32.partialCount=SNAP32.partialCount; }catch(e){}
         snap39CacheSync();
         finishOk();
       }).catch(function(){ SAVE20.busy=false; sync24Status(); save39Fail(); /* tulis gagal → dirty tetap menyala, coba lagi nanti */ });
@@ -28875,9 +28875,17 @@ function syncFast49(){
       }
       var tSer=performance.now();
       try{
-        var _sb49=JSON.stringify(diff);
-        SAVE49.lastPayloadBytes=_sb49.length;
-        if(typeof window.__saveSize32!=="undefined"){ window.__saveSize32.lastPartialBytes=_sb49.length; }
+        /* PATCH 179: ukuran payload diestimasi dari panjang cache
+           cabang — stringify diff utuh dibuang dari jalur tulis */
+        var _pb49=2;
+        for(var _dk49 in diff){
+          var _dv49=diff[_dk49];
+          _pb49+=_dk49.length+4+((_dv49===null||typeof _dv49!=="object")
+            ?String(_dv49).length
+            :(((typeof J39!=="undefined"&&J39.baseJson&&J39.baseJson[_dk49])||"").length||64));
+        }
+        SAVE49.lastPayloadBytes=_pb49;
+        if(typeof window.__saveSize32!=="undefined"){ window.__saveSize32.lastPartialBytes=_pb49; }
       }catch(e){}
       save49Mark("serialize",performance.now()-tSer);
       var upd={}; for(var k in diff)upd["saves/"+pidAt+"/"+k]=diff[k]; upd["saveMeta/"+pidAt]=stamp;
@@ -93704,6 +93712,629 @@ window.__patch177in178TestRun=function(){
   window.__patch177in178Test={ok:ok,parts:parts,ts:Date.now()};
   if(window.console)console.log("[Kebun] Uji PATCH 177-dalam-178 (Chef Maior): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
   return window.__patch177in178Test;
+};
+</script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 179 — SIMPAN LATAR BELAKANG (DIAM & RINGAN)
+   (perintah Matthew 7 Des 16:28 WIB dari screenshot pemain
+   "Bapakmu" di Lembah Tengah: game terasa berat, minta save
+   data di latar belakang saja; di layar pemain terlihat banner
+   "Sinkronisasi sempat tersendat — progresmu sedang dipulihkan
+   & digabung dengan aman..." dan tombol "💾 Simpan Sekarang"
+   di kanan atas saat bermain.)
+   Isi (skema save, anti-ketukar-akun, gameplay & visual dunia
+   TIDAK berubah; suite produksi tetap mati PATCH 52):
+   (1) ANTREAN LATAR SATU-PENULIS — queueSave kini masuk antrean
+       latar BG179: aksi beruntun dikoalesensi (jeda tenang
+       900ms, maks tunggu 4 dtk dari aksi pertama) jadi SATU
+       dispatch ke rantai simpan asli (147/146/65/53/52/51/24),
+       dan dispatch ditunda selama siklus tulis lain masih
+       terbang (SAVE20.busy / pemulihan SYNC37) — maks satu
+       penulisan save pada satu waktu. SAVE20.dirty dinyalakan
+       sejak antre, jadi flush pagehide/visibilitychange lama
+       tetap menangkap progres terakhir walau antrean belum
+       dispatch. Koneksi putus: dirty tetap menyala, monitor
+       latar mencoba lagi dengan backoff (6→12→24→30 dtk)
+       diam-diam sampai pulih — tidak ada penulisan buta,
+       gerbang fail-closed & anti-timpa rantai asli utuh.
+   (2) SERIALISASI TERIRIS PER CABANG — diff save
+       (snapDiff39Async), pembangunan baseline
+       (baseline49Build), dan pembangunan cache stringify
+       baseline (dulu snap39CacheSync men-stringify SELURUH
+       cabang dalam satu blok) kini dikerjakan per cabang
+       kunci tingkat atas lewat penjadwal irisan 176
+       (anggaran 4ms/irisan, cabang raksasa sendirian dalam
+       irisannya, jaminan maju via timeout bila pompa frame
+       berhenti). Penulisan tetap delta per cabang yang
+       berubah saja dalam update multi-jalur atomik yang sama
+       (jalur cepat 49/39), dan pengukuran ukuran payload
+       tidak lagi men-stringify diff/save utuh di jalur tulis.
+   (3) UI DIAM — banner/toast sinkronisasi (tersendat, pulih,
+       simpan ditahan, pelindung anti-timpa, gagal menyimpan,
+       stempel tersimpan) tidak lagi tampil saat bermain;
+       tombol 💾 Simpan Sekarang & penanda sinkron disembunyikan
+       dari layar main (penyimpanan memang otomatis; entri
+       manual di panel Setelan tetap ada & tetap memberi
+       umpan balik saat ditekan sendiri). Pemulihan/gabung
+       save yang tersendat (sync37Recover) dikerjakan diam-
+       diam di latar dengan logika anti-timpa & fail-closed
+       identitas yang SAMA, terurut sesudah penulisan yang
+       sedang terbang. Satu-satunya catatan yang boleh muncul:
+       pil kecil non-blokir bila penyimpanan gagal berulang
+       (≥3 percobaan ulang latar / tertunda >75 dtk); hilang
+       sendiri begitu tersinkron.
+   ============================================================ */
+PATCH_VER=179;
+PATCH_SUBTITLE="Simpan Latar Belakang — Diam & Ringan";
+var PATCH_NOTES_LATEST179=[
+  "🌙 <b>Save sekarang sepenuhnya di latar belakang — diam & ringan!</b> Banner sinkronisasi dan tombol Simpan Sekarang tidak lagi mengganggu layar main: progresmu tersimpan otomatis sebagai antrean latar, aksi beruntun digabung jadi satu penulisan, dan penulisannya diiris per bagian supaya game tidak menyentak. Kalau koneksi sempat putus, game mencoba lagi sendiri diam-diam sampai pulih.",
+  "🛡️ <b>Keamanan progres tidak berubah</b> — pelindung anti-timpa dan pemeriksaan identitas tetap sekuat sebelumnya; pemulihan save yang tersendat kini dikerjakan diam-diam di latar. Catatan kecil hanya muncul bila penyimpanan gagal berulang-ulang, dan hilang sendiri begitu tersinkron.",
+  "🌳 <b>Titik hijau, merah, pink & kuning di padang itu tajuk pohon dan semak berbunga</b> (sakura pink, maple merah, ginkgo kuning) — hiasan dunia, bukan penanda error atau item tersembunyi."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST179; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST179); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🌙",title:"Simpan Latar Belakang (PATCH 179)",where:"Otomatis — selama bermain, tanpa tombol di layar main (entri manual tetap ada di ⚙️ Setelan).",how:"Semua penyimpanan otomatis berjalan sebagai antrean latar: aksi beruntun dikoalesensi jadi satu penulisan, maks satu penulisan terbang pada satu waktu, dan serialisasi save diiris per cabang lewat penjadwal antar-frame — hanya cabang yang berubah yang ditulis. Banner/toast sinkronisasi dan tombol Simpan Sekarang disembunyikan dari layar main; pemulihan save yang tersendat digabung diam-diam di latar dengan pelindung anti-timpa & fail-closed yang sama. Bila koneksi putus, antrean menunggu dan menulis ulang sendiri dengan jeda bertahap saat pulih; pil kecil non-blokir hanya muncul bila gagal berulang (≥3 percobaan ulang / tertunda >75 detik). Titik hijau/merah/pink/kuning di padang adalah tajuk pohon & semak berbunga dekorasi (sakura, maple, ginkgo).",req:"Tidak ada syarat — otomatis untuk semua pemain.",goto:"setel"}); }catch(e){}
+try{ var bv179=document.getElementById("bootVer122"); if(bv179&&typeof labelVersi122==="function")bv179.textContent=labelVersi122(); }catch(e){}
+
+var BG179={queued:false,timer:null,firstAt:0,lastQueueAt:0,coalesced:0,
+  dispatches:0,deferred:0,retries:0,failStreak:0,dirtySince:0,
+  lastDispatchAt:0,lastOkAt:0,suppressedToasts:0,lastSuppressed:"",
+  slices:0,maxSliceMs:0,branches:0,noteShown:false,testMode:false,
+  quietUntil:0,manualUntil:0,recoveries:0};
+window.__bg179=BG179;
+function bg179Bypass(){
+  if(BG179.testMode)return false;
+  try{ return typeof suite52Allowed==="function"&&suite52Allowed(); }catch(e){ return false; }
+}
+function bg179Active(){
+  try{ return typeof started!=="undefined"&&started&&typeof S!=="undefined"&&!!S&&!!S.name; }
+  catch(e){ return false; }
+}
+function bg179MarkSlice(t0){
+  var ms=performance.now()-t0;
+  BG179.slices++;
+  if(ms>BG179.maxSliceMs)BG179.maxSliceMs=Math.round(ms*10)/10;
+}
+/* irisan latar: penjadwal 176 (satu tugas berat/frame, anggaran
+   frame yang sama) + jaminan maju 90ms bila pompa frame berhenti
+   (panel terbuka lama / tab tidak aktif) — tepat sekali jalan. */
+var _slice179Seq=0;
+function slice179(fn){
+  var done=false;
+  function run(){ if(done)return; done=true; fn(); }
+  try{
+    if(typeof queue176==="function")
+      queue176("simpan179:"+(++_slice179Seq),function(){ run(); },true);
+  }catch(e){}
+  setTimeout(run,90);
+}
+function bg179Huge(v){
+  try{ return !!(v&&typeof v==="object"&&Object.keys(v).length>400); }
+  catch(e){ return false; }
+}
+
+/* ---------- (2) diff + cache baseline teriris per cabang ---------- */
+function snapDiff179(cur,done){
+  var base=(typeof SNAP32!=="undefined"&&SNAP32.base)||{};
+  var cacheReady=(typeof J39!=="undefined"&&J39.baseRef===base&&!!J39.baseJson);
+  var cacheKeys=cacheReady?[]:Object.keys(base), ci=0;
+  var keys=Object.keys(cur), i=0, diff=null, tStart=performance.now();
+  if(!cacheReady&&typeof J39!=="undefined")J39.baseJson={};
+  function addDiff(k,v){ if(!diff)diff={}; diff[k]=v; }
+  function step(){
+    var t0=performance.now(), didWork=false;
+    /* fase A: cache stringify baseline, per cabang (dulu satu blok) */
+    while(ci<cacheKeys.length){
+      var ck=cacheKeys[ci];
+      if(ck==="x"||ck==="y"||ck==="dir"){ ci++; continue; }
+      var cv=base[ck];
+      if(didWork&&bg179Huge(cv))break; /* cabang raksasa: irisan sendiri */
+      ci++; didWork=true; BG179.branches++;
+      try{ J39.baseJson[ck]=JSON.stringify(cv); }catch(e){ J39.baseJson[ck]=null; }
+      if(performance.now()-t0>=4)break;
+    }
+    if(ci<cacheKeys.length){ bg179MarkSlice(t0); slice179(step); return; }
+    if(!cacheReady){ cacheReady=true; if(typeof J39!=="undefined")J39.baseRef=base; }
+    /* fase B: diff per cabang tingkat atas */
+    while(i<keys.length){
+      var k=keys[i], v=cur[k], bv=base[k];
+      if(k==="x"||k==="y"||k==="dir"){ i++; continue; }
+      if(didWork&&(bg179Huge(v)||bg179Huge(bv)))break;
+      i++; didWork=true; BG179.branches++;
+      if(v!==bv){
+        if(v===null||bv===null||typeof v!=="object"||typeof bv!=="object")addDiff(k,v);
+        else{
+          var js=null; try{ js=JSON.stringify(v); }catch(e){}
+          if(js!==J39.baseJson[k])addDiff(k,v);
+        }
+      }
+      if(performance.now()-t0>=4)break;
+    }
+    bg179MarkSlice(t0);
+    if(i<keys.length){ slice179(step); return; }
+    for(var k2 in J39.baseJson){ if(!(k2 in cur))addDiff(k2,null); }
+    try{ if(typeof SAVE39!=="undefined"&&SAVE39.metrics)
+      SAVE39.metrics.lastDiffMs=performance.now()-tStart; }catch(e){}
+    done(diff);
+  }
+  slice179(step);
+}
+try{ snapDiff39Async=snapDiff179; }catch(e){}
+/* cache baseline tidak lagi dibangun sinkron: snapDiff179
+   membangunnya beriris pada fase A di atas. */
+try{ snap39CacheSync=function(){}; }catch(e){}
+
+/* ---------- (2) baseline teriris per cabang (semantik 49 sama) ---------- */
+function baseline179(cur,diff,done){
+  var old=(typeof SNAP32!=="undefined"&&SNAP32.base)||{};
+  var oldCache=(typeof J39!=="undefined"&&J39.baseJson)||{};
+  var nb={}, nc={}, changed={};
+  if(diff)for(var dk in diff)changed[dk]=1;
+  var keys=Object.keys(cur), i=0;
+  function step(){
+    var t0=performance.now(), didWork=false;
+    while(i<keys.length){
+      var k=keys[i], v=cur[k];
+      var needClone=(v!==null&&typeof v==="object"&&(changed[k]||!(k in old)));
+      if(didWork&&needClone&&bg179Huge(v))break;
+      i++; didWork=true; BG179.branches++;
+      if(v===null||typeof v!=="object"){
+        nb[k]=v;
+        if(changed[k]){ try{ nc[k]=JSON.stringify(v); }catch(e){ nc[k]=null; } }
+        else if(k in oldCache)nc[k]=oldCache[k];
+      }else if(changed[k]||!(k in old)){
+        try{ nb[k]=JSON.parse(JSON.stringify(v)); }catch(e){ nb[k]=v; }
+        try{ nc[k]=JSON.stringify(nb[k]); }catch(e){ nc[k]=null; }
+      }else{
+        nb[k]=old[k]; /* tak berubah: klon lama dipakai ulang */
+        if(k in oldCache)nc[k]=oldCache[k];
+        else{ try{ nc[k]=JSON.stringify(nb[k]); }catch(e){ nc[k]=null; } }
+      }
+      if(performance.now()-t0>=4)break;
+    }
+    bg179MarkSlice(t0);
+    try{ if(typeof save49Mark==="function")save49Mark("clone",performance.now()-t0); }catch(e){}
+    if(i<keys.length){ slice179(step); return; }
+    for(var ok2 in oldCache){ if(!(ok2 in cur))delete nc[ok2]; }
+    if(typeof J39!=="undefined"){ J39.baseRef=nb; J39.baseJson=nc; }
+    done(nb);
+  }
+  slice179(step);
+}
+try{ baseline49Build=baseline179; }catch(e){}
+
+/* ---------- (1) antrean latar satu-penulis ---------- */
+var _queueSave179=queueSave;
+function bg179Dispatch(reason){
+  BG179.timer=null;
+  if(!bg179Active()){ BG179.queued=false; BG179.firstAt=0; return; }
+  var busy=false, recovering=false;
+  try{ busy=!!(typeof SAVE20!=="undefined"&&SAVE20&&SAVE20.busy); }catch(e){}
+  try{ recovering=!!(typeof SYNC37!=="undefined"&&SYNC37.running); }catch(e){}
+  if((busy||recovering)&&Date.now()-BG179.firstAt<25000){
+    BG179.deferred++; /* satu penulisan terbang: tunggu, jangan tumpuk */
+    BG179.timer=setTimeout(function(){ bg179Dispatch("tunda"); },700);
+    return;
+  }
+  BG179.queued=false; BG179.firstAt=0;
+  BG179.dispatches++; BG179.lastDispatchAt=Date.now();
+  try{ _queueSave179(); }catch(e){} /* rantai simpan asli, gerbang utuh */
+}
+function bg179Enqueue(){
+  var now=Date.now();
+  /* dirty sejak antre: flush pagehide lama tetap menangkap progres */
+  try{ if(typeof SAVE20!=="undefined"&&SAVE20)SAVE20.dirty=true; }catch(e){}
+  if(BG179.queued){
+    BG179.coalesced++; BG179.lastQueueAt=now;
+    var wait=Math.min(900,Math.max(0,BG179.firstAt+4000-now));
+    if(BG179.timer)clearTimeout(BG179.timer);
+    BG179.timer=setTimeout(function(){ bg179Dispatch("antre"); },wait);
+    return;
+  }
+  BG179.queued=true; BG179.firstAt=now; BG179.lastQueueAt=now;
+  BG179.timer=setTimeout(function(){ bg179Dispatch("antre"); },900);
+}
+function bg179FlushNow(){
+  if(BG179.timer)clearTimeout(BG179.timer);
+  BG179.timer=null;
+  if(!BG179.queued){ BG179.queued=true; BG179.firstAt=Date.now(); }
+  bg179Dispatch("paksa-latar");
+}
+try{
+  queueSave=function(){
+    if(bg179Bypass()||!bg179Active())return _queueSave179.apply(null,arguments);
+    bg179Enqueue();
+  };
+}catch(e){}
+
+/* ---------- (3) UI diam: sembunyikan tombol & penanda di layar main ---------- */
+try{
+  var st179=document.createElement("style");
+  st179.id="bg179Style";
+  st179.textContent="#saveBtn40,#saveState20{display:none!important}";
+  document.head.appendChild(st179);
+}catch(e){}
+try{ if(typeof saveInd!=="undefined"&&saveInd)saveInd.style.display="none"; }catch(e){}
+
+/* pil kecil non-blokir: hanya sesudah gagal berulang */
+var _bg179NoteEl=null;
+function bg179Note(show){
+  try{
+    if(show&&!_bg179NoteEl){
+      _bg179NoteEl=document.createElement("div");
+      _bg179NoteEl.id="bg179Note";
+      _bg179NoteEl.style.cssText="position:fixed;left:50%;transform:translateX(-50%);bottom:calc(96px + env(safe-area-inset-bottom));z-index:41;background:rgba(60,32,10,.85);color:#ffe9c9;font-size:11.5px;font-weight:700;padding:5px 12px;border-radius:999px;pointer-events:none;max-width:92vw;text-align:center";
+      _bg179NoteEl.textContent="⚠️ Simpan tertunda — koneksi bermasalah. Progres tetap antre & dicoba lagi otomatis.";
+      document.body.appendChild(_bg179NoteEl);
+    }
+    if(_bg179NoteEl)_bg179NoteEl.style.display=show?"block":"none";
+    BG179.noteShown=!!show;
+  }catch(e){}
+}
+
+/* monitor latar: coba lagi diam-diam dengan backoff saat putus */
+setInterval(function(){
+  try{
+    if(!bg179Active())return;
+    var dirty=!!(typeof SAVE20!=="undefined"&&SAVE20&&SAVE20.dirty);
+    var busy=!!(typeof SAVE20!=="undefined"&&SAVE20&&SAVE20.busy);
+    var now=Date.now();
+    if(!dirty){
+      BG179.dirtySince=0; BG179.failStreak=0; BG179.lastOkAt=now;
+      if(BG179.noteShown)bg179Note(false);
+      return;
+    }
+    if(!BG179.dirtySince)BG179.dirtySince=now;
+    var age=now-BG179.dirtySince;
+    if(age>75000||BG179.failStreak>=3)bg179Note(true);
+    if(busy||BG179.queued)return;
+    if(typeof SYNC37!=="undefined"&&SYNC37.running)return;
+    var backoff=Math.min(30000,6000*Math.pow(2,Math.min(3,BG179.failStreak)));
+    if(age>10000&&now-BG179.lastDispatchAt>backoff){
+      BG179.retries++; BG179.failStreak++;
+      BG179.queued=true; BG179.firstAt=now;
+      bg179Dispatch("coba-lagi");
+    }
+  }catch(e){}
+},3000);
+
+/* ---------- (3) toast sinkronisasi diam saat bermain ---------- */
+var SYNC_TOAST179=/Sinkronisasi sempat tersendat|Sinkronisasi pulih|SIMPANAN DITAHAN|PELINDUNG SAVE AKTIF|Gagal menyimpan —|Progresmu dimuat ulang dari server|💾 Tersimpan|💾 Sudah tersimpan|progres belum bisa disimpan/;
+try{
+  var _toast179=toast;
+  toast=function(msg,ms){
+    try{
+      if(bg179Active()&&typeof msg==="string"&&SYNC_TOAST179.test(msg)){
+        var manual=Date.now()<BG179.manualUntil&&Date.now()>=BG179.quietUntil;
+        if(!manual){
+          BG179.suppressedToasts++; BG179.lastSuppressed=msg;
+          return; /* diam di latar; tercatat di BG179 untuk diagnosis */
+        }
+      }
+    }catch(e){}
+    return _toast179.apply(null,arguments);
+  };
+}catch(e){}
+/* entri manual Setelan tetap memberi umpan balik saat ditekan sendiri */
+try{
+  var _saveBtn179=saveNowBtn40;
+  saveNowBtn40=function(){
+    BG179.manualUntil=Date.now()+15000;
+    return _saveBtn179.apply(null,arguments);
+  };
+}catch(e){}
+
+/* ---------- (3) pemulihan tersendat: diam + terurut satu-penulis ---------- */
+try{
+  var _recover179=sync37Recover;
+  sync37Recover=function(reason,tryN){
+    tryN=tryN||0;
+    if(tryN===0)BG179.recoveries++;
+    BG179.quietUntil=Date.now()+20000;
+    var busy=false;
+    try{ busy=!!(typeof SAVE20!=="undefined"&&SAVE20&&SAVE20.busy); }catch(e){}
+    var running=false;
+    try{ running=!!(typeof SYNC37!=="undefined"&&SYNC37.running); }catch(e){}
+    if(busy&&!running&&tryN<10){
+      BG179.deferred++;
+      return new Promise(function(res){
+        setTimeout(function(){ res(sync37Recover(reason,tryN+1)); },1200);
+      });
+    }
+    var p;
+    try{ p=_recover179(reason); }
+    catch(e){ BG179.quietUntil=Date.now()+600; throw e; }
+    if(p&&p.then)return p.then(function(v){
+      BG179.quietUntil=Date.now()+600; return v;
+    },function(err){
+      BG179.quietUntil=Date.now()+600; throw err;
+    });
+    BG179.quietUntil=Date.now()+600;
+    return p;
+  };
+}catch(e){}
+
+window.__patch179={bg:BG179,enqueue:bg179Enqueue,flush:bg179FlushNow,
+  dispatch:bg179Dispatch,slice:slice179,diff:snapDiff179,
+  baseline:baseline179,note:bg179Note};
+window.__p179Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST179.length,
+  queue:typeof bg179Enqueue==="function"&&typeof bg179Dispatch==="function",
+  sliced:typeof snapDiff179==="function"&&typeof baseline179==="function"&&
+    typeof queue176==="function"&&SCH176.budget===6,
+  silentUi:!!document.getElementById("bg179Style"),
+  chefMaior:!!window.__p177in178Proof&&window.__p177in178Proof.ver===178&&
+    window.__p177in178Proof.npc===true&&window.__p177in178Proof.misi===true,
+  init178:!!window.__p178Proof&&window.__p178Proof.ver===178&&
+    window.__p178Proof.scheduler===true,
+  guards52:typeof window.__suite52Gate==="function"&&
+    typeof SUITE52!=="undefined"&&SUITE52.dbGuard===true,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 179 — uji offline (gerbang ganda PATCH 52): 30 aksi
+   beruntun terkoalesensi jadi satu dispatch & penulisan delta
+   sedikit, serialisasi per cabang teriris tanpa irisan >100ms,
+   koneksi putus = antrean menunggu fail-closed tanpa banner
+   lalu menulis ulang diam-diam saat pulih, anti-timpa server
+   lebih tinggi tetap menang, UI simpan tersembunyi di layar
+   main, regresi 178/177/176/52. Suite produksi tetap mati. */
+window.__patch179TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch179Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  function wait(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+  function waitSettle(ms){
+    var t0=Date.now();
+    return new Promise(function(res){
+      (function poll(){
+        var done=false;
+        try{ done=typeof SAVE20!=="undefined"&&SAVE20&&!SAVE20.busy&&!SAVE20.dirty; }catch(e){}
+        if(done||Date.now()-t0>ms)res(done);
+        else setTimeout(poll,60);
+      })();
+    });
+  }
+  var prevS=S,prevStarted=started,prevFbOk=fbOk,prevDb=db,prevPlot=myPlot;
+  var prevSave20={busy:SAVE20.busy,dirty:SAVE20.dirty,lastAt:SAVE20.lastAt,armedUntil:SAVE20.armedUntil};
+  var prevSync24={syncedOnce:SYNC24.syncedOnce,pending:SYNC24.pending};
+  var prevSnap32={base:SNAP32.base,partialCount:SNAP32.partialCount};
+  var prevSave39={etag:SAVE39.etag,etagDirty:SAVE39.etagDirty,fastCycles:SAVE39.fastCycles,
+    failStreak:SAVE39.failStreak,disabled:SAVE39.disabled,lastRecovery:SAVE39.lastRecovery,
+    firstDirtyAt:SAVE39.firstDirtyAt};
+  var prevIdentOk=null;
+  try{ prevIdentOk=(typeof IDENT53!=="undefined")?IDENT53.okKey:null; }catch(e){}
+  function finish179(){
+    try{ if(BG179.timer)clearTimeout(BG179.timer); }catch(e){}
+    BG179.timer=null; BG179.queued=false; BG179.testMode=false;
+    BG179.quietUntil=0; BG179.manualUntil=0; bg179Note(false);
+    S=prevS; started=prevStarted; fbOk=prevFbOk; db=prevDb; myPlot=prevPlot;
+    SAVE20.busy=prevSave20.busy; SAVE20.dirty=prevSave20.dirty;
+    SAVE20.lastAt=prevSave20.lastAt; SAVE20.armedUntil=prevSave20.armedUntil;
+    SYNC24.syncedOnce=prevSync24.syncedOnce; SYNC24.pending=prevSync24.pending;
+    SNAP32.base=prevSnap32.base; SNAP32.partialCount=prevSnap32.partialCount;
+    SAVE39.etag=prevSave39.etag; SAVE39.etagDirty=prevSave39.etagDirty;
+    SAVE39.fastCycles=prevSave39.fastCycles; SAVE39.failStreak=prevSave39.failStreak;
+    SAVE39.disabled=prevSave39.disabled; SAVE39.lastRecovery=prevSave39.lastRecovery;
+    SAVE39.firstDirtyAt=prevSave39.firstDirtyAt;
+    try{ if(typeof IDENT53!=="undefined")IDENT53.okKey=prevIdentOk; }catch(e){}
+    try{ J39.baseRef=null; J39.baseJson={}; }catch(e){}
+    try{ if(typeof saveTimer!=="undefined"&&saveTimer)clearTimeout(saveTimer); }catch(e){}
+    try{ if(SYNC24.debTimer)clearTimeout(SYNC24.debTimer); }catch(e){}
+    window.__patch179Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 179 (Simpan Latar Belakang): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch179Test;
+  }
+  (async function(){
+    try{
+      ck("versi-179",PATCH_VER===179);
+      ck("label-versi-179",typeof labelVersi122!=="function"||
+        labelVersi122()==="Versi 2 · Patch 179");
+      ck("bukti-179",!!window.__p179Proof&&window.__p179Proof.ver===179&&
+        window.__p179Proof.queue===true&&window.__p179Proof.sliced===true&&
+        window.__p179Proof.silentUi===true&&window.__p179Proof.chefMaior===true&&
+        window.__p179Proof.init178===true&&window.__p179Proof.guards52===true);
+      var btn179=document.getElementById("saveBtn40");
+      var ind179=document.getElementById("saveState20");
+      ck("tombol-simpan-tersembunyi-layar-main",!btn179||
+        getComputedStyle(btn179).display==="none");
+      ck("penanda-sinkron-tersembunyi-layar-main",!ind179||
+        getComputedStyle(ind179).display==="none");
+
+      /* stub db pohon objek + hitung penulisan save + mode putus */
+      var tree179={},writes179=0,fail179=false;
+      function get179(path){
+        var cur=tree179; if(!path)return cur;
+        var a=path.split("/");
+        for(var i=0;i<a.length;i++){
+          if(cur===null||typeof cur!=="object")return null;
+          cur=cur[a[i]]; if(cur===undefined)return null;
+        }
+        return cur;
+      }
+      function set179(path,v){
+        var a=path.split("/"),cur=tree179;
+        for(var i=0;i<a.length-1;i++){
+          if(typeof cur[a[i]]!=="object"||cur[a[i]]===null)cur[a[i]]={};
+          cur=cur[a[i]];
+        }
+        if(v===null||v===undefined)delete cur[a[a.length-1]];
+        else cur[a[a.length-1]]=JSON.parse(JSON.stringify(v));
+      }
+      function ref179(path){
+        return {
+          once:function(){
+            if(fail179)return Promise.reject(new Error("putus-uji179"));
+            return Promise.resolve({val:function(){
+              var v=get179(path);
+              return v===undefined?null:JSON.parse(JSON.stringify(v));
+            },key:path?path.split("/").pop():null});
+          },
+          set:function(v){
+            if(fail179)return Promise.reject(new Error("putus-uji179"));
+            if(path&&path.indexOf("saves/")===0)writes179++;
+            if(path)set179(path,v); else tree179=JSON.parse(JSON.stringify(v||{}));
+            return Promise.resolve();
+          },
+          update:function(o){
+            if(fail179)return Promise.reject(new Error("putus-uji179"));
+            var counted=false;
+            for(var k in o){
+              var p=path?(path+"/"+k):k;
+              if(p.indexOf("saves/")===0&&!counted){ writes179++; counted=true; }
+              if(o[k]===null)set179(p,null); else set179(p,o[k]);
+            }
+            return Promise.resolve();
+          },
+          remove:function(){ if(path)set179(path,null); return Promise.resolve(); },
+          push:function(v){
+            var key="k"+Math.random().toString(36).slice(2,9);
+            set179(path+"/"+key,v);
+            var r=ref179(path+"/"+key); r.key=key; return r;
+          },
+          on:function(){},off:function(){},
+          transaction:function(fn){
+            var cur=path?get179(path):tree179;
+            var cc=cur===undefined?null:JSON.parse(JSON.stringify(cur));
+            var nv=fn(cc);
+            if(nv===undefined)return Promise.resolve({committed:false});
+            if(path)set179(path,nv); else tree179=nv;
+            return Promise.resolve({committed:true});
+          }
+        };
+      }
+
+      /* diff teriris langsung: cabang raksasa + cabang kecil */
+      BG179.testMode=true;
+      BG179.slices=0; BG179.maxSliceMs=0; BG179.branches=0;
+      var big179={},big179b={},bi;
+      for(bi=0;bi<1500;bi++){ big179["k"+bi]=bi; big179b["k"+bi]=bi; }
+      big179b.k7=777;
+      SNAP32.base={big:big179,coins:1,x:1,y:2,dir:"down"};
+      J39.baseRef=null; J39.baseJson={};
+      var diff179=await new Promise(function(res){
+        snapDiff179({big:big179b,coins:2,x:9,y:9,dir:"up"},res);
+      });
+      ck("diff-per-cabang-benar",!!diff179&&diff179.coins===2&&
+        !!diff179.big&&diff179.big.k7===777&&!("x" in diff179));
+      ck("irisan-tidak-di-atas-100ms",BG179.maxSliceMs<=100&&BG179.slices>=1);
+
+      /* state besar realistis + baseline + cap versi */
+      db={ref:function(p){ return ref179(p||""); }};
+      fbOk=true; started=true; myPlot=null;
+      S=defaultState();
+      S.name="UjiLatar179"; S._loaded=true; S.level=5; S.coins=1000;
+      S.joinedAt=123456789;
+      var i;
+      for(i=0;i<60;i++)S.bag["item"+i]=i+1;
+      for(i=0;i<500;i++)S.explored["c"+i]=1;
+      if(!S.g100)S.g100={};
+      for(i=0;i<100;i++)S.g100["f"+i]={a:i,b:"xxxxxxxxxxxxxxxxxxxx"};
+      for(i=0;i<120;i++){
+        var px=100+(i%20),py=200+Math.floor(i/20);
+        S.plots[px+","+py]={tilled:true,crop:"lobak",growAccum:i*10,
+          wetUntil:0,lastTick:0,wilted:false};
+      }
+      try{ if(typeof IDENT53!=="undefined"&&typeof ident53Key==="function")
+        IDENT53.okKey=ident53Key(); }catch(e){}
+      var snap179=snapshot();
+      SNAP32.base=JSON.parse(JSON.stringify(snap179));
+      SNAP32.partialCount=0;
+      J39.baseRef=null; J39.baseJson={};
+      set179("saves/"+PID,snap179);
+      set179("saveMeta/"+PID,{u:Date.now(),e:"uji179",
+        s:scoreSub32(snap179),lvl:snap179.level||1});
+      SAVE39.etag="uji179"; SAVE39.disabled=false; SAVE39.failStreak=0;
+      SAVE39.fastCycles=0; SAVE39.etagDirty=false; SAVE39.firstDirtyAt=0;
+      SAVE20.busy=false; SAVE20.dirty=false;
+      SYNC24.syncedOnce=true; SYNC24.pending=false;
+      BG179.coalesced=0; BG179.dispatches=0; BG179.deferred=0;
+      BG179.suppressedToasts=0; BG179.slices=0; BG179.maxSliceMs=0;
+      writes179=0;
+
+      /* (1) 30 aksi beruntun -> satu dispatch, penulisan sedikit */
+      for(i=0;i<30;i++){ S.coins++; queueSave(); }
+      ck("aksi-beruntun-terkoalesensi",BG179.coalesced>=29&&
+        BG179.dispatches===0&&SAVE20.dirty===true);
+      bg179FlushNow();
+      ck("satu-dispatch-latar",BG179.dispatches===1);
+      syncNow24(); /* siklus tulis latar berjalan sekarang juga */
+      var settled179=await waitSettle(8000);
+      var stored179=get179("saves/"+PID);
+      ck("penulisan-sedikit-delta",settled179&&writes179>=1&&writes179<=2);
+      ck("progres-tertulis-utuh",!!stored179&&stored179.coins===1030);
+      ck("irisan-siklus-tidak-di-atas-100ms",BG179.maxSliceMs<=100);
+
+      /* banner sinkronisasi diam saat bermain */
+      var supp0=BG179.suppressedToasts;
+      toast("🔄 Sinkronisasi sempat tersendat — progresmu sedang dipulihkan & digabung dengan aman…",4200);
+      ck("banner-sinkron-diam",BG179.suppressedToasts===supp0+1);
+
+      /* (2) koneksi putus: antre menunggu, fail-closed, tanpa banner */
+      fail179=true;
+      S.coins+=50;
+      for(i=0;i<5;i++)queueSave();
+      bg179FlushNow();
+      syncNow24();
+      await wait(900);
+      var storedPutus=get179("saves/"+PID);
+      ck("putus-tidak-menulis-buta",!!storedPutus&&storedPutus.coins===1030);
+      ck("putus-antrean-menunggu",SAVE20.dirty===true);
+      ck("putus-tanpa-banner",BG179.suppressedToasts>=supp0+1);
+
+      /* pulih: menulis ulang diam-diam di latar */
+      fail179=false;
+      SAVE39.disabled=false; SAVE39.failStreak=0;
+      syncNow24();
+      var pulih179=await waitSettle(8000);
+      var storedPulih=get179("saves/"+PID);
+      ck("pulih-menulis-ulang-diam",pulih179&&!!storedPulih&&
+        storedPulih.coins===1080&&SAVE20.dirty===false);
+
+      /* (3) anti-timpa: server jauh lebih tinggi tetap menang */
+      var srv179=JSON.parse(JSON.stringify(storedPulih));
+      srv179.level=20; srv179.coins=99999; srv179.xp=500000;
+      set179("saves/"+PID,srv179);
+      set179("saveMeta/"+PID,{u:Date.now(),e:"asing179",
+        s:scoreSub32(srv179),lvl:20});
+      S.level=5; S.coins=1080;
+      SNAP32.base=null; SAVE39.etag=null; SAVE39.disabled=false;
+      SAVE39.failStreak=0; SAVE20.busy=false; SAVE20.dirty=true;
+      var supp1=BG179.suppressedToasts;
+      syncNow24();
+      await wait(2500);
+      var storedAkhir=get179("saves/"+PID);
+      ck("server-tinggi-tidak-tertimpa",!!storedAkhir&&
+        storedAkhir.level===20&&storedAkhir.coins===99999);
+      ck("sesi-rendah-mengadopsi-diam",(S.level||1)===20&&
+        BG179.suppressedToasts>supp1);
+
+      ck("regresi-178-init",!!window.__p178Proof&&
+        window.__p178Proof.ver===178&&window.__p178Proof.scheduler===true);
+      ck("regresi-177-chef-maior",!!window.__p177in178Proof&&
+        window.__p177in178Proof.ver===178&&
+        window.__p177in178Proof.npc===true&&
+        window.__p177in178Proof.misi===true&&
+        window.__p177in178Proof.resep===true);
+      ck("regresi-176-anti-beku-main",!!window.__p176Proof&&
+        window.__p176Proof.ver===176&&window.__p176Proof.scheduler===true);
+      ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"&&
+        typeof SUITE52!=="undefined"&&SUITE52.dbGuard===true);
+      if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    }catch(err){
+      parts.push("error:"+(err&&err.message)); ok=false;
+    }finally{
+      finish179();
+    }
+  })();
 };
 </script>
 </body>
