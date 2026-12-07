@@ -782,9 +782,11 @@ async function prosesKebun(kirim, nomor, teksMentah) {
   const sisa = teks.split(/\s+/).slice(2).join(' ').trim();
 
   if (!sub || sub === 'menu' || sub === 'bantuan' || sub === 'help') {
-    const hal = (kata[2] || '').toLowerCase();
-    if (sub && hal && BANTUAN_TOPIK[hal] && (sub === 'bantuan' || sub === 'help')) { await kirim(BANTUAN_TOPIK[hal]); return true; }
+    let hal = (kata[2] || '').toLowerCase();
+    const HAL_ANGKA = { '1': 'akun', '2': 'tani', '3': 'pasar', '4': 'aksi', '5': 'sosial', '6': 'mini', '7': 'semua' };
+    if (HAL_ANGKA[hal]) hal = HAL_ANGKA[hal];
     if (sub && hal && MENU_HAL[hal]) { await kirim(MENU_HAL[hal]); return true; }
+    if (sub && hal && BANTUAN_TOPIK[hal]) { await kirim(BANTUAN_TOPIK[hal]); return true; }
     await kirim(MENU);
     return true;
   }
@@ -1556,7 +1558,7 @@ async function prosesKebun(kirim, nomor, teksMentah) {
       return true;
     }
     case 'versi': {
-      await kirim('🧩 Bot WA Kebun v19 • Game: Versi 2 (Patch 174) • Web = acuan utama, WA = ekstensi.');
+      await kirim('🧩 Bot WA Kebun v20 • Game: Versi 2 (Patch 174) • Web = acuan utama, WA = ekstensi.');
       return true;
     }
     case 'tentang': {
@@ -1760,10 +1762,21 @@ async function prosesKebun(kirim, nomor, teksMentah) {
  * (sudah dibalas — jangan diteruskan ke handler Dynasty), false bila bukan.
  * Hanya chat pribadi; grup dibiarkan lewat ke handler Dynasty.
  */
+const __idPernah = new Map();
+function sudahDiproses(idMsg) {
+  if (!idMsg) return false;
+  const kini = Date.now();
+  for (const [k, t] of __idPernah) if (kini - t > 120000) __idPernah.delete(k);
+  if (__idPernah.has(idMsg)) return true;
+  __idPernah.set(idMsg, kini);
+  return false;
+}
+
 export async function handleKebunMessage(sock, msg) {
   try {
     const jid = msg?.key?.remoteJid;
     if (!jid) return false;
+    if (sudahDiproses(msg?.key?.id)) return true;
     // Chat pribadi: JID nomor biasa (@s.whatsapp.net) atau JID privasi baru
     // WhatsApp (@lid — nomor aslinya ada di remoteJidAlt).
     const pribadi = jid.endsWith('@s.whatsapp.net') || jid.endsWith('@lid');
