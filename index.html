@@ -94337,5 +94337,604 @@ window.__patch179TestRun=function(){
   })();
 };
 </script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 180 — KAVLING DI MANA SAJA (babat alas + umpan balik)
+   Perintah Matthew: "gak semua tempat bisa di kavling.
+   Perbaiki itu lah" — kasus nyata: pemain baru (ernezious,
+   dari Threads) berkali-kali gagal klaim tanah tanpa tahu
+   sebabnya. Audit validator lama: claimableAt menuntut
+   SELURUH 196 petak area berjenis "grass" persis, jadi satu
+   petak hutan/bunga/tepi air/batu saja menolak klaim, dan
+   penolakannya tidak pernah dijelaskan di layar (kotak
+   pratinjau 117/147 hanya berubah warna).
+   Perbaikan:
+   (1) Validator baru claimCheck180 dipakai SEMUA jalur klaim
+       (tombol aksi, panel Kavling, claimPlot): rintangan alam
+       kecil TIDAK lagi menolak — hutan, pinus, ladang bunga,
+       savana, pasir, salju, pantai, tepi air, rawa, tanah
+       merah & lereng gunung semuanya sah diklaim. Pohon liar,
+       bongkahan batu & semak petik di dalam area DIBERSIHKAN
+       OTOMATIS saat klaim berhasil (babat alas): pohon/batu
+       tidak pernah tumbuh lagi di dalam kavling mana pun
+       (treePresent/orePresent/forage dijaga per petak kavling),
+       hasil babat masuk tas (1 kayu/pohon maks 10, 1 batu/
+       bongkahan maks 6 — pola hadiah nebang/nambang ringan)
+       dan tercatat di record kavling (cleared180).
+   (2) Blok KERAS dibuat eksplisit (CLAIM180_HARD + tempat
+       khusus): air/laut, bangunan & interior, dinding kota,
+       plaza & ladang desa (zona publik), jalan/jembatan,
+       tebing/puncak curam, tepi negeri, kavling pemain lain,
+       kawasan Desa Awal & desa/kota (radius lama), ibu kota
+       berdinding (117), Bukit Kakek, kota satelit (140), dan
+       tempat khusus di dalam area (gerbang dungeon, Pohon
+       Persik Surgawi, Batu Teleport, mulut goa, landmark,
+       air mancur, kolam air terjun, papan arah, dermaga &
+       bangunan publik lain lewat BUILDINGS).
+   (3) Umpan balik langsung saat mode klaim aktif (langkah
+       Langkah Awal "Klaim Kavlingmu" atau sesudah membuka
+       panel Kavling tanpa kavling): kotak area terisi warna
+       HIJAU bila sah / MERAH bila belum (di atas garis putus
+       147), pil satu baris alasan persisnya, dan panah +
+       jarak ke spot sah terdekat (pencarian ber-cache,
+       radius 96 petak). Panel Kavling menampilkan status
+       yang sama; teks langkah tutorial diperbarui menyebut
+       penanda hijau ini.
+   Ukuran kavling, harga/aturan pindah & perbesar (117),
+   skema save, dan sistem lain TIDAK diubah. Suite produksi
+   tetap mati (gerbang ganda PATCH 52).
+   ============================================================ */
+PATCH_VER=180;
+PATCH_SUBTITLE="Kavling Di Mana Saja — Babat Alas, Kotak Hijau/Merah & Alasan Jelas";
+var PATCH_NOTES_LATEST180=[
+  "🏡 <b>Kavling kini bisa di hampir semua tempat!</b> Hutan, padang bunga, tepi danau, salju, pasir, bahkan lereng gunung — pohon liar, batu & semak kecil di dalam area tidak lagi menolak klaimmu: semuanya <b>dibersihkan otomatis (babat alas)</b> saat tanah diklaim, dan hasil babatnya masuk tasmu sebagai kayu & batu.",
+  "🟩🟥 <b>Kotak penanda hijau/merah + alasan yang jelas.</b> Saat mencari tanah (langkah Klaim Kavlingmu / panel 🏠 Kavling), kotak 14×14 di sekelilingmu menyala hijau bila sah dan merah bila belum — lengkap dengan satu baris alasan persisnya (\"Ada air di dalam area\", \"Masih kawasan desa\", …) dan panah ke spot sah terdekat. Yang tetap tidak bisa: air, bangunan, tanah pemain lain, kawasan desa/kota & tempat khusus."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST180; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST180); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🏡",title:"Kavling Di Mana Saja (PATCH 180)",where:"Di dunia saat mencari tanah (langkah 🧭 Klaim Kavlingmu / sesudah membuka panel 🏠 Kavling) · tombol 🏠 Klaim Tanah.",how:"Kotak penanda 14×14 di sekelilingmu menyala HIJAU bila tanah itu sah diklaim dan MERAH bila belum, dengan satu baris alasan persisnya di pil penanda (mis. \"Ada air di dalam area\", \"Masih kawasan desa\", \"Tanah pemain lain\") plus panah & jarak ke spot sah terdekat. Hutan, padang bunga, tepi danau, salju, pasir, rawa & lereng gunung semuanya boleh: pohon liar, bongkahan batu & semak di dalam area dibersihkan otomatis (babat alas) saat klaim berhasil dan hasilnya masuk tas sebagai kayu/batu. Yang tetap ditolak hanya air, bangunan, tanah pemain lain, kawasan desa/kota & ibu kota berdinding, jalan, dan tempat khusus (gerbang dungeon, Pohon Persik Surgawi, Batu Teleport, mulut goa, dermaga).",req:"Belum punya kavling — satu pemain satu kavling 14×14; perbesar & pindah tetap aturan PATCH 117.",goto:"kavling"}); }catch(e){}
+try{ var bv180=document.getElementById("bootVer122"); if(bv180&&typeof labelVersi122==="function")bv180.textContent=labelVersi122(); }catch(e){}
+
+var K180={mode:false,nearest:null,nearestKey:"",nearestAt:0,cleared:0,lastClear:null,checks:0};
+window.__k180=K180;
+
+/* ---------- (2) daftar blok keras & tanah lunak, eksplisit ---------- */
+var CLAIM180_SOFT={grass:1,forest:1,pineforest:1,flower:1,savana:1,sand:1,snow:1,beach:1,bank:1,swamp:1,redrock:1,mountain:1,hill:1,valley:1};
+var CLAIM180_HARD={
+  water:"Ada air di dalam area",
+  sea:"Ada air (laut) di dalam area",
+  building:"Ada bangunan di dalam area",
+  wall:"Ada dinding kota di dalam area",
+  plaza:"Masih kawasan publik desa/kota",
+  farm:"Ada ladang desa di dalam area",
+  path:"Ada jalan di dalam area",
+  bridge:"Ada jalan/jembatan di dalam area",
+  peak:"Puncak gunung terlalu curam untuk kavling",
+  snowpeak:"Puncak salju terlalu curam untuk kavling",
+  redcliff:"Tebing terlalu curam untuk kavling",
+  cliffwall:"Dinding tebing terlalu curam untuk kavling",
+  canyon:"Ngarai terlalu curam untuk kavling",
+  block:"Terlalu dekat tepi negeri"
+};
+function claim180HardPrio(k){
+  if(k==="water"||k==="sea")return 1;
+  if(k==="building"||k==="wall"||k==="plaza")return 2;
+  if(k==="farm")return 3;
+  if(k==="path"||k==="bridge")return 4;
+  if(k==="peak"||k==="snowpeak"||k==="redcliff"||k==="cliffwall"||k==="canyon")return 5;
+  if(k==="block")return 6;
+  return 7;
+}
+function claim180InRect(px,py,ax,ay,w,h){ return px>=ax&&px<ax+w&&py>=ay&&py<ay+h; }
+function claim180Special(ax,ay,w,h){
+  try{
+    if(typeof GATE!=="undefined"&&claim180InRect(GATE.x,GATE.y,ax,ay,w,h))return "Ada gerbang dungeon di dalam area";
+    if(typeof PEACH_TREE!=="undefined"&&claim180InRect(PEACH_TREE.x,PEACH_TREE.y,ax,ay,w,h))return "Ada Pohon Persik Surgawi di dalam area";
+    if(typeof FOUNTAIN!=="undefined"&&rectsOverlap(ax,ay,w,h,FOUNTAIN.x,FOUNTAIN.y,2,2))return "Ada air mancur plaza di dalam area";
+    if(typeof FALL!=="undefined"&&claim180InRect(FALL.ring.x,FALL.ring.y,ax,ay,w,h))return "Ada kolam air terjun di dalam area";
+    if(typeof TPSTONES!=="undefined")for(var i=0;i<TPSTONES.length;i++)
+      if(claim180InRect(TPSTONES[i].x,TPSTONES[i].y,ax,ay,w,h))return "Ada Batu Teleport di dalam area";
+    if(typeof LANDMARKS!=="undefined")for(var j=0;j<LANDMARKS.length;j++){ var lm=LANDMARKS[j];
+      if(lm&&claim180InRect(lm.x,lm.y,ax,ay,w,h))
+        return lm.kind==="cave"?"Ada mulut goa di dalam area":("Ada tempat khusus ("+(lm.name||"landmark")+") di dalam area");
+    }
+    if(typeof SIGNS!=="undefined")for(var s=0;s<SIGNS.length;s++)
+      if(claim180InRect(SIGNS[s].x,SIGNS[s].y,ax,ay,w,h))return "Ada papan penunjuk arah di dalam area";
+    if(typeof BUILDINGS!=="undefined")for(var b=0;b<BUILDINGS.length;b++){ var bd=BUILDINGS[b];
+      if(bd&&rectsOverlap(ax,ay,w,h,bd.x,bd.y,bd.w,bd.h))
+        return "Ada bangunan ("+(bd.label||"bangunan publik")+") di dalam area";
+    }
+  }catch(e){}
+  return null;
+}
+
+/* ---------- (1) validator klaim baru: lunak dibersihkan, keras ditolak ---------- */
+var _chk180={key:"",at:0,res:null};
+function claimCheck180(ax,ay){
+  var sig=""; try{ sig=Object.keys(plotsNear||{}).length+"|"+(myPlotId||"")+"|"+(myPlot?(myPlot.x+","+myPlot.y):""); }catch(e){}
+  var key=ax+","+ay+"|"+sig, now=Date.now();
+  if(_chk180.key===key&&now-_chk180.at<250&&_chk180.res)return _chk180.res;
+  K180.checks++;
+  var w=14,h=14,clear={trees:0,ores:0,bushes:0,kayu:0,batu:0};
+  function done(res){ _chk180.key=key; _chk180.at=now; _chk180.res=res; return res; }
+  function no(code,why){ return done({ok:false,code:code,why:why,clear:clear}); }
+  if(ax<2||ay<2||ax+w>=TW-2||ay+h>=TH-2)return no("tepi","Terlalu dekat tepi negeri");
+  var cxp=ax+7,cyp=ay+7;
+  var cap=(typeof capital117At==="function")?capital117At(ax,ay,w,h):null;
+  if(cap)return no("ibukota","Masih di dalam dinding ibu kota "+cap);
+  if(Math.abs(cxp-SX)<64&&Math.abs(cyp-SY)<64)return no("desa","Masih kawasan Desa Awal — klaim agak jauh dari desa");
+  var vil=(typeof villageNear==="function")?villageNear(cxp,cyp,48):null;
+  if(vil)return no("desa","Masih kawasan desa/kota ("+vil.name+") — geser menjauh dulu");
+  if(!(ax+14<14996||ax>15162||ay+14<9866||ay>10006))return no("kakek","Kawasan Bukit Kakek dilindungi");
+  try{ if(typeof sat140ClaimBlocked==="function"&&sat140ClaimBlocked(ax,ay))return no("satelit","Kawasan kota satelit dilindungi"); }catch(e){}
+  var ps=(typeof allPlots==="function")?allPlots():[];
+  for(var i=0;i<ps.length;i++){ var q=ps[i];
+    if(q&&rectsOverlap(ax,ay,w,h,q.x,q.y,q.w,q.h))
+      return no("kavling","Tanah pemain lain"+(q.ownerName?" ("+q.ownerName+")":""));
+  }
+  var sp=claim180Special(ax,ay,w,h);
+  if(sp)return no("khusus",sp);
+  var hard=null;
+  for(var y=ay;y<ay+h;y++)for(var x=ax;x<ax+w;x++){
+    var k=tileKind(x,y);
+    if(!CLAIM180_SOFT[k]){
+      if(!hard||claim180HardPrio(k)<claim180HardPrio(hard.k))
+        hard={k:k,why:CLAIM180_HARD[k]||("Tanah ini belum bisa diklaim ("+k+")")};
+      continue;
+    }
+    /* rintangan alam kecil: dihitung untuk babat alas, tidak menolak */
+    if(k==="forest"||k==="pineforest"){
+      try{ var tr=treeAt(x,y); if(tr&&!tr.felled)clear.trees++; }catch(e){}
+    }
+    try{ var orc=oreAt(x,y); if(orc&&!orc.mined)clear.ores++; }catch(e){}
+    if(k==="grass"||k==="flower"||k==="swamp"){
+      var hv=hash2(x*13+5,y*17+9), fthr=(k==="flower")?0.55:((k==="swamp")?0.82:0.90);
+      if(hv>fthr){
+        var fd=(typeof S!=="undefined"&&S&&S.forageDiff)?S.forageDiff[x+","+y]:0;
+        if(!fd||nowMs()-fd>1800000)clear.bushes++;
+      }
+    }
+  }
+  clear.kayu=Math.min(10,clear.trees);
+  clear.batu=Math.min(6,clear.ores);
+  if(hard)return no(hard.k,hard.why);
+  return done({ok:true,code:"sah",why:"Tanah ini sah diklaim",clear:clear});
+}
+/* satu pintu untuk semua jalur klaim (tombol aksi, panel, claimPlot) */
+try{
+  claimableAt=function(ax,ay,notify){
+    var r=claimCheck180(ax,ay);
+    if(!r.ok&&notify)toast("🚫 Belum bisa klaim: "+r.why+".");
+    return r.ok;
+  };
+}catch(e){}
+
+/* ---------- babat alas permanen: pohon/batu/semak tak tumbuh di kavling ---------- */
+var _plotRects180={at:0,list:[]};
+function inAnyPlot180(x,y){
+  var now=Date.now();
+  if(now-_plotRects180.at>600){
+    _plotRects180.at=now;
+    try{ _plotRects180.list=(typeof allPlots==="function")?allPlots():[]; }catch(e){ _plotRects180.list=[]; }
+  }
+  var ps=_plotRects180.list;
+  for(var i=0;i<ps.length;i++){ var p=ps[i];
+    if(p&&x>=p.x&&x<p.x+p.w&&y>=p.y&&y<p.y+p.h)return true;
+  }
+  return false;
+}
+try{
+  var _treeP180=treePresent;
+  treePresent=function(x,y){ if(inAnyPlot180(x,y))return false; return _treeP180(x,y); };
+}catch(e){}
+try{
+  var _oreP180=orePresent;
+  orePresent=function(x,y){ if(inAnyPlot180(x,y))return false; return _oreP180(x,y); };
+}catch(e){}
+try{
+  var _faced180=facedTile;
+  facedTile=function(){
+    var r=_faced180.apply(null,arguments);
+    try{ if(r&&r.forage&&inAnyPlot180(r.x,r.y))r.forage=false; }catch(e){}
+    return r;
+  };
+}catch(e){}
+
+/* hasil babat alas + pencatatan di record kavling */
+function applyClear180(anchor,chk){
+  try{
+    if(typeof myPlot==="undefined"||!myPlot||!anchor||!chk)return false;
+    if(myPlot.x!==anchor.x||myPlot.y!==anchor.y)return false;
+    if(myPlot.cleared180)return false;
+    var c=chk.clear||{trees:0,ores:0,bushes:0,kayu:0,batu:0};
+    myPlot.cleared180={trees:c.trees,ores:c.ores,bushes:c.bushes,kayu:c.kayu,batu:c.batu,ts:nowMs()};
+    K180.cleared++; K180.lastClear=myPlot.cleared180;
+    _plotRects180.at=0; /* pohon/batu di area langsung hilang dari gambar */
+    var got=[];
+    if(c.kayu>0&&typeof S!=="undefined"&&S&&(bagCount()<12||S.bag.kayu)){ addBag("kayu",c.kayu); got.push("🪵 +"+c.kayu); }
+    if(c.batu>0&&typeof S!=="undefined"&&S&&(bagCount()<12||S.bag.batu)){ addBag("batu",c.batu); got.push("🪨 +"+c.batu); }
+    try{ if(typeof plotSave==="function")plotSave({cleared180:myPlot.cleared180}); }catch(e){}
+    if(c.trees+c.ores+c.bushes>0){
+      var bits=[];
+      if(c.trees)bits.push(c.trees+" pohon");
+      if(c.ores)bits.push(c.ores+" bongkahan batu");
+      if(c.bushes)bits.push(c.bushes+" semak");
+      toast("🪓 Babat alas: "+bits.join(", ")+" dibersihkan dari kavlingmu"+(got.length?" — hasil: "+got.join(" · "):"")+".",5200);
+    }
+    try{ queueSave(); }catch(e){}
+    return true;
+  }catch(e){ return false; }
+}
+try{
+  var _claimPlot180=claimPlot;
+  claimPlot=function(){
+    var hadPlot=(typeof myPlot!=="undefined"&&!!myPlot);
+    var a=(typeof S!=="undefined"&&S)?S._claimAnchor:null;
+    var chk=(!hadPlot&&a)?claimCheck180(a.x,a.y):null;
+    var r=_claimPlot180.apply(null,arguments);
+    if(chk&&chk.ok&&a){
+      if(!applyClear180(a,chk)){
+        var tries=0,iv=setInterval(function(){
+          tries++;
+          if(applyClear180(a,chk)||tries>=24)clearInterval(iv);
+        },500);
+      }
+    }
+    return r;
+  };
+}catch(e){}
+
+/* ---------- (3) spot sah terdekat (ber-cache, radius wajar) ---------- */
+function nearestClaim180(ax,ay){
+  var key=Math.floor(ax/2)+","+Math.floor(ay/2),now=Date.now();
+  if(K180.nearestKey===key&&now-K180.nearestAt<4000)return K180.nearest;
+  /* dua tahap: kasar (langkah 4) dulu agar ring sah di luar kawasan
+     desa (64 petak) tercapai sebelum cap evaluasi habis, lalu halus
+     (langkah 2) bila tahap kasar tidak menemukan apa pun */
+  var found=null,steps=[4,2];
+  for(var si=0;si<steps.length&&!found;si++){
+    var step=steps[si],cands=[],dx,dy,d;
+    for(dx=-96;dx<=96;dx+=step)for(dy=-96;dy<=96;dy+=step){
+      if(dx===0&&dy===0)continue;
+      d=Math.hypot(dx,dy);
+      if(d<=96)cands.push({x:ax+dx,y:ay+dy,d:d});
+    }
+    cands.sort(function(a,b){ return a.d-b.d; });
+    var evalN=0,cap=(step===4)?1600:1200;
+    for(var i=0;i<cands.length&&evalN<cap;i++){
+      evalN++;
+      if(claimCheck180(cands[i].x,cands[i].y).ok){ found=cands[i]; break; }
+    }
+  }
+  K180.nearest=found; K180.nearestKey=key; K180.nearestAt=now;
+  return found;
+}
+
+/* mode klaim: langkah Langkah Awal "Klaim Kavlingmu" / panel Kavling */
+function claimMode180(){
+  try{
+    if(typeof started==="undefined"||!started)return false;
+    if(typeof S==="undefined"||!S||!S.name)return false;
+    if(typeof myPlot!=="undefined"&&myPlot)return false;
+    if(S.inDun||S.inHome||S.inAula||S.inScene||S.sleeping)return false;
+    if(K180.mode)return true;
+    var p=(typeof p35==="function")?p35():null;
+    if(p&&p.onb&&!p.onb.done&&p.onb.started&&typeof ONB35!=="undefined"&&
+       ONB35[p.onb.step]&&ONB35[p.onb.step].id==="kavling")return true;
+  }catch(e){}
+  return false;
+}
+function claimAnchor180(){
+  return {x:Math.floor(S.x/TS)-7,y:Math.floor((S.y+6)/TS)-7};
+}
+function clearText180(c){
+  if(!c||(c.trees+c.ores+c.bushes)===0)return "";
+  var bits=[];
+  if(c.trees)bits.push(c.trees+" pohon");
+  if(c.ores)bits.push(c.ores+" batu");
+  if(c.bushes)bits.push(c.bushes+" semak");
+  var got=[];
+  if(c.kayu)got.push("🪵+"+c.kayu);
+  if(c.batu)got.push("🪨+"+c.batu);
+  return " · "+bits.join(", ")+" di dalam dibersihkan otomatis"+(got.length?" ("+got.join(" ")+")":"");
+}
+
+/* kotak hijau/merah terisi + panah ke spot sah terdekat (di atas garis 147) */
+function drawClaim180(){
+  try{
+    if(!claimMode180())return;
+    if(typeof lastCam==="undefined"||typeof ctx==="undefined")return;
+    var a=claimAnchor180(),chk=claimCheck180(a.x,a.y);
+    var sx=a.x*TS-lastCam.x,sy=a.y*TS-lastCam.y,wp=14*TS,hp=14*TS;
+    ctx.save();
+    ctx.globalAlpha=0.22;
+    ctx.fillStyle=chk.ok?"#57ab84":"#e2543e";
+    ctx.fillRect(sx,sy,wp,hp);
+    ctx.globalAlpha=1;
+    ctx.strokeStyle=chk.ok?"#2e7d4f":"#b3372a";
+    ctx.lineWidth=3;
+    ctx.strokeRect(sx+1.5,sy+1.5,wp-3,hp-3);
+    if(!chk.ok){
+      var near=nearestClaim180(a.x,a.y);
+      if(near){
+        var px0=S.x-lastCam.x,py0=(S.y+6)-lastCam.y;
+        var tx=(near.x+7)*TS-lastCam.x,ty=(near.y+7)*TS-lastCam.y;
+        var ang=Math.atan2(ty-py0,tx-px0),len=Math.min(150,Math.max(56,Math.hypot(tx-px0,ty-py0)*0.45));
+        var ex=px0+Math.cos(ang)*len,ey=py0+Math.sin(ang)*len;
+        ctx.strokeStyle="#ffd94d"; ctx.fillStyle="#ffd94d"; ctx.lineWidth=5; ctx.lineCap="round";
+        ctx.beginPath(); ctx.moveTo(px0,py0); ctx.lineTo(ex,ey); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(ex+Math.cos(ang)*16,ey+Math.sin(ang)*16);
+        ctx.lineTo(ex+Math.cos(ang+2.5)*13,ey+Math.sin(ang+2.5)*13);
+        ctx.lineTo(ex+Math.cos(ang-2.5)*13,ey+Math.sin(ang-2.5)*13);
+        ctx.closePath(); ctx.fill();
+      }
+    }
+    ctx.restore();
+  }catch(e){}
+}
+try{
+  var _dw180=drawWorld;
+  drawWorld=function(){ _dw180.apply(null,arguments); drawClaim180(); };
+}catch(e){}
+
+/* pil alasan satu baris di layar main */
+var _pill180=null;
+function pill180(){
+  if(_pill180)return _pill180;
+  try{
+    _pill180=document.createElement("div");
+    _pill180.id="claimPill180";
+    _pill180.style.cssText="display:none;position:fixed;left:50%;transform:translateX(-50%);top:calc(64px + env(safe-area-inset-top));z-index:41;color:#fff;font-size:12.5px;font-weight:800;padding:7px 14px;border-radius:999px;pointer-events:none;max-width:94vw;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.35)";
+    document.body.appendChild(_pill180);
+  }catch(e){}
+  return _pill180;
+}
+function updatePill180(){
+  var el=pill180(); if(!el)return;
+  try{
+    var sheetOpen=false;
+    try{ sheetOpen=!!($("sheet")&&$("sheet").classList.contains("open")); }catch(e){}
+    if(sheetOpen||!claimMode180()){ el.style.display="none"; return; }
+    var a=claimAnchor180(),chk=claimCheck180(a.x,a.y);
+    if(chk.ok){
+      el.style.background="rgba(38,110,64,.92)";
+      el.textContent="🟩 Kotak hijau — tanah ini sah! Tekan 🏠 Klaim Tanah"+clearText180(chk.clear);
+    }else{
+      var near=nearestClaim180(a.x,a.y),extra="";
+      if(near){
+        var dx=(near.x+7)-(a.x+7),dy=(near.y+7)-(a.y+7);
+        extra=" · spot sah terdekat "+((typeof dirArrow==="function")?dirArrow(dx,dy):"➤")+" ±"+Math.round(Math.hypot(dx,dy))+" petak";
+      }
+      el.style.background="rgba(150,44,32,.92)";
+      el.textContent="🟥 Kotak merah — "+chk.why+extra;
+    }
+    el.style.display="block";
+  }catch(e){ try{ el.style.display="none"; }catch(e2){} }
+}
+setInterval(updatePill180,350);
+
+/* panel Kavling: status tanah saat ini + aktifkan mode klaim */
+try{
+  var _os180=openSheet;
+  openSheet=function(kind){
+    var r=_os180.apply(null,arguments);
+    try{
+      if(kind==="kavling"&&typeof S!=="undefined"&&S&&S.name&&
+         (typeof myPlot==="undefined"||!myPlot)){
+        K180.mode=true;
+        var B=$("sheetBody");
+        if(B&&!document.getElementById("kav180Status")){
+          var a=claimAnchor180(),chk=claimCheck180(a.x,a.y),html;
+          if(chk.ok){
+            html='<div class="row"><div class="grow"><div class="t">🟩 Tanah di bawahmu SAH diklaim</div><div class="d">Kotak penanda 14×14 di sekelilingmu menyala hijau'+clearText180(chk.clear)+'. Tekan tombol 🏠 Klaim Kavling Ini di bawah.</div></div></div>';
+          }else{
+            var near=nearestClaim180(a.x,a.y),extra="";
+            if(near){
+              var dx=(near.x+7)-(a.x+7),dy=(near.y+7)-(a.y+7);
+              extra=" Spot sah terdekat ke arah "+((typeof dirArrow==="function")?dirArrow(dx,dy):"➤")+" ±"+Math.round(Math.hypot(dx,dy))+" petak — tutup panel ini dan ikuti panah emas & kotak hijau/merah di dunia.";
+            }
+            html='<div class="row"><div class="grow"><div class="t">🟥 Tanah di bawahmu belum bisa diklaim</div><div class="d">Alasannya: <b>'+esc(chk.why)+'</b>.'+extra+' Pohon, batu & semak kecil tidak lagi menghalangi — semuanya dibersihkan otomatis saat klaim berhasil.</div></div></div>';
+          }
+          var d=document.createElement("div");
+          d.id="kav180Status"; d.innerHTML=html;
+          var h2=B.querySelector("h2");
+          if(h2&&h2.nextSibling)B.insertBefore(d,h2.nextSibling);
+          else B.insertBefore(d,B.firstChild);
+        }
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+
+/* petunjuk tombol klaim menyebut babat alas bila ada rintangan */
+try{
+  var _ca180=currentAction;
+  currentAction=function(){
+    var a=_ca180.apply(null,arguments);
+    try{
+      if(a&&a.id==="claim"&&typeof S!=="undefined"&&S&&S._claimAnchor){
+        var chk=claimCheck180(S._claimAnchor.x,S._claimAnchor.y);
+        if(chk.ok)a.hint="Kotak hijau — tanah 14×14 ini sah diklaim & dibangun rumah!"+clearText180(chk.clear);
+      }
+    }catch(e){}
+    return a;
+  };
+}catch(e){}
+
+/* teks langkah tutorial Langkah Awal menyebut penanda hijau */
+try{
+  if(typeof ONB35!=="undefined")for(var oi=0;oi<ONB35.length;oi++){
+    if(ONB35[oi].id==="kavling")
+      ONB35[oi].txt="Jalan keluar kawasan desa, lalu perhatikan KOTAK PENANDA 14×14 di sekelilingmu: HIJAU berarti tanah itu sah diklaim (pohon, batu & semak kecil di dalamnya dibersihkan otomatis), MERAH berarti belum — alasan persisnya tertulis di pil penanda di atas layar, dan panah emas menunjuk spot sah terdekat. Berdiri di kotak hijau, lalu tekan 🏠 Klaim Tanah. Surat wasiat ayahmu baru boleh dibuka sesudah kau punya tanah untuk pulang — ini awal Bab 1 kisahmu.";
+  }
+}catch(e){}
+
+window.__patch180={check:claimCheck180,nearest:nearestClaim180,mode:claimMode180,
+  applyClear:applyClear180,inPlot:inAnyPlot180,soft:CLAIM180_SOFT,hard:CLAIM180_HARD};
+window.__p180Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST180.length,
+  validator:typeof claimCheck180==="function"&&String(claimableAt).indexOf("claimCheck180")>=0,
+  softForest:!!CLAIM180_SOFT.forest&&!!CLAIM180_SOFT.flower&&!!CLAIM180_SOFT.bank,
+  hardWater:CLAIM180_HARD.water==="Ada air di dalam area",
+  draw:String(drawWorld).indexOf("drawClaim180")>=0,
+  guards52:typeof window.__suite52Gate==="function"&&
+    typeof SUITE52!=="undefined"&&SUITE52.dbGuard===true,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 180 — uji offline (gerbang ganda PATCH 52): matriks titik
+   uji (padang bersih, ada pohon, ada batu, tepi air, dalam desa,
+   tumpang kavling lain, gerbang dungeon & tempat khusus) →
+   keputusan klaim & alasan sesuai aturan baru; klaim di area
+   berpohon membersihkan rintangan & mencatatnya; spot sah
+   terdekat dari desa ketemu; regresi 179/52. Suite produksi
+   tetap mati. */
+window.__patch180TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch180Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS,prevFbOk,prevStarted,prevPlot,prevPlotId,prevPlotsNear,prevMode;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevPlot=myPlot;
+       prevPlotId=myPlotId; prevPlotsNear=plotsNear; prevMode=K180.mode; }catch(e){}
+  function finish180(){
+    try{
+      S=prevS; fbOk=prevFbOk; started=prevStarted; myPlot=prevPlot;
+      myPlotId=prevPlotId; plotsNear=prevPlotsNear||{}; K180.mode=prevMode;
+      _plotRects180.at=0; _chk180.key="";
+      var sh=document.getElementById("sheet"); if(sh)sh.classList.remove("open");
+    }catch(e){}
+    window.__patch180Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 180 (Kavling Di Mana Saja): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch180Test;
+  }
+  try{
+    ck("versi-180",PATCH_VER===180);
+    ck("label-versi-180",typeof labelVersi122!=="function"||
+      labelVersi122()==="Versi 2 · Patch 180");
+    ck("bukti-180",!!window.__p180Proof&&window.__p180Proof.ver===180&&
+      window.__p180Proof.validator===true&&window.__p180Proof.softForest===true&&
+      window.__p180Proof.hardWater===true&&window.__p180Proof.draw===true&&
+      window.__p180Proof.guards52===true);
+    ck("catatan-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST180&&
+      PATCH_NOTES_LATEST180.length===2);
+
+    try{ fbOk=false; }catch(e){}
+    started=true;
+    S=defaultState(); S.name="Petani Uji180"; S.faction="Shu";
+    S.coins=1000; S.energy=100; S.level=3; S._loaded=true;
+    S.bag={kayu:5,batu:5};
+    myPlot=null; myPlotId=null; plotsNear={}; _plotRects180.at=0; _chk180.key="";
+
+    /* matriks 1: padang bersih sah */
+    var bersih=null;
+    for(var bx=2000;bx<=9000&&!bersih;bx+=13)for(var by=2000;by<=9000&&!bersih;by+=13){
+      var rb=claimCheck180(bx,by);
+      if(rb.ok&&rb.clear.trees===0)bersih={x:bx,y:by,r:rb};
+    }
+    ck("padang-bersih-sah",!!bersih&&claimableAt(bersih.x,bersih.y,false)===true);
+
+    /* matriks 2: ada pohon → tetap sah, pohon terhitung untuk dibersihkan */
+    var pohon=null;
+    for(var px=SX+330;px<=SX+760&&!pohon;px+=3)for(var py=SY-420;py<=SY+60&&!pohon;py+=3){
+      var rp=claimCheck180(px,py);
+      if(rp.ok&&rp.clear.trees>0)pohon={x:px,y:py,r:rp};
+    }
+    ck("ada-pohon-tetap-sah",!!pohon&&pohon.r.clear.trees>0&&pohon.r.clear.kayu>0);
+
+    /* matriks 3: ada batu (area tambang terbuka) → tetap sah */
+    var batu=null;
+    for(var ox=1900;ox<=2900&&!batu;ox+=3)for(var oy=16600;oy<=17400&&!batu;oy+=3){
+      var ro=claimCheck180(ox,oy);
+      if(ro.ok&&ro.clear.ores>0)batu={x:ox,y:oy,r:ro};
+    }
+    ck("ada-batu-tetap-sah",!!batu&&batu.r.clear.ores>0&&batu.r.clear.batu>0);
+
+    /* matriks 4: tepi air → ditolak, alasan air */
+    var air=null;
+    for(var wx=15180;wx<=15820&&!air;wx+=4)for(var wy=10340;wy<=10700&&!air;wy+=4){
+      var rw=claimCheck180(wx,wy);
+      if(!rw.ok&&rw.code==="water")air={x:wx,y:wy,r:rw};
+    }
+    ck("tepi-air-ditolak",!!air&&air.r.why==="Ada air di dalam area"&&
+      claimableAt(air.x,air.y,false)===false);
+
+    /* matriks 5: dalam desa → ditolak, alasan kawasan desa */
+    var rDesa=claimCheck180(SX-7,SY-7);
+    ck("dalam-desa-ditolak",!rDesa.ok&&rDesa.code==="desa"&&
+      rDesa.why.indexOf("kawasan")>=0);
+
+    /* matriks 6: tumpang kavling pemain lain → ditolak */
+    plotsNear["orang180"]={ownerId:"pemain-lain-180",ownerName:"Tetangga Uji180",
+      x:bersih.x+4,y:bersih.y+4,w:14,h:14,stage:0,updatedAt:nowMs()};
+    _chk180.key="";
+    var rTumpang=claimCheck180(bersih.x,bersih.y);
+    ck("tumpang-kavling-ditolak",!rTumpang.ok&&rTumpang.code==="kavling"&&
+      rTumpang.why.indexOf("Tanah pemain lain")===0);
+    delete plotsNear["orang180"]; _chk180.key="";
+
+    /* matriks 7: gerbang dungeon & tempat khusus → ditolak */
+    var rGate=claimCheck180(GATE.x-7,GATE.y-7);
+    ck("gerbang-dungeon-ditolak",!rGate.ok);
+    var rPersik=claimCheck180(PEACH_TREE.x-7,PEACH_TREE.y-7);
+    ck("persik-surgawi-ditolak",!rPersik.ok&&rPersik.code==="khusus"&&
+      rPersik.why.indexOf("Persik Surgawi")>=0);
+    var rGoa=claimCheck180(CAVES[3].x-7,CAVES[3].y-7);
+    ck("mulut-goa-ditolak",!rGoa.ok&&rGoa.code==="khusus"&&
+      rGoa.why.indexOf("mulut goa")>=0);
+    ck("ibu-kota-tetap-ditolak",claimableAt(15000-7,2900-7,false)===false&&
+      claimableAt(6200-7,15200-7,false)===false&&
+      claimableAt(22600-7,12100-7,false)===false);
+    ck("laut-tetap-ditolak",claimableAt(150000,10000,false)===false);
+
+    /* spot sah terdekat dari tengah desa ketemu & benar-benar sah */
+    K180.nearestKey="";
+    var near=nearestClaim180(SX-7,SY-7);
+    ck("spot-sah-terdekat-ketemu",!!near&&claimCheck180(near.x,near.y).ok===true);
+
+    /* klaim di area berpohon: rintangan dibersihkan & tercatat */
+    S.x=(pohon.x+7)*TS+20; S.y=(pohon.y+7)*TS+14; S.dir="down";
+    S.inHome=false; S.inDun=false; S.sleeping=false;
+    var kayu0=S.bag.kayu||0;
+    S._claimAnchor={x:pohon.x,y:pohon.y};
+    claimPlot();
+    ck("klaim-berpohon-berhasil",!!myPlot&&myPlot.x===pohon.x&&myPlot.y===pohon.y&&
+      myPlot.w===14&&myPlot.h===14);
+    ck("babat-alas-tercatat",!!myPlot.cleared180&&myPlot.cleared180.trees>0&&
+      myPlot.cleared180.kayu>0);
+    ck("hasil-babat-masuk-tas",(S.bag.kayu||0)===kayu0+myPlot.cleared180.kayu);
+    _plotRects180.at=0;
+    var pohonSisa=0;
+    for(var ty=pohon.y;ty<pohon.y+14;ty++)for(var tx=pohon.x;tx<pohon.x+14;tx++)
+      if(treePresent(tx,ty)||orePresent(tx,ty))pohonSisa++;
+    ck("rintangan-bersih-di-kavling",pohonSisa===0);
+
+    /* teks tutorial menyebut penanda hijau */
+    var tutOk=false;
+    for(var ti=0;ti<ONB35.length;ti++)
+      if(ONB35[ti].id==="kavling"&&ONB35[ti].txt.indexOf("HIJAU")>=0&&
+         ONB35[ti].txt.indexOf("dibersihkan otomatis")>=0)tutOk=true;
+    ck("teks-tutorial-penanda-hijau",tutOk);
+
+    ck("regresi-179-simpan-latar",!!window.__p179Proof&&
+      window.__p179Proof.ver===179&&window.__p179Proof.queue===true&&
+      window.__p179Proof.silentUi===true);
+    ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"&&
+      typeof SUITE52!=="undefined"&&SUITE52.dbGuard===true);
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+  }
+  return finish180();
+};
+</script>
 </body>
 </html>
