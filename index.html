@@ -91002,5 +91002,921 @@ window.__patch173TestRun=function(){
   })();
 };
 </script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 174 — COMMAND WA LENGKAP GELOMBANG 4: MASAK, PIL,
+   INVESTASI, PASAR PEMAIN, AUTO FISHING, MISI HARIAN, KADO,
+   SURAT, LAMAR & CERAI DARI WHATSAPP
+   (perintah pemilik 7 Des 07:16 WIB: "Hmmm masih belum
+   lengkap command di WA" — fitur game yang belum bisa dari
+   WA kini dilengkapi handler waActions-nya.)
+   Type BARU (semua memakai fungsi & gerbang ASLI game; web
+   acuan utama, WA ekstensi — syarat, harga & biaya persis
+   web, gagal = pesan ramah beralasan jelas):
+   (1) masak {resep, qty} — doCook asli (Buku Resep): bahan
+       dari tas, tas penuh & bahan kurang ditolak seperti
+       web; resep dikenali dari nama masakan/id/indeks.
+   (2) pil {qty} — ramu Pil Qi persis handler Tungku Pil
+       asli (bahan herba+jamur, tanpa biaya koin; jenis pil
+       lain bisa disebut lewat args.jenis bila bot mengirim).
+   (3) investasi {aksi:"beli"|"jual", qty, simbol} —
+       inv107Buy/inv107Sell asli Pasar Investasi (107);
+       tanpa aksi/simbol ditolak ramah menyuruh cek harga &
+       portofolio lewat perintah info investasi di WA.
+   (4) pasar_beli {listing} — buyListing asli Pasar Pemain
+       (106): escrow transaksi atomik, penjual dibayar via
+       marketInbox; listing hilang/terjual = gagal ramah.
+   (5) auto_beli — beli Auto Fishing 750 koin permanen
+       persis tombol nelayan: wajib Quest Nelayan tuntas
+       (afQuest=2), sudah punya = gagal ramah.
+   (6) misi_harian_klaim — p35ClaimDaily asli (35) untuk
+       semua Misi Harian yang tuntas; belum tuntas = gagal
+       ramah menyebut progres tiap misi.
+   (7) kado {ke, item, qty} — c41SendGift asli Kotak Surat
+       (41): target nama pemain persis (seperti trade),
+       item keluar dari tas hanya bila target ditemukan &
+       stok cukup; item eksklusif/quest ditolak seperti web.
+   (8) surat {ke, pesan} — c41SendLetter asli (41): batas
+       10 surat/hari & 200 karakter persis web.
+   (9) lamar {nama} & cerai {} — proposeNpc27 /
+       proposePlayer27 / divorce27 asli (27): hati ≥80 +
+       Cincin Giok untuk NPC, cincin + anti-spam untuk
+       pemain, biaya cerai 0/500/1.000 persis web; cerai
+       tanpa pasangan = gagal ramah.
+   Selain itu tidak ada perubahan: pengaman 167, presentasi
+   170, handler 156–173 utuh, suite produksi tetap mati (52).
+   ============================================================ */
+PATCH_VER=174;
+PATCH_SUBTITLE="Command WA Lengkap — Masak, Pil, Investasi, Pasar, Kado, Surat, Lamar & Cerai";
+var PATCH_NOTES_LATEST174=[
+  "📱 <b>Command WA makin lengkap!</b> Kini dari chat bot WA kamu juga bisa: <b>masak</b> resep Buku Resep, <b>ramu Pil Qi</b> di Tungku Pil, <b>beli/jual investasi</b> Pasar Investasi, <b>beli etalase Pasar Pemain</b>, <b>beli Auto Fishing</b> (sesudah Quest Nelayan tuntas), <b>klaim Misi Harian</b> yang tuntas, kirim <b>kado</b> & <b>surat</b> ke pemain lain, sampai <b>lamar & cerai</b> — semuanya memakai aturan, syarat & biaya yang sama persis seperti di web.",
+  "🗼 <b>Tower Langit ada di panel Gerbang Dungeon</b> (Balai Desa → 🌀 Gerbang Dungeon → bagian 🗼 Tower Langit) — atau naikkan rekornya dari WA lewat perintah ekspedisi tower. Rekor Tower Dynasty yang kamu transfer ikut jadi rekor Tower Langit-mu."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST174; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST174); }catch(e){}
+try{ SYS_GUIDE.push({icon:"📱",title:"Command WA Lengkap Gelombang 4 (PATCH 174)",where:"Chat bot WA Kebun (akun harus sudah tersambung WhatsApp lewat ⚙️ Setelan → 📱 Sambung WhatsApp).",how:"MASAK: sebut nama masakan + jumlah — memakai doCook Buku Resep asli, bahan dari tasmu. PIL: ramu Pil Qi persis Tungku Pil (2 Herba + 1 Jamur per pil). INVESTASI: beli/jual + simbol (SUTRA, BAJA, GARAM, TEH, NAGA, GIOK, FXWU) + jumlah memakai Pasar Investasi asli; cek harga & portofolio lewat perintah info investasi di WA. PASAR BELI: beli etalase Pasar Pemain dengan ID listing-nya — escrow & pembayaran penjual sama seperti web. AUTO BELI: beli Auto Fishing 750 koin permanen sesudah Quest Nelayan tuntas. MISI HARIAN KLAIM: mengklaim semua Misi Harian yang sudah tuntas. KADO & SURAT: kirim item tas / surat ke nama pemain persis lewat Kotak Surat asli (surat maks 10/hari). LAMAR & CERAI: lamar warga kandidat (hati 80+ + Cincin Giok) atau pemain lain (Cincin Giok), cerai dengan biaya yang sama seperti panel Pernikahan. Semua syarat web berlaku penuh — WA tidak membuka kunci apa pun lebih awal.",req:"Akun tersambung WhatsApp; tiap fitur mengikuti syarat aslinya di web (bahan, koin, quest, cincin, dsb.).",goto:"setel"}); }catch(e){}
+try{ var bv174=document.getElementById("bootVer122"); if(bv174&&typeof labelVersi122==="function")bv174.textContent=labelVersi122(); }catch(e){}
+
+var WA174_ACTIONS=["masak","pil","investasi","pasar_beli","auto_beli",
+  "misi_harian_klaim","kado","surat","lamar","cerai"];
+try{ WA174_ACTIONS.forEach(function(t){ if(WA156_ACTIONS.indexOf(t)<0)WA156_ACTIONS.push(t); }); }catch(e){}
+function wa174Done(result){ return {ok:true,result:result}; }
+function wa174Fail(result){ return {ok:false,result:result}; }
+function wa174Norm(s){
+  try{ return wa173Norm(s); }catch(e){}
+  return String(s==null?"":s).toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+}
+function wa174Qty(args){
+  var raw=(args.qty!==undefined)?args.qty:((args.jumlah!==undefined)?args.jumlah:args.n);
+  if(raw===undefined||raw===null||raw==="")return 1;
+  var n=Math.floor(+raw);
+  return (n>=1&&n<=999)?n:0;
+}
+function wa174Name(id){ try{ return itemName(id); }catch(e){ return String(id); } }
+function wa174SheetCap(){
+  var prevSheet=(typeof curSheet!=="undefined")?curSheet:"";
+  var prevOpen=false;
+  try{ var sh=document.getElementById("sheet"); prevOpen=!!(sh&&sh.classList.contains("open")); }catch(e){}
+  return {sheet:prevSheet,open:prevOpen};
+}
+function wa174SheetRestore(cap){
+  try{ if(typeof wa156SheetRestore==="function")wa156SheetRestore(cap.sheet,cap.open); }catch(e){}
+}
+function wa174NeedStockText(need){
+  var parts=[];
+  for(var k in need){
+    var have=0; try{ have=countIng(k); }catch(e){ have=(S.bag&&S.bag[k])||0; }
+    var label=k; try{ label=ingLabel(k); }catch(e){}
+    parts.push(label+" ×"+need[k]+" (di tas ×"+have+")");
+  }
+  return parts.join(" · ");
+}
+/* target pemain: nama persis seperti trade_buat (158) */
+function wa174ResolvePlayer(rawName,verb){
+  var toName=String(rawName||"").trim();
+  if(!toName)
+    return Promise.resolve({error:"Sebut nama pemain tujuannya persis seperti di game ya."});
+  if(typeof fbOk==="undefined"||!fbOk||typeof db==="undefined"||!db)
+    return Promise.resolve({error:"Butuh sambungan desa — periksa internetmu lalu coba lagi."});
+  return db.ref("profiles").once("value").then(function(snap){
+    var profs=(snap&&snap.val())||{}, matches=[], selfMatch=false;
+    Object.keys(profs).forEach(function(pid){
+      var pr=profs[pid];
+      if(!pr||String(pr.name||"")!==toName)return;
+      if(toName.indexOf("__suite__")===0)return;
+      if(pid===PID){ selfMatch=true; return; }
+      matches.push(pid);
+    });
+    if(!matches.length&&selfMatch)
+      return {error:"Kamu tidak bisa "+(verb||"mengirim")+" ke dirimu sendiri."};
+    if(!matches.length)
+      return {error:"Pemain bernama persis \""+toName+"\" tidak ditemukan — periksa ejaan & huruf besar-kecilnya seperti nama di dalam game."};
+    if(matches.length>1)
+      return {error:"Ada "+matches.length+" pemain bernama persis \""+toName+"\" — tujuannya ambigu, jadi tidak dikirim. Minta dia mengganti nama tampilannya, atau lakukan langsung dari web."};
+    var pid=matches[0];
+    try{ if(typeof profilesCache!=="undefined")profilesCache[pid]=profs[pid]; }catch(e){}
+    return {pid:pid,name:toName,profile:profs[pid]};
+  }).catch(function(){
+    return {error:"Daftar pemain gagal dibaca (sambungan) — tidak ada yang berubah. Coba lagi ya."};
+  });
+}
+
+/* ---------- (1) masak: doCook asli Buku Resep ---------- */
+function wa174ResolveRecipe(raw){
+  if(raw===undefined||raw===null||String(raw).trim()==="")return null;
+  if(typeof RECIPES==="undefined")return null;
+  var s=String(raw).trim();
+  if(/^\d+$/.test(s)&&RECIPES[+s])return {idx:+s,r:RECIPES[+s]};
+  var q=wa174Norm(s).replace(/^masak\s+/,"").trim();
+  var matches=[];
+  for(var i=0;i<RECIPES.length;i++){
+    var r=RECIPES[i];
+    var food=(typeof FOODS!=="undefined"&&FOODS[r.out])||null;
+    var names=[wa174Norm(r.out),food?wa174Norm(food.name):""];
+    if(r.out==="mantou")names.push("mantou gandum","mantou");
+    if(names.indexOf(q)>=0)matches.push({idx:i,r:r});
+  }
+  if(matches.length===1)return matches[0];
+  if(matches.length>1)return {ambigu:matches};
+  return null;
+}
+function wa174RecipeName(r){
+  if(r.out==="mantou")return "🥟 Mantou Gandum";
+  return wa174Name(r.out);
+}
+function wa174Masak(args){
+  var raw=(args.resep!==undefined)?args.resep
+    :((args.nama!==undefined)?args.nama:((args.masakan!==undefined)?args.masakan:args.item));
+  if(raw===undefined||raw===null||String(raw).trim()==="")
+    return wa174Fail("👨‍🍳 Sebut nama masakannya ya — contoh: kebun masak sup sayur 2. Nama resep sama seperti di 📖 Buku Resep web.");
+  var qty=wa174Qty(args);
+  if(!qty)return wa174Fail("👨‍🍳 Jumlah masak harus 1–999, misalnya: kebun masak sup sayur 2.");
+  var found=wa174ResolveRecipe(raw);
+  if(found&&found.ambigu)
+    return wa174Fail("👨‍🍳 Nama \""+String(raw).trim()+"\" cocok ke beberapa resep — sebut nama lengkapnya seperti di Buku Resep ya.");
+  if(!found)
+    return wa174Fail("👨‍🍳 Resep \""+String(raw).trim()+"\" tidak dikenal Buku Resep. Contoh yang bisa: sup sayur, ikan bakar, teh herbal, mantou gandum — nama persis seperti di 📖 Buku Resep web.");
+  var idx=found.idx, r=found.r, nm=wa174RecipeName(r);
+  if(typeof doCook!=="function"||typeof canMake!=="function")
+    return wa174Fail("👨‍🍳 Dapur belum tersedia untuk akun ini — buka game web-mu sampai masuk dunia dulu ya.");
+  if(!canMake(r.need))
+    return wa174Fail("👨‍🍳 Bahan kurang untuk "+nm+" — butuh "+wa174NeedStockText(r.need)+". Kumpulkan bahannya dulu ya.");
+  if(typeof bagCount==="function"&&bagCount()>=12&&!(S.bag&&S.bag[r.out]))
+    return wa174Fail("🎒 Tas penuh (12 slot) — kosongkan dulu sebelum memasak "+nm+".");
+  var cap=wa174SheetCap(), made=0, stopWhy="";
+  for(var i=0;i<qty;i++){
+    if(!canMake(r.need)){ stopWhy="bahan habis"; break; }
+    if(bagCount()>=12&&!(S.bag&&S.bag[r.out])){ stopWhy="tas penuh"; break; }
+    var before=(S.cooked&&S.cooked[idx])||0;
+    try{ doCook(idx,false); }catch(e){}
+    if(((S.cooked&&S.cooked[idx])||0)>before)made++;
+    else { stopWhy="dapur menolak"; break; }
+  }
+  wa174SheetRestore(cap);
+  if(!made)
+    return wa174Fail("👨‍🍳 Masak "+nm+" gagal — "+(stopWhy||"bahan kurang")+". Periksa bahan & isi tasmu di web ya.");
+  try{ queueSave(); refreshHud(); }catch(e){}
+  return wa174Done("👨‍🍳✅ Masak "+nm+" ×"+made+" berhasil — sekarang di tas ×"+((S.bag&&S.bag[r.out])||0)
+    +(made<qty?(" (berhenti di ×"+made+" karena "+stopWhy+")"):"")
+    +". Makan dari Tas untuk energi"+((typeof FOODS!=="undefined"&&FOODS[r.out]&&FOODS[r.out].buffs&&FOODS[r.out].buffs.length)?"+buff":"")+".");
+}
+
+/* ---------- (2) pil: ramu Pil Qi persis Tungku Pil asli ---------- */
+function wa174Pil(args){
+  var qty=wa174Qty(args);
+  if(!qty)return wa174Fail("⚗️ Jumlah pil harus 1–999, misalnya: kebun pil 2.");
+  if(typeof PILL_RECIPES==="undefined")
+    return wa174Fail("⚗️ Tungku Pil belum tersedia untuk akun ini — buka game web-mu sampai masuk dunia dulu ya.");
+  var rawJenis=args.jenis||args.nama||args.pil||"pilqi";
+  var q=wa174Norm(rawJenis), rc=null;
+  for(var i=0;i<PILL_RECIPES.length;i++){
+    var c=PILL_RECIPES[i];
+    var food=(typeof FOODS!=="undefined"&&FOODS[c.id])||null;
+    if(c.id===rawJenis||wa174Norm(c.id)===q||(food&&wa174Norm(food.name)===q)){ rc=c; break; }
+  }
+  if(!rc)
+    return wa174Fail("⚗️ Jenis pil \""+String(rawJenis).trim()+"\" tidak dikenal Tungku Pil. Yang bisa diramu: "
+      +PILL_RECIPES.map(function(c){ return wa174Name(c.id); }).join(", ")+".");
+  var nm=wa174Name(rc.id);
+  if(!canMake(rc.need))
+    return wa174Fail("⚗️ Bahan kurang untuk "+nm+" — butuh "+wa174NeedStockText(rc.need)+". Herba & jamur dipetik dari semak liar berbunga.");
+  if(bagCount()>=12&&!(S.bag&&S.bag[rc.id]))
+    return wa174Fail("🎒 Tas penuh (12 slot) — kosongkan dulu sebelum meramu "+nm+".");
+  var made=0, stopWhy="";
+  for(var j=0;j<qty;j++){
+    if(!canMake(rc.need)){ stopWhy="bahan habis"; break; }
+    if(bagCount()>=12&&!(S.bag&&S.bag[rc.id])){ stopWhy="tas penuh"; break; }
+    for(var k in rc.need)consumeIng(k,rc.need[k]);
+    addBag(rc.id,1);
+    if(S.stats)S.stats.cookedN=(S.stats.cookedN||0)+1;
+    try{ if(typeof missionProgress==="function")missionProgress("pill",1); }catch(e){}
+    made++;
+  }
+  if(!made)
+    return wa174Fail("⚗️ Ramu "+nm+" gagal — "+(stopWhy||"bahan kurang")+".");
+  try{ sfx("forge"); queueSave(); refreshHud(); }catch(e){}
+  return wa174Done("⚗️✅ "+nm+" ×"+made+" berhasil diramu di Tungku Pil — sekarang di tas ×"+((S.bag&&S.bag[rc.id])||0)
+    +(made<qty?(" (berhenti di ×"+made+" karena "+stopWhy+")"):"")
+    +". Minum dari menu Tas"+(rc.id==="pilqi"?" untuk +40 Qi & buff Serapan Qi ×2":"")+".");
+}
+
+/* ---------- (3) investasi: inv107Buy/inv107Sell asli ---------- */
+function wa174Investasi(args){
+  var aksi=wa174Norm(args.aksi||args.action||"");
+  var rawSym=args.simbol||args.sym||args.instrumen||args.saham||args.nama||"";
+  var daftar=(typeof INV107!=="undefined")
+    ?INV107.map(function(x){ return x.sym+" ("+x.name+")"; }).join(", "):"";
+  if(aksi!=="beli"&&aksi!=="jual")
+    return wa174Fail("📈 Sebut aksinya ya: investasi beli <simbol> <jumlah> atau investasi jual <simbol> <jumlah>. "
+      +"Cek harga & portofoliomu dulu lewat perintah info investasi di WA. Instrumen: "+daftar+".");
+  if(!String(rawSym).trim())
+    return wa174Fail("📈 Sebut instrumennya ya — cek harga & portofoliomu lewat perintah info investasi di WA, "
+      +"lalu misalnya: investasi "+aksi+" SUTRA 2. Instrumen: "+daftar+".");
+  if(typeof inv107Buy!=="function"||typeof inv107Sell!=="function")
+    return wa174Fail("📈 Pasar Investasi belum tersedia untuk akun ini — buka game web-mu sampai masuk dunia dulu ya.");
+  var q=wa174Norm(rawSym), inst=null, partial=[];
+  for(var i=0;i<INV107.length;i++){
+    var x=INV107[i];
+    if(x.sym===String(rawSym).trim().toUpperCase()||wa174Norm(x.sym)===q||wa174Norm(x.name)===q){ inst=x; break; }
+    if(wa174Norm(x.name).indexOf(q)>=0)partial.push(x);
+  }
+  if(!inst&&partial.length===1)inst=partial[0];
+  if(!inst)
+    return wa174Fail("📈 Instrumen \""+String(rawSym).trim()+"\" tidak dikenal Pasar Investasi. Instrumen: "+daftar
+      +". Cek harga lewat perintah info investasi di WA.");
+  var qtyRaw=(args.qty!==undefined)?args.qty:((args.jumlah!==undefined)?args.jumlah:args.n);
+  var qty;
+  if(typeof qtyRaw==="string"&&/^(all|semua)$/i.test(qtyRaw.trim()))qty="all";
+  else{
+    qty=wa174Qty(args);
+    if(!qty)return wa174Fail("📈 Jumlah investasi harus 1–999"+(aksi==="jual"?" (atau \"semua\")":"")+", misalnya: investasi "+aksi+" "+inst.sym+" 2.");
+  }
+  if(aksi==="beli"&&qty==="all")
+    return wa174Fail("📈 Beli investasi sebut jumlah unitnya ya, misalnya: investasi beli "+inst.sym+" 2.");
+  var r=(aksi==="beli")?inv107Buy(inst.sym,qty):inv107Sell(inst.sym,qty);
+  if(!r||!r.ok)
+    return wa174Fail("📈 "+((r&&r.msg)||"Transaksi investasi gagal.")+" Saldo koinmu "+wa156Fmt(S.coins||0)+" 🪙.");
+  try{ sfx("coin"); queueSave(); refreshHud(); }catch(e){}
+  return wa174Done(r.msg+" Saldo koin sekarang "+wa156Fmt(S.coins||0)+" 🪙.");
+}
+
+/* ---------- (4) pasar_beli: buyListing asli Pasar Pemain ---------- */
+function wa174PasarBeli(args){
+  var id=String(args.listing||args.id||args.etalase||"").trim();
+  if(!id)
+    return Promise.resolve(wa174Fail("🧺 Sebut ID listing etalasenya ya — cek daftar Pasar Pemain lewat perintah info pasar di WA, lalu misalnya: kebun pasar beli <id>."));
+  if(typeof fbOk==="undefined"||!fbOk||typeof db==="undefined"||!db)
+    return Promise.resolve(wa174Fail("🧺 Pasar Pemain butuh sambungan desa — periksa internetmu lalu coba lagi."));
+  if(typeof buyListing!=="function")
+    return Promise.resolve(wa174Fail("🧺 Pasar Pemain belum tersedia untuk akun ini — buka game web-mu sampai masuk dunia dulu ya."));
+  return db.ref("market/"+id).once("value").then(function(snap){
+    var L=snap?snap.val():null;
+    if(!L||!L.itemId)
+      return wa174Fail("🧺 Etalase "+id+" sudah tidak ada — mungkin baru saja terjual atau dibatalkan penjualnya. Cek daftar terbaru lewat perintah info pasar di WA.");
+    if(L.sellerId===PID)
+      return wa174Fail("🧺 Itu etalase milikmu sendiri — tidak bisa dibeli sendiri.");
+    var total=(+L.pricePerUnit||0)*(+L.qty||0);
+    if((S.coins||0)<total)
+      return wa174Fail("🪙 Koin kurang untuk etalase "+id+": "+wa174Name(L.itemId)+" ×"+L.qty+" seharga "+wa156Fmt(total)+" 🪙, koinmu "+wa156Fmt(S.coins||0)+" 🪙.");
+    if(typeof bagCount==="function"&&bagCount()>=12&&!(S.bag&&S.bag[L.itemId]))
+      return wa174Fail("🎒 Tas penuh (12 slot) — kosongkan dulu sebelum membeli "+wa174Name(L.itemId)+".");
+    try{ if(typeof marketCache!=="undefined")marketCache[id]=L; }catch(e){}
+    var coins0=S.coins||0, bag0=(S.bag&&S.bag[L.itemId])||0;
+    var cap=wa174SheetCap();
+    try{ buyListing(id); }catch(e){}
+    return new Promise(function(resolve){
+      var tries=0;
+      function check(){
+        tries++;
+        var paid=(S.coins||0)<=coins0-total;
+        var got=((S.bag&&S.bag[L.itemId])||0)>=bag0+(+L.qty||0);
+        if(paid&&got){
+          wa174SheetRestore(cap);
+          try{ queueSave(); refreshHud(); }catch(e){}
+          resolve(wa174Done("🧺✅ Beli "+wa174Name(L.itemId)+" ×"+L.qty+" dari "+(L.sellerName||"pemain")
+            +" seharga "+wa156Fmt(total)+" 🪙 berhasil — barang masuk tasmu, penjual dibayar lewat kotak pasarnya. Saldo koin sekarang "+wa156Fmt(S.coins||0)+" 🪙."));
+          return;
+        }
+        if(tries>=30){
+          wa174SheetRestore(cap);
+          db.ref("market/"+id).once("value").then(function(s2){
+            var still=s2?s2.val():null;
+            if(!still)
+              resolve(wa174Fail("🧺 Yah — etalase "+id+" baru saja dibeli pemain lain. Koinmu tidak terpotong."));
+            else
+              resolve(wa174Fail("🧺 Pembelian etalase "+id+" belum terkonfirmasi (sambungan) — koin & tasmu belum berubah, coba lagi ya."));
+          }).catch(function(){
+            resolve(wa174Fail("🧺 Pembelian etalase "+id+" belum terkonfirmasi (sambungan) — periksa tas & koinmu di web sebelum mencoba lagi."));
+          });
+          return;
+        }
+        setTimeout(check,100);
+      }
+      setTimeout(check,100);
+    });
+  }).catch(function(){
+    return wa174Fail("🧺 Etalase gagal dibaca (sambungan) — tidak ada yang berubah. Coba lagi ya.");
+  });
+}
+
+/* ---------- (5) auto_beli: tombol nelayan asli (750 koin) ---------- */
+function wa174AutoBeli(){
+  var g=null;
+  try{ g=(typeof afState==="function")?afState():null; }catch(e){}
+  if(!g)return wa174Fail("🎣 Auto Fishing belum tersedia untuk akun ini — buka game web-mu sampai masuk dunia dulu ya.");
+  if(g.afOwned)
+    return wa174Fail("🎣 Auto Fishing sudah milikmu — permanen, tidak perlu dibeli lagi. Hadap air, siapkan umpan, nyalakan dari panel nelayan di web.");
+  if((g.afQuest|0)!==2){
+    var p=g.afProg||{n:0,rare:0,epic:0};
+    if((g.afQuest|0)===1)
+      return wa174Fail("🎣 Quest Nelayan belum tuntas — kemajuanmu: ikan "+Math.min(10,p.n||0)+"/10 · langka "+Math.min(3,p.rare||0)+"/3 · epik "+Math.min(1,p.epic||0)+"/1. "
+        +"Selesaikan dulu, baru Auto Fishing bisa dibeli 750 🪙.");
+    return wa174Fail("🎣 Auto Fishing belum bisa dibeli — ambil & selesaikan Quest Khusus Nelayan \"Jalan Sang Pemancing\" dari Huang Zhong (Dermaga) di web dulu "
+      +"(tangkap 10 ikan, 3 langka, 1 epik), sesudahnya beli di sini seharga 750 🪙.");
+  }
+  if((S.coins||0)<750)
+    return wa174Fail("🪙 Koin kurang — Auto Fishing 750 🪙, koinmu "+wa156Fmt(S.coins||0)+" 🪙.");
+  S.coins-=750; g.afOwned=true;
+  try{ sfx("coin"); queueSave(); refreshHud(); }catch(e){}
+  return wa174Done("🎣✅ Auto Fishing RESMI milikmu — permanen (−750 🪙, saldo "+wa156Fmt(S.coins||0)+" 🪙). "
+    +"Berdiri menghadap air dengan umpan di tas, lalu nyalakan dari panel nelayan di web.");
+}
+
+/* ---------- (6) misi_harian_klaim: p35ClaimDaily asli ---------- */
+function wa174MisiHarianKlaim(args){
+  if(typeof p35DailyEnsure!=="function"||typeof p35ClaimDaily!=="function")
+    return Promise.resolve(wa174Fail("📅 Misi Harian belum tersedia untuk akun ini — buka game web-mu sampai masuk dunia dulu ya."));
+  var dl=null;
+  try{ dl=p35DailyEnsure(); }catch(e){}
+  if(!dl||!dl.list||!dl.list.length)
+    return Promise.resolve(wa174Fail("📅 Misi Harian hari ini sedang disiapkan — coba lagi sebentar, atau cek panel 📅 Harian di web."));
+  var onlyIdx=-1;
+  if(args.idx!==undefined)onlyIdx=Math.floor(+args.idx);
+  else if(args.nomor!==undefined)onlyIdx=Math.floor(+args.nomor)-1;
+  var claimable=[], lines=[];
+  dl.list.forEach(function(m,i){
+    var prog=(typeof p35DailyProg==="function")?p35DailyProg(m):0;
+    var done=prog>=m.target;
+    lines.push(m.icon+" "+m.name+": "+prog+"/"+m.target+(m.claimed?" ✔ sudah diklaim":(done?" ✔ tuntas":"")));
+    if(done&&!m.claimed&&(onlyIdx<0||onlyIdx===i))claimable.push(i);
+  });
+  if(onlyIdx>=0&&!dl.list[onlyIdx])
+    return Promise.resolve(wa174Fail("📅 Misi nomor "+(onlyIdx+1)+" tidak ada hari ini. Misi hari ini: "+lines.join(" · ")+"."));
+  if(!claimable.length){
+    var allClaimed=dl.list.every(function(m){ return !!m.claimed; });
+    return Promise.resolve(wa174Fail(allClaimed
+      ?"📅 Semua Misi Harian hari ini sudah diklaim — misi baru datang hari game berikutnya. ("+lines.join(" · ")+")"
+      :"📅 Belum ada Misi Harian yang tuntas untuk diklaim. Progresmu: "+lines.join(" · ")+". Kerjakan aktivitasnya di game, lalu klaim lagi ya."));
+  }
+  var coins0=S.coins||0, claimedNames=[];
+  var chain=Promise.resolve();
+  claimable.forEach(function(i){
+    chain=chain.then(function(){
+      var m=dl.list[i];
+      return Promise.resolve(p35ClaimDaily(i)).then(function(){
+        if(m.claimed)claimedNames.push(m.icon+" "+m.name+" (+"+m.reward+" 🪙 · +"+(m.xp||10)+" EXP)");
+      }).catch(function(){});
+    });
+  });
+  return chain.then(function(){
+    if(!claimedNames.length)
+      return wa174Fail("📅 Hadiah Misi Harian gagal diklaim — mungkin sudah diklaim dari perangkat lain. Progres: "+lines.join(" · ")+".");
+    try{ queueSave(); refreshHud(); }catch(e){}
+    return wa174Done("📅✅ Hadiah Misi Harian diklaim: "+claimedNames.join(" · ")
+      +". Total +"+wa156Fmt((S.coins||0)-coins0)+" 🪙, saldo sekarang "+wa156Fmt(S.coins||0)+" 🪙.");
+  });
+}
+
+/* ---------- (7) kado: c41SendGift asli Kotak Surat ---------- */
+function wa174Kado(args){
+  var rawItem=args.item||args.barang||args.nama_item||"";
+  var qty=wa174Qty(args);
+  if(!String(rawItem).trim())
+    return Promise.resolve(wa174Fail("🎁 Sebut barangnya ya — misalnya: kebun kado Bunga kayu 2 (nama pemain persis, barang dari tasmu, jumlah)."));
+  if(!qty)
+    return Promise.resolve(wa174Fail("🎁 Jumlah kado harus 1–999, misalnya: kebun kado Bunga kayu 2."));
+  var itemId=(typeof wa157ResolveItem==="function")?wa157ResolveItem(rawItem):null;
+  if(!itemId||(typeof wa156KnownItem==="function"&&!wa156KnownItem(itemId)))
+    return Promise.resolve(wa174Fail("🎁 Barang \""+String(rawItem).trim()+"\" tidak dikenal — yang bisa dikado adalah isi tasmu, sama seperti Kotak Surat di web."));
+  if(typeof c41Giftable==="function"&&!c41Giftable(itemId))
+    return Promise.resolve(wa174Fail("🎁 "+wa174Name(itemId)+" tidak bisa dikado — item eksklusif/quest tinggal bersama pemiliknya, sama seperti di web."));
+  var stock=(S.bag&&S.bag[itemId])||0;
+  if(stock<qty)
+    return Promise.resolve(wa174Fail("🎁 Stok "+wa174Name(itemId)+" di tasmu hanya ×"+stock+", tidak cukup untuk kado ×"+qty+"."));
+  if(typeof c41SendGift!=="function")
+    return Promise.resolve(wa174Fail("🎁 Kotak Surat belum tersedia untuk akun ini — buka game web-mu sampai masuk dunia dulu ya."));
+  return wa174ResolvePlayer(args.ke||args.toName||args.nama,"mengirim kado").then(function(t){
+    if(t.error)return wa174Fail("🎁 "+t.error);
+    var bag0=(S.bag&&S.bag[itemId])||0;
+    var sent=false;
+    try{ sent=c41SendGift(t.pid,itemId,qty); }catch(e){}
+    if(!sent||((S.bag&&S.bag[itemId])||0)!==bag0-qty)
+      return wa174Fail("🎁 Kado gagal terkirim — barangmu tidak berubah. Coba lagi ya.");
+    return new Promise(function(resolve){
+      setTimeout(function(){
+        if(((S.bag&&S.bag[itemId])||0)===bag0-qty){
+          try{ queueSave(); refreshHud(); }catch(e){}
+          resolve(wa174Done("🎁✅ Kado berpita berisi "+wa174Name(itemId)+" ×"+qty+" terkirim ke "+t.name
+            +" — masuk Kotak Suratnya, dibuka dengan animasi pita. Sisa di tasmu ×"+((S.bag&&S.bag[itemId])||0)+"."));
+        }else{
+          resolve(wa174Fail("🎁 Kado gagal terkirim (sambungan) — isinya sudah dikembalikan utuh ke tasmu. Coba lagi ya."));
+        }
+      },350);
+    });
+  });
+}
+
+/* ---------- (8) surat: c41SendLetter asli Kotak Surat ---------- */
+function wa174Surat(args){
+  var pesan=String(args.pesan||args.isi||args.teks||args.text||"").trim();
+  if(!pesan)
+    return Promise.resolve(wa174Fail("✉️ Tulis isi suratnya ya — misalnya: kebun surat Bunga Halo, panenmu bagus sekali!"));
+  if(typeof c41SendLetter!=="function")
+    return Promise.resolve(wa174Fail("✉️ Kotak Surat belum tersedia untuk akun ini — buka game web-mu sampai masuk dunia dulu ya."));
+  try{
+    var c=(typeof c41==="function")?c41():null;
+    if(c&&c.mailDay===c41Today()&&c.mailSent>=10)
+      return Promise.resolve(wa174Fail("✉️ Batas 10 surat per hari tercapai — kurir pos desa perlu istirahat. Coba lagi besok!"));
+  }catch(e){}
+  return wa174ResolvePlayer(args.ke||args.toName||args.nama,"mengirim surat").then(function(t){
+    if(t.error)return wa174Fail("✉️ "+t.error);
+    var c0=null, sent0=0;
+    try{ c0=c41(); sent0=c0?c0.mailSent:0; }catch(e){}
+    var sent=false;
+    try{ sent=c41SendLetter(t.pid,pesan); }catch(e){}
+    if(!sent)
+      return wa174Fail("✉️ Surat gagal terkirim — periksa batas 10 surat/hari & sambunganmu, lalu coba lagi.");
+    return new Promise(function(resolve){
+      setTimeout(function(){
+        var ok=true;
+        try{ var c1=c41(); ok=!c1||c1.mailSent>sent0; }catch(e){}
+        if(ok){
+          try{ queueSave(); }catch(e){}
+          resolve(wa174Done("✉️✅ Suratmu terkirim ke "+t.name+" — sampai ke Kotak Suratnya meski dia sedang offline."
+            +(pesan.length>200?" (Isi surat dipotong 200 karakter, batas Kotak Surat.)":"")));
+        }else{
+          resolve(wa174Fail("✉️ Surat gagal terkirim (sambungan) — coba lagi ya."));
+        }
+      },350);
+    });
+  });
+}
+
+/* ---------- (9) lamar & cerai: fungsi pernikahan asli (27) ---------- */
+function wa174Lamar(args){
+  var nama=String(args.nama||args.ke||args.target||"").trim();
+  if(!nama)
+    return Promise.resolve(wa174Fail("💍 Sebut nama yang mau dilamar ya — warga kandidat ("
+      +((typeof ROMANCE27!=="undefined")?ROMANCE27.join(", "):"")
+      +") atau nama pemain persis. Butuh 💍 Cincin Giok."));
+  if(typeof M27!=="function")
+    return Promise.resolve(wa174Fail("💍 Pernikahan belum tersedia untuk akun ini — buka game web-mu sampai masuk dunia dulu ya."));
+  var m=M27();
+  if(m.status!=="single")
+    return Promise.resolve(wa174Fail("💍 Kamu sudah "+(m.status==="married"?"menikah":"bertunangan")+" dengan "+m.name+" — satu pasangan pada satu waktu."));
+  try{
+    if(typeof marryCooldownLeft27==="function"&&marryCooldownLeft27()>0)
+      return Promise.resolve(wa174Fail("⏳ Kamu masih dalam masa tunggu sesudah berpisah (1 hari game) — lamaran baru bisa diajukan lagi nanti."));
+  }catch(e){}
+  var npcName=null;
+  if(typeof ROMANCE27!=="undefined"){
+    for(var i=0;i<ROMANCE27.length;i++)
+      if(ROMANCE27[i]===nama||wa174Norm(ROMANCE27[i])===wa174Norm(nama))npcName=ROMANCE27[i];
+  }
+  if(npcName){
+    var pts=(typeof heartPts27==="function")?heartPts27(npcName):0;
+    if(pts<80)
+      return Promise.resolve(wa174Fail("💘 Hati "+npcName+" belum cukup dalam ("+pts+"/100 poin) — beri hadiah kesukaannya sampai 80+ poin untuk melamar."));
+    if(((S.bag&&S.bag.cincingiok)||0)<1)
+      return Promise.resolve(wa174Fail("💍 Kamu butuh Cincin Giok untuk melamar "+npcName+"! Beli 2.500 🪙 / tempa di panel 💍 Pernikahan (menu Misi) di web."));
+    var cap=wa174SheetCap(), ok=false;
+    try{ ok=proposeNpc27(npcName); }catch(e){}
+    wa174SheetRestore(cap);
+    if(ok&&M27().status==="engaged"){
+      try{ queueSave(); refreshHud(); }catch(e){}
+      return Promise.resolve(wa174Done("💍💖 "+npcName+" MENERIMA lamaranmu! Kalian resmi BERTUNANGAN — gelar upacara pernikahan di 🏛️ Aula Besar (web) untuk meresmikannya."));
+    }
+    return Promise.resolve(wa174Fail("💔 "+npcName+" tersenyum lembut: hatinya belum sepenuhnya mantap. Cincin Giok TIDAK terpakai — naikkan hatinya ke 100 poin untuk kepastian, lalu lamar lagi."));
+  }
+  return wa174ResolvePlayer(nama,"melamar").then(function(t){
+    if(t.error)
+      return wa174Fail("💍 "+t.error+" Warga yang bisa dilamar: "
+        +((typeof ROMANCE27!=="undefined")?ROMANCE27.join(", "):"")+".");
+    var mm=M27();
+    if(mm.pendingOut&&(Date.now()-(mm.pendingTs||0))<24*3600*1000)
+      return wa174Fail("💌 Lamaranmu ke pemain lain masih menunggu jawaban (kedaluwarsa 24 jam) — tunggu jawabannya dulu ya.");
+    if(Date.now()-(mm.lastPropTs||0)<60000)
+      return wa174Fail("⏳ Pelan-pelan — lamaran berikutnya bisa dikirim 1 menit lagi (anti-spam).");
+    var pr=t.profile||{};
+    if(pr.marryStatus)
+      return wa174Fail("💍 "+t.name+" sudah "+(pr.marryStatus==="married"?"menikah":"bertunangan")+" — tidak bisa dilamar.");
+    if(((S.bag&&S.bag.cincingiok)||0)<1)
+      return wa174Fail("💍 Kamu butuh Cincin Giok untuk melamar "+t.name+"! Beli 2.500 🪙 / tempa di panel 💍 Pernikahan (menu Misi) di web.");
+    var cap2=wa174SheetCap(), ok2=false;
+    try{ ok2=proposePlayer27(t.pid); }catch(e){}
+    wa174SheetRestore(cap2);
+    if(ok2&&M27().pendingOut===t.pid){
+      try{ queueSave(); }catch(e){}
+      return wa174Done("💌✅ Lamaran terkirim ke "+t.name+"! Cincin Giokmu menyertainya — kembali utuh bila ditolak. Jawabannya muncul di panel 💍 Pernikahan.");
+    }
+    return wa174Fail("💍 Lamaran ke "+t.name+" gagal terkirim — cincinmu tidak terpakai. Coba lagi ya.");
+  });
+}
+function wa174Cerai(){
+  if(typeof M27!=="function"||typeof divorce27!=="function")
+    return wa174Fail("💔 Pernikahan belum tersedia untuk akun ini — buka game web-mu sampai masuk dunia dulu ya.");
+  var m=M27();
+  if(m.status==="single")
+    return wa174Fail("💔 Kamu tidak sedang punya pasangan — tidak ada yang bisa diceraikan.");
+  var cost=(m.status==="engaged")?0:(m.kind==="player"?1000:500);
+  if((S.coins||0)<cost)
+    return wa174Fail("💔 Biaya administrasi cerai "+wa156Fmt(cost)+" 🪙 — koinmu "+wa156Fmt(S.coins||0)+" 🪙, masih kurang.");
+  var exName=m.name;
+  var cap=wa174SheetCap(), ok=false;
+  try{ ok=divorce27(); }catch(e){}
+  wa174SheetRestore(cap);
+  if(ok&&M27().status==="single"){
+    try{ queueSave(); refreshHud(); }catch(e){}
+    return wa174Done("💔 Kamu dan "+exName+" resmi berpisah"
+      +(cost?(" (−"+wa156Fmt(cost)+" 🪙 biaya administrasi, saldo "+wa156Fmt(S.coins||0)+" 🪙)"):"")
+      +". Status & buff pasangan lepas; masa tunggu 1 hari game sebelum bisa melamar lagi.");
+  }
+  return wa174Fail("💔 Cerai gagal diterapkan — status pasanganmu tidak berubah. Coba dari panel 💍 Pernikahan di web ya.");
+}
+
+/* Perluas pemroses PATCH 156–173; daftar tak dikenal lengkap. */
+var _waApply173=wa156ApplyAction;
+wa156ApplyAction=function(type,args){
+  args=(args&&typeof args==="object")?args:{};
+  try{
+    if(type==="masak")return wa174Masak(args);
+    if(type==="pil")return wa174Pil(args);
+    if(type==="investasi")return wa174Investasi(args);
+    if(type==="pasar_beli")return wa174PasarBeli(args);
+    if(type==="auto_beli")return wa174AutoBeli(args);
+    if(type==="misi_harian_klaim")return wa174MisiHarianKlaim(args);
+    if(type==="kado")return wa174Kado(args);
+    if(type==="surat")return wa174Surat(args);
+    if(type==="lamar")return wa174Lamar(args);
+    if(type==="cerai")return wa174Cerai(args);
+  }catch(err){
+    return wa174Fail("⚠️ Aksi WA gagal diterapkan dengan aman ("+((err&&err.message)||err)+"). Coba lagi dari web bila perlu.");
+  }
+  if(WA156_ACTIONS.indexOf(type)>=0)return _waApply173(type,args);
+  return wa174Fail("❓ Perintah WA tidak dikenal: "+String(type||"(kosong)")
+    +". Yang didukung: panen, siram, tanam, upeti, tambang, pakan, ambil_bisnis, panen_empang, "
+    +"jual, jual_semua, beli, klaim_harian, bank_nabung, bank_tarik, warung_buka, warung_tutup, "
+    +"trade_buat, trade_terima, trade_tolak, kos_ambil, craft, kontes, kasus_tuduh, misi_klaim, "
+    +"perang_serang, ganti, ekspedisi_dungeon, ekspedisi_ambil, ekspedisi_kapal, ekspedisi_kapal_ambil, denah, "
+    +"transfer_klaim, tower_ekspedisi, teleport, masak, pil, investasi, pasar_beli, auto_beli, "
+    +"misi_harian_klaim, kado, surat, lamar, cerai.");
+};
+/* panel Sambung menyebut command gelombang 4 */
+try{
+  var _waBox173=wa156BoxHtml;
+  wa156BoxHtml=function(){
+    return _waBox173().replace(", teleport)",
+      ", teleport, masak, pil, investasi, pasar pemain, auto fishing, misi harian, kado, surat, lamar & cerai)");
+  };
+}catch(e){}
+try{
+  if(window.__patch156){
+    window.__patch156.applyAction=wa156ApplyAction;
+    window.__patch156.actions=WA156_ACTIONS.slice();
+    window.__patch156.boxHtml=wa156BoxHtml;
+  }
+}catch(e){}
+
+window.__patch174={applyAction:wa156ApplyAction,actions:WA174_ACTIONS.slice(),
+  masak:wa174Masak,pil:wa174Pil,investasi:wa174Investasi,pasarBeli:wa174PasarBeli,
+  autoBeli:wa174AutoBeli,misiHarianKlaim:wa174MisiHarianKlaim,kado:wa174Kado,
+  surat:wa174Surat,lamar:wa174Lamar,cerai:wa174Cerai};
+window.__p174Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST174.length,
+  handlers:typeof wa174Masak==="function"&&typeof wa174Pil==="function"
+    &&typeof wa174Investasi==="function"&&typeof wa174PasarBeli==="function"
+    &&typeof wa174AutoBeli==="function"&&typeof wa174MisiHarianKlaim==="function"
+    &&typeof wa174Kado==="function"&&typeof wa174Surat==="function"
+    &&typeof wa174Lamar==="function"&&typeof wa174Cerai==="function",
+  fungsiAsli:typeof doCook==="function"&&typeof inv107Buy==="function"
+    &&typeof inv107Sell==="function"&&typeof buyListing==="function"
+    &&typeof p35ClaimDaily==="function"&&typeof c41SendGift==="function"
+    &&typeof c41SendLetter==="function"&&typeof proposeNpc27==="function"
+    &&typeof proposePlayer27==="function"&&typeof divorce27==="function",
+  actionsLengkap:WA156_ACTIONS.length===44
+    &&WA174_ACTIONS.every(function(t){ return WA156_ACTIONS.indexOf(t)>=0; }),
+  handler173:!!window.__p173Proof&&window.__p173Proof.ver===173
+    &&window.__p173Proof.teleport===true&&window.__p173Proof.sambung===true,
+  guards167:typeof IMG167_MS!=="undefined"&&IMG167_MS===6000
+    &&typeof RESCUE167_MS!=="undefined"&&RESCUE167_MS===20000
+    &&typeof DEFER166!=="undefined",
+  face170:typeof drawChar==="function"&&drawChar.__face170===true
+    &&drawChar.__spr165!==true,
+  buildings169:window.__gate169Prosedural===true,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 174 — uji offline (gerbang ganda PATCH 52, db mock lokal,
+   fbOk hanya menunjuk mock: TIDAK menyentuh Firebase produksi):
+   tiap type gelombang 4 jalur sukses + jalur gagal ramah
+   (syarat kurang) lewat fungsi asli game, antrean waActions,
+   daftar tak dikenal lengkap, regresi utuh. */
+window.__patch174TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch174Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={};
+  try{
+    prev.fbOk=fbOk; prev.db=db; prev.started=started; prev.S=S;
+    prev.sheet=curSheet; prev.profiles=profilesCache; prev.market=marketCache;
+    prev.link=WA156.link; prev.dyn=WA156.dyn; prev.dynNum=WA156.dynNum;
+    prev.checked=WA156.linkChecked; prev.startedSeen=WA156.startedSeen;
+  }catch(e){}
+  function finish174(){
+    try{
+      WA156.link=prev.link; WA156.dyn=prev.dyn; WA156.dynNum=prev.dynNum;
+      WA156.linkChecked=prev.checked; WA156.startedSeen=prev.startedSeen;
+      WA156.busyInbox=false; WA156.busyAct=false; WA156.claimBusy=false;
+      fbOk=prev.fbOk; db=prev.db; started=prev.started; S=prev.S;
+      curSheet=prev.sheet; profilesCache=prev.profiles; marketCache=prev.market;
+      try{ closeSheet(); }catch(e){}
+    }catch(e){}
+    window.__patch174Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 174 (Command WA Lengkap Gelombang 4): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  (async function(){
+    try{
+      var tree174={};
+      function get174(path){ var cur=tree174,a=path.split("/");
+        for(var i=0;i<a.length;i++){ if(cur===null||typeof cur!=="object")return null;
+          cur=cur[a[i]]; if(cur===undefined)return null; } return cur; }
+      function set174(path,v){ var a=path.split("/"),cur=tree174;
+        for(var i=0;i<a.length-1;i++){ if(typeof cur[a[i]]!=="object"||cur[a[i]]===null)cur[a[i]]={}; cur=cur[a[i]]; }
+        if(v===null||v===undefined)delete cur[a[a.length-1]];
+        else cur[a[a.length-1]]=JSON.parse(JSON.stringify(v)); }
+      function ref174(path,filter){
+        return {
+          once:function(){
+            var v=get174(path);
+            if(filter&&v&&typeof v==="object"){
+              var out={};
+              Object.keys(v).forEach(function(k){
+                if(v[k]&&typeof v[k]==="object"&&v[k][filter.child]===filter.val)out[k]=v[k];
+              });
+              v=out;
+            }
+            return Promise.resolve({val:function(){
+              return v===undefined||v===null?null:JSON.parse(JSON.stringify(v)); }});
+          },
+          set:function(v){ set174(path,v); return Promise.resolve(); },
+          update:function(o){ for(var k in o)set174(path+"/"+k,o[k]); return Promise.resolve(); },
+          remove:function(){ set174(path,null); return Promise.resolve(); },
+          push:function(v){ var key="k"+Math.random().toString(36).slice(2,9);
+            set174(path+"/"+key,v); var pr=Promise.resolve(); pr.key=key; return pr; },
+          transaction:function(fn,cb){ var cur=get174(path);
+            var cc=(cur===undefined||cur===null)?null:JSON.parse(JSON.stringify(cur));
+            var nv=fn(cc);
+            if(nv===undefined){ if(cb)cb(null,false); return Promise.resolve({committed:false,snapshot:{val:function(){ return cc; }}}); }
+            set174(path,nv); if(cb)cb(null,true);
+            return Promise.resolve({committed:true,snapshot:{val:function(){ return JSON.parse(JSON.stringify(nv)); }}}); },
+          on:function(){ return ref174(path); },
+          orderByChild:function(child){
+            return { equalTo:function(val){ return ref174(path,{child:child,val:val}); } };
+          }
+        };
+      }
+      db={ref:function(p){ return ref174(p||""); }};
+      fbOk=true; started=true;
+      profilesCache={}; marketCache={};
+      WA156.busyAct=false; WA156.claimBusy=false; WA156.startedSeen=true;
+
+      ck("versi-174",PATCH_VER===174);
+      ck("catatan-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST174&&PATCH_NOTES_LATEST174.length===2);
+      ck("label-versi-2-patch-174",typeof labelVersi122!=="function"||labelVersi122()==="Versi 2 · Patch 174");
+      ck("bukti-174-rampung",!!window.__p174Proof&&window.__p174Proof.ver===174
+        &&window.__p174Proof.handlers===true&&window.__p174Proof.fungsiAsli===true
+        &&window.__p174Proof.actionsLengkap===true&&window.__p174Proof.handler173===true
+        &&window.__p174Proof.guards167===true&&window.__p174Proof.face170===true
+        &&window.__p174Proof.buildings169===true);
+      var botTypes174=["panen","siram","tanam","upeti","tambang","pakan","ambil_bisnis","panen_empang",
+        "jual","jual_semua","beli","klaim_harian","bank_nabung","bank_tarik","warung_buka","warung_tutup",
+        "trade_buat","trade_terima","trade_tolak","kos_ambil","craft","kontes","kasus_tuduh","misi_klaim",
+        "perang_serang","ganti","ekspedisi_dungeon","ekspedisi_ambil","ekspedisi_kapal","ekspedisi_kapal_ambil",
+        "denah","transfer_klaim","tower_ekspedisi","teleport",
+        "masak","pil","investasi","pasar_beli","auto_beli","misi_harian_klaim","kado","surat","lamar","cerai"];
+      ck("semua-type-bot-ada-handler",botTypes174.length===44
+        &&botTypes174.every(function(t){ return WA156_ACTIONS.indexOf(t)>=0; }));
+
+      function fresh174(){
+        S=defaultState(); S.name="Petani Uji174"; S.faction="Shu"; S._loaded=true;
+        S.level=10; S.xp=0; S.coins=5000; S.energy=100; S.bag={};
+        S.x=SX*TS+20; S.y=SY*TS+20; S.explored={};
+        S.inDun=false; S.sleeping=false; S.hearts={};
+        if(!S.g100||typeof S.g100!=="object")S.g100={};
+        WA156.claimBusy=false; WA156.busyAct=false;
+        try{ checkTitles(); }catch(e){}
+      }
+
+      /* (1) masak: bahan kurang gagal ramah, cukup sukses doCook */
+      fresh174();
+      var rMasakGagal=await wa156ApplyAction("masak",{resep:"sup sayur",qty:1});
+      ck("masak-bahan-kurang-gagal",rMasakGagal.ok===false
+        &&rMasakGagal.result.indexOf("Bahan kurang")>=0&&!(S.bag.m_supsayur));
+      S.bag.lobak=4;
+      var rMasak=await wa156ApplyAction("masak",{resep:"sup sayur",qty:2});
+      ck("masak-sukses",rMasak.ok===true&&(S.bag.m_supsayur||0)===2&&(S.bag.lobak||0)===0
+        &&rMasak.result.indexOf("Sup Sayur")>=0);
+      var rMasakNgawur=await wa156ApplyAction("masak",{resep:"resep ngawur 174",qty:1});
+      ck("masak-ngawur-gagal",rMasakNgawur.ok===false
+        &&rMasakNgawur.result.indexOf("tidak dikenal")>=0);
+
+      /* (2) pil: bahan kurang gagal, cukup sukses Pil Qi x2 */
+      fresh174();
+      var rPilGagal=await wa156ApplyAction("pil",{qty:1});
+      ck("pil-bahan-kurang-gagal",rPilGagal.ok===false
+        &&rPilGagal.result.indexOf("Bahan kurang")>=0&&!(S.bag.pilqi));
+      S.bag.herba=4; S.bag.jamur=2;
+      var rPil=await wa156ApplyAction("pil",{qty:2});
+      ck("pil-sukses",rPil.ok===true&&(S.bag.pilqi||0)===2
+        &&(S.bag.herba||0)===0&&(S.bag.jamur||0)===0);
+
+      /* (3) investasi: tanpa args ditolak, beli+jual asli, koin kurang */
+      fresh174();
+      var rInvKosong=await wa156ApplyAction("investasi",{});
+      ck("investasi-tanpa-args-ditolak",rInvKosong.ok===false
+        &&rInvKosong.result.indexOf("info investasi")>=0&&S.coins===5000);
+      var hargaSutra=inv107Price("SUTRA");
+      var rInvBeli=await wa156ApplyAction("investasi",{aksi:"beli",simbol:"SUTRA",qty:2});
+      var holdSutra=inv107State().hold.SUTRA;
+      ck("investasi-beli-sukses",rInvBeli.ok===true&&!!holdSutra&&holdSutra.n===2
+        &&S.coins===5000-hargaSutra*2);
+      var rInvJual=await wa156ApplyAction("investasi",{aksi:"jual",simbol:"SUTRA",qty:1});
+      ck("investasi-jual-sukses",rInvJual.ok===true
+        &&inv107State().hold.SUTRA.n===1&&S.coins>5000-hargaSutra*2);
+      var rInvMiskin=await wa156ApplyAction("investasi",{aksi:"beli",simbol:"NAGA",qty:999});
+      ck("investasi-koin-kurang-gagal",rInvMiskin.ok===false
+        &&rInvMiskin.result.indexOf("Koin kurang")>=0);
+
+      /* (4) pasar_beli: listing hilang gagal, etalase asli terbeli */
+      fresh174();
+      var rPasarHilang=await wa156ApplyAction("pasar_beli",{listing:"tidakAda174"});
+      ck("pasar-listing-hilang-gagal",rPasarHilang.ok===false
+        &&rPasarHilang.result.indexOf("sudah tidak ada")>=0&&S.coins===5000);
+      set174("market/etalase174",{sellerId:"penjual174",sellerName:"Bunga Uji174",
+        itemId:"lobak",qty:3,pricePerUnit:10,ts:Date.now()});
+      var rPasar=await wa156ApplyAction("pasar_beli",{listing:"etalase174"});
+      var inboxPenjual=get174("marketInbox/penjual174")||{};
+      ck("pasar-beli-sukses",rPasar.ok===true&&(S.bag.lobak||0)===3&&S.coins===4970
+        &&!get174("market/etalase174")
+        &&Object.keys(inboxPenjual).some(function(k){ return inboxPenjual[k].amount===30; }));
+      set174("market/milikku174",{sellerId:PID,sellerName:S.name,
+        itemId:"kayu",qty:1,pricePerUnit:5,ts:Date.now()});
+      var rPasarSendiri=await wa156ApplyAction("pasar_beli",{listing:"milikku174"});
+      ck("pasar-etalase-sendiri-gagal",rPasarSendiri.ok===false
+        &&rPasarSendiri.result.indexOf("milikmu sendiri")>=0&&S.coins===4970);
+
+      /* (5) auto_beli: quest belum tuntas gagal, tuntas sukses, dobel gagal */
+      fresh174();
+      var rAutoGagal=await wa156ApplyAction("auto_beli",{});
+      ck("auto-quest-belum-gagal",rAutoGagal.ok===false
+        &&rAutoGagal.result.indexOf("Quest")>=0&&S.coins===5000&&!afState().afOwned);
+      afState().afQuest=2;
+      var rAuto=await wa156ApplyAction("auto_beli",{});
+      ck("auto-beli-sukses",rAuto.ok===true&&afState().afOwned===true&&S.coins===4250);
+      var rAutoDobel=await wa156ApplyAction("auto_beli",{});
+      ck("auto-sudah-punya-gagal",rAutoDobel.ok===false
+        &&rAutoDobel.result.indexOf("sudah milikmu")>=0&&S.coins===4250);
+
+      /* (6) misi_harian_klaim: belum tuntas gagal berprogres, tuntas sukses */
+      fresh174();
+      var dl174=p35DailyEnsure();
+      var rMisiGagal=await wa156ApplyAction("misi_harian_klaim",{});
+      ck("misi-belum-tuntas-gagal",rMisiGagal.ok===false
+        &&rMisiGagal.result.indexOf("Progres")>=0&&S.coins===5000);
+      var totalRw174=0;
+      dl174.list.forEach(function(m){
+        S.stats[m.stat]=(m.base||0)+m.target; totalRw174+=m.reward;
+      });
+      var rMisi=await wa156ApplyAction("misi_harian_klaim",{});
+      ck("misi-klaim-sukses",rMisi.ok===true&&S.coins===5000+totalRw174
+        &&dl174.list.every(function(m){ return !!m.claimed; }));
+      var rMisiDobel=await wa156ApplyAction("misi_harian_klaim",{});
+      ck("misi-sudah-diklaim-gagal",rMisiDobel.ok===false
+        &&rMisiDobel.result.indexOf("sudah diklaim")>=0&&S.coins===5000+totalRw174);
+
+      /* (7)+(8) kado & surat: target persis, stok cukup, kotak surat asli */
+      fresh174();
+      set174("profiles/pemain174",{name:"Bunga Uji174",level:5});
+      S.bag.kayu=5;
+      var rKadoTakAda=await wa156ApplyAction("kado",{ke:"Hantu Uji174",item:"kayu",qty:2});
+      ck("kado-target-tak-ada-gagal",rKadoTakAda.ok===false
+        &&rKadoTakAda.result.indexOf("tidak ditemukan")>=0&&(S.bag.kayu||0)===5);
+      var rKadoKurang=await wa156ApplyAction("kado",{ke:"Bunga Uji174",item:"kayu",qty:9});
+      ck("kado-stok-kurang-gagal",rKadoKurang.ok===false
+        &&rKadoKurang.result.indexOf("hanya")>=0&&(S.bag.kayu||0)===5);
+      var rKado=await wa156ApplyAction("kado",{ke:"Bunga Uji174",item:"kayu",qty:2});
+      var kotak174=get174("mailBox41/pemain174")||{};
+      ck("kado-sukses",rKado.ok===true&&(S.bag.kayu||0)===3
+        &&Object.keys(kotak174).some(function(k){
+          return kotak174[k].type==="kado"&&kotak174[k].item==="kayu"&&kotak174[k].qty===2; }));
+      var rSuratKosong=await wa156ApplyAction("surat",{ke:"Bunga Uji174",pesan:"  "});
+      ck("surat-kosong-gagal",rSuratKosong.ok===false
+        &&rSuratKosong.result.indexOf("isi surat")>=0);
+      var rSurat=await wa156ApplyAction("surat",{ke:"Bunga Uji174",pesan:"Halo dari uji 174!"});
+      kotak174=get174("mailBox41/pemain174")||{};
+      ck("surat-sukses",rSurat.ok===true
+        &&Object.keys(kotak174).some(function(k){
+          return kotak174[k].type==="surat"&&kotak174[k].text==="Halo dari uji 174!"; }));
+
+      /* (9) lamar NPC & pemain, cerai */
+      fresh174();
+      var rCeraiSingle=await wa156ApplyAction("cerai",{});
+      ck("cerai-tanpa-pasangan-gagal",rCeraiSingle.ok===false
+        &&rCeraiSingle.result.indexOf("tidak sedang punya pasangan")>=0);
+      S.bag.cincingiok=1;
+      var rLamarHati=await wa156ApplyAction("lamar",{nama:"Sun Shangxiang"});
+      ck("lamar-hati-kurang-gagal",rLamarHati.ok===false
+        &&rLamarHati.result.indexOf("belum cukup")>=0&&(S.bag.cincingiok||0)===1);
+      S.hearts["Sun Shangxiang"]=100;
+      var rLamarNpc=await wa156ApplyAction("lamar",{nama:"Sun Shangxiang"});
+      ck("lamar-npc-sukses",rLamarNpc.ok===true&&M27().status==="engaged"
+        &&M27().kind==="npc"&&M27().name==="Sun Shangxiang"&&!(S.bag.cincingiok));
+      var rCeraiTunangan=await wa156ApplyAction("cerai",{});
+      ck("cerai-bertunangan-sukses",rCeraiTunangan.ok===true
+        &&M27().status==="single"&&S.coins===5000);
+      fresh174();
+      S.bag.cincingiok=1;
+      var rLamarPemain=await wa156ApplyAction("lamar",{nama:"Bunga Uji174"});
+      var marryBox174=get174("marryBox/pemain174")||{};
+      ck("lamar-pemain-sukses",rLamarPemain.ok===true
+        &&M27().pendingOut==="pemain174"&&!(S.bag.cincingiok)
+        &&Object.keys(marryBox174).some(function(k){ return marryBox174[k].type==="lamaran"; }));
+      fresh174();
+      S.marry={status:"married",kind:"npc",name:"Hua Tuo",pid:"",since:Date.now(),
+        giftDay:"",events:{},divorceAt:0,pendingOut:"",pendingTs:0,lastPropTs:0};
+      S.coins=100;
+      var rCeraiMiskin=await wa156ApplyAction("cerai",{});
+      ck("cerai-koin-kurang-gagal",rCeraiMiskin.ok===false
+        &&rCeraiMiskin.result.indexOf("kurang")>=0&&M27().status==="married");
+      S.coins=1000;
+      var rCerai=await wa156ApplyAction("cerai",{});
+      ck("cerai-menikah-sukses",rCerai.ok===true&&M27().status==="single"&&S.coins===500);
+
+      /* antrean waActions: masak pending -> done + result tertulis */
+      fresh174();
+      S.bag.lobak=2;
+      set174("waActions/"+PID,{
+        q1:{type:"masak",args:{resep:"sup sayur",qty:1},ts:1,status:"pending"}
+      });
+      WA156.busyAct=false;
+      var nAct174=await wa156PollActions();
+      var q174=get174("waActions/"+PID+"/q1");
+      ck("antrean-masak-done",nAct174===1&&q174.status==="done"
+        &&q174.result.indexOf("Masak")>=0&&(S.bag.m_supsayur||0)===1);
+      /* aksi tak dikenal menyebut daftar lengkap gelombang 4 */
+      var rUnknown174=wa156ApplyAction("terbang174",{});
+      ck("aksi-tak-dikenal-daftar-lengkap",rUnknown174.ok===false
+        &&rUnknown174.result.indexOf("masak")>=0
+        &&rUnknown174.result.indexOf("pasar_beli")>=0
+        &&rUnknown174.result.indexOf("cerai")>=0
+        &&rUnknown174.result.indexOf("teleport")>=0);
+
+      /* regresi yang dipertahankan */
+      ck("regresi-173-teleport-sambung",!!window.__p173Proof&&window.__p173Proof.ver===173
+        &&window.__p173Proof.teleport===true&&window.__p173Proof.sambung===true
+        &&window.__p173Proof.roundRect===true);
+      ck("regresi-172-transfer-tower",!!window.__p172Proof&&window.__p172Proof.ver===172
+        &&window.__p172Proof.cap99===true&&window.__p172Proof.floor40===true);
+      ck("regresi-171-handler-wa",!!window.__p171Proof&&window.__p171Proof.ver===171
+        &&window.__p171Proof.transfer===true&&window.__p171Proof.tower===true);
+      ck("regresi-170-muka-kamera",!!window.__p170Proof&&window.__p170Proof.ver===170
+        &&window.__p170Proof.faceOriginal===true&&window.__p170Proof.camera167===true);
+      ck("regresi-169-bangunan",!!window.__p169Proof&&window.__p169Proof.ver===169
+        &&window.__p169Proof.bangunanProsedural===true);
+      ck("regresi-167-anti-jebakan",!!window.__p167Proof&&window.__p167Proof.ver===167
+        &&window.__p167Proof.imgTimeout===true&&window.__p167Proof.rescue===true);
+      ck("regresi-165-tower",!!window.__p165Proof&&window.__p165Proof.ver===165
+        &&window.__p165Proof.sky===true);
+      ck("regresi-156-jembatan-wa",!!window.__p156Proof&&window.__p156Proof.ver===156
+        &&window.__p156Proof.dynasty===true);
+      ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"
+        &&suite52Allowed()===true&&typeof SUITE52!=="undefined"&&SUITE52.dbGuard===true);
+      if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+      return finish174();
+    }catch(err){
+      parts.push("error:"+(err&&err.message)); ok=false;
+      return finish174();
+    }
+  })();
+};
+</script>
 </body>
 </html>
