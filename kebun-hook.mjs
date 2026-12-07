@@ -144,7 +144,8 @@ const MENU = `🌾 *KEBUN TIGA KERAJAAN* 🌾
 _main dari WA, progres sama dengan versi web_
 
 📱 *Akun*
-• *sambung <kode>* — hubungkan akun (kode dari dalam game)
+• *sambung <kode>* — hubungkan akun (kode dari dalam game; *kebun sambung <kode>* juga bisa)
+• *kebun putus* — putuskan sambungan nomor ini dari akun
 • *kebun profil* — info akunmu
 • *kebun saldo* — koin & Qi
 • *kebun tas* — isi tas & benih
@@ -152,6 +153,7 @@ _main dari WA, progres sama dengan versi web_
 • *kebun transfer* — cek status transfer Dynasty -> Kebun
 • *kebun transfer klaim* — klaim transfer Dynasty langsung dari WA
 • *kebun tower* — rekor Tower Langit • *kebun tower naik* — ekspedisi tower
+• *kebun rumah* — tahap rumahmu • *kebun teleport <tujuan>* — pindah cepat (aturan web berlaku)
 
 🏡 *Punya Kamu*
 • *kebun ternak* — daftar hewanmu
@@ -659,32 +661,50 @@ async function tarikMancing(kirim, nomor, playerId) {
   );
 }
 
+// v16: logika sambung dipakai DUA jalur — "sambung <kode>" polos dan
+// "kebun sambung <kode>". Perbaikan: kode dicoba apa adanya, HURUF BESAR,
+// dan huruf kecil (pemain sering salah kapital); bila nomor sudah tersambung
+// ke akun LAIN, perpindahannya diumumkan (tidak diam-diam ditimpa).
+async function lakukanSambung(kirim, nomor, kodeMentah) {
+  const kodeAsli = String(kodeMentah || '').trim();
+  if (!kodeAsli) {
+    await kirim('📱 Cara sambung: buka game → menu *Sambung WhatsApp* → dapat kode 6 karakter. Lalu kirim ke sini: *sambung <kode>* (atau *kebun sambung <kode>*)');
+    return;
+  }
+  const varian = [...new Set([kodeAsli, kodeAsli.toUpperCase(), kodeAsli.toLowerCase()])];
+  let data = null, ketemu = null;
+  for (const v of varian) {
+    const d = await get(`waLinkCodes/${encodeURIComponent(v)}`);
+    if (d && d.playerId) { data = d; ketemu = v; break; }
+  }
+  if (!data) {
+    await kirim('❌ Kode tidak ditemukan. Cek lagi kodenya di dalam game ya — kode cuma berlaku 10 menit dan langsung hangus sekali pakai.');
+    return;
+  }
+  if (data.exp && Date.now() > Number(data.exp)) {
+    await del(`waLinkCodes/${encodeURIComponent(ketemu)}`).catch(() => {});
+    await kirim('⌛ Kode sudah kedaluwarsa. Minta kode baru di dalam game ya.');
+    return;
+  }
+  const lama = await akunSaya(nomor).catch(() => null);
+  await put(`waLinks/${nomor}`, { playerId: data.playerId, name: data.name || '', linkedAt: Date.now() });
+  await del(`waLinkCodes/${encodeURIComponent(ketemu)}`).catch(() => {});
+  let ekstra = '';
+  if (lama && lama.playerId && lama.playerId !== data.playerId) {
+    ekstra = `\n\nℹ️ Nomor ini sebelumnya tersambung ke *${lama.name || lama.playerId}* — sekarang pindah ke akun barumu.`;
+  }
+  await kirim(`✅ *Tersambung!* Akun WA ini sekarang terhubung ke pemain *${data.name || data.playerId}*.${ekstra}\nKetik *kebun* buat lihat semua perintah. Selamat berkebun! 🌾`);
+}
+
 async function prosesKebun(kirim, nomor, teksMentah) {
   const teks = String(teksMentah || '').trim();
   if (!teks) return;
   const kata = teks.split(/\s+/);
   const cmd = (kata[0] || '').toLowerCase().replace(/^[!/.#]/, '');
 
-  // sambung <kode> — perintah bebas
+  // sambung <kode> — perintah bebas (v16: logika dipindah ke lakukanSambung)
   if (cmd === 'sambung' || cmd === 'link') {
-    const kode = (kata[1] || '').trim();
-    if (!kode) {
-      await kirim('📱 Cara sambung: buka game versi web → menu Sambung WhatsApp → dapat kode. Lalu kirim ke sini: *sambung <kode>*');
-      return;
-    }
-    const data = await get(`waLinkCodes/${encodeURIComponent(kode)}`);
-    if (!data || !data.playerId) {
-      await kirim('❌ Kode tidak ditemukan. Cek lagi kodenya di dalam game ya.');
-      return;
-    }
-    if (data.exp && Date.now() > Number(data.exp)) {
-      await del(`waLinkCodes/${encodeURIComponent(kode)}`).catch(() => {});
-      await kirim('⌛ Kode sudah kedaluwarsa. Minta kode baru di dalam game ya.');
-      return;
-    }
-    await put(`waLinks/${nomor}`, { playerId: data.playerId, name: data.name || '', linkedAt: Date.now() });
-    await del(`waLinkCodes/${encodeURIComponent(kode)}`).catch(() => {});
-    await kirim(`✅ *Tersambung!* Akun WA ini sekarang terhubung ke pemain *${data.name || data.playerId}*.\nKetik *kebun* buat lihat semua perintah. Selamat berkebun! 🌾`);
+    await lakukanSambung(kirim, nomor, kata[1] || '');
     return;
   }
 
@@ -1162,6 +1182,37 @@ async function prosesKebun(kirim, nomor, teksMentah) {
       if (sky.runs != null) ekstra.push(`Ekspedisi/percobaan: ${sky.runs}`);
       if (sky.bossKills != null) ekstra.push(`Bos tumbang: ${sky.bossKills}`);
       await kirim(`🗼 *TOWER LANGIT*\nRekor lantai tertinggi: *${lantai}* / 99${ekstra.length ? `\n${ekstra.join('\n')}` : ''}\n\nNaik lagi: main dari game (Gerbang Dungeon) atau ekspedisi otomatis: *kebun tower naik*`);
+      return true;
+    }
+    case 'sambung':
+    case 'link': {
+      await lakukanSambung(kirim, nomor, sisa);
+      return true;
+    }
+    case 'putus': {
+      const akun = await akunSaya(nomor);
+      if (!akun) { await kirim('ℹ️ Nomor ini memang belum tersambung ke akun Kebun mana pun.'); return true; }
+      await del(`waLinks/${nomor}`).catch(() => {});
+      await kirim(`🔌 *Sambungan diputus.* Nomor ini tidak lagi terhubung ke *${akun.name || akun.playerId}*.\nSambung lagi kapan pun: buka game → Sambung WhatsApp → kirim *sambung <kode>*.`);
+      return true;
+    }
+    case 'rumah': {
+      const { profil, save } = await bacaProfil(playerId);
+      if (!save) { await kirim('🏠 Data rumahmu belum terbaca. Buka game-nya bentar ya.'); return true; }
+      const tahap = profil && profil.houseStage != null ? profil.houseStage : null;
+      const punya = !!(save.g100 && save.g100.ach && save.g100.ach.rumah1);
+      if (!punya && !tahap) { await kirim('🏠 Kamu belum punya rumah. Klaim kavling & bangun rumah dari dalam game ya — beberapa fitur (warung dll.) baru kebuka sesudah rumah tahap 2.'); return true; }
+      await kirim(`🏠 *RUMAHMU*\nTahap rumah: *${tahap != null ? tahap : '?'}*${tahap != null && tahap < 2 ? '\nNaikkan ke tahap 2 buat membuka warung & fitur lanjutan — bangunnya dari dalam game ya.' : ''}\nDenah & interior diatur dari dalam game.`);
+      return true;
+    }
+    case 'teleport':
+    case 'pindah': {
+      const tujuan = (sisa || '').trim();
+      if (!tujuan) {
+        await kirim('🧭 *TELEPORT*\nKetik *kebun teleport <tujuan>* — contoh: *kebun teleport luoyang*.\nTujuan umum: desa awal, luoyang, jianye, chengdu, pelabuhan.\nDaerah yang belum kebuka di game tetap terkunci — WA mengikuti aturan web.');
+        return true;
+      }
+      await antreAksi(kirim, playerId, 'teleport', { tujuan }, `Teleport ke ${tujuan}`);
       return true;
     }
     case 'acara': {
