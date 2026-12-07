@@ -91918,5 +91918,240 @@ window.__patch174TestRun=function(){
   })();
 };
 </script>
+
+<script>
+"use strict";
+/* ============================================================
+   PATCH 175 — DAFTAR 160 PERINTAH WHATSAPP DI PANEL WEB
+   (perintah pemilik 7 Des 08:22 WIB: "Pastikan itu juga ada
+   di web juga lohh yah" — sesudah bot WA v19 genap 160
+   perintah, daftar lengkapnya kini tampil juga di web.)
+   Panel 📱 Sambung WhatsApp (Setelan/Profil) menampilkan
+   daftar perintah bot WA v19 persis per kategori menu bot:
+   Akun, Tani & Dunia, Pasar & Uang, Aksi, Sosial,
+   Mini & Seru, plus Menu & Bantuan per topik — dalam
+   akordeon <details> mengikuti gaya panel yang ada.
+   MURNI tampilan daftar: tidak ada perubahan gameplay,
+   handler waActions, save, maupun jalur muat (pengaman
+   167 utuh); suite produksi tetap mati (52).
+   ============================================================ */
+PATCH_VER=175;
+PATCH_SUBTITLE="Daftar 160 Perintah WhatsApp Kini Ada di Web";
+var PATCH_NOTES_LATEST175=[
+  "📖 <b>Daftar lengkap 160 perintah WhatsApp kini ada di web!</b> Buka <b>Setelan → 📱 Sambung WhatsApp</b> — di bawah status sambungan ada daftar perintah bot WA per kategori: 📱 Akun, 🌱 Tani &amp; Dunia, 🛒 Pasar &amp; Uang, ⚔️ Aksi, 👥 Sosial, 🎲 Mini &amp; Seru, plus 📖 Menu &amp; Bantuan per topik. Ketuk kategorinya untuk membuka daftarnya.",
+  "📱 <b>Termasuk perintah terbaru bot:</b> antrian &amp; batal, riwayat, masak, pil, investasi, pasar beli, auto beli, misi harian klaim, kado, surat, lamar, cerai, teleport, putus, rumah, lokasi, top koin/level/tower, saran &amp; lapor, mini-game (dadu, koin, tebak, bgt, slot, roda, hoki, kuis, jawab, tantangan), hitung, acak, pilih, nama, doa, pantun, fakta, motivasi, jamrame &amp; kalender — semuanya dikirim ke bot WA Kebun sesudah akunmu tersambung."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST175; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST175); }catch(e){}
+try{ SYS_GUIDE.push({icon:"📖",title:"Daftar 160 Perintah WhatsApp di Web (PATCH 175)",where:"⚙️ Setelan / 👤 Profil → 📱 Sambung WhatsApp → 📖 Daftar Perintah WhatsApp (160).",how:"Daftar perintah bot WA v19 tampil per kategori akordeon: Akun, Tani & Dunia, Pasar & Uang, Aksi, Sosial, Mini & Seru, plus Menu & Bantuan per topik (kebun bantuan sambung/tanam/jual/bank/misi/perang/mancing/trade/kos/tower). Ketuk judul kategori untuk membuka/menutup daftarnya, lalu kirim perintahnya persis seperti tertulis ke bot WA Kebun. Di bot, daftar yang sama bisa dibuka lewat kebun menu akun/tani/pasar/aksi/sosial/mini/semua.",req:"Untuk menjalankan perintahnya akun harus tersambung WhatsApp; melihat daftarnya bebas kapan saja.",goto:"setel"}); }catch(e){}
+try{ var bv175=document.getElementById("bootVer122"); if(bv175&&typeof labelVersi122==="function")bv175.textContent=labelVersi122(); }catch(e){}
+
+/* Daftar persis menu bot WA v19 (MENU_HAL + BANTUAN_TOPIK). */
+var WA175_KATEGORI=[
+ {
+  "icon": "📱",
+  "judul": "Akun",
+  "items": [
+   "<b>sambung &lt;kode&gt;</b> / <b>kebun sambung &lt;kode&gt;</b> — hubungkan akun",
+   "<b>kebun putus</b> — putuskan sambungan",
+   "<b>kebun profil</b> • <b>kebun profilku</b> • <b>kebun lihat &lt;pemain&gt;</b>",
+   "<b>kebun saldo</b> • <b>kebun energi</b> • <b>kebun level</b> • <b>kebun qi</b>",
+   "<b>kebun gelar</b> • <b>kebun faksi</b> • <b>kebun statistik</b> • <b>kebun rekor</b>",
+   "<b>kebun tas</b> • <b>kebun benih</b> • <b>kebun barang</b>",
+   "<b>kebun rumah</b> • <b>kebun lokasi</b> • <b>kebun peta</b>",
+   "<b>kebun transfer</b> • <b>kebun transfer klaim</b>",
+   "<b>kebun absen</b> • <b>kebun hadiah</b> • <b>kebun simpanan</b>",
+   "<b>kebun versi</b> • <b>kebun tentang</b> • <b>kebun ping</b> • <b>kebun waktu</b>"
+  ]
+ },
+ {
+  "icon": "🌱",
+  "judul": "Tani & Dunia",
+  "items": [
+   "<b>kebun</b> — status ladang • <b>kebun tanam &lt;nama&gt;</b> • <b>kebun siram</b> • <b>kebun panen</b>",
+   "<b>kebun tambang</b> • <b>kebun pakan</b> • <b>kebun empang</b> • <b>kebun ambil</b>",
+   "<b>kebun ternak</b> • <b>kebun bisnis</b> • <b>kebun gudang</b> • <b>kebun upeti</b>",
+   "<b>kebun mancing</b> • <b>tarik</b> • <b>kebun auto</b> • <b>kebun auto beli</b>",
+   "<b>kebun cuaca</b> • <b>kebun musim</b> • <b>kebun acara</b> • <b>kebun npc</b>",
+   "<b>kebun teleport &lt;tujuan&gt;</b> • <b>kebun pulang</b>"
+  ]
+ },
+ {
+  "icon": "🛒",
+  "judul": "Pasar & Uang",
+  "items": [
+   "<b>kebun jual &lt;nama&gt; [jml]</b> • <b>kebun jual semua</b> • <b>kebun beli &lt;nama&gt; [jml]</b>",
+   "<b>kebun bank</b> • <b>kebun bank nabung &lt;jml&gt;</b> • <b>kebun bank tarik &lt;jml&gt;</b>",
+   "<b>kebun investasi</b> • <b>kebun investasi beli &lt;jml&gt;</b> • <b>kebun investasi jual &lt;jml&gt;</b>",
+   "<b>kebun warung</b> • <b>kebun warung buka</b> • <b>kebun warung tutup</b>",
+   "<b>kebun trade</b> • <b>kebun trade buat</b> • <b>kebun trade terima</b> • <b>kebun trade tolak</b>",
+   "<b>kebun pasar</b> • <b>kebun pasar beli &lt;barang&gt;</b>",
+   "<b>kebun kos</b> • <b>kebun kos ambil</b> • <b>kebun harian</b>",
+   "<b>kebun harga</b> — panduan harga jual"
+  ]
+ },
+ {
+  "icon": "⚔️",
+  "judul": "Aksi",
+  "items": [
+   "<b>kebun dungeon</b> • <b>kebun tower</b> • <b>kebun tower naik</b>",
+   "<b>kebun perang benteng</b> • <b>kebun perang duel</b>",
+   "<b>kebun ganti kostum &lt;nama&gt;</b> • <b>kebun ganti topi &lt;nama&gt;</b>",
+   "<b>kebun ekspedisi</b> • <b>kebun ekspedisi dungeon</b> • <b>kebun ekspedisi kapal</b> • <b>kebun ekspedisi ambil</b>",
+   "<b>kebun denah &lt;1/2/3&gt;</b> • <b>kebun antrian</b> • <b>kebun batal &lt;id&gt;</b> • <b>kebun riwayat</b>",
+   "<b>kebun craft &lt;resep&gt; [jml]</b> • <b>kebun resep</b> • <b>kebun masak &lt;resep&gt; [jml]</b>",
+   "<b>kebun pil [jml]</b> • <b>kebun kultivasi</b>",
+   "<b>kebun misi</b> • <b>kebun misi klaim</b> • <b>kebun misi harian</b> • <b>kebun misi harian klaim</b>",
+   "<b>kebun kontes</b> • <b>kebun kontes &lt;tanaman&gt;</b> • <b>kebun kasus</b> • <b>kebun kasus &lt;nama&gt;</b>",
+   "<b>kebun pencapaian</b> • <b>kebun klaim</b>"
+  ]
+ },
+ {
+  "icon": "👥",
+  "judul": "Sosial",
+  "items": [
+   "<b>kebun serikat</b> • <b>kebun anggota</b> • <b>kebun keluarga</b>",
+   "<b>kebun kado &lt;pemain&gt; &lt;barang&gt; [jml]</b> • <b>kebun surat &lt;pemain&gt; &lt;pesan&gt;</b>",
+   "<b>kebun lamar &lt;nama&gt;</b> • <b>kebun cerai</b>",
+   "<b>kebun online</b> • <b>kebun warga</b> • <b>kebun teman</b>",
+   "<b>kebun peringkat</b> • <b>kebun top koin</b> • <b>kebun top level</b> • <b>kebun top tower</b>",
+   "<b>kebun cari &lt;pemain&gt;</b> • <b>kebun pamer</b> • <b>kebun undang</b> • <b>kebun grup</b>",
+   "<b>kebun saran &lt;teks&gt;</b> • <b>kebun lapor &lt;teks&gt;</b>"
+  ]
+ },
+ {
+  "icon": "🎲",
+  "judul": "Mini & Seru",
+  "items": [
+   "<b>kebun dadu</b> — lempar dadu (hadiah harian)",
+   "<b>kebun koin &lt;kepala/ekor&gt;</b> — tebak lemparan koin",
+   "<b>kebun tebak &lt;1-10&gt;</b> — tebak angka",
+   "<b>kebun bgt &lt;batu/gunting/kertas&gt;</b> — lawan bot",
+   "<b>kebun slot</b> — mesin slot emoji",
+   "<b>kebun roda</b> — roda keberuntungan harian",
+   "<b>kebun hoki</b> — ramalan hoki hari ini",
+   "<b>kebun kuis</b> — kuis Tiga Kerajaan • <b>kebun jawab &lt;jawaban&gt;</b>",
+   "<b>kebun tantangan</b> — tantangan harian berhadiah",
+   "<b>kebun kata</b> — kata mutiara pendekar",
+   "<b>kebun doa</b> • <b>kebun pantun</b> • <b>kebun fakta</b> • <b>kebun motivasi</b>",
+   "<b>kebun hitung &lt;soal&gt;</b> • <b>kebun acak &lt;a-b&gt;</b> • <b>kebun pilih &lt;a&gt;/&lt;b&gt;</b> • <b>kebun nama</b>",
+   "<b>kebun jamrame</b> • <b>kebun kalender</b>"
+  ]
+ },
+ {
+  "icon": "📖",
+  "judul": "Menu & Bantuan per Topik",
+  "items": [
+   "<b>kebun menu</b> — menu utama bot WA",
+   "<b>kebun menu akun</b> • <b>kebun menu tani</b> • <b>kebun menu pasar</b>",
+   "<b>kebun menu aksi</b> • <b>kebun menu sosial</b> • <b>kebun menu mini</b>",
+   "<b>kebun menu semua</b> — daftar lengkap 160 perintah",
+   "<b>kebun bantuan sambung</b> • <b>kebun bantuan tanam</b>",
+   "<b>kebun bantuan jual</b> • <b>kebun bantuan bank</b>",
+   "<b>kebun bantuan misi</b> • <b>kebun bantuan perang</b>",
+   "<b>kebun bantuan mancing</b> • <b>kebun bantuan trade</b>",
+   "<b>kebun bantuan kos</b> • <b>kebun bantuan tower</b>"
+  ]
+ }
+];
+function wa175DaftarHtml(){
+  var h='<div class="row" id="wa175Box"><div class="grow">'
+    +'<div class="t">📖 Daftar Perintah WhatsApp (160)</div>'
+    +'<div class="d">Semua perintah bot WA Kebun, sama persis dengan menu di chat '
+    +'(<b>kebun menu akun/tani/pasar/aksi/sosial/mini/semua</b>). Ketuk kategori untuk membuka daftarnya, '
+    +'lalu kirim perintahnya ke bot WA sesudah akunmu tersambung.</div>';
+  WA175_KATEGORI.forEach(function(kat,i){
+    h+='<details'+(i===0?' open':'')+' style="margin:6px 0;padding:2px 10px;'
+      +'background:rgba(255,248,230,.65);border:1.5px solid var(--line);border-radius:12px">'
+      +'<summary style="font-size:14.5px;padding:8px 2px">'+kat.icon+' '+kat.judul+'</summary>'
+      +'<div class="d" style="padding:0 2px 10px;line-height:1.75">'
+      +kat.items.map(function(it){ return '• '+it; }).join('<br>')
+      +'</div></details>';
+  });
+  h+='</div></div>';
+  return h;
+}
+/* Tempel daftar di bawah panel Sambung WhatsApp + Transfer Dynasty. */
+try{
+  var _waBox174=wa156BoxHtml;
+  wa156BoxHtml=function(){
+    var base=_waBox174();
+    if(base.indexOf('id="wa175Box"')>=0)return base;
+    return base+wa175DaftarHtml();
+  };
+}catch(e){}
+try{
+  if(window.__patch156)window.__patch156.boxHtml=wa156BoxHtml;
+}catch(e){}
+
+window.__patch175={daftarHtml:wa175DaftarHtml,kategori:WA175_KATEGORI};
+window.__p175Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST175.length,
+  kategori:WA175_KATEGORI.length,
+  daftar:typeof wa175DaftarHtml==="function"
+    &&wa175DaftarHtml().indexOf("Daftar Perintah WhatsApp (160)")>=0
+    &&wa175DaftarHtml().indexOf("kebun antrian")>=0
+    &&wa175DaftarHtml().indexOf("kebun motivasi")>=0
+    &&wa175DaftarHtml().indexOf("kebun bantuan tower")>=0,
+  panel:(function(){ try{ var b175=wa156BoxHtml();
+    return b175.indexOf('id="wa175Box"')>=0&&b175.indexOf("Sambung WhatsApp")>=0;
+  }catch(e){ return false; } })(),
+  handler174:!!window.__p174Proof&&window.__p174Proof.ver===174
+    &&window.__p174Proof.actionsLengkap===true,
+  guards167:typeof IMG167_MS!=="undefined"&&IMG167_MS===6000
+    &&typeof RESCUE167_MS!=="undefined"&&RESCUE167_MS===20000
+    &&typeof DEFER166!=="undefined",
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 175 — uji offline (gerbang ganda PATCH 52): daftar 160
+   perintah tampil di panel Sambung WhatsApp per kategori,
+   perintah baru v19 ada, render ulang tidak menggandakan,
+   regresi 174/167 utuh. Suite produksi tetap mati. */
+window.__patch175TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch175Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  try{
+    ck("versi-175",PATCH_VER===175);
+    var box=wa156BoxHtml();
+    ck("panel-ada-daftar",box.indexOf('id="wa175Box"')>=0
+      &&box.indexOf("Daftar Perintah WhatsApp (160)")>=0);
+    ["Akun","Tani &amp; Dunia","Pasar &amp; Uang","Aksi","Sosial","Mini &amp; Seru","Menu &amp; Bantuan per Topik"]
+      .forEach(function(j){ ck("kategori-"+j,box.indexOf(j)>=0); });
+    ["kebun putus","kebun rumah","kebun lokasi","kebun teleport","kebun masak",
+     "kebun pil","kebun investasi","kebun pasar beli","kebun auto beli",
+     "kebun misi harian klaim","kebun kado","kebun surat","kebun lamar","kebun cerai",
+     "kebun antrian","kebun batal","kebun riwayat","kebun top koin","kebun top level",
+     "kebun top tower","kebun saran","kebun lapor","kebun dadu","kebun koin",
+     "kebun tebak","kebun bgt","kebun slot","kebun roda","kebun hoki","kebun kuis",
+     "kebun jawab","kebun tantangan","kebun hitung","kebun acak","kebun pilih",
+     "kebun nama","kebun doa","kebun pantun","kebun fakta","kebun motivasi",
+     "kebun jamrame","kebun kalender","kebun bantuan sambung","kebun bantuan tower"]
+      .forEach(function(c){ ck("perintah-"+c,box.indexOf(c)>=0); });
+    var box2=wa156BoxHtml();
+    ck("render-tidak-dobel",box2.split('id="wa175Box"').length===2);
+    ck("bukti-175",!!window.__p175Proof&&window.__p175Proof.ver===175
+      &&window.__p175Proof.daftar===true&&window.__p175Proof.panel===true);
+    ck("regresi-174-handler-wa",!!window.__p174Proof&&window.__p174Proof.ver===174
+      &&window.__p174Proof.actionsLengkap===true);
+    ck("regresi-167-anti-jebakan",!!window.__p167Proof&&window.__p167Proof.ver===167
+      &&window.__p167Proof.imgTimeout===true&&window.__p167Proof.rescue===true);
+    ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"
+      &&typeof SUITE52!=="undefined"&&SUITE52.dbGuard===true);
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+  }
+  window.__patch175Test={ok:ok,parts:parts,ts:Date.now()};
+  return window.__patch175Test;
+};
+</script>
 </body>
 </html>
