@@ -2322,9 +2322,16 @@ function drawChar(cx,by,dir,g,o){
     drawChar._shSpr176=_shC176;
   }
   var _shRy176=Math.max(3.4,5-_bobSh164*0.55), _shPrevA176=ctx.globalAlpha;
-  ctx.globalAlpha=_shPrevA176*shA;
-  ctx.drawImage(drawChar._shSpr176,cx-shR,by-2-_shRy176,shR*2,_shRy176*2);
-  ctx.globalAlpha=_shPrevA176;
+  /* PATCH 187: saat melompat, bayangan kaki bawaan ini (yang ikut
+     terangkat bersama badan) dilewati — yang tampil hanya bayangan
+     tanah yang menetap & menyusut (pembungkus loncat 86 + lapisan
+     tenggara 187), jadi ketinggian lompatan terbaca jelas. */
+  var _jmp187=null; try{ _jmp187=(typeof jumpState86==="function"&&g)?jumpState86(g):null; }catch(e){}
+  if(!_jmp187||_jmp187.e>JUMP86_DUR){
+    ctx.globalAlpha=_shPrevA176*shA;
+    ctx.drawImage(drawChar._shSpr176,cx-shR,by-2-_shRy176,shR*2,_shRy176*2);
+    ctx.globalAlpha=_shPrevA176;
+  }
   /* aksesori lapisan belakang: tas punggung & pedang hias di punggung */
   if(acc==="tas"){ px(cx-10,by-27-bob*0.6,20,13,"#a8843e"); px(cx-10,by-27-bob*0.6,20,3,"#8a6a30"); px(cx-3,by-21-bob*0.6,6,5,"#8a6a30"); }
   if(acc==="pedang"){ ctx.save(); ctx.translate(cx,by-32-bob*0.6); ctx.rotate(dir==="up"?0.45:0.3); px(-1.6,-13,3.2,16,"#cfd6dd"); px(-3.2,-16.4,6.4,3,"#e9b949"); px(-1.2,3,2.4,6,"#5d3a1e"); ctx.restore(); }
@@ -2864,16 +2871,19 @@ function drawWorld(){
   var gx,gy;
   for(gy=y0;gy<=y1;gy++)for(gx=x0;gx<=x1;gx++)drawTile(gx,gy,gx*TS-camX,gy*TS-camY,t);
   drawGroundExtra(camX,camY,x0,x1,y0,y1,t); /* genangan hujan + jejak kaki */
-  /* buildings */
+  /* PATCH 187 — Y-SORT 2.5D: bangunan & pohon besar tidak lagi
+     digambar sebelum semua karakter (dulu karakter di BELAKANG
+     gedung/pohon tetap tampil penuh di atas atap/tajuk). Keduanya
+     masuk daftar entitas berurut-Y yang sama dengan karakter,
+     dikunci pada garis dasarnya (kaki bangunan / pangkal pohon):
+     karakter di utara garis itu tertutup sebagian secara benar,
+     di selatan tampil penuh di depan. Pool entitas 146 dipakai
+     ulang — tanpa alokasi baru per frame. */
+  var ents=_entsArr146; ents.length=0;
+  /* buildings: antre ke urutan kedalaman, digambar di pass entitas */
   for(var i=0;i<BUILDINGS.length;i++){ var b=BUILDINGS[i];
     if(b.x*TS+b.w*TS<camX-20||b.x*TS>camX+VWv+20||b.y*TS+b.h*TS<camY-70||b.y*TS>camY+VHv+20)continue;
-    drawBuilding(b,b.x*TS-camX,b.y*TS-camY);
-    /* label bangunan hanya saat pemain BENAR-BENAR dekat (UI bersih: layar lega) */
-    var bdx=b.x*TS+b.w*TS/2-S.x, bdy=b.y*TS-S.y;
-    if(bdx*bdx+bdy*bdy<Math.pow(6*TS,2)){
-      ctx.font="800 11px Trebuchet MS"; ctx.textAlign="center"; ctx.fillStyle="rgba(20,12,4,.6)";
-      var lw=ctx.measureText(b.label).width+12; ctx.fillRect(b.x*TS+b.w*TS/2-lw/2-camX,b.y*TS-16-camY,lw,14);
-      ctx.fillStyle="#ffeec2"; ctx.fillText(b.label,b.x*TS+b.w*TS/2-camX,b.y*TS-5-camY); } }
+    _entPush146(ents,(b.y+b.h)*TS,"bld187",b); }
   /* farm progress labels on ready/near crops */
   for(i=0;i<SCARECROWS.length;i++){ var scw=SCARECROWS[i]; if(scw.x*TS<camX-60||scw.x*TS>camX+VWv+60||scw.y*TS<camY-60||scw.y*TS>camY+VHv+60)continue; drawScarecrow(scw.x*TS-camX,scw.y*TS-camY); }
   /* rumah kavling pemain (dari Firebase) — PATCH 176: iterasi langsung
@@ -2891,9 +2901,11 @@ function drawWorld(){
       var bobA=Math.sin(t/300)*3;
       ctx.fillStyle="#ffd94d"; ctx.strokeStyle="rgba(90,60,10,.8)"; ctx.lineWidth=1.2;
       ctx.beginPath(); ctx.moveTo(pmx-6,pmy-26+bobA); ctx.lineTo(pmx+6,pmy-26+bobA); ctx.lineTo(pmx,pmy-17+bobA); ctx.closePath(); ctx.fill(); ctx.stroke(); } }
-  /* pohon & bijih prosedural — hanya petak yang terlihat kamera */
+  /* pohon & bijih prosedural — hanya petak yang terlihat kamera.
+     PATCH 187: pohon antre ke urutan kedalaman (kunci = pangkal
+     batang), bijih tetap lapisan tanah seperti semula. */
   for(gy=y0;gy<=y1;gy++)for(gx=x0;gx<=x1;gx++){
-    var tp=treeAt(gx,gy); if(tp)drawTree(gx*TS-camX,gy*TS-camY,tp,false);
+    var tp=treeAt(gx,gy); if(tp)_entPush146(ents,gy*TS+37,"tree187",tp);
     var op=oreAt(gx,gy); if(op){ drawOreNode72(gx*TS-camX,gy*TS-camY,gx,gy,op); } /* PATCH 72: bongkahan digambar ulang ber-volume (outline, faset cahaya & urat bijih berwarna) — fungsi di blok PATCH 72 */
   }
   /* floating zone plates — papan kayu bergaya Tiongkok, tali & rumbai merah */
@@ -2912,8 +2924,7 @@ function drawWorld(){
   drawPaifang(SX*TS-camX,(SY-16)*TS-camY); drawPaifang(SX*TS-camX,(SY+14)*TS-camY);
   drawBanners(camX,camY,t);
   drawLanterns(camX,camY,t);
-  /* entities sorted by y */
-  var ents=_entsArr146; ents.length=0; /* PATCH 146: pool pakai-ulang */
+  /* entities sorted by y (daftar & pool disiapkan di atas, PATCH 187) */
   /* PATCH 124: saring entitas di luar layar SEBELUM masuk daftar urut —
      dulu semua NPC & pemain online dialokasikan + diurutkan tiap frame
      walau akhirnya dibuang culling di bawah. */
@@ -2931,7 +2942,18 @@ function drawWorld(){
      dulu objek opsi baru per NPC/pemain lain per frame. */
   var _o176=drawWorld._opts176||(drawWorld._opts176={shirt:0,faction:"Shu",hat:false,hair:"#4a2c14",outfit:"petani",hatId:"none",acc:"none",look:null,idleAct:""});
   for(var _ei176=0;_ei176<ents.length;_ei176++){ var e=ents[_ei176];
-    if(e.k==="me"){
+    if(e.k==="bld187"){ /* PATCH 187: bangunan pada giliran kedalamannya */
+      var bb187=e.o;
+      drawBuilding(bb187,bb187.x*TS-camX,bb187.y*TS-camY);
+      /* label bangunan hanya saat pemain BENAR-BENAR dekat (UI bersih: layar lega) */
+      var bdx=bb187.x*TS+bb187.w*TS/2-S.x, bdy=bb187.y*TS-S.y;
+      if(bdx*bdx+bdy*bdy<Math.pow(6*TS,2)){
+        ctx.font="800 11px Trebuchet MS"; ctx.textAlign="center"; ctx.fillStyle="rgba(20,12,4,.6)";
+        var lw=ctx.measureText(bb187.label).width+12; ctx.fillRect(bb187.x*TS+bb187.w*TS/2-lw/2-camX,bb187.y*TS-16-camY,lw,14);
+        ctx.fillStyle="#ffeec2"; ctx.fillText(bb187.label,bb187.x*TS+bb187.w*TS/2-camX,bb187.y*TS-5-camY); }
+    } else if(e.k==="tree187"){ /* PATCH 187: pohon pada giliran kedalamannya */
+      drawTree(e.o.x*TS-camX,e.o.y*TS-camY,e.o,false);
+    } else if(e.k==="me"){
       /* opsi pemain sendiri = hasil myWardOpts() ASLI (termasuk look
          penuh PATCH 74/79) di-cache: disegarkan seketika bila
          wardrobe/baju/faksi berubah, selain itu maks 4×/detik —
@@ -45204,7 +45226,7 @@ try{
       ctx.fillStyle="rgba(50,35,8,"+(0.30*k86).toFixed(3)+")";
       ctx.beginPath(); ctx.ellipse(cx,by-2,13*k86,Math.max(2.2,4.6*k86),0,0,7); ctx.fill();
       ctx.translate(cx,by); ctx.scale(sc.sx,sc.sy); ctx.translate(-cx,-by);
-      var r86=_drawChar86.call(null,cx,by+st.h,dir,g,o);
+      var r86=_drawChar86.call(null,cx,by-st.h,dir,g,o); /* PATCH 187: badan NAIK saat melompat (dulu by+st.h = tenggelam ke tanah); bayangan kaki tetap di by & menyusut */
       ctx.restore();
       return r86;
     }
@@ -87345,7 +87367,7 @@ try{
       }catch(e){}
       ctx.save();
       ctx.translate(cx+dx,by+dy); ctx.rotate(rot); ctx.scale(sx,sy); ctx.translate(-cx,-by);
-      try{ drawChar165Core(cx,by+jumpDy,dir,g,oo); }finally{ ctx.restore(); }
+      try{ drawChar165Core(cx,by-jumpDy,dir,g,oo); }finally{ ctx.restore(); } /* PATCH 187: arah lompat naik, selaras pembungkus 86 */
       try{ if(pose165&&typeof anim145Fx==="function")anim145Fx(cx,by,dir,g,t,pose165); }catch(e){}
       return;
     }catch(e){
@@ -97649,6 +97671,874 @@ window.__patch186TestRun=function(){
   }catch(err){
     parts.push("error:"+(err&&err.message)); ok=false;
     return finish186();
+  }
+};
+</script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 187 — GELOMBANG 2.5D PERTAMA (pilihan Matthew langsung,
+   7 Des 20:38: "Naikin ke 2.5D — rasa dalem, tetap ringan").
+   MURNI lapisan gambar: gameplay, save, zoom, dan LOD PATCH 186
+   tidak berubah; rantai gambar atlas 184/186 tidak dilewati
+   sedikit pun. Isi:
+   (1) BAYANGAN JATUH satu arah cahaya (barat laut → tenggara):
+       lapisan bayangan tanah lembut prosedural di bawah pemain,
+       NPC, pemain lain, hewan liar, ternak, pohon, bongkahan
+       batu besar, dan bangunan — melengkapi bayangan kontak
+       lama, digeser ke tenggara mengikuti tinggi objek (bangunan
+       makin tinggi makin jauh jatuhnya). Satu sprite gradien
+       radial di-cache sekali (sprite 176 dipakai ulang), tanpa
+       blur/gradien baru per frame; kekuatan mengikuti jam game
+       (tengah hari tegas, malam samar) dengan cache 250ms.
+   (2) RASA LOMPAT: badan kini benar-benar NAIK saat melompat
+       (dulu by+st.h membuatnya tenggelam ke tanah), bayangan
+       kaki bawaan yang ikut terangkat dilewati selama di udara,
+       dan bayangan tanah menetap sambil menyusut & memudar
+       sebanding ketinggian (jumpShadowK86), pulih saat mendarat.
+   (3) URUTAN KEDALAMAN (Y-sort): bangunan & pohon besar masuk
+       daftar entitas berurut-Y yang sama dengan karakter di
+       drawWorld (suntingan di tempat, pool 146 dipakai ulang) —
+       karakter di belakang gedung/pohon tertutup sebagian
+       secara benar, di depan tampil penuh.
+   (4) RINGAN: Mode HP Ringan/Lite (termasuk Visual Ringan)
+       melewati bayangan dekor (pohon/bangunan/batu) tapi
+       bayangan karakter & hewan tetap; zoom mentok LOD 2 juga
+       melewati bayangan dekor. Suite produksi tetap mati (52).
+   ============================================================ */
+PATCH_VER=187;
+PATCH_SUBTITLE="Gelombang 2.5D Pertama — Bayangan Jatuh & Kedalaman";
+var PATCH_NOTES_LATEST187=[
+  "🌤️ <b>Dunia kini terasa lebih dalam (2.5D)!</b> Pemain, warga, hewan, pohon, batu besar, dan bangunan menumpahkan <b>bayangan jatuh lembut ke tenggara</b> mengikuti satu arah cahaya — bangunan terasa menapak & tinggi, bukan stiker rata. Kekuatan bayangan mengikuti jam game: tegas di tengah hari, samar di malam hari.",
+  "🤸 <b>Lompatan terasa melayang beneran:</b> badan naik ke udara dan bayangan kakinya menetap di tanah sambil menyusut & memudar, lalu kembali normal saat mendarat. Berjalan <b>di belakang gedung/pohon kini tertutup sebagian</b> seperti seharusnya, dan di depannya tampil penuh. Mode Ringan & zoom paling jauh tetap ringan seperti sebelumnya."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST187; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST187); }catch(e){}
+try{ var bv187=document.getElementById("bootVer122"); if(bv187&&typeof labelVersi122==="function")bv187.textContent=labelVersi122(); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🌤️",title:"Gelombang 2.5D Pertama (PATCH 187)",where:"Seluruh dunia luar ruangan — otomatis.",how:"Semua yang berdiri di tanah kini menumpahkan bayangan jatuh lembut ke tenggara (cahaya dari barat laut): karaktermu, warga, pemain lain, hewan, pohon, bongkahan batu, dan bangunan — makin tinggi bangunannya, makin jauh bayangannya jatuh. Saat melompat, badanmu naik dan bayangan kakimu menetap di tanah sambil menyusut & memudar sebanding ketinggian, lalu pulih saat mendarat. Urutan kedalaman ditegaskan: berjalan di belakang gedung atau pohon besar membuatmu tertutup sebagian secara benar, sedangkan di depannya kamu tampil penuh. Di Mode HP Ringan/Visual Ringan bayangan dekor (pohon/bangunan/batu) dikurangi demi kelancaran, tetapi bayangan karakter tetap ada; zoom kamera paling jauh juga tetap ringan. Gameplay, save, dan zoom tidak berubah.",req:"Tidak ada syarat — otomatis untuk semua pemain.",goto:"setel"}); }catch(e){}
+
+var SH187={char:0,animal:0,pet:0,tree:0,building:0,ore:0,jump:0,liteSkip:0,lodSkip:0,lastJumpK:1};
+window.__sh187=SH187;
+function lite187(){
+  try{ if(window.__liteMode&&window.__liteMode())return true; }catch(e){}
+  try{ if(typeof VIS168!=="undefined"&&VIS168.mode==="ringan")return true; }catch(e){}
+  return false;
+}
+function lod2_187(){
+  try{ return typeof lod186Level==="function"&&lod186Level()>=2; }catch(e){ return false; }
+}
+/* kekuatan bayangan mengikuti jam game, di-cache 250ms agar
+   tidak dihitung ulang per objek per frame */
+var _day187={t:0,v:1};
+function day187(){
+  var t=Date.now();
+  if(t-_day187.t<250)return _day187.v;
+  _day187.t=t;
+  var v=1;
+  try{
+    var h=gameHourFloat();
+    v=Math.max(0,Math.min(1,Math.sin(Math.max(0,h-6)/12*Math.PI)));
+    if(!isFinite(v))v=1;
+  }catch(e){}
+  _day187.v=0.25+0.75*v;
+  return _day187.v;
+}
+/* satu sprite gradien radial untuk semua bayangan jatuh:
+   sprite bayangan karakter PATCH 176 dipakai ulang bila ada */
+var _shSpr187=null;
+function shSpr187(){
+  if(_shSpr187)return _shSpr187;
+  try{ if(typeof drawChar!=="undefined"&&drawChar._shSpr176){ _shSpr187=drawChar._shSpr176; return _shSpr187; } }catch(e){}
+  var c=document.createElement("canvas"); c.width=64; c.height=64;
+  var g=c.getContext("2d");
+  var gr=g.createRadialGradient(32,32,2,32,32,32);
+  gr.addColorStop(0,"rgba(43,56,16,1)"); gr.addColorStop(1,"rgba(43,56,16,0)");
+  g.fillStyle=gr; g.fillRect(0,0,64,64);
+  _shSpr187=c;
+  return c;
+}
+/* gambar satu bayangan jatuh elips lembut (tanpa blur mahal) */
+function cast187(cx,cy,rx,ry,alpha){
+  if(!(rx>0)||!(ry>0)||!(alpha>0))return false;
+  try{
+    var prev=ctx.globalAlpha;
+    ctx.globalAlpha=prev*Math.min(1,alpha*day187());
+    ctx.drawImage(shSpr187(),cx-rx,cy-ry,rx*2,ry*2);
+    ctx.globalAlpha=prev;
+    return true;
+  }catch(e){ try{ ctx.globalAlpha=1; }catch(e2){} return false; }
+}
+
+/* ---------- (1a) karakter: pemain, NPC, pemain lain ---------- */
+try{
+  var _drawChar187=drawChar;
+  drawChar=function(cx,by,dir,g,o){
+    try{
+      if(typeof cx==="number"&&typeof by==="number"){
+        var st=null;
+        try{ st=(typeof jumpState86==="function"&&g)?jumpState86(g):null; }catch(e){}
+        if(st&&st.e<=JUMP86_DUR){
+          /* di udara: bayangan tanah menetap, menyusut & memudar */
+          var k=(typeof jumpShadowK86==="function")?jumpShadowK86(st.e):1;
+          SH187.lastJumpK=k;
+          if(cast187(cx+5*k,by-1,13*k,Math.max(2,4.4*k),0.20*k))SH187.jump++;
+        }else if(cast187(cx+5,by-1,13,4.4,0.15)){
+          SH187.char++;
+        }
+      }
+    }catch(e){}
+    return _drawChar187.apply(null,arguments);
+  };
+  drawChar.__depth187=true;
+}catch(e){}
+
+/* ---------- (1b) hewan liar & ternak ---------- */
+try{
+  var _drawAnimal187=drawAnimal;
+  drawAnimal=function(a,camX,camY){
+    try{
+      if(a&&typeof a.x==="number"&&typeof a.y==="number"){
+        var sx=a.x-camX, sy=a.y-camY;
+        if(sx>-60&&sx<VWv+60&&sy>-60&&sy<VHv+60&&cast187(sx+4,sy+9,12,3.6,0.13))SH187.animal++;
+      }
+    }catch(e){}
+    return _drawAnimal187.apply(null,arguments);
+  };
+}catch(e){}
+try{
+  if(typeof drawOnePet==="function"){
+    var _drawOnePet187=drawOnePet;
+    drawOnePet=function(kind,x,y,flip,t,sd){
+      try{ if(cast187(x+4,y+8,11,3.2,0.12))SH187.pet++; }catch(e){}
+      return _drawOnePet187.apply(null,arguments);
+    };
+  }
+}catch(e){}
+
+/* ---------- (1c) dekor: pohon, bangunan, batu besar ----------
+   Mode Ringan & zoom mentok LOD 2 melewati lapisan ini;
+   bayangan kontak lama di dalam gambar aslinya tetap ada. */
+try{
+  var _drawTree187=drawTree;
+  drawTree=function(wx,wy,tr,near){
+    try{
+      if(tr&&!tr.felled){
+        if(lite187())SH187.liteSkip++;
+        else if(lod2_187())SH187.lodSkip++;
+        else if(cast187(wx+32,wy+41,34,8,0.11))SH187.tree++;
+      }
+    }catch(e){}
+    return _drawTree187.apply(null,arguments);
+  };
+}catch(e){}
+try{
+  var _drawBuilding187=drawBuilding;
+  drawBuilding=function(b,sx,sy){
+    try{
+      if(b&&typeof sx==="number"&&typeof sy==="number"){
+        if(lite187())SH187.liteSkip++;
+        else if(lod2_187())SH187.lodSkip++;
+        else{
+          var bw=b.w*TS, bh=b.h*TS;
+          /* jatuh ke tenggara mengikuti tinggi bangunan prosedural */
+          if(cast187(sx+bw/2+10+b.h*2.4,sy+bh+7,bw/2+12+b.h*2,8+b.h*0.8,0.11))SH187.building++;
+        }
+      }
+    }catch(e){}
+    return _drawBuilding187.apply(null,arguments);
+  };
+}catch(e){}
+try{
+  if(typeof drawOreNode72==="function"){
+    var _drawOre187=drawOreNode72;
+    drawOreNode72=function(ox,oy,x,y,op){
+      try{
+        if(op&&!op.mined){
+          if(lite187())SH187.liteSkip++;
+          else if(lod2_187())SH187.lodSkip++;
+          else if(cast187(ox+27,oy+37,21,5.2,0.11))SH187.ore++;
+        }
+      }catch(e){}
+      return _drawOre187.apply(null,arguments);
+    };
+  }
+}catch(e){}
+
+window.__patch187={state:SH187,lite:lite187,cast:cast187,day:day187};
+window.__p187Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST187.length,
+  charShadow:typeof drawChar==="function"&&drawChar.__depth187===true,
+  jumpShadow:(typeof jumpShadowK86==="function")&&jumpShadowK86(225)<jumpShadowK86(0)&&jumpShadowK86(0)===1,
+  cast:typeof cast187==="function"&&typeof shSpr187==="function",
+  lite:typeof lite187==="function",
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 187 — uji offline (gerbang ganda PATCH 52, fbOk dipaksa
+   mati): bayangan jatuh tergambar untuk pemain/NPC/hewan/ternak/
+   pohon/bangunan/batu; bayangan lompat menyusut saat di udara;
+   Mode Ringan mengurangi bayangan dekor tapi bayangan karakter
+   tetap; Y-sort bangunan & pohon vs karakter (di belakang
+   tertutup = digambar lebih dulu, di depan tampil penuh =
+   digambar sesudahnya); regresi 184–186 tetap lulus.
+   Suite produksi tetap mati. */
+window.__patch187TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch187Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={};
+  try{
+    prev.S=S; prev.fbOk=fbOk; prev.started=started; prev.curSheet=curSheet;
+    prev.zoomMan=(typeof ZOOM_MAN!=="undefined")?ZOOM_MAN:1;
+    prev.myPlot=myPlot; prev.myPlotId=myPlotId; prev.plotsNear=plotsNear;
+    prev.remotes=remotes; prev.camX=CAM.x; prev.camY=CAM.y;
+    prev.liteMode=window.__liteMode;
+    prev.visMode=(typeof VIS168!=="undefined")?VIS168.mode:null;
+  }catch(e){}
+  function finish187(){
+    try{
+      S=prev.S; fbOk=prev.fbOk; started=prev.started; curSheet=prev.curSheet;
+      ZOOM_MAN=prev.zoomMan; myPlot=prev.myPlot; myPlotId=prev.myPlotId;
+      plotsNear=prev.plotsNear; remotes=prev.remotes;
+      CAM.x=prev.camX; CAM.y=prev.camY;
+      window.__liteMode=prev.liteMode;
+      if(typeof VIS168!=="undefined"&&prev.visMode)VIS168.mode=prev.visMode;
+      var sh=$("sheet"); if(sh)sh.classList.remove("open");
+    }catch(e){}
+    window.__patch187Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 187 (Gelombang 2.5D Pertama): "+
+      (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch187Test;
+  }
+  try{
+    fbOk=false; started=false; ZOOM_MAN=1;
+    window.__liteMode=function(){ return false; };
+    if(typeof VIS168!=="undefined")VIS168.mode="penuh";
+    ck("versi-187-atau-lebih",PATCH_VER>=187);
+    ck("catatan-2-poin",PATCH_NOTES_LATEST187.length===2);
+    ck("bukti-187",!!window.__p187Proof&&window.__p187Proof.ver===187&&
+      window.__p187Proof.charShadow===true&&
+      window.__p187Proof.jumpShadow===true&&
+      window.__p187Proof.cast===true&&window.__p187Proof.lite===true);
+
+    /* fixture pemain di plaza */
+    S=defaultState(); S.name="Petani Uji187"; S.faction="Shu";
+    S.x=SX*TS+20; S.y=SY*TS;
+    var opts187={shirt:0,faction:"Shu",hat:false,outfit:"petani",hatId:"none",acc:"none"};
+
+    /* bayangan pemain + NPC (keduanya lewat drawChar) */
+    var c0=SH187.char;
+    drawChar(120,140,"down",S,opts187);
+    ck("bayangan-pemain",SH187.char===c0+1);
+    drawChar(180,140,"down",{_gph:0,_gblend:0,name:"Warga Uji187"},opts187);
+    ck("bayangan-npc",SH187.char===c0+2);
+
+    /* bayangan hewan liar & ternak */
+    var a0=SH187.animal;
+    drawAnimal({kind:"ayam",x:S.x,y:S.y,frame:1},S.x-100,S.y-100);
+    ck("bayangan-hewan",SH187.animal===a0+1);
+    var p0=SH187.pet;
+    drawOnePet("ayam",100,100,false,Date.now(),1);
+    ck("bayangan-ternak",SH187.pet===p0+1);
+
+    /* bayangan dekor: pohon, bangunan, batu besar */
+    var t0=SH187.tree;
+    drawTree(100,100,{x:1,y:1,chops:3,felled:0},false);
+    ck("bayangan-pohon",SH187.tree===t0+1);
+    var b0=SH187.building;
+    drawBuilding(BUILDINGS[0],100,100);
+    ck("bayangan-bangunan",SH187.building===b0+1);
+    var o0=SH187.ore;
+    drawOreNode72(100,100,1,1,{});
+    ck("bayangan-batu",SH187.ore===o0+1);
+
+    /* rasa lompat: bayangan tanah menyusut saat di udara */
+    S._jumpT86=nowMs()-225; S._jumpX86=S.x; S._jumpY86=S.y;
+    var j0=SH187.jump;
+    drawChar(120,140,"down",S,opts187);
+    ck("bayangan-lompat-menyusut",SH187.jump===j0+1&&SH187.lastJumpK<0.65&&SH187.lastJumpK>0);
+    S._jumpT86=0;
+
+    /* Mode Ringan: dekor dikurangi, karakter tetap berbayang */
+    if(typeof VIS168!=="undefined")VIS168.mode="ringan";
+    var t1=SH187.tree, b1=SH187.building, c1=SH187.char, ls0=SH187.liteSkip;
+    drawTree(100,100,{x:1,y:1,chops:3,felled:0},false);
+    drawBuilding(BUILDINGS[0],100,100);
+    drawChar(120,140,"down",S,opts187);
+    ck("ringan-dekor-dikurangi",SH187.tree===t1&&SH187.building===b1&&SH187.liteSkip>=ls0+2);
+    ck("ringan-karakter-tetap-berbayang",SH187.char===c1+1);
+    if(typeof VIS168!=="undefined")VIS168.mode="penuh";
+
+    /* Y-sort: urutan gambar bangunan & pohon vs karakter */
+    myPlot=null; myPlotId=null; plotsNear={}; remotes={};
+    var rec187=[];
+    var _ob187=drawBuilding, _ot187=drawTree, _oc187=drawChar;
+    var bldT187=BUILDINGS[0];
+    drawBuilding=function(b,sx,sy){ if(b===bldT187)rec187.push("bld"); return _ob187.apply(null,arguments); };
+    drawChar=function(cx,by,dir,g,o){ if(g===S)rec187.push("me"); return _oc187.apply(null,arguments); };
+    /* di BELAKANG bangunan (utara garis dasar): karakter digambar
+       lebih dulu, bangunan menutupinya */
+    S.x=(bldT187.x+bldT187.w/2)*TS; S.y=(bldT187.y+bldT187.h)*TS-30;
+    CAM.x=S.x; CAM.y=S.y; rec187.length=0;
+    drawWorld();
+    ck("ysort-belakang-bangunan-tertutup",
+      rec187.indexOf("me")>=0&&rec187.indexOf("bld")>rec187.indexOf("me"));
+    /* di DEPAN bangunan (selatan garis dasar): bangunan lebih
+       dulu, karakter tampil penuh di depannya */
+    S.y=(bldT187.y+bldT187.h)*TS+30;
+    CAM.x=S.x; CAM.y=S.y; rec187.length=0;
+    drawWorld();
+    ck("ysort-depan-bangunan-penuh",
+      rec187.indexOf("bld")>=0&&rec187.indexOf("me")>rec187.indexOf("bld"));
+    drawBuilding=_ob187;
+    /* pohon: cari satu pohon dekat plaza */
+    var treeT187=null;
+    for(var dy187=-64;dy187<=64&&!treeT187;dy187++)
+      for(var dx187=-64;dx187<=64&&!treeT187;dx187++){
+        var tp187=treeAt(SX+dx187,SY+dy187);
+        if(tp187&&!tp187.felled)treeT187=tp187;
+      }
+    if(treeT187){
+      drawTree=function(wx,wy,tr,near){ if(tr&&tr.x===treeT187.x&&tr.y===treeT187.y)rec187.push("tree"); return _ot187.apply(null,arguments); };
+      S.x=treeT187.x*TS+20; S.y=treeT187.y*TS+37-20;
+      CAM.x=S.x; CAM.y=S.y; rec187.length=0;
+      drawWorld();
+      ck("ysort-belakang-pohon-tertutup",
+        rec187.indexOf("me")>=0&&rec187.indexOf("tree")>rec187.indexOf("me"));
+      S.y=treeT187.y*TS+37+20;
+      CAM.x=S.x; CAM.y=S.y; rec187.length=0;
+      drawWorld();
+      ck("ysort-depan-pohon-penuh",
+        rec187.indexOf("tree")>=0&&rec187.indexOf("me")>rec187.indexOf("tree"));
+      drawTree=_ot187;
+    }else{
+      ck("ysort-pohon-ada",false);
+    }
+    drawChar=_oc187;
+
+    /* regresi 184–186 + rantai lama */
+    ck("regresi-186-visual",!!window.__p186Proof&&
+      window.__p186Proof.ver===186&&window.__p186Proof.lodOnlyFarthest===true&&
+      lod186For(0.64)===0&&lod186For(0.45)===2);
+    ck("regresi-185-paket-kritik",!!window.__p185Proof&&
+      window.__p185Proof.ver===185&&window.__p185Proof.hpBar===true&&
+      window.__p185Proof.caps===true);
+    ck("regresi-184-presence",!!window.__p184Proof&&
+      window.__p184Proof.ver===184&&window.__p184Proof.nullGuard===true);
+    ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"&&
+      typeof SUITE52!=="undefined"&&(SUITE52.dbGuard===true||
+        typeof db==="undefined"||!db));
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+
+    return finish187();
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    return finish187();
+  }
+};
+</script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 188 — RUMAH BERSAMA PASANGAN (saran pemain diteruskan
+   Matthew 7 Des 20:39; aturan dream pemain: masuk akal & cocok
+   visi → langsung gas).
+   Pasangan suami-istri ANTAR-PEMAIN bisa menetapkan SATU rumah
+   sebagai Rumah Bersama. Pemilik rumah menetapkan dari panel
+   💍 Pernikahan / 🏠 Kavling; pasangan menerimanya otomatis
+   lewat catatan marriages/{pairKey}.sharedHome + kotak masuk
+   marryBox (pola nikah PATCH 27), dan cerminnya tersimpan di
+   save masing-masing (S.marry.sharedHome188) mengikuti pola
+   state marry — anti-timpa & sinkron latar PATCH 179 berlaku.
+   Hak pasangan non-pemilik: MASUK interior kapan saja (pintu
+   rumah, seperti kunjungan yang sudah ada), TIDUR di kasurnya
+   (pulih energi/HP aturan yang sama), dan titik pulang/
+   teleport "rumah" mengarah ke Rumah Bersama. Keamanan v1:
+   memindahkan mebel & mengambil dari lemari penyimpanan tetap
+   HAK PEMILIK saja — interior pasangan tetap mode kunjungan
+   (HOME.visit) sehingga tata mebel/lemari terkunci, ditambah
+   penjaga eksplisit di fungsi mebel & panel gudang/tata.
+   Cerai (divorce27 / pemberitahuan cerai / catatan marriages
+   hilang) otomatis mencabut status & akses saat itu juga,
+   termasuk mengeluarkan pasangan dari interiornya. Nikah NPC
+   tidak mendapat Rumah Bersama. Suite produksi mati (52).
+   ============================================================ */
+PATCH_VER=188;
+PATCH_SUBTITLE="Rumah Bersama Pasangan";
+var PATCH_NOTES_LATEST188=[
+  "🏠💍 <b>Rumah Bersama Pasangan!</b> Pasangan suami-istri antar-pemain kini bisa menetapkan <b>satu rumah sebagai Rumah Bersama</b> dari panel 💍 Pernikahan (atau panel 🏠 Kavling): pemilik rumah yang menetapkan, pasangan langsung menerimanya. Berdua bisa <b>masuk & tidur</b> di sana kapan saja, dan titik <b>pulang/teleport pasangan mengarah ke Rumah Bersama</b> itu.",
+  "🔐 Demi keamanan, <b>memindahkan mebel & mengambil dari lemari penyimpanan tetap hak pemilik rumah</b> — pasangan hanya masuk, tidur, dan pulang. <b>Cerai otomatis mencabut</b> status Rumah Bersama & aksesnya saat itu juga. Fitur ini khusus nikah antar-pemain; pasangan warga desa tetap tinggal di rumahmu seperti sebelumnya."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST188; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST188); }catch(e){}
+try{ var bv188=document.getElementById("bootVer122"); if(bv188&&typeof labelVersi122==="function")bv188.textContent=labelVersi122(); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🏠",title:"Rumah Bersama Pasangan (PATCH 188)",where:"Panel 💍 Pernikahan atau 🏠 Kavling (pemilik rumah yang menetapkan); pintu Rumah Bersama & tombol Pulang/teleport.",how:"Khusus pasangan suami-istri antar-pemain yang sudah resmi menikah. Pemilik rumah (tahap 2+) menetapkan rumahnya jadi Rumah Bersama dari panel Pernikahan/Kavling; pasangan menerimanya otomatis. Sesudah itu berdua bisa masuk interiornya kapan saja lewat pintunya dan tidur di kasurnya (pulih energi/HP dengan aturan yang sama seperti rumah sendiri), dan titik pulang/teleport pasangan yang bukan pemilik mengarah ke Rumah Bersama. Memindahkan mebel dan mengambil dari lemari penyimpanan tetap hak pemilik rumah saja. Pemilik bisa mencabut statusnya dari panel yang sama, pasangan lain yang punya rumah bisa memindahkannya ke rumahnya, dan cerai otomatis mencabut status & aksesnya. Nikah dengan warga desa tidak memakai fitur ini karena pasangan NPC sudah tinggal di rumahmu.",req:"Menikah resmi dengan pemain lain; rumah yang ditetapkan tahap 2+ (berdinding).",goto:"misi"}); }catch(e){}
+
+var SH188={set:0,enter:0,sleep:0,denied:0,revoked:0};
+window.__sh188=SH188;
+
+/* catatan Rumah Bersama yang sah untukku saat ini (atau null).
+   Sah hanya bila menikah resmi dengan PEMAIN dan pemiliknya
+   adalah aku atau pasanganku — nikah NPC tidak pernah sah. */
+function shared188(){
+  try{
+    var m=M27();
+    if(m.status!=="married"||m.kind!=="player"||!m.pid)return null;
+    var s=m.sharedHome188;
+    if(!s||!s.ownerId)return null;
+    if(s.ownerId!==PID&&s.ownerId!==m.pid)return null;
+    return s;
+  }catch(e){ return null; }
+}
+function setSharedHome188(){
+  var m=M27();
+  if(m.status!=="married"||m.kind!=="player"||!m.pid){
+    toast("🏠 Rumah Bersama khusus pasangan suami-istri antar-pemain yang sudah resmi menikah.");
+    sfx("error"); return false;
+  }
+  if(!myPlot||myPlot.stage<2){
+    toast("🏠 Kamu belum punya rumah berdinding (tahap 2+) untuk dijadikan Rumah Bersama.");
+    sfx("error"); return false;
+  }
+  var rec={ownerId:PID,ownerName:S.name,x:myPlot.x,y:myPlot.y,
+    w:myPlot.w,h:myPlot.h,stage:myPlot.stage,ts:nowMs()};
+  m.sharedHome188=rec; SH188.set++;
+  if(fbOk){
+    try{ db.ref("marriages/"+pairKey(PID,m.pid)).update({sharedHome:rec}); }catch(e){}
+    try{ db.ref("marryBox/"+m.pid).push({type:"rumahBersama",from:PID,fromName:S.name,sharedHome:rec,ts:nowMs()}); }catch(e){}
+  }
+  toast("🏠💍 Rumahmu kini RUMAH BERSAMA dengan "+m.name+"! Pasanganmu bisa masuk, tidur, dan pulang ke sini. Mebel & lemari tetap hakmu sebagai pemilik.",5200);
+  sfx("levelup"); queueSave();
+  if(curSheet==="nikah"||curSheet==="kavling")openSheet(curSheet);
+  return true;
+}
+function clearSharedHome188(silent){
+  var m=M27();
+  var had=!!m.sharedHome188;
+  if(had){ delete m.sharedHome188; SH188.revoked++; }
+  if(!silent&&had){
+    if(fbOk&&m.pid){
+      try{ db.ref("marriages/"+pairKey(PID,m.pid)+"/sharedHome").remove(); }catch(e){}
+      try{ db.ref("marryBox/"+m.pid).push({type:"rumahBersamaCabut",from:PID,fromName:S.name,ts:nowMs()}); }catch(e){}
+    }
+    toast("🏠 Status Rumah Bersama dicabut.");
+    queueSave();
+    if(curSheet==="nikah"||curSheet==="kavling")openSheet(curSheet);
+  }
+  return had;
+}
+/* sinkron dari catatan marriages (pasangan menetapkan/mencabut
+   saat aku offline): terima penetapan pasangan, dan cabut
+   cermin lokal bila pemiliknya pasangan & catatan sudah kosong */
+function syncShared188(rec){
+  try{
+    var m=M27();
+    if(m.status!=="married"||m.kind!=="player"||!m.pid)return false;
+    if(rec&&rec.sharedHome&&rec.sharedHome.ownerId){
+      var s=rec.sharedHome;
+      if(s.ownerId!==PID&&s.ownerId!==m.pid)return false;
+      var cur=m.sharedHome188;
+      if(!cur||cur.ownerId!==s.ownerId||cur.x!==s.x||cur.y!==s.y||cur.ts!==s.ts){
+        m.sharedHome188={ownerId:s.ownerId,ownerName:s.ownerName||"",
+          x:s.x,y:s.y,w:s.w,h:s.h,stage:s.stage,ts:s.ts};
+        queueSave();
+        return true;
+      }
+      return false;
+    }
+    if(rec&&!rec.sharedHome&&m.sharedHome188&&m.sharedHome188.ownerId===m.pid){
+      delete m.sharedHome188; SH188.revoked++; queueSave();
+      return true;
+    }
+  }catch(e){}
+  return false;
+}
+try{
+  var _marryReconcile188=marryReconcile27;
+  marryReconcile27=function(){
+    var r=_marryReconcile188.apply(null,arguments);
+    try{
+      var m=M27();
+      if(m.status==="married"&&m.kind==="player"&&m.pid&&
+         typeof marriagesCache27!=="undefined"){
+        syncShared188(marriagesCache27[pairKey(PID,m.pid)]||null);
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+try{
+  var _marryProcessBox188=marryProcessBox27;
+  marryProcessBox27=function(){
+    try{
+      if(S&&S.name&&typeof marryBoxCache27!=="undefined"){
+        var m=M27();
+        for(var key in marryBoxCache27){
+          var e=marryBoxCache27[key];
+          if(!e||(e.type!=="rumahBersama"&&e.type!=="rumahBersamaCabut"))continue;
+          if(m.kind==="player"&&e.from===m.pid&&m.status==="married"){
+            if(e.type==="rumahBersama"&&e.sharedHome){
+              if(syncShared188({sharedHome:e.sharedHome}))
+                toast("🏠💍 "+(e.fromName||m.name)+" menetapkan rumahnya jadi RUMAH BERSAMA kalian! Kamu bisa masuk, tidur, dan pulang ke sana.",5200);
+            }else if(e.type==="rumahBersamaCabut"){
+              if(m.sharedHome188&&m.sharedHome188.ownerId===m.pid){
+                delete m.sharedHome188; SH188.revoked++; queueSave();
+                toast("🏠 Status Rumah Bersama kalian telah dicabut pemiliknya.",4200);
+              }
+            }
+          }
+          marryRemoveBox27(key);
+        }
+      }
+    }catch(e){}
+    var r=_marryProcessBox188.apply(null,arguments);
+    try{
+      /* cerai dari pihak pasangan: akses Rumah Bersama lepas saat
+         itu juga, termasuk bila sedang berada di dalamnya */
+      var m2=M27();
+      if(m2.status==="single"&&typeof HOME!=="undefined"&&HOME&&HOME.shared188&&S.inHome)
+        exitHome(true);
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+/* cerai dari pihakku: status & akses tercabut saat itu juga
+   (catatan marriages ikut terhapus oleh divorce27 asli) */
+try{
+  var _divorce188=divorce27;
+  divorce27=function(){
+    var hadShared=false;
+    try{ hadShared=!!shared188(); }catch(e){}
+    var r=_divorce188.apply(null,arguments);
+    try{
+      if(hadShared&&M27().status==="single"){
+        SH188.revoked++;
+        if(typeof HOME!=="undefined"&&HOME&&HOME.shared188&&S.inHome)exitHome(true);
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+
+/* titik pulang/teleport pasangan non-pemilik → Rumah Bersama */
+try{
+  var _homePoi188=homePoi;
+  homePoi=function(){
+    var s=shared188();
+    if(s&&s.ownerId!==PID){
+      var hr=plotHouseRect({x:s.x,y:s.y,w:s.w,h:s.h,stage:s.stage||2});
+      return {id:"rumahBersama",icon:"🏠",name:"Rumah Bersama",
+        x:hr.x+Math.floor(hr.w/2),y:hr.y+hr.h,always:true,home:true};
+    }
+    return _homePoi188.apply(null,arguments);
+  };
+}catch(e){}
+
+/* masuk interior: tandai kunjungan ke Rumah Bersama pasangan */
+try{
+  var _startHome188=startHome;
+  startHome=function(plot,visit,furnArr){
+    var r=_startHome188.apply(null,arguments);
+    try{
+      if(typeof HOME!=="undefined"&&HOME){
+        var s=shared188();
+        HOME.shared188=!!(visit&&s&&s.ownerId!==PID&&HOME.ownerId===s.ownerId);
+        if(HOME.shared188){
+          SH188.enter++;
+          toast("🏠💍 Selamat datang di Rumah Bersama dengan "+M27().name+"! Kamu bisa tidur di kasurnya; mebel & lemari tetap hak pemilik.",4200);
+        }
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+/* label pintu Rumah Bersama */
+try{
+  var _homeDoor188=homeDoorAction;
+  homeDoorAction=function(){
+    var a=_homeDoor188.apply(null,arguments);
+    try{
+      var s=shared188();
+      if(a&&a.id==="enterhome"&&s&&s.ownerId!==PID){
+        var hr=plotHouseRect({x:s.x,y:s.y,w:s.w,h:s.h,stage:s.stage||2});
+        var d=Math.hypot((hr.x+Math.floor(hr.w/2))*TS+20-S.x,(hr.y+hr.h)*TS+20-S.y);
+        if(d<=2.7*TS){
+          a.label="🚪 Masuk Rumah Bersama";
+          a.hint="Rumah Bersama dengan "+M27().name+" — masuk & tidur di sini; mebel/lemari hak pemilik";
+        }
+      }
+    }catch(e){}
+    return a;
+  };
+}catch(e){}
+
+/* aksi di dalam Rumah Bersama: tidur boleh, lemari tidak */
+try{
+  var _cah188=currentActionHome;
+  currentActionHome=function(){
+    try{
+      if(typeof HOME!=="undefined"&&HOME&&HOME.visit&&HOME.shared188){
+        var f=facedHomeTile();
+        if(f.furn){
+          var fd=FURN[f.furn.i];
+          if(fd&&fd.bed)
+            return {id:"hbed188",label:"🛏️ Tidur",
+              hint:"Kasur Rumah Bersama — tidur pulihkan energi & HP seperti rumah sendiri",
+              fn:function(){ SH188.sleep++; openSleep(); }};
+          if(fd&&fd.storage)
+            return {id:"hstore188",label:"🗄️ Lemari",
+              hint:"Lemari penyimpanan tetap hak pemilik rumah",
+              fn:function(){
+                SH188.denied++;
+                toast("🗄️ Lemari penyimpanan Rumah Bersama tetap hak pemiliknya — pasangan tidak bisa mengambil isinya.");
+                sfx("error");
+              }};
+        }
+      }
+    }catch(e){}
+    return _cah188.apply(null,arguments);
+  };
+}catch(e){}
+
+/* penjaga eksplisit: mebel & penyimpanan hak pemilik saja.
+   Interior kunjungan (termasuk Rumah Bersama) tidak bisa
+   memindah/mengangkat/memasang mebel atau membuka gudang/tata. */
+function denyVisit188(what){
+  if(typeof HOME!=="undefined"&&HOME&&HOME.visit){
+    SH188.denied++;
+    toast("🏠 "+what+" tetap hak pemilik rumah.");
+    sfx("error");
+    return true;
+  }
+  return false;
+}
+try{
+  var _startPlace188=startPlace;
+  startPlace=function(){ if(denyVisit188("Memasang mebel"))return; return _startPlace188.apply(null,arguments); };
+  var _startMove188=startMoveFurn;
+  startMoveFurn=function(){ if(denyVisit188("Memindahkan mebel"))return; return _startMove188.apply(null,arguments); };
+  var _pickUp188=pickUpFurn;
+  pickUpFurn=function(){ if(denyVisit188("Mengangkat mebel"))return; return _pickUp188.apply(null,arguments); };
+  var _doPlace188=doPlaceFurn;
+  doPlaceFurn=function(){ if(denyVisit188("Memasang mebel"))return; return _doPlace188.apply(null,arguments); };
+}catch(e){}
+
+/* panel: seksi Rumah Bersama di Pernikahan & Kavling +
+   penjaga panel gudang/tata saat kunjungan */
+function shared188Html(){
+  var m=M27();
+  if(m.status!=="married")return "";
+  if(m.kind!=="player")
+    return '<div id="shared188Panel"><h3>🏠 Rumah Bersama</h3><p class="mut">Rumah Bersama khusus pasangan antar-pemain — pasangan warga desa sudah tinggal di rumahmu.</p></div>';
+  var s=shared188();
+  var h='<div id="shared188Panel"><h3>🏠 Rumah Bersama</h3>';
+  if(s){
+    h+='<div class="row"><div class="grow"><div class="t">🏠 Rumah Bersama aktif — rumah '+(s.ownerId===PID?"kamu":esc(m.name))+'</div><div class="d">Kalian berdua bisa masuk & tidur di sana'+(s.ownerId===PID?"; pasanganmu pulang/teleport ke rumahmu. Mebel & lemari tetap hakmu.":"; titik pulang/teleportmu mengarah ke sana. Mebel & lemari tetap hak pemilik.")+'</div></div></div>';
+    if(s.ownerId===PID)
+      h+='<button class="btn" data-shared188="cabut">Cabut Rumah Bersama</button>';
+    else if(myPlot&&myPlot.stage>=2)
+      h+='<button class="btn" data-shared188="set">Pindahkan ke Rumahku</button>';
+  }else{
+    h+='<p class="mut">Tetapkan satu rumah sebagai Rumah Bersama: pasangan bisa masuk, tidur, dan pulang ke sana. Mebel & lemari tetap hak pemilik.</p>';
+    if(myPlot&&myPlot.stage>=2)
+      h+='<button class="btn jade" data-shared188="set" style="width:100%;padding:11px">🏠 Tetapkan Rumahku Jadi Rumah Bersama</button>';
+    else
+      h+='<p class="mut">Kamu belum punya rumah tahap 2+ — pasanganmu bisa menetapkan rumahnya dari panel ini di akunnya.</p>';
+  }
+  return h+"</div>";
+}
+try{
+  var _openSheet188=openSheet;
+  openSheet=function(kind){
+    if(typeof HOME!=="undefined"&&HOME&&HOME.visit&&
+       (kind==="gudang"||kind==="tata"||kind==="furnitem")){
+      denyVisit188(kind==="gudang"?"Lemari penyimpanan":"Mengatur mebel");
+      return;
+    }
+    var r=_openSheet188.apply(null,arguments);
+    try{
+      if(kind==="nikah"||kind==="kavling"){
+        var B=$("sheetBody");
+        if(B&&!document.getElementById("shared188Panel")){
+          var hh=shared188Html();
+          if(hh){
+            var div=document.createElement("div");
+            div.innerHTML=hh;
+            B.appendChild(div.firstChild);
+          }
+        }
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+try{
+  $("sheetBody").addEventListener("click",function(e){
+    var b=e.target&&e.target.closest?e.target.closest("[data-shared188]"):null;
+    if(!b)return;
+    var v=b.getAttribute("data-shared188");
+    if(v==="set")setSharedHome188();
+    else if(v==="cabut")clearSharedHome188(false);
+  });
+}catch(e){}
+
+window.__patch188={state:SH188,shared:shared188,set:setSharedHome188,
+  clear:clearSharedHome188,sync:syncShared188,html:shared188Html};
+window.__p188Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST188.length,
+  set:typeof setSharedHome188==="function"&&typeof shared188==="function",
+  homePoi:String(homePoi).indexOf("rumahBersama")>=0,
+  sleep:String(currentActionHome).indexOf("hbed188")>=0,
+  guard:typeof denyVisit188==="function",
+  npcExcluded:String(shared188).indexOf('"player"')>=0,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 188 — uji offline (gerbang ganda PATCH 52, fbOk dipaksa
+   mati): pasangan bisa menetapkan Rumah Bersama; non-pemilik
+   bisa masuk & tidur di sana; titik pulang non-pemilik berubah;
+   non-pemilik TIDAK bisa memindah mebel/ambil penyimpanan;
+   cerai mencabut akses; nikah NPC tidak memicu fitur;
+   regresi 184–187 tetap lulus. Suite produksi tetap mati. */
+window.__patch188TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch188Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={};
+  try{
+    prev.S=S; prev.fbOk=fbOk; prev.started=started; prev.curSheet=curSheet;
+    prev.myPlot=myPlot; prev.myPlotId=myPlotId; prev.plotsNear=plotsNear;
+    prev.HOME=(typeof HOME!=="undefined")?HOME:null; prev.PID=PID;
+  }catch(e){}
+  function finish188(){
+    try{
+      S=prev.S; fbOk=prev.fbOk; started=prev.started; curSheet=prev.curSheet;
+      myPlot=prev.myPlot; myPlotId=prev.myPlotId; plotsNear=prev.plotsNear;
+      HOME=prev.HOME; PID=prev.PID;
+      var sh=$("sheet"); if(sh)sh.classList.remove("open");
+      var so=$("sleepOv"); if(so)so.classList.remove("open");
+    }catch(e){}
+    window.__patch188Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 188 (Rumah Bersama Pasangan): "+
+      (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch188Test;
+  }
+  try{
+    fbOk=false; started=false; curSheet="";
+    ck("versi-188",PATCH_VER===188);
+    ck("label-versi-188",typeof labelVersi122!=="function"||
+      labelVersi122()==="Versi 2 · Patch 188");
+    ck("catatan-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST188&&
+      PATCH_NOTES_LATEST188.length===2);
+    ck("bukti-188",!!window.__p188Proof&&window.__p188Proof.ver===188&&
+      window.__p188Proof.set===true&&window.__p188Proof.homePoi===true&&
+      window.__p188Proof.sleep===true&&window.__p188Proof.guard===true&&
+      window.__p188Proof.npcExcluded===true);
+
+    /* fixture: menikah antar-pemain, aku punya rumah tahap 3 */
+    var mePid188=PID;
+    S=defaultState(); S.name="Pemilik Uji188"; S.faction="Shu"; S.coins=5000;
+    S.marry={status:"married",kind:"player",name:"Pasangan Uji188",
+      pid:"pasangan188",since:nowMs(),giftDay:"",events:{},
+      divorceAt:0,pendingOut:"",pendingTs:0,lastPropTs:0};
+    myPlot={ownerId:mePid188,ownerName:S.name,x:SX+30,y:SY+30,w:14,h:14,stage:3};
+    myPlotId="p_"+mePid188; plotsNear={};
+    ck("tetapkan-rumah-bersama",setSharedHome188()===true&&
+      !!shared188()&&shared188().ownerId===mePid188);
+    ck("titik-pulang-pemilik-tetap",homePoi().name==="Rumahku");
+    var rec188=shared188();
+
+    /* beralih jadi pasangan non-pemilik (tanpa kavling sendiri) */
+    PID="pasangan188";
+    S.marry.pid=mePid188; S.marry.name="Pemilik Uji188";
+    myPlot=null; myPlotId=null;
+    ck("pasangan-menerima-otomatis",!!shared188()&&shared188().ownerId===mePid188);
+    var poi188=homePoi();
+    ck("titik-pulang-nonpemilik-berubah",poi188.name==="Rumah Bersama"&&
+      Math.abs(poi188.x-(rec188.x+7))<=3&&poi188.y>rec188.y);
+
+    /* non-pemilik masuk interior Rumah Bersama */
+    var plotPasangan188={ownerId:mePid188,ownerName:"Pemilik Uji188",
+      x:rec188.x,y:rec188.y,w:14,h:14,stage:3,
+      furn:[{i:"kasur",x:2,y:2,r:0},{i:"lemariSimpan",x:5,y:2,r:0}]};
+    S.x=(rec188.x+7)*TS+20; S.y=(rec188.y+11)*TS+20; S.dir="up";
+    enterHomeVisit(plotPasangan188);
+    ck("nonpemilik-bisa-masuk",S.inHome===true&&!!HOME&&HOME.visit===true&&HOME.shared188===true);
+
+    /* tidur di kasur Rumah Bersama (energi rendah = boleh tidur) */
+    S.x=3*TS+20; S.y=4*TS+14; S.dir="up"; S.energy=5; S.sleeping=false;
+    var actBed188=currentActionHome();
+    ck("aksi-tidur-rumah-bersama",!!actBed188&&actBed188.id==="hbed188");
+    if(actBed188)actBed188.fn();
+    ck("nonpemilik-bisa-tidur",S.sleeping===true);
+    S.sleeping=false;
+    var so188=$("sleepOv"); if(so188)so188.classList.remove("open");
+
+    /* lemari penyimpanan tetap hak pemilik */
+    S.x=5*TS+20; S.y=3*TS+14; S.dir="up";
+    var actStore188=currentActionHome();
+    ck("aksi-lemari-terkunci",!!actStore188&&actStore188.id==="hstore188");
+    var denied0=SH188.denied;
+    if(actStore188)actStore188.fn();
+    ck("ambil-penyimpanan-ditolak",SH188.denied===denied0+1);
+
+    /* mebel tidak bisa dipindah/diambil, panel gudang tertutup */
+    var furnN188=HOME.furn.length;
+    startMoveFurn(HOME.furn[0]);
+    pickUpFurn(HOME.furn[0]);
+    ck("pindah-mebel-ditolak",HOME.furn.length===furnN188&&!HOME.place);
+    curSheet="nikah";
+    openSheet("gudang");
+    ck("panel-gudang-ditolak",curSheet==="nikah");
+    curSheet="";
+    exitHome(true);
+    ck("keluar-rumah-bersama",S.inHome===false);
+
+    /* cerai mencabut status & akses saat itu juga */
+    S.coins=5000;
+    var revoked0=SH188.revoked;
+    ck("cerai-berhasil",divorce27()===true&&M27().status==="single");
+    ck("cerai-mencabut-rumah-bersama",shared188()===null&&
+      SH188.revoked>revoked0&&homePoi().name!=="Rumah Bersama");
+
+    /* nikah NPC tidak memicu fitur */
+    S.marry={status:"married",kind:"npc",name:"Sun Shangxiang",pid:"",
+      since:nowMs(),giftDay:"",events:{},divorceAt:0,
+      pendingOut:"",pendingTs:0,lastPropTs:0};
+    myPlot={ownerId:PID,ownerName:S.name,x:SX+30,y:SY+30,w:14,h:14,stage:3};
+    ck("nikah-npc-tanpa-rumah-bersama",setSharedHome188()===false&&shared188()===null);
+
+    /* regresi 184–187 + rantai lama */
+    ck("regresi-187-2.5d",!!window.__p187Proof&&
+      window.__p187Proof.ver===187&&window.__p187Proof.charShadow===true&&
+      window.__p187Proof.jumpShadow===true);
+    ck("regresi-186-visual",!!window.__p186Proof&&
+      window.__p186Proof.ver===186&&window.__p186Proof.lodOnlyFarthest===true);
+    ck("regresi-185-paket-kritik",!!window.__p185Proof&&
+      window.__p185Proof.ver===185&&window.__p185Proof.hpBar===true);
+    ck("regresi-184-presence",!!window.__p184Proof&&
+      window.__p184Proof.ver===184&&window.__p184Proof.nullGuard===true);
+    ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"&&
+      typeof SUITE52!=="undefined"&&(SUITE52.dbGuard===true||
+        typeof db==="undefined"||!db));
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+
+    return finish188();
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    return finish188();
   }
 };
 </script>
