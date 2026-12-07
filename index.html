@@ -97210,5 +97210,447 @@ window.__patch185TestRun=function(){
   }
 };
 </script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 186 — HOTFIX VISUAL (laporan pemain sesudah 185:
+   "visualnya jelek banget, di semua tempat").
+   Akar masalah di 185 ada tiga:
+   (1) Ambang LOD terlalu longgar: zoom manual ≤0,66 sudah
+       LOD 1 — itu baru DUA klik zoom-out dari normal
+       (1 → 0,8 → 0,64), bukan "zoom terjauh". Di LOD 1
+       drawGroundExtra dilewati UTUH, padahal rantai itu
+       bukan cuma dekor: di dalamnya ada tekstur atlas tanah
+       per petak, efek air, properti atlas, dan dekor besar.
+       Sekali dilewati, dunia jadi polos di semua tempat.
+   (2) drawAtlasDecor yang dilewati juga berarti atlasInit()
+       tidak pernah terpanggil selama pemain di zoom jauh —
+       sheet dekor tidak pernah mulai dibuat, jadi dekor
+       tidak muncul lagi sampai zoom digeser ke normal.
+       Hal yang sama untuk gerbang atlas 170: karena
+       drawGroundExtra tidak jalan, atlas yang sudah selesai
+       ter-dekode tidak pernah diaktifkan — placeholder/
+       prosedural bertahan, bukan cuma sementara.
+   (3) Latar panggung diganti cokelat (#8a7a56) di 185,
+       jadi setiap kedip kanvas terhapus tampil cokelat.
+   Perbaikan 186:
+   - LOD hanya di zoom paling jauh: LOD 1 mulai ≤0,52
+     (satu langkah sebelum mentok) dan di sana visualnya
+     tetap PENUH seperti 184; LOD 2 hanya ≤0,47 (mentok
+     0,45). Zoom 0,64/0,8/1 persis 184.
+   - Di LOD 2 ubin tetap bertekstur: warna tanah mengalir
+     (noise skala besar) + tekstur atlas tanah asli bila
+     sudah ter-dekode, atau tekstur rumput/pasir/jalan
+     prosedural sebagai placeholder SEMENTARA — begitu
+     atlas selesai, bingkai berikutnya langsung memakai
+     gambar asli (dicek per bingkai, tidak dikunci).
+   - drawGroundExtra LOD 2 diganti versi ringan yang tetap
+     menggambar properti/dekor besar/efek air dari atlas
+     dan tetap mengevaluasi gerbang atlas 170, bukan
+     dilewati utuh. drawAtlasDecor LOD 2 tetap memanggil
+     atlasInit() dan menggambar subset dekor.
+   - Latar panggung kembali hijau rumput 184; pembungkus
+     drawWorld dijaga anti-rekursi agar tambalan fillRect
+     placeholder 185 tidak menumpuk.
+   Suite produksi tetap mati (gerbang PATCH 52).
+   ============================================================ */
+PATCH_VER=186;
+PATCH_SUBTITLE="Hotfix Visual — Detail Dunia Kembali Penuh";
+var PATCH_NOTES_LATEST186=[
+  "🎨 <b>Visual kembali seperti semula!</b> Tekstur tanah, dekor, dan properti dunia kini tampil <b>penuh lagi di semua zoom normal</b> — pengurangan detail hanya berlaku di zoom kamera paling jauh, tidak lagi merembet ke zoom biasa.",
+  "📷 Di zoom paling jauh pun dunia tetap bertekstur (bukan polos): gambar placeholder hanya tampil sesaat sampai atlas selesai dimuat, lalu <b>otomatis terganti gambar aslinya</b>."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST186; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST186); }catch(e){}
+try{ var bv186=document.getElementById("bootVer122"); if(bv186&&typeof labelVersi122==="function")bv186.textContent=labelVersi122(); }catch(e){}
+
+var VIS186={lod2Tiles:0,lod2Ground:0,fullGround:0,fullTiles:0,
+  atlasKicks:0,sparseDecor:0,inWorld:false};
+window.__vis186=VIS186;
+
+/* LOD hanya di zoom paling jauh (mentok 0,45) */
+function lod186For(man){
+  if(!(man>0))return 0;
+  if(man<=0.47)return 2;
+  if(man<=0.52)return 1;
+  return 0;
+}
+function lod186Level(){
+  try{ return lod186For((typeof ZOOM_MAN!=="undefined")?ZOOM_MAN:1); }
+  catch(e){ return 0; }
+}
+try{ lod185Level=lod186Level; }catch(e){}
+try{ if(window.__patch185)window.__patch185.lodLevel=lod186Level; }catch(e){}
+
+/* latar panggung kembali hijau rumput seperti 184 */
+try{
+  var st186=document.getElementById("patch185Style");
+  if(st186)st186.textContent="#stage{background:#79b34a}";
+}catch(e){}
+
+/* atlas siap gambar? sekalian evaluasi gerbang 170 agar atlas
+   yang selesai ter-dekode benar-benar diaktifkan (placeholder
+   hanya sementara, tidak pernah mengunci gambar asli) */
+function atl186Ready(key){
+  try{
+    if(typeof ATL==="undefined"||!ATL[key])return false;
+    if(typeof atlasGate170==="function")return atlasGate170(key,true);
+    return true;
+  }catch(e){ return false; }
+}
+
+/* ubin LOD 2 yang tetap bertekstur */
+function drawTile186(x,y,sx,sy,t){
+  VIS186.lod2Tiles++;
+  try{ if(typeof HP185!=="undefined")HP185.lodTiles++; }catch(e){}
+  var k="grass";
+  try{ k=tileKind(x,y); }catch(e){}
+  var p=null;
+  try{ p=(typeof S!=="undefined"&&S&&S.plots)?S.plots[x+","+y]:null; }catch(e){}
+  if(p&&p.tilled){
+    ctx.fillStyle="#7a5636"; ctx.fillRect(sx,sy,TS+1,TS+1);
+    ctx.fillStyle="rgba(46,30,14,.35)";
+    ctx.fillRect(sx+3,sy+11,TS-6,3); ctx.fillRect(sx+3,sy+25,TS-6,3);
+    if(p.crop){
+      ctx.fillStyle="#4e9a44"; ctx.fillRect(sx+11,sy+11,18,18);
+      ctx.fillStyle="#79c25e"; ctx.fillRect(sx+15,sy+8,10,10);
+    }
+    return;
+  }
+  var n=0.5;
+  try{ n=noiseS(x,y,9); }catch(e){}
+  var col;
+  if(k==="grass"||k==="flower"||k==="forest"||k==="pineforest"){
+    var pal=(typeof PAL146!=="undefined")?PAL146.grass:["#79b34a","#76b047","#7eb653"];
+    try{
+      if(typeof PAL146!=="undefined"){
+        var sn=seasonNow();
+        if(sn==="Dingin")pal=PAL146.dingin;
+        else if(sn==="Gugur")pal=PAL146.gugur;
+        else if(sn==="Panas")pal=PAL146.panas;
+        else if(sn==="Semi")pal=PAL146.semi;
+      }
+    }catch(e){}
+    col=(typeof lerpC==="function")
+      ?(n<0.5?lerpC(pal[0],pal[1],n*2):lerpC(pal[1],pal[2],(n-0.5)*2))
+      :pal[0];
+    if(k==="forest"||k==="pineforest")col=lerpC(col,"#3e6b34",0.35);
+  }else{
+    col=(typeof groundColor185==="function")?groundColor185(k):"#8a7a56";
+    if(typeof lerpC==="function")
+      col=lerpC(col,n<0.5?"#2e2a1e":"#ffffff",Math.abs(n-0.5)*0.16);
+  }
+  ctx.fillStyle=col; ctx.fillRect(sx,sy,TS+1,TS+1);
+  /* tekstur asli atlas tanah bila sudah ter-dekode; bila belum,
+     tekstur prosedural sebagai placeholder sementara saja */
+  try{
+    if(k!=="water"&&k!=="building"&&k!=="block"&&k!=="farm"&&
+       atl186Ready("ground")&&typeof atlasBiomeIdx==="function"){
+      var bi=atlasBiomeIdx(k,x,y), si=atlasSeasonIdx();
+      var vi=Math.floor(hash2(x*7+3,y*9+1)*8);
+      var idx=(bi*4+si)*8+vi;
+      ctx.globalAlpha=0.42;
+      ctx.drawImage(ATL.ground,(idx%16)*128,Math.floor(idx/16)*128,128,128,sx,sy,TS,TS);
+      ctx.globalAlpha=1;
+    }else if(typeof WAH_TEX!=="undefined"){
+      var arr=null;
+      if(k==="grass"||k==="flower"||k==="forest"||k==="pineforest")arr=WAH_TEX.grass;
+      else if(k==="sand"||k==="beach"||k==="bank")arr=WAH_TEX.sand;
+      else if(k==="path"||k==="plaza")arr=WAH_TEX.path;
+      if(arr&&arr.length){
+        var wi=Math.floor(hash2(x*7+1,y*13+5)*arr.length)%arr.length;
+        ctx.globalAlpha=0.88;
+        ctx.drawImage(arr[wi],Math.round(sx),Math.round(sy));
+        ctx.globalAlpha=1;
+      }
+    }
+  }catch(e){ try{ ctx.globalAlpha=1; }catch(e2){} }
+  if(k==="water"){
+    var h=hash2(x,y);
+    ctx.fillStyle="rgba(190,228,255,.35)";
+    ctx.fillRect(sx+5+h*16,sy+10+h*14,13,2.4);
+    ctx.fillRect(sx+18-h*10,sy+27-h*8,11,2.2);
+  }else if(k==="flower"){
+    var hf=hash2(x*3+7,y*5+11);
+    ctx.fillStyle=hf>0.5?"#ffd94d":"#e86a8a";
+    ctx.fillRect(sx+8+hf*18,sy+12+hf*12,3,3);
+    ctx.fillStyle="#ffffff";
+    ctx.fillRect(sx+24-hf*12,sy+26-hf*10,2.6,2.6);
+  }
+}
+/* lapisan tanah LOD 2: ringan, tapi properti/dekor/efek air
+   atlas tetap digambar dan gerbang atlas tetap dievaluasi */
+function drawGroundExtra186(camX,camY,x0,x1,y0,y1,t){
+  VIS186.lod2Ground++;
+  try{
+    if(typeof S==="undefined"||!S||S.inDun||S.inHome||S.inAula||S.inScene)return;
+    var propsOk=atl186Ready("props"), decorOk=atl186Ready("decor"),
+        fxOk=atl186Ready("fx");
+    atl186Ready("ground"); /* aktifkan gerbangnya walau teksturnya di ubin */
+    if(!propsOk&&!decorOk&&!fxOk)return;
+    for(var gy=y0-1;gy<=y1;gy++)for(var gx=x0-1;gx<=x1;gx++){
+      var k=tileKind(gx,gy);
+      if(fxOk&&k==="water"){
+        var f2=Math.floor(((t/2560+hash2(gx*13+5,gy*17+9))%1)*8)%8;
+        ctx.globalAlpha=0.4;
+        ctx.drawImage(ATL.fx,f2*256,0,256,256,gx*TS-camX,gy*TS-camY,TS,TS);
+        ctx.globalAlpha=1;
+        continue;
+      }
+      if(propsOk&&(k==="grass"||k==="forest"||k==="flower"||k==="pineforest")&&
+         hash2(gx*13+7,gy*17+5)>=0.90&&
+         !(typeof decorForbidden127==="function"&&decorForbidden127(gx,gy))){
+        var pi=PROP_SET[Math.floor(hash2(gx*29+1,gy*31+2)*PROP_SET.length)%PROP_SET.length];
+        ctx.drawImage(ATL.props,(pi%16)*128,Math.floor(pi/16)*128,128,128,
+          gx*TS-camX+3,gy*TS-camY+4,TS-6,TS-6);
+      }
+      if(decorOk&&hash2(gx*41+13,gy*43+29)>=0.986&&
+         !(typeof decorForbidden127==="function"&&decorForbidden127(gx,gy))){
+        var ci=-1;
+        if(k==="grass"||k==="forest"||k==="flower"||k==="pineforest")
+          ci=(gx>42000&&gx<48000&&gy>27000&&gy<34000)?3:(hash2(gx,gy)>0.6?4:Math.floor(hash2(gx*3,gy*5)*2));
+        else if(k==="sand"||k==="savana"||k==="beach")ci=hash2(gx,gy)>0.5?6:8;
+        else if(k==="snow"||k==="snowpeak")ci=5;
+        if(ci>=0)ctx.drawImage(ATL.decor,(ci%12)*256,Math.floor(ci/12)*256,256,256,
+          gx*TS-camX-20,gy*TS-camY-46,TS+40,TS+46);
+      }
+    }
+  }catch(e){ try{ ctx.globalAlpha=1; }catch(e2){} }
+}
+
+/* dekor atlas LOD 2: subset saja, tapi atlasInit SELALU
+   terpanggil agar sheet-nya mulai dibuat di zoom apa pun */
+function drawAtlasDecor186(camX,camY,t){
+  VIS186.sparseDecor++;
+  try{
+    if(typeof S==="undefined"||!S||S.inDun||S.inHome||S.inAula||S.inScene)return;
+    if(typeof floraSh==="undefined"||!floraSh)return;
+    var x0=Math.floor(camX/TS)-1, x1=Math.floor((camX+VWv)/TS)+1,
+        y0=Math.floor(camY/TS)-1, y1=Math.floor((camY+VHv)/TS)+1;
+    for(var gy=y0;gy<=y1;gy++)for(var gx=x0;gx<=x1;gx++){
+      var k=tileKind(gx,gy);
+      if(k!=="grass"&&k!=="forest"&&k!=="bank")continue;
+      var sx=gx*TS-camX, sy=gy*TS-camY, h1=hash2(gx*3+11,gy*5+7);
+      if(k==="bank"){
+        if(h1<0.02)atlasDraw(floraSh,Math.floor(hash2(gx*13+3,gy*17+9)*FLORA2.length),sx+8,sy+16,20,20);
+        continue;
+      }
+      if(h1<0.035)atlasDraw(floraSh,Math.floor(hash2(gx*13+3,gy*17+9)*FLORA2.length),sx+6+hash2(gx,gy)*14,sy+14,24,24);
+      else if(h1>0.9965&&typeof bigSh!=="undefined"&&bigSh)
+        atlasDraw(bigSh,Math.floor(hash2(gx*7+1,gy*11+5)*BIGDECOR.length),sx-4,sy-6,48,40);
+      var tr=(typeof treeAt==="function")?treeAt(gx,gy):null;
+      if(typeof canSh!=="undefined"&&canSh&&tr&&hash2(gx*19+2,gy*23+4)<0.3){
+        ctx.globalAlpha=0.92;
+        atlasDraw(canSh,Math.floor(hash2(gx*29,gy*31)*CANOPY2.length),sx-8,sy-16,56,56);
+        ctx.globalAlpha=1;
+      }
+    }
+  }catch(e){ try{ ctx.globalAlpha=1; }catch(e2){} }
+}
+function kickAtlas186(){
+  try{
+    if(typeof atlasInit==="function"){ atlasInit(); VIS186.atlasKicks++; }
+  }catch(e){}
+}
+
+/* pasang pembungkus: di bawah LOD 2 semuanya jalur penuh 184
+   (rantai pra-185), LOD 2 memakai versi ringan bertekstur */
+try{
+  var _dt186=(typeof _drawTile185!=="undefined")?_drawTile185:drawTile;
+  drawTile=function(x,y,sx,sy,t){
+    if(lod186Level()>=2)return drawTile186(x,y,sx,sy,t);
+    VIS186.fullTiles++;
+    return _dt186.apply(null,arguments);
+  };
+}catch(e){}
+try{
+  var _dge186=(typeof _drawGroundExtra185!=="undefined")?_drawGroundExtra185:drawGroundExtra;
+  drawGroundExtra=function(camX,camY,x0,x1,y0,y1,t){
+    if(lod186Level()>=2)return drawGroundExtra186(camX,camY,x0,x1,y0,y1,t);
+    VIS186.fullGround++;
+    return _dge186.apply(null,arguments);
+  };
+}catch(e){}
+try{
+  var _dad186=(typeof _drawAtlasDecor185!=="undefined")?_drawAtlasDecor185:drawAtlasDecor;
+  drawAtlasDecor=function(camX,camY,t){
+    kickAtlas186();
+    if(lod186Level()>=2)return drawAtlasDecor186(camX,camY,t);
+    return _dad186.apply(null,arguments);
+  };
+}catch(e){}
+try{
+  var _dtr186=(typeof _drawTree185!=="undefined")?_drawTree185:drawTree;
+  drawTree=function(wx,wy,tr,near){
+    if(lod186Level()>=2&&tr){
+      if(tr.felled){
+        ctx.fillStyle="#8a5f36"; ctx.fillRect(wx+13,wy+24,14,10);
+        ctx.fillStyle="#c9a06a"; ctx.fillRect(wx+13,wy+24,14,3);
+        return;
+      }
+      var hv=hash2(Math.round(wx/TS),Math.round(wy/TS));
+      ctx.fillStyle="rgba(43,64,18,.18)";
+      ctx.beginPath(); ctx.ellipse(wx+20,wy+36,17,4.4,0,0,7); ctx.fill();
+      ctx.fillStyle="#6e4423"; ctx.fillRect(wx+17,wy-8,7,44);
+      ctx.fillStyle="#2f6b2a";
+      ctx.beginPath(); ctx.arc(wx+20,wy-16,25,0,7); ctx.fill();
+      ctx.fillStyle=hv>0.5?"#3e7d33":"#35702e";
+      ctx.beginPath(); ctx.arc(wx+11,wy-24,16,0,7); ctx.arc(wx+29,wy-23,15,0,7); ctx.fill();
+      ctx.fillStyle="#4e9a44";
+      ctx.beginPath(); ctx.arc(wx+16,wy-30,11,0,7); ctx.fill();
+      ctx.fillStyle="rgba(255,255,255,.28)";
+      ctx.beginPath(); ctx.arc(wx+12,wy-33,5,0,7); ctx.fill();
+      if(hv>0.72){
+        ctx.fillStyle="#e2543e";
+        ctx.fillRect(wx+10,wy-20,3.4,3.4); ctx.fillRect(wx+26,wy-27,3.4,3.4);
+        ctx.fillRect(wx+19,wy-12,3.4,3.4);
+      }
+      return;
+    }
+    return _dtr186.apply(null,arguments);
+  };
+}catch(e){}
+try{ /* jaga tambalan placeholder 185 agar tidak menumpuk saat
+        drawWorld terpanggil bersarang */
+  var _dw186=drawWorld;
+  var _dwPre186=(typeof _drawWorld185!=="undefined")?_drawWorld185:null;
+  drawWorld=function(){
+    if(VIS186.inWorld&&_dwPre186)return _dwPre186.apply(null,arguments);
+    VIS186.inWorld=true;
+    try{ return _dw186.apply(null,arguments); }
+    finally{ VIS186.inWorld=false; }
+  };
+}catch(e){}
+
+window.__patch186={state:VIS186,lodLevel:lod186Level,lodFor:lod186For,
+  drawTileLod:drawTile186,drawGroundExtraLod:drawGroundExtra186,
+  drawAtlasDecorLod:drawAtlasDecor186,atlReady:atl186Ready};
+window.__p186Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST186.length,
+  lodOnlyFarthest:lod186For(1)===0&&lod186For(0.8)===0&&
+    lod186For(0.64)===0&&lod186For(0.512)===1&&lod186For(0.45)===2,
+  fullBelowLod2:String(drawGroundExtra).indexOf("_dge186")>=0&&
+    String(drawTile).indexOf("_dt186")>=0,
+  placeholderTemp:String(drawTile186).indexOf("atl186Ready")>=0&&
+    String(drawTile186).indexOf("WAH_TEX")>=0,
+  atlasKick:String(drawAtlasDecor).indexOf("kickAtlas186")>=0,
+  stageGreen:(function(){
+    var el=document.getElementById("patch185Style");
+    return !el||el.textContent.indexOf("#79b34a")>=0;
+  })(),
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 186 — uji offline (gerbang ganda PATCH 52, fbOk dipaksa
+   mati): LOD hanya di zoom paling jauh (0,64/0,8/1 penuh,
+   0,512 LOD 1 visual penuh, 0,45 LOD 2 bertekstur);
+   drawGroundExtra/drawTile di zoom normal memakai rantai
+   penuh pra-185; di zoom mentok memakai versi ringan yang
+   tetap mengevaluasi atlas; atlasInit terpanggil di zoom
+   mentok; latar panggung hijau lagi; regresi 184–185.
+   Suite produksi tetap mati. */
+window.__patch186TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch186Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={};
+  try{
+    prev.S=S; prev.fbOk=fbOk; prev.started=started; prev.curSheet=curSheet;
+    prev.zoomMan=(typeof ZOOM_MAN!=="undefined")?ZOOM_MAN:1;
+  }catch(e){}
+  function finish186(){
+    try{
+      S=prev.S; fbOk=prev.fbOk; started=prev.started; curSheet=prev.curSheet;
+      ZOOM_MAN=prev.zoomMan;
+      var sh=$("sheet"); if(sh)sh.classList.remove("open");
+    }catch(e){}
+    window.__patch186Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 186 (Hotfix Visual): "+
+      (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch186Test;
+  }
+  try{
+    fbOk=false; started=false;
+    ck("versi-186",PATCH_VER===186);
+    ck("label-versi-186",typeof labelVersi122!=="function"||
+      labelVersi122()==="Versi 2 · Patch 186");
+    ck("catatan-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST186&&
+      PATCH_NOTES_LATEST186.length===2);
+    ck("bukti-186",!!window.__p186Proof&&window.__p186Proof.ver===186&&
+      window.__p186Proof.lodOnlyFarthest===true&&
+      window.__p186Proof.fullBelowLod2===true&&
+      window.__p186Proof.placeholderTemp===true&&
+      window.__p186Proof.atlasKick===true&&
+      window.__p186Proof.stageGreen===true);
+
+    /* ambang LOD: hanya zoom paling jauh */
+    ck("lod-ambang-terjauh-saja",
+      lod186For(1)===0&&lod186For(0.8)===0&&lod186For(0.64)===0&&
+      lod186For(0.53)===0&&lod186For(0.512)===1&&lod186For(0.45)===2);
+    ZOOM_MAN=0.64;
+    ck("zoom-dua-klik-tanpa-lod",lod186Level()===0&&lod185Level()===0);
+
+    /* fixture pemain di plaza */
+    S=defaultState(); S.name="Petani Uji186"; S.faction="Shu";
+    S.x=SX*TS+20; S.y=SY*TS;
+
+    /* zoom normal: rantai penuh pra-185 yang jalan */
+    var fg0=VIS186.fullGround, lg0=VIS186.lod2Ground;
+    drawGroundExtra(S.x-VWv/2,S.y-VHv/2,SX-2,SX+2,SY-2,SY+2,Date.now());
+    ck("zoom-normal-lapisan-tanah-penuh",
+      VIS186.fullGround===fg0+1&&VIS186.lod2Ground===lg0);
+    var ft0=VIS186.fullTiles, lt0=VIS186.lod2Tiles;
+    drawTile(SX,SY,0,0,Date.now());
+    ck("zoom-normal-ubin-penuh",
+      VIS186.fullTiles===ft0+1&&VIS186.lod2Tiles===lt0);
+
+    /* LOD 1 (satu langkah sebelum mentok): visual tetap penuh */
+    ZOOM_MAN=0.512;
+    ck("lod1-aktif",lod186Level()===1);
+    var fg1=VIS186.fullGround;
+    drawGroundExtra(S.x-VWv/2,S.y-VHv/2,SX-2,SX+2,SY-2,SY+2,Date.now());
+    ck("lod1-visual-tetap-penuh",VIS186.fullGround===fg1+1);
+
+    /* zoom mentok: versi ringan bertekstur + atlas tetap dimulai */
+    ZOOM_MAN=0.45;
+    ck("zoom-mentok-lod2",lod186Level()===2);
+    var lg1=VIS186.lod2Ground, lt1=VIS186.lod2Tiles, ak0=VIS186.atlasKicks;
+    drawGroundExtra(S.x-VWv/2,S.y-VHv/2,SX-2,SX+2,SY-2,SY+2,Date.now());
+    drawTile(SX,SY,0,0,Date.now());
+    drawAtlasDecor(S.x-VWv/2,S.y-VHv/2,Date.now());
+    ck("lod2-ringan-bertekstur",
+      VIS186.lod2Ground===lg1+1&&VIS186.lod2Tiles===lt1+1);
+    ck("lod2-atlas-tetap-dimulai",VIS186.atlasKicks>ak0);
+    ck("placeholder-sementara-atlas-asli",
+      String(drawTile186).indexOf("atl186Ready")>=0&&
+      String(drawGroundExtra186).indexOf("atl186Ready")>=0);
+    var stEl=document.getElementById("patch185Style");
+    ck("latar-panggung-hijau-lagi",
+      !stEl||stEl.textContent.indexOf("#79b34a")>=0);
+
+    /* regresi 184–185 + rantai lama */
+    ck("regresi-185-paket-kritik",!!window.__p185Proof&&
+      window.__p185Proof.ver===185&&window.__p185Proof.hpBar===true&&
+      window.__p185Proof.caps===true);
+    ck("regresi-184-presence",!!window.__p184Proof&&
+      window.__p184Proof.ver===184&&window.__p184Proof.nullGuard===true);
+    ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"&&
+      typeof SUITE52!=="undefined"&&(SUITE52.dbGuard===true||
+        typeof db==="undefined"||!db));
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+
+    return finish186();
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    return finish186();
+  }
+};
+</script>
 </body>
 </html>
