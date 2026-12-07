@@ -99418,5 +99418,455 @@ window.__patch190TestRun=function(){
   }
 };
 </script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 191 — VARIASI MISI HARIAN
+   (antrean update per jam). Panel misi harian (harian35,
+   PATCH 35) selama ini hanya berputar di 10 aktivitas dasar.
+   Patch ini menambah 4 jenis misi dari aktivitas yang SUDAH
+   ada, ikut rotasi harian yang sama (3 misi per hari game,
+   acak deterministik per hari+pemain, tidak semua muncul
+   tiap hari):
+   (1) 🔧 Servis bengkel — selesaikan 1–3 order servis di
+       Bengkel Servis (PATCH 182).
+   (2) 👨‍🍳 Chef Maior — masak 1–3 resep lanjutan Chef Maior
+       (PATCH 177/178).
+   (3) 🌊 Panen empang — panen 3–5 ikan dari empang sendiri
+       (empang klasik PATCH 20, empang serius PATCH 137, dan
+       ikan hasil biak indukan PATCH 22).
+   (4) 🗼 Tower Langit — selesaikan 1–3 lantai Tower Langit
+       (naik tangga manual PATCH 165 maupun ekspedisi WA
+       PATCH 171).
+   Aturan mainnya sama persis dengan misi lama:
+   - Misi baru HANYA ikut undian bila aktivitasnya sudah
+     terbuka untuk pemain itu (bengkel terbangun, resep
+     Maior terbuka, empang terbangun, gerbang dungeon
+     permanen terbuka) — pemain baru tidak pernah mendapat
+     misi yang belum bisa ia kerjakan.
+   - Hadiah mengikuti skala misi lama: maks 100 🪙 / 22 EXP,
+     sama dengan misi tersulit yang sudah ada (gali bijih).
+   - Progres dihitung penghitung S.stats baru (servisDone,
+     maiorCooked, empangFish, towerFloors) yang diisi dari
+     jalur aktivitas aslinya — web dan WhatsApp sama-sama
+     terhitung, tanpa bangunan/NPC/item/mata uang baru.
+     Penghitung diisi awal dari total lama pemain (order
+     servis beres, resep Maior pernah dimasak, ikan empang
+     pernah dipanen, lantai Tower pernah ditaklukkan)
+     sebelum misi pertama dibuat, jadi tidak ada progres
+     yang meloncat atau hilang.
+   - Daftar misi hari yang sedang berjalan TIDAK diubah:
+     misi baru mulai ikut undian pada hari game berikutnya,
+     progres & klaim misi lama pemain utuh.
+   Suite produksi tetap mati (PATCH 52).
+   ============================================================ */
+PATCH_VER=191;
+PATCH_SUBTITLE="Variasi Misi Harian";
+var PATCH_NOTES_LATEST191=[
+  "📅 <b>Misi Harian kini lebih bervariasi!</b> Empat misi baru ikut berputar di panel 📅 Harian bersama misi lama: 🔧 selesaikan order servis di Bengkel Servis, 👨‍🍳 masak resep lanjutan Chef Maior, 🌊 panen ikan dari empangmu, dan 🗼 selesaikan lantai Tower Langit. Tetap 3 misi per hari game, berganti tiap hari — tidak monoton lagi!",
+  "🔓 <b>Misi baru hanya muncul bila aktivitasnya sudah terbuka untukmu</b> — bengkel sudah terbangun, resep Chef Maior sudah terbuka, empang sudah terbangun, atau gerbang dungeon permanen sudah terbuka. Hadiahnya setara misi harian lain (maks 100 🪙), panel dan cara klaimnya sama, dan progres misi hari ini tidak berubah sama sekali."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST191; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST191); }catch(e){}
+try{ var bv191=document.getElementById("bootVer122"); if(bv191&&typeof labelVersi122==="function")bv191.textContent=labelVersi122(); }catch(e){}
+
+/* ---------- (1) empat jenis misi baru di pool yang sama ---------- */
+var DAILY191=[
+  {kind:"servis191",stat:"servisDone",icon:"🔧",name:"Selesaikan {n} order servis bengkel",targets:[1,2,3],rw:[45,70,100],xp:[12,16,22]},
+  {kind:"maior191",stat:"maiorCooked",icon:"👨‍🍳",name:"Masak {n} resep lanjutan Chef Maior",targets:[1,2,3],rw:[50,75,100],xp:[14,18,22]},
+  {kind:"empang191",stat:"empangFish",icon:"🌊",name:"Panen {n} ikan dari empangmu",targets:[3,4,5],rw:[35,55,80],xp:[10,14,18]},
+  {kind:"tower191",stat:"towerFloors",icon:"🗼",name:"Selesaikan {n} lantai Tower Langit",targets:[1,2,3],rw:[50,75,100],xp:[14,18,22]}
+];
+try{
+  DAILY191.forEach(function(e){
+    if(!DAILY_POOL35.some(function(x){ return x.kind===e.kind; }))
+      DAILY_POOL35.push(e);
+  });
+}catch(e){}
+
+/* misi baru hanya untuk pemain yang aktivitasnya sudah terbuka
+   (dibaca langsung dari state, tanpa membuat/mengubah apa pun) */
+function daily191Eligible(kind){
+  try{
+    if(typeof S==="undefined"||!S)return false;
+    var g=S.g100||{};
+    if(kind==="servis191"){
+      var id=(typeof SERV182_ID!=="undefined")?SERV182_ID:"bengkel182";
+      var e=S.biz126&&S.biz126[id];
+      return !!(e&&(+e.level||0)>=1);
+    }
+    if(kind==="maior191"){
+      if(S.storyTitles&&S.storyTitles["Juru Masak Maior"])return true;
+      var st=g.maior177;
+      return !!(st&&(((+st.stage||0)>=1)||st.started));
+    }
+    if(kind==="empang191")
+      return !!(g.empang&&g.empang.built);
+    if(kind==="tower191")
+      return !!(S.dun&&S.dun.unlocked);
+  }catch(e){}
+  return false;
+}
+function daily191IsNew(kind){
+  return DAILY191.some(function(e){ return e.kind===kind; });
+}
+
+/* ---------- (2) penghitung progres, diisi dari total lama ----------
+   Diisi SEKALI (saat penghitung belum ada) dari catatan lama
+   pemain, selalu SEBELUM misi dibuat / aktivitas dihitung,
+   supaya base misi tidak pernah meloncat. */
+function daily191Seed(){
+  try{
+    if(typeof S==="undefined"||!S||!S.stats)return;
+    var st=S.stats, g=S.g100||{};
+    function num(v){ v=Math.floor(+v||0); return v>0?v:0; }
+    if(!isFinite(+st.servisDone))
+      st.servisDone=num(g.servis182&&g.servis182.ordersDone);
+    if(!isFinite(+st.maiorCooked)){
+      var tot=0;
+      if(typeof RECIPES!=="undefined"&&S.cooked)
+        RECIPES.forEach(function(r,i){
+          if(r&&r.maior177)tot+=num(S.cooked[i]);
+        });
+      st.maiorCooked=tot;
+    }
+    if(!isFinite(+st.empangFish))
+      st.empangFish=num(g.empang&&g.empang.harvestedTotal);
+    if(!isFinite(+st.towerFloors))
+      st.towerFloors=num(g.sky165&&g.sky165.clears);
+  }catch(e){}
+}
+function daily191Bump(stat,n){
+  try{
+    if(typeof S==="undefined"||!S||!S.stats||!(n>0))return;
+    var cur=+S.stats[stat];
+    S.stats[stat]=(isFinite(cur)?cur:0)+n;
+  }catch(e){}
+}
+function daily191FishNow(){
+  try{ return (S&&S.stats&&+S.stats.fish)||0; }catch(e){ return 0; }
+}
+function daily191ClearsNow(){
+  try{ return (S&&S.g100&&S.g100.sky165&&+S.g100.sky165.clears)||0; }
+  catch(e){ return 0; }
+}
+
+/* ---------- (3) rotasi: misi baru ikut undian yang sama ----------
+   Undian asli p35GenDaily tidak diubah; pool hanya disaring
+   sesaat agar misi yang belum terbuka tidak ikut terundi. */
+try{
+  var _genDaily191=p35GenDaily;
+  p35GenDaily=function(day,seedKey){
+    daily191Seed();
+    var saved=DAILY_POOL35.slice();
+    for(var i=DAILY_POOL35.length-1;i>=0;i--){
+      var e=DAILY_POOL35[i];
+      if(e&&daily191IsNew(e.kind)&&!daily191Eligible(e.kind))
+        DAILY_POOL35.splice(i,1);
+    }
+    try{ return _genDaily191(day,seedKey); }
+    finally{
+      DAILY_POOL35.length=0;
+      for(var j=0;j<saved.length;j++)DAILY_POOL35.push(saved[j]);
+    }
+  };
+}catch(e){}
+/* penghitung terisi sebelum base misi hari baru dicatat;
+   daftar misi hari berjalan dikembalikan apa adanya */
+try{
+  var _dailyEnsure191=p35DailyEnsure;
+  p35DailyEnsure=function(){
+    daily191Seed();
+    return _dailyEnsure191.apply(null,arguments);
+  };
+}catch(e){}
+
+/* ---------- (4) progres dari jalur aktivitas asli ----------
+   Setiap pembungkus: isi penghitung dulu, jalankan fungsi
+   asli persis, lalu catat hanya bila aktivitasnya berhasil.
+   Jalur web & WhatsApp memakai fungsi yang sama, jadi
+   keduanya terhitung tanpa aturan tambahan. */
+try{
+  var _servisRepair191=servis182Repair;
+  servis182Repair=function(){
+    daily191Seed();
+    var r=_servisRepair191.apply(null,arguments);
+    if(r&&r.ok)daily191Bump("servisDone",1);
+    return r;
+  };
+}catch(e){}
+try{
+  var _doCook191=doCook;
+  doCook=function(idx,useOpt){
+    daily191Seed();
+    var r=(typeof RECIPES!=="undefined")?RECIPES[idx]:null;
+    var before=(S&&S.cooked)?(+S.cooked[idx]||0):0;
+    var res=_doCook191.apply(null,arguments);
+    try{
+      var after=(S&&S.cooked)?(+S.cooked[idx]||0):0;
+      if(r&&r.maior177&&after>before)
+        daily191Bump("maiorCooked",after-before);
+    }catch(e){}
+    return res;
+  };
+}catch(e){}
+try{
+  var _empangHarvest191=empangHarvest20;
+  empangHarvest20=function(){
+    daily191Seed();
+    var before=daily191FishNow();
+    var res=_empangHarvest191.apply(null,arguments);
+    daily191Bump("empangFish",daily191FishNow()-before);
+    return res;
+  };
+}catch(e){}
+try{
+  var _emp137Harvest191=emp137Harvest;
+  emp137Harvest=function(){
+    daily191Seed();
+    var res=_emp137Harvest191.apply(null,arguments);
+    if(res&&res.ok)daily191Bump("empangFish",+res.n||0);
+    return res;
+  };
+}catch(e){}
+try{
+  var _papiPanen191=papiPanenTas22;
+  papiPanenTas22=function(){
+    daily191Seed();
+    var before=daily191FishNow();
+    var res=_papiPanen191.apply(null,arguments);
+    daily191Bump("empangFish",daily191FishNow()-before);
+    return res;
+  };
+}catch(e){}
+try{
+  var _skyAscend191=sky165Ascend;
+  sky165Ascend=function(){
+    daily191Seed();
+    var before=daily191ClearsNow();
+    var res=_skyAscend191.apply(null,arguments);
+    daily191Bump("towerFloors",daily191ClearsNow()-before);
+    return res;
+  };
+}catch(e){}
+try{
+  var _waTower191=wa171TowerEkspedisi;
+  wa171TowerEkspedisi=function(){
+    daily191Seed();
+    var before=daily191ClearsNow();
+    var res=_waTower191.apply(null,arguments);
+    daily191Bump("towerFloors",daily191ClearsNow()-before);
+    return res;
+  };
+}catch(e){}
+
+try{ SYS_GUIDE.push({icon:"📅",title:"Variasi Misi Harian (PATCH 191)",
+  where:"Panel 📅 Harian (tombol di panel 📜 Misi) — daftar misi yang sama seperti sebelumnya.",
+  how:"Selain 10 misi dasar lama (panen, mancing, menebang, menambang, menggali bijih, memetik bahan liar, memasak, menjual, memberi hadiah, ngobrol), kini ada 4 misi baru yang ikut berputar: 🔧 selesaikan 1–3 order servis di Bengkel Servis, 👨‍🍳 masak 1–3 resep lanjutan Chef Maior, 🌊 panen 3–5 ikan dari empangmu, dan 🗼 selesaikan 1–3 lantai Tower Langit (naik tangga manual atau ekspedisi tower dari WhatsApp sama-sama terhitung). Tetap 3 misi per hari game dan berganti tiap hari; hadiahnya setara misi lama, maks 100 🪙 + 22 EXP.",
+  req:"Misi baru hanya muncul bila aktivitasnya sudah terbuka untukmu: Bengkel Servis sudah terbangun, resep Chef Maior sudah terbuka, empang sudah terbangun, atau gerbang dungeon permanen sudah terbuka. Pemain yang belum membukanya tetap mendapat misi dasar seperti biasa.",
+  goto:"misi"}); }catch(e){}
+
+window.__patch191={pool:DAILY191,eligible:daily191Eligible,seed:daily191Seed};
+window.__p191Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST191.length,
+  pool:DAILY_POOL35.length===14&&DAILY191.every(function(e){
+    return DAILY_POOL35.some(function(x){ return x.kind===e.kind; });
+  }),
+  rewards:DAILY191.every(function(e){
+    return e.rw.every(function(v){ return v>0&&v<=100; })&&
+      e.xp.every(function(v){ return v>0&&v<=22; })&&
+      e.targets.length===3;
+  }),
+  gen:typeof p35GenDaily==="function"&&
+    String(p35GenDaily).indexOf("daily191Eligible")>=0,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 191 — uji offline (gerbang ganda PATCH 52, fbOk dipaksa
+   mati): 4 misi baru masuk pool yang sama dengan hadiah
+   sebanding, tidak pernah muncul sebelum aktivitasnya terbuka,
+   ikut rotasi deterministik sesudah terbuka, daftar misi hari
+   berjalan tidak di-reset, penghitung terisi dari total lama,
+   progres terhitung dari jalur asli (servis, masak Maior,
+   panen empang, ekspedisi & naik tangga Tower), panel &
+   klaim harian35 bekerja untuk misi baru, regresi 189–190.
+   Suite produksi tetap mati. */
+window.__patch191TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch191Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={};
+  try{
+    prev.S=S; prev.fbOk=fbOk; prev.started=started;
+    prev.curSheet=curSheet; prev.DUN=DUN;
+  }catch(e){}
+  function finish191(){
+    try{
+      S=prev.S; fbOk=prev.fbOk; started=prev.started;
+      curSheet=prev.curSheet; DUN=prev.DUN;
+      var sh=$("sheet"); if(sh)sh.classList.remove("open");
+    }catch(e){}
+    window.__patch191Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 191 (Variasi Misi Harian): "+
+      (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch191Test;
+  }
+  try{
+    fbOk=false; started=false;
+    S=defaultState(); S.name="Petani Uji191"; S.faction="Shu";
+    S.x=SX*TS+20; S.y=SY*TS;
+
+    ck("versi-191",PATCH_VER===191);
+    ck("label-versi-191",typeof labelVersi122!=="function"||
+      labelVersi122()==="Versi 2 · Patch 191");
+    ck("catatan-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST191&&
+      PATCH_NOTES_LATEST191.length===2);
+    ck("bukti-191",!!window.__p191Proof&&window.__p191Proof.ver===191&&
+      window.__p191Proof.pool===true&&window.__p191Proof.rewards===true&&
+      window.__p191Proof.gen===true);
+    ck("pool-14-jenis",DAILY_POOL35.length===14);
+    ck("misi-lama-tetap-ada",["harvest","fish","trees","stones","ores",
+      "forage","cook","sell","gift","chat"].every(function(k){
+        return DAILY_POOL35.some(function(e){ return e.kind===k; });
+      }));
+    ck("hadiah-sebanding",DAILY191.every(function(e){
+      return Math.max.apply(null,e.rw)<=100&&
+        Math.max.apply(null,e.xp)<=22;
+    }));
+
+    /* pemain baru: keempat aktivitas belum terbuka */
+    ck("belum-terbuka-semua",DAILY191.every(function(e){
+      return daily191Eligible(e.kind)===false;
+    }));
+    var bocor191=false, hari191;
+    for(hari191=0;hari191<90;hari191++){
+      p35GenDaily(hari191,"pidUji191").forEach(function(m){
+        if(daily191IsNew(m.kind))bocor191=true;
+      });
+    }
+    ck("misi-baru-tidak-bocor-ke-pemain-baru",bocor191===false);
+    ck("pool-utuh-sesudah-undian",DAILY_POOL35.length===14);
+
+    /* buka keempat aktivitas */
+    S.dun.unlocked=true;
+    S.g100.empang={built:Date.now(),stockT:0,harvestedTotal:11};
+    S.g100.maior177={stage:0,started:1,prog:0};
+    S.biz126={}; S.biz126[SERV182_ID]={level:1,stored:0,lastTick:Date.now()};
+    S.g100.servis182={level:1,rep:0,ordersDone:7,stored:0,lastTick:0,
+      orders:[],nextAt:Date.now()+999999,seq:0,earned:0,seeded:1};
+    S.g100.sky165={max:4,clears:9,boss:0};
+    ck("terbuka-semua",DAILY191.every(function(e){
+      return daily191Eligible(e.kind)===true;
+    }));
+
+    /* rotasi: misi baru muncul sebagian hari, tidak semua tiap hari,
+       tetap 3 misi & deterministik per hari+pemain */
+    var muncul191={}, adaHariTanpaBaru=false, selaluTiga=true;
+    for(hari191=0;hari191<90;hari191++){
+      var gen191=p35GenDaily(hari191,"pidUji191");
+      if(gen191.length!==3)selaluTiga=false;
+      var baru191=0;
+      gen191.forEach(function(m){
+        if(daily191IsNew(m.kind)){ muncul191[m.kind]=1; baru191++; }
+      });
+      if(baru191===0)adaHariTanpaBaru=true;
+    }
+    ck("rotasi-selalu-3-misi",selaluTiga);
+    ck("keempat-misi-baru-pernah-muncul",
+      Object.keys(muncul191).length===4);
+    ck("tidak-semua-muncul-tiap-hari",adaHariTanpaBaru);
+    ck("undian-deterministik",
+      JSON.stringify(p35GenDaily(500,"pidUji191"))===
+      JSON.stringify(p35GenDaily(500,"pidUji191")));
+    ck("pool-utuh-sesudah-rotasi",DAILY_POOL35.length===14);
+
+    /* penghitung diisi dari total lama, sekali saja */
+    delete S.stats.servisDone; delete S.stats.maiorCooked;
+    delete S.stats.empangFish; delete S.stats.towerFloors;
+    var idxMaior191=maior177RecipeIdx("supMaior");
+    S.cooked={}; S.cooked[idxMaior191]=3;
+    daily191Seed();
+    ck("penghitung-dari-total-lama",S.stats.servisDone===7&&
+      S.stats.maiorCooked===3&&S.stats.empangFish===11&&
+      S.stats.towerFloors===9);
+    daily191Seed();
+    ck("penghitung-tidak-diisi-ulang",S.stats.servisDone===7&&
+      S.stats.towerFloors===9);
+
+    /* daftar misi hari berjalan tidak di-reset / tidak berubah */
+    var p191=p35();
+    var daftarLama191=[{kind:"harvest",stat:"harvest",icon:"🌾",
+      name:"Panen 3 tanaman",target:3,reward:40,xp:10,base:2,claimed:1}];
+    p191.daily={day:gameDayNum(),list:daftarLama191};
+    var dl191=p35DailyEnsure();
+    ck("misi-hari-berjalan-utuh",dl191.list===daftarLama191&&
+      dl191.list[0].base===2&&dl191.list[0].claimed===1);
+
+    /* progres servis dari jalur asli */
+    S.bag={batu:10};
+    S.g100.servis182.orders=[{id:"svUji191",job:"ember",cust:"Uji",
+      need:{batu:3},pay:60,rep:1,tier:1}];
+    var rServ191=servis182Repair("svUji191",true);
+    ck("progres-servis-terhitung",!!(rServ191&&rServ191.ok)&&
+      S.stats.servisDone===8);
+
+    /* progres masak resep Maior dari jalur asli */
+    S.bag={lobak:9,jahe:9,herba:9};
+    doCook(idxMaior191,false);
+    ck("progres-maior-terhitung",S.stats.maiorCooked===4);
+
+    /* progres panen empang klasik dari jalur asli */
+    S.g100.empang.stockT=Date.now()-EMPANG20.growMs-1000;
+    empangHarvest20();
+    ck("progres-empang-terhitung",S.stats.empangFish>=15&&
+      S.stats.empangFish<=18);
+
+    /* progres Tower dari ekspedisi WA & naik tangga manual */
+    S.coins=10000; S.energy=100; S.inDun=false;
+    var rTower191=wa171TowerEkspedisi({});
+    ck("progres-tower-ekspedisi",!!(rTower191&&rTower191.ok)&&
+      S.stats.towerFloors===10);
+    ck("masuk-tower-manual",sky165Enter(1)===true&&S.inDun===true);
+    sky165Ascend();
+    ck("progres-tower-naik-tangga",S.stats.towerFloors===11);
+    exitDungeon(false);
+
+    /* panel harian35 menampilkan misi baru & klaimnya bekerja */
+    p191.daily={day:gameDayNum(),list:[{kind:"tower191",
+      stat:"towerFloors",icon:"🗼",
+      name:"Selesaikan 1 lantai Tower Langit",target:1,reward:50,
+      xp:14,base:S.stats.towerFloors,claimed:0}]};
+    renderHarian35();
+    ck("panel-menampilkan-misi-baru",
+      $("sheetBody").innerHTML.indexOf("Selesaikan 1 lantai Tower Langit")>=0);
+    S.stats.towerFloors+=1;
+    var koin191=S.coins;
+    p35ClaimDaily(0);
+    ck("klaim-misi-baru-masuk",S.coins===koin191+50&&
+      p191.daily.list[0].claimed===1);
+
+    /* regresi 189–190 + gerbang suite */
+    ck("regresi-190-gerbang-plaza",!!window.__p190Proof&&
+      window.__p190Proof.ver===190&&window.__p190Proof.inPlaza===true);
+    ck("regresi-189-ambient",!!window.__p189Proof&&
+      window.__p189Proof.ver===189&&window.__p189Proof.cloud===true);
+    ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"&&
+      typeof SUITE52!=="undefined"&&(SUITE52.dbGuard===true||
+        typeof db==="undefined"||!db));
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+
+    return finish191();
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    return finish191();
+  }
+};
+</script>
 </body>
 </html>
