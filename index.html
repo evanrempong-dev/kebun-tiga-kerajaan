@@ -38,6 +38,62 @@ window.__bugBuf=[];
 })();
 </script>
 <script>
+/* PATCH 173 — POLYFILL roundRect (laporan produksi v172:
+   "ctx.roundRect is not a function" di browser lama, pemain di
+   Chengdu). Dipasang PALING AWAL, sebelum skrip game mana pun
+   menggambar: bila CanvasRenderingContext2D (dan Path2D) belum
+   punya roundRect bawaan, definisikan dari path manual
+   moveTo/lineTo/arcTo/closePath. Radius menerima angka, array
+   1–4 nilai, atau objek {x,y} ala DOMPointInit; radius diklem
+   ke setengah lebar/tinggi seperti perilaku bawaan. Browser
+   modern tidak disentuh sama sekali. */
+window.__installRoundRect173=function(proto){
+  try{
+    if(!proto||typeof proto.roundRect==="function")return false;
+    proto.roundRect=function(x,y,w,h,r){
+      x=+x||0; y=+y||0; w=+w||0; h=+h||0;
+      if(w<0){ x+=w; w=-w; }
+      if(h<0){ y+=h; h=-h; }
+      var radii=[0,0,0,0], i, v;
+      function radVal(q){
+        if(q&&typeof q==="object")return Math.max(0,Math.min(+q.x||0,+q.y||0));
+        return Math.max(0,+q||0);
+      }
+      if(r===undefined||r===null)radii=[0,0,0,0];
+      else if(typeof r==="number"||(r&&typeof r==="object"&&!("length" in r))){
+        v=radVal(r); radii=[v,v,v,v];
+      }else{
+        var arr=[]; for(i=0;i<r.length&&i<4;i++)arr.push(radVal(r[i]));
+        if(arr.length===1)radii=[arr[0],arr[0],arr[0],arr[0]];
+        else if(arr.length===2)radii=[arr[0],arr[1],arr[0],arr[1]];
+        else if(arr.length===3)radii=[arr[0],arr[1],arr[2],arr[1]];
+        else if(arr.length>=4)radii=arr;
+      }
+      var mx=w/2, my=h/2;
+      for(i=0;i<4;i++)radii[i]=Math.min(radii[i],mx,my);
+      var tl=radii[0], tr=radii[1], br=radii[2], bl=radii[3];
+      this.moveTo(x+tl,y);
+      this.lineTo(x+w-tr,y);
+      this.arcTo(x+w,y,x+w,y+tr,tr);
+      this.lineTo(x+w,y+h-br);
+      this.arcTo(x+w,y+h,x+w-br,y+h,br);
+      this.lineTo(x+bl,y+h);
+      this.arcTo(x,y+h,x,y+h-bl,bl);
+      this.lineTo(x,y+tl);
+      this.arcTo(x,y,x+tl,y,tl);
+      this.closePath();
+    };
+    proto.roundRect.__polyfill173=true;
+    return true;
+  }catch(e){ return false; }
+};
+try{
+  if(typeof CanvasRenderingContext2D!=="undefined")
+    window.__roundRect173Installed=window.__installRoundRect173(CanvasRenderingContext2D.prototype);
+  if(typeof Path2D!=="undefined")window.__installRoundRect173(Path2D.prototype);
+}catch(e){}
+</script>
+<script>
 /* ================= PATCH 52 — GERBANG GANDA SUITE UJI (bootstrap dini) =================
    Perintah pemilik 4 Des: suite uji internal TERBUKTI terlalu berbahaya di build
    produksi (panel hantu PATCH 36, banjir profil "Penguji", save pemain tertimpa
@@ -90361,6 +90417,587 @@ window.__patch172TestRun=function(){
     }catch(err){
       parts.push("error:"+(err&&err.message)); ok=false;
       return finish172();
+    }
+  })();
+};
+</script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 173 — TELEPORT WHATSAPP, SAMBUNG DIPERBAIKI,
+   COMMAND WA LENGKAP & roundRect BROWSER LAMA
+   (perintah pemilik 7 Des 07:10 WIB: "Command di WA tolong
+   dilengkapi terus perbaiki yang command sambung. Pastikan
+   command WA itu lengkap".)
+   (1) Handler waActions BARU `teleport` (args {tujuan}):
+       tujuan dicocokkan ke titik teleport ASLI game
+       (mapPois: desa awal/penginapan, Luoyang, Jianye,
+       Chengdu, Pelabuhan Samudra, ibu kota faksi, gerbang
+       dungeon, desa/ladang/landmark lain yang dikenali
+       sistem teleport) lalu pemain dipindahkan memakai
+       doTeleport ASLI — gerbang yang sama persis seperti
+       web: titik yang belum ditemukan (kabut peta/kunci
+       wilayah) DITOLAK, biaya 25 koin (Pulang & ibu kota
+       faksi gratis), mendarat di luar gerbang kota
+       berdinding (85), penjaga tujuan (99). WA ekstensi,
+       web acuan utama — tidak ada tembus daerah terkunci.
+       Tujuan tak dikenal/ambigu = gagal ramah berpesan
+       jelas; sukses menunggu perpindahan sungguhan lalu
+       tersimpan lewat jalur simpan biasa (queueSave).
+   (2) PERBAIKAN SAMBUNG: bot WA menulis waLinks/{nomorWA}
+       = {playerId,name,linkedAt}, sedangkan game lama hanya
+       membaca waLinks/{playerId} = {wa:...} — akibatnya
+       panel Sambung WhatsApp tidak pernah menampilkan
+       "Tersambung" dan transfer_klaim selalu gagal "belum
+       tersambung" walau bot bilang berhasil. Kini game
+       menyelesaikan tautan dari KEDUA bentuk kunci: query
+       waLinks orderByChild("playerId").equalTo(PID)
+       (bentuk bot), cadangan pindai node, dan bentuk lama
+       waLinks/{playerId}. wa156Refresh & transfer_klaim
+       memakai penyelesai yang sama; cermin via173 yang
+       ditulis untuk handler lama diabaikan/dihapus bila
+       tautan kanonis sudah diputus (kebun putus).
+   (3) Kelengkapan command: seluruh type yang dikirim bot
+       (34 aksi) kini punya handler game; pesan aksi tak
+       dikenal menyebut daftar lengkap termasuk teleport,
+       panel Sambung menyebut teleport & alternatif
+       "kebun sambung <kode>".
+   (4) roundRect: polyfill dipasang di awal boot (skrip
+       kepala berkas) untuk browser lama — laporan produksi
+       v172 "ctx.roundRect is not a function" di Chengdu.
+   Selain itu tidak ada perubahan: pengaman 167, presentasi
+   170, handler 171/172 utuh, suite produksi tetap mati (52).
+   ============================================================ */
+PATCH_VER=173;
+PATCH_SUBTITLE="Teleport WhatsApp, Sambung Diperbaiki & Browser Lama Aman";
+var PATCH_NOTES_LATEST173=[
+  "🌀 <b>Teleport kini bisa dari WhatsApp!</b> Kirim <b>kebun teleport &lt;tujuan&gt;</b> ke bot WA (mis. luoyang, jianye, chengdu, desa awal, pelabuhan samudra, pulang) — kamu berpindah memakai aturan teleport web yang sama persis: biaya 25 🪙, Pulang & ibu kota faksi gratis, mendarat di luar gerbang kota, dan daerah yang belum kebuka di game tetap terkunci.",
+  "📱 <b>Sambung WhatsApp diperbaiki:</b> status <b>Tersambung</b> kini terbaca benar di panel Sambung WhatsApp sesudah kamu kirim <b>sambung &lt;kode&gt;</b> (atau <b>kebun sambung &lt;kode&gt;</b>) ke bot — termasuk klaim Transfer Dynasty dari WA yang sebelumnya bisa gagal walau sudah tersambung. Semua command WA kini lengkap, dan game aman dibuka di browser lama (perbaikan roundRect)."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST173; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST173); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🌀",title:"Teleport WhatsApp & Sambung Diperbaiki (PATCH 173)",where:"Chat bot WA Kebun (akun tersambung WhatsApp); status sambung di ⚙️ Setelan / 👤 Profil → 📱 Sambung WhatsApp.",how:"TELEPORT: kirim 'kebun teleport <tujuan>' — tujuan yang dikenali sistem teleport game: desa awal/penginapan, luoyang, jianye, chengdu, pelabuhan, pelabuhan samudra, ibu kota, gerbang dungeon, pulang/rumah, serta nama desa, ladang & landmark lain di Peta Dunia. Perpindahan memakai teleport asli web: biaya 25 koin (pulang & ibu kota faksi gratis), kota berdinding mendarat di luar gerbang, dan titik yang belum pernah kamu temukan (kabut peta belum terbuka) ditolak — WA tidak bisa menembus daerah terkunci. SAMBUNG: buat kode di panel Sambung WhatsApp lalu kirim 'sambung <kode>' atau 'kebun sambung <kode>' ke bot; status Tersambung + nomor WA kini tampil benar di panel, dan klaim Transfer Dynasty dari WA membaca tautan yang sama. Putuskan kapan pun dengan 'kebun putus' di chat.",req:"Akun tersambung WhatsApp; teleport berbayar butuh 25 koin dan tujuan yang sudah terbuka di web.",goto:"setel"}); }catch(e){}
+try{ var bv173=document.getElementById("bootVer122"); if(bv173&&typeof labelVersi122==="function")bv173.textContent=labelVersi122(); }catch(e){}
+/* rules teks: query waLinks per playerId butuh .read + .indexOn
+   di level node (bentuk kunci bot waLinks/{nomorWA}). */
+try{
+  if(typeof RTDB_RULES==="string")
+    RTDB_RULES=RTDB_RULES.replace('"waLinks": { "$pid": { ".read": true, ".write": true } }',
+      '"waLinks": { ".read": true, ".indexOn": "playerId", "$pid": { ".read": true, ".write": true } }');
+}catch(e){}
+
+var WA173_ACTIONS=["teleport"];
+try{ WA173_ACTIONS.forEach(function(t){ if(WA156_ACTIONS.indexOf(t)<0)WA156_ACTIONS.push(t); }); }catch(e){}
+function wa173Done(result){ return {ok:true,result:result}; }
+function wa173Fail(result){ return {ok:false,result:result}; }
+
+/* ---------- (2) penyelesai tautan sambung dua bentuk kunci ---------- */
+function wa173LinkFromEntry(key,entry){
+  if(!entry||typeof entry!=="object")return null;
+  var keyDigits=String(key||"").replace(/\D/g,"");
+  var num="";
+  try{ num=wa156LinkNum(entry); }catch(e){}
+  if(!num&&entry.playerId===PID&&keyDigits.length>=9)num=keyDigits;
+  if(!num)return null;
+  return {wa:num,playerId:PID,name:String(entry.name||""),
+    ts:+(entry.ts||entry.linkedAt||0)||0,
+    via:(key===PID?"pid":"nomor"),via173:!!entry.via173};
+}
+function wa173PickLink(obj){
+  if(!obj||typeof obj!=="object")return null;
+  var legacy=null;
+  for(var k in obj){
+    var e=obj[k];
+    if(!e||typeof e!=="object")continue;
+    if(e.playerId===PID&&k!==PID){
+      var canon=wa173LinkFromEntry(k,e);
+      if(canon)return canon; /* bentuk bot menang */
+    }
+    if(k===PID)legacy=wa173LinkFromEntry(k,e);
+  }
+  return legacy;
+}
+function wa173LegacyLink(canonicalChecked){
+  return db.ref("waLinks/"+PID).once("value").then(function(snap){
+    var entry=snap?snap.val():null;
+    var link=wa173LinkFromEntry(PID,entry);
+    if(link&&link.via173&&canonicalChecked){
+      /* cermin lama tapi tautan kanonis sudah diputus: bersihkan */
+      try{ db.ref("waLinks/"+PID).remove(); }catch(e){}
+      return null;
+    }
+    return link;
+  }).catch(function(){ return null; });
+}
+function wa173ResolveLink(){
+  if(typeof wa156Ready!=="function"||!wa156Ready())
+    return Promise.resolve({link:null,num:"",canonicalChecked:false});
+  function finish(link,checked){
+    if(link)return {link:link,num:link.wa,canonicalChecked:checked};
+    return wa173LegacyLink(checked).then(function(legacy){
+      return {link:legacy,num:legacy?legacy.wa:"",canonicalChecked:checked};
+    });
+  }
+  function scan(){
+    return db.ref("waLinks").once("value").then(function(snap){
+      return finish(wa173PickLink(snap?snap.val():null),true);
+    }).catch(function(){ return finish(null,false); });
+  }
+  try{
+    var ref=db.ref("waLinks");
+    if(ref&&typeof ref.orderByChild==="function"){
+      return ref.orderByChild("playerId").equalTo(PID).once("value")
+        .then(function(snap){ return finish(wa173PickLink(snap?snap.val():null),true); })
+        .catch(function(){ return scan(); });
+    }
+  }catch(e){}
+  return scan();
+}
+/* wa156Refresh: status tersambung dari penyelesai dua-kunci */
+wa156Refresh=function(){
+  if(typeof wa156Ready!=="function"||!wa156Ready())return Promise.resolve(null);
+  return wa173ResolveLink().then(function(res){
+    WA156.link=res.link||null; WA156.linkChecked=true;
+    WA156.dynNum=res.num||"";
+    if(res.link){
+      try{
+        var st=wa156St(false);
+        if(st&&st.code){ delete st.code; delete st.exp; queueSave(); }
+      }catch(e){}
+    }
+    if(!res.num){ WA156.dyn=null; wa156Render(); return WA156.link; }
+    return db.ref("dynastyImport/"+res.num).once("value").then(function(s2){
+      WA156.dyn=s2?s2.val():null;
+      wa156Render();
+      return WA156.link;
+    });
+  }).catch(function(){ return null; });
+};
+/* transfer_klaim: selesaikan tautan dulu, cerminkan ke bentuk
+   lama waLinks/{playerId} agar handler 171 asli membacanya. */
+var _wa171TransferKlaim173=wa171TransferKlaim;
+wa171TransferKlaim=function(){
+  if(typeof wa156Ready!=="function"||!wa156Ready()||WA156.claimBusy)
+    return _wa171TransferKlaim173();
+  return wa173ResolveLink().then(function(res){
+    if(!res.link)
+      return wa173Fail("🏯 Akunmu belum tersambung WhatsApp — buka Setelan → 📱 Sambung WhatsApp di web, sambungkan dengan nomor yang sama seperti di The Dynasty lama, lalu kirim lagi perintah transfer.");
+    WA156.link=res.link; WA156.linkChecked=true; WA156.dynNum=res.num;
+    var mirror=null;
+    try{
+      mirror=db.ref("waLinks/"+PID).set({wa:res.num,name:res.link.name||(S&&S.name)||"",
+        ts:Date.now(),via173:true});
+    }catch(e){}
+    return Promise.resolve(mirror).catch(function(){}).then(function(){
+      return _wa171TransferKlaim173();
+    });
+  }).catch(function(){ return _wa171TransferKlaim173(); });
+};
+
+/* ---------- (1) teleport: titik & gerbang asli game ---------- */
+function wa173Norm(s){
+  return String(s==null?"":s).toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+}
+var WA173_TP_ALIAS={
+  "desa awal":"penginapan","awal":"penginapan","penginapan":"penginapan",
+  "penginapan desa awal":"penginapan","tavern":"tavern","kedai":"tavern",
+  "kedai arak":"tavern","ibu kota":"ibukota","ibukota":"ibukota",
+  "ibu kota faksi":"ibukota","ibu kota faksiku":"ibukota",
+  "gerbang":"gate","gerbang dungeon":"gate","dungeon":"gate",
+  "dermaga":"dermaga","dermaga danau":"dermaga",
+  "air terjun":"airterjun","lembah air terjun":"airterjun",
+  "tambang":"tambang","tambang puncak barat":"tambang",
+  "danau besar":"danaubesar","danau besar shu":"danaubesar",
+  "dongting":"dongting","danau dongting":"dongting",
+  "pelabuhan":"pelabuhan","pelabuhan selatan":"pelabuhan",
+  "puncak salju":"puncaksalju","puncak salju abadi":"puncaksalju",
+  "oasis":"oasis","oasis kuno":"oasis",
+  "pelabuhan samudra":"v_Kota Pelabuhan Samudra",
+  "kota pelabuhan samudra":"v_Kota Pelabuhan Samudra",
+  "desa pelabuhan":"v_Desa Pelabuhan"
+};
+function wa173TpCandidates(){
+  var list=[];
+  try{ list=(typeof mapPois==="function")?mapPois():[]; }catch(e){ list=[]; }
+  return Array.isArray(list)?list:[];
+}
+function wa173TpResolve(raw){
+  var q=wa173Norm(raw).replace(/^(teleport|pindah|menuju|ke)\s+/,"").trim();
+  if(!q)return {error:"kosong"};
+  if(q==="pulang"||q==="rumah"||q==="rumahku"){
+    try{ return {poi:homePoi()}; }catch(e){}
+  }
+  var list=wa173TpCandidates(), i, p;
+  var aliasId=WA173_TP_ALIAS[q];
+  if(aliasId){
+    for(i=0;i<list.length;i++)if(list[i].id===aliasId)return {poi:list[i]};
+  }
+  function namesOf(poi){
+    var full=wa173Norm(poi.name||"");
+    var base=wa173Norm(String(poi.name||"").split("·")[0]);
+    return {full:full,base:base,id:wa173Norm(poi.id||"")};
+  }
+  var tiers=[[],[],[]];
+  for(i=0;i<list.length;i++){
+    p=list[i]; var n=namesOf(p);
+    if(q===n.full||q===n.base||q===n.id)tiers[0].push(p);
+    else if(n.full.indexOf(q)===0||n.base.indexOf(q)===0)tiers[1].push(p);
+    else if(n.full.indexOf(q)>=0)tiers[2].push(p);
+  }
+  for(var t=0;t<tiers.length;t++){
+    if(tiers[t].length===1)return {poi:tiers[t][0]};
+    if(tiers[t].length>1){
+      var seen={}, uniq=[];
+      tiers[t].forEach(function(pp){
+        var kk=pp.id+"|"+pp.name;
+        if(!seen[kk]){ seen[kk]=1; uniq.push(pp); }
+      });
+      if(uniq.length===1)return {poi:uniq[0]};
+      return {error:"ambigu",matches:uniq.slice(0,5)};
+    }
+  }
+  return {error:"takdikenal"};
+}
+function wa173Teleport(args){
+  args=(args&&typeof args==="object")?args:{};
+  var raw=args.tujuan!==undefined?args.tujuan
+    :(args.to!==undefined?args.to
+    :(args.nama!==undefined?args.nama
+    :(args.destinasi!==undefined?args.destinasi
+    :(args.target!==undefined?args.target:args.poi))));
+  if(raw===undefined||raw===null||String(raw).trim()==="")
+    return wa173Fail("🌀 Sebut tujuannya ya — contoh: kebun teleport luoyang. Tujuan umum: desa awal, luoyang, jianye, chengdu, pelabuhan samudra, pulang.");
+  if(typeof S==="undefined"||!S||typeof doTeleport!=="function")
+    return wa173Fail("🌀 Teleport belum tersedia untuk akun ini — buka game web-mu sampai masuk dunia dulu ya.");
+  var res=wa173TpResolve(raw);
+  if(res.error==="ambigu")
+    return wa173Fail("🌀 Tujuan \""+String(raw).trim()+"\" ambigu — maksudmu yang mana? "
+      +res.matches.map(function(m){ return m.name; }).join(" · ")
+      +". Sebut nama lengkapnya ya.");
+  if(!res.poi)
+    return wa173Fail("🌀 Tujuan \""+String(raw).trim()+"\" tidak dikenal sistem teleport game. Contoh yang bisa: desa awal, luoyang, jianye, chengdu, pelabuhan, pelabuhan samudra, ibu kota, gerbang dungeon, pulang — atau nama desa/landmark lain di Peta Dunia.");
+  var poi=res.poi;
+  /* gerbang yang sama persis dengan doTeleport web */
+  if(S.inDun)
+    return wa173Fail("🌀 Tidak bisa teleport dari dalam dungeon/Tower Langit — keluar dulu lewat tangga naik, baru kirim lagi perintah teleport.");
+  if(S.sleeping)
+    return wa173Fail("🌀 Kamu sedang tidur — bangun dulu di web, baru teleport ya.");
+  if(!poi.home&&!poi.free&&typeof poiFound==="function"&&!poiFound(poi))
+    return wa173Fail("🔒 "+poi.name+" belum terbuka untukmu — titik teleport itu belum ditemukan (kabut petanya belum terbuka). Jelajahi dulu sampai ke sana di web; WA mengikuti aturan web, daerah terkunci tidak bisa ditembus.");
+  var cost=(poi.home||poi.free)?0:25;
+  if((S.coins||0)<cost)
+    return wa173Fail("🪙 Koin kurang untuk teleport ke "+poi.name+": butuh "+cost+" 🪙, koinmu "+wa156Fmt(S.coins||0)+" 🪙.");
+  try{
+    if(typeof tpResolve99==="function"&&!tpResolve99(poi.x,poi.y))
+      return wa173Fail("🌀 Tujuan teleport "+poi.name+" tidak valid saat ini — kamu tetap di sini, koin tidak terpotong.");
+  }catch(e){}
+  var before={x:S.x,y:S.y,coins:S.coins||0};
+  var copy={}; for(var k in poi)copy[k]=poi[k];
+  try{ doTeleport(copy); }
+  catch(err){
+    return wa173Fail("🌀 Teleport ke "+poi.name+" gagal diterapkan dengan aman ("
+      +((err&&err.message)||err)+") — coba lagi dari web bila perlu.");
+  }
+  /* doTeleport asli berpindah sesudah animasi ±310 ms; tunggu
+     perpindahan sungguhan sebelum melapor berhasil ke WA. */
+  return new Promise(function(resolve){
+    var tries=0;
+    function check(){
+      tries++;
+      var moved=Math.abs((S.x||0)-before.x)>TS*2||Math.abs((S.y||0)-before.y)>TS*2;
+      var paid=cost>0&&(S.coins||0)<=before.coins-cost;
+      var tx=Math.floor((S.x||0)/TS), ty=Math.floor(((S.y||0)+6)/TS);
+      var nearDest=Math.abs(tx-poi.x)<=60&&Math.abs(ty-poi.y)<=60;
+      if(moved||paid||(cost===0&&nearDest&&tries>=4)){
+        try{ queueSave(); refreshHud(); }catch(e){}
+        resolve(wa173Done("🌀✅ Teleport ke "+poi.name+" berhasil"
+          +(cost?(" (−"+cost+" 🪙)"):(" (gratis)"))
+          +". Saldo koin sekarang "+wa156Fmt(S.coins||0)+" 🪙."));
+        return;
+      }
+      if(tries>=12){
+        resolve(wa173Fail("🌀 Teleport ke "+poi.name+" tidak jadi — kamu tetap di tempat"
+          +((S.coins||0)<before.coins?"":" dan koin tidak terpotong")
+          +". Coba lagi, atau teleport dari Peta Dunia di web."));
+        return;
+      }
+      setTimeout(check,100);
+    }
+    setTimeout(check,100);
+  });
+}
+
+/* Perluas pemroses PATCH 156–171; daftar tak dikenal lengkap. */
+var _waApply171=wa156ApplyAction;
+wa156ApplyAction=function(type,args){
+  args=(args&&typeof args==="object")?args:{};
+  try{
+    if(type==="teleport")return wa173Teleport(args);
+  }catch(err){
+    return wa173Fail("⚠️ Aksi WA gagal diterapkan dengan aman ("+((err&&err.message)||err)+"). Coba lagi dari web bila perlu.");
+  }
+  if(WA156_ACTIONS.indexOf(type)>=0)return _waApply171(type,args);
+  return wa173Fail("❓ Perintah WA tidak dikenal: "+String(type||"(kosong)")
+    +". Yang didukung: panen, siram, tanam, upeti, tambang, pakan, ambil_bisnis, panen_empang, "
+    +"jual, jual_semua, beli, klaim_harian, bank_nabung, bank_tarik, warung_buka, warung_tutup, "
+    +"trade_buat, trade_terima, trade_tolak, kos_ambil, craft, kontes, kasus_tuduh, misi_klaim, "
+    +"perang_serang, ganti, ekspedisi_dungeon, ekspedisi_ambil, ekspedisi_kapal, ekspedisi_kapal_ambil, denah, "
+    +"transfer_klaim, tower_ekspedisi, teleport.");
+};
+/* panel Sambung menyebut teleport + alternatif kebun sambung */
+try{
+  var _waBox171=wa156BoxHtml;
+  wa156BoxHtml=function(){
+    return _waBox171()
+      .replace("ekspedisi Tower Langit)","ekspedisi Tower Langit, teleport)")
+      .split("sambung &lt;kode&gt;</b> ke bot WA Kebun")
+        .join("sambung &lt;kode&gt;</b> (atau <b>kebun sambung &lt;kode&gt;</b>) ke bot WA Kebun")
+      .replace("ke bot WA Kebun. Kode berlaku",
+        "ke bot WA Kebun (atau <b>kebun sambung &lt;kode&gt;</b>). Kode berlaku");
+  };
+}catch(e){}
+try{
+  if(window.__patch156){
+    window.__patch156.applyAction=wa156ApplyAction;
+    window.__patch156.actions=WA156_ACTIONS.slice();
+    window.__patch156.boxHtml=wa156BoxHtml;
+    window.__patch156.refresh=wa156Refresh;
+  }
+  if(window.__patch171)window.__patch171.transferKlaim=wa171TransferKlaim;
+}catch(e){}
+
+window.__patch173={applyAction:wa156ApplyAction,actions:WA173_ACTIONS.slice(),
+  teleport:wa173Teleport,resolveTujuan:wa173TpResolve,
+  resolveLink:wa173ResolveLink,refresh:wa156Refresh};
+window.__p173Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST173.length,
+  teleport:typeof wa173Teleport==="function"
+    &&WA156_ACTIONS.indexOf("teleport")>=0
+    &&typeof doTeleport==="function"&&typeof mapPois==="function"
+    &&typeof poiFound==="function",
+  sambung:typeof wa173ResolveLink==="function"
+    &&String(wa173ResolveLink).indexOf("orderByChild")>=0
+    &&String(wa156Refresh).indexOf("wa173ResolveLink")>=0,
+  actionsLengkap:WA156_ACTIONS.length===34,
+  roundRect:typeof window.__installRoundRect173==="function"
+    &&typeof CanvasRenderingContext2D!=="undefined"
+    &&typeof CanvasRenderingContext2D.prototype.roundRect==="function",
+  handler172:!!window.__p172Proof&&window.__p172Proof.ver===172
+    &&window.__p172Proof.cap99===true,
+  guards167:typeof IMG167_MS!=="undefined"&&IMG167_MS===6000
+    &&typeof RESCUE167_MS!=="undefined"&&RESCUE167_MS===20000
+    &&typeof DEFER166!=="undefined",
+  face170:typeof drawChar==="function"&&drawChar.__face170===true
+    &&drawChar.__spr165!==true,
+  buildings169:window.__gate169Prosedural===true,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 173 — uji offline (gerbang ganda PATCH 52, db mock lokal,
+   fbOk hanya menunjuk mock: TIDAK menyentuh Firebase produksi):
+   sambung bentuk bot waLinks/{nomor} terbaca panel & transfer
+   klaim sukses, putus membersihkan cermin, teleport tujuan
+   terbuka sukses lewat doTeleport asli, daerah terkunci &
+   tujuan ngawur tertolak tanpa berpindah/terpotong, antrean
+   waActions teleport done, polyfill roundRect jalan di
+   prototipe tanpa roundRect bawaan, regresi utuh. */
+window.__patch173TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch173Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={};
+  try{
+    prev.fbOk=fbOk; prev.db=db; prev.started=started; prev.S=S;
+    prev.sheet=curSheet;
+    prev.link=WA156.link; prev.dyn=WA156.dyn; prev.dynNum=WA156.dynNum;
+    prev.checked=WA156.linkChecked; prev.startedSeen=WA156.startedSeen;
+  }catch(e){}
+  function finish173(){
+    try{
+      WA156.link=prev.link; WA156.dyn=prev.dyn; WA156.dynNum=prev.dynNum;
+      WA156.linkChecked=prev.checked; WA156.startedSeen=prev.startedSeen;
+      WA156.busyInbox=false; WA156.busyAct=false; WA156.claimBusy=false;
+      fbOk=prev.fbOk; db=prev.db; started=prev.started; S=prev.S;
+      curSheet=prev.sheet;
+      try{ closeSheet(); }catch(e){}
+    }catch(e){}
+    window.__patch173Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 173 (Teleport WA + Sambung): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return ok;
+  }
+  (async function(){
+    try{
+      var tree173={};
+      function get173(path){ var cur=tree173,a=path.split("/");
+        for(var i=0;i<a.length;i++){ if(cur===null||typeof cur!=="object")return null;
+          cur=cur[a[i]]; if(cur===undefined)return null; } return cur; }
+      function set173(path,v){ var a=path.split("/"),cur=tree173;
+        for(var i=0;i<a.length-1;i++){ if(typeof cur[a[i]]!=="object"||cur[a[i]]===null)cur[a[i]]={}; cur=cur[a[i]]; }
+        if(v===null||v===undefined)delete cur[a[a.length-1]];
+        else cur[a[a.length-1]]=JSON.parse(JSON.stringify(v)); }
+      function ref173(path,filter){
+        return {
+          once:function(){
+            var v=get173(path);
+            if(filter&&v&&typeof v==="object"){
+              var out={};
+              Object.keys(v).forEach(function(k){
+                if(v[k]&&typeof v[k]==="object"&&v[k][filter.child]===filter.val)out[k]=v[k];
+              });
+              v=out;
+            }
+            return Promise.resolve({val:function(){
+              return v===undefined||v===null?null:JSON.parse(JSON.stringify(v)); }});
+          },
+          set:function(v){ set173(path,v); return Promise.resolve(); },
+          update:function(o){ for(var k in o)set173(path+"/"+k,o[k]); return Promise.resolve(); },
+          remove:function(){ set173(path,null); return Promise.resolve(); },
+          push:function(v){ var key="k"+Math.random().toString(36).slice(2,9);
+            set173(path+"/"+key,v); var pr=Promise.resolve(); pr.key=key; return pr; },
+          transaction:function(fn,cb){ var cur=get173(path);
+            var cc=(cur===undefined||cur===null)?null:JSON.parse(JSON.stringify(cur));
+            var nv=fn(cc);
+            if(nv===undefined){ if(cb)cb(null,false); return Promise.resolve({committed:false,snapshot:{val:function(){ return cc; }}}); }
+            set173(path,nv); if(cb)cb(null,true);
+            return Promise.resolve({committed:true,snapshot:{val:function(){ return JSON.parse(JSON.stringify(nv)); }}}); },
+          on:function(){ return ref173(path); },
+          orderByChild:function(child){
+            return { equalTo:function(val){ return ref173(path,{child:child,val:val}); } };
+          }
+        };
+      }
+      db={ref:function(p){ return ref173(p||""); }};
+      fbOk=true; started=true;
+      WA156.link=null; WA156.dyn=null; WA156.dynNum=""; WA156.linkChecked=false;
+      WA156.startedSeen=true; WA156.busyAct=false; WA156.claimBusy=false;
+
+      ck("versi-173",PATCH_VER===173);
+      ck("catatan-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST173&&PATCH_NOTES_LATEST173.length===2);
+      ck("label-versi-2-patch-173",typeof labelVersi122!=="function"||labelVersi122()==="Versi 2 · Patch 173");
+      ck("bukti-173-rampung",!!window.__p173Proof&&window.__p173Proof.ver===173
+        &&window.__p173Proof.teleport===true&&window.__p173Proof.sambung===true
+        &&window.__p173Proof.actionsLengkap===true&&window.__p173Proof.roundRect===true
+        &&window.__p173Proof.handler172===true&&window.__p173Proof.guards167===true
+        &&window.__p173Proof.face170===true&&window.__p173Proof.buildings169===true);
+      var botTypes173=["panen","siram","tanam","upeti","tambang","pakan","ambil_bisnis","panen_empang",
+        "jual","jual_semua","beli","klaim_harian","bank_nabung","bank_tarik","warung_buka","warung_tutup",
+        "trade_buat","trade_terima","trade_tolak","kos_ambil","craft","kontes","kasus_tuduh","misi_klaim",
+        "perang_serang","ganti","ekspedisi_dungeon","ekspedisi_ambil","ekspedisi_kapal","ekspedisi_kapal_ambil",
+        "denah","transfer_klaim","tower_ekspedisi","teleport"];
+      ck("semua-type-bot-ada-handler",botTypes173.length===34
+        &&botTypes173.every(function(t){ return WA156_ACTIONS.indexOf(t)>=0; }));
+
+      /* roundRect: prototipe tanpa bawaan -> polyfill terpasang & jalan */
+      var fakeProto173={};
+      var installed173=window.__installRoundRect173(fakeProto173);
+      var calls173=[];
+      var fakeCtx173=Object.create(fakeProto173);
+      ["moveTo","lineTo","arcTo","closePath"].forEach(function(m){
+        fakeCtx173[m]=function(){ calls173.push(m); };
+      });
+      var rrOk173=false;
+      try{ fakeCtx173.beginPath&&fakeCtx173.beginPath(); fakeCtx173.roundRect(10,10,80,40,8); rrOk173=true; }catch(e){}
+      ck("roundrect-polyfill-jalan",installed173===true&&rrOk173
+        &&fakeProto173.roundRect.__polyfill173===true
+        &&calls173.filter(function(m){ return m==="arcTo"; }).length===4
+        &&calls173.indexOf("closePath")>=0
+        &&window.__installRoundRect173(fakeProto173)===false);
+
+      function fresh173(){
+        S=defaultState(); S.name="Petani Uji173"; S.faction="Shu"; S._loaded=true;
+        S.level=10; S.xp=0; S.coins=1000; S.energy=100; S.bag={};
+        S.x=SX*TS+20; S.y=SY*TS+20; S.explored={};
+        S.inDun=false; S.sleeping=false;
+        if(!S.g100||typeof S.g100!=="object")S.g100={};
+        WA156.claimBusy=false;
+        try{ checkTitles(); }catch(e){}
+      }
+      fresh173();
+
+      /* sambung bentuk BOT waLinks/{nomor}: panel & transfer terbaca */
+      set173("waLinks/628123456703",{playerId:PID,name:S.name,linkedAt:Date.now()});
+      set173("dynastyImport/628123456703",
+        {name:"Veteran Uji173",faction:"Wei",tower:40,realm:1,claimed:false});
+      S.g100.p85={faction:"Shu"};
+      await wa156Refresh();
+      var box173=wa156BoxHtml();
+      ck("sambung-bentuk-bot-terbaca",!!WA156.link&&WA156.dynNum==="628123456703"
+        &&box173.indexOf("Tersambung")>=0&&box173.indexOf("+628123456703")>=0
+        &&box173.indexOf("teleport")>=0);
+      var rTransfer173=await wa156ApplyAction("transfer_klaim",{});
+      ck("transfer-dari-sambung-bot-sukses",rTransfer173.ok===true
+        &&S.coins===1000+400&&sky165St().max===40
+        &&S.title==="Veteran Dynasty"&&S.faction==="Shu");
+      /* putus: tautan kanonis dihapus -> cermin tidak menghidupkan lagi */
+      set173("waLinks/628123456703",null);
+      await wa156Refresh();
+      ck("putus-membersihkan-status",!WA156.link&&WA156.dynNum===""
+        &&wa156BoxHtml().indexOf("Tersambung</b> ke nomor")<0);
+
+      /* teleport daerah terkunci: tertolak, tak berpindah, tak terpotong */
+      fresh173();
+      var x0=S.x,y0=S.y,c0=S.coins;
+      var rKunci=await wa156ApplyAction("teleport",{tujuan:"pelabuhan samudra"});
+      ck("teleport-terkunci-tertolak",rKunci.ok===false
+        &&rKunci.result.indexOf("belum terbuka")>=0
+        &&S.x===x0&&S.y===y0&&S.coins===c0);
+      /* tujuan ngawur: tertolak ramah */
+      var rNgawur=await wa156ApplyAction("teleport",{tujuan:"planet mars 173"});
+      ck("teleport-ngawur-tertolak",rNgawur.ok===false
+        &&rNgawur.result.indexOf("tidak dikenal")>=0
+        &&S.x===x0&&S.y===y0&&S.coins===c0);
+      /* teleport tujuan terbuka: Luoyang (ibu kota, gerbang 85) */
+      var rTp=await wa156ApplyAction("teleport",{tujuan:"luoyang"});
+      var txTp=Math.floor(S.x/TS), tyTp=Math.floor((S.y+6)/TS);
+      ck("teleport-terbuka-sukses",rTp.ok===true
+        &&rTp.result.indexOf("Luoyang")>=0&&S.coins===c0-25
+        &&Math.abs(txTp-15000)<=60&&Math.abs(tyTp-2900)<=60
+        &&Math.max(Math.abs(txTp-15000),Math.abs(tyTp-2900))>34);
+      /* antrean waActions: teleport pulang done + result tertulis */
+      set173("waActions/"+PID,{
+        q1:{type:"teleport",args:{tujuan:"pulang"},ts:1,status:"pending"}
+      });
+      WA156.busyAct=false;
+      var nAct173=await wa156PollActions();
+      var q173=get173("waActions/"+PID+"/q1");
+      ck("antrean-teleport-done",nAct173===1&&q173.status==="done"
+        &&q173.result.indexOf("Teleport")>=0
+        &&Math.abs(Math.floor(S.x/TS)-SX)<=60&&Math.abs(Math.floor(S.y/TS)-SY)<=60);
+      /* aksi tak dikenal menyebut daftar lengkap termasuk teleport */
+      var rUnknown173=wa156ApplyAction("terbang173",{});
+      ck("aksi-tak-dikenal-daftar-lengkap",rUnknown173.ok===false
+        &&rUnknown173.result.indexOf("teleport")>=0
+        &&rUnknown173.result.indexOf("transfer_klaim")>=0
+        &&rUnknown173.result.indexOf("panen_empang")>=0);
+
+      /* regresi yang dipertahankan */
+      ck("regresi-172-transfer-tower",!!window.__p172Proof&&window.__p172Proof.ver===172
+        &&window.__p172Proof.cap99===true&&window.__p172Proof.floor40===true);
+      ck("regresi-171-handler-wa",!!window.__p171Proof&&window.__p171Proof.ver===171
+        &&window.__p171Proof.transfer===true&&window.__p171Proof.tower===true);
+      ck("regresi-170-muka-kamera",!!window.__p170Proof&&window.__p170Proof.ver===170
+        &&window.__p170Proof.faceOriginal===true&&window.__p170Proof.camera167===true);
+      ck("regresi-169-bangunan",!!window.__p169Proof&&window.__p169Proof.ver===169
+        &&window.__p169Proof.bangunanProsedural===true);
+      ck("regresi-167-anti-jebakan",!!window.__p167Proof&&window.__p167Proof.ver===167
+        &&window.__p167Proof.imgTimeout===true&&window.__p167Proof.rescue===true);
+      ck("regresi-165-tower",!!window.__p165Proof&&window.__p165Proof.ver===165
+        &&window.__p165Proof.sky===true);
+      ck("regresi-156-jembatan-wa",!!window.__p156Proof&&window.__p156Proof.ver===156
+        &&window.__p156Proof.dynasty===true);
+      ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"
+        &&suite52Allowed()===true&&typeof SUITE52!=="undefined"&&SUITE52.dbGuard===true);
+      if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+      return finish173();
+    }catch(err){
+      parts.push("error:"+(err&&err.message)); ok=false;
+      return finish173();
     }
   })();
 };
