@@ -3403,7 +3403,7 @@ function doHarvest(p){
   toast(c.icon+" Panen "+c.name+"! +10 EXP"+(bonusPanen?" · ✨ Buff Panen: +1 hasil ekstra!":"")+(evPanen?" · 🌾 Panen Berkah: hasil ×2!":"")); queueSave();
 }
 function doChop(tr){
-  if(!spendEnergy(6))return;
+  if(!spendEnergy(1))return; /* PATCH 185: nebang 1 energi/pukulan (dulu 6; pohon 3 pukulan = 3 energi) */
   actFx("🪓"); sfx("chop");
   if(!S.treeShake)S.treeShake={};
   S.treeShake[tr.x+","+tr.y]=nowMs();
@@ -3420,7 +3420,7 @@ function doChop(tr){
   queueSave();
 }
 function doMine(orc){
-  if(!spendEnergy(6))return;
+  if(!spendEnergy(1))return; /* PATCH 185: nambang permukaan 1 energi/pukulan (dulu 6) */
   actFx("⛏️"); sfx("chop"); burst(orc.x*TS+20,orc.y*TS+18,8,"#cfd6dd",0.07);
   var roll=Math.random(); var gold=roll<0.15, bijih=!gold&&roll<0.6;
   var needId=gold?"emas":(bijih?"bijih":null);
@@ -10969,9 +10969,10 @@ updateFxExtra=function(dt,t){ _fxExX(dt,t);
   if(!inJelajah(Math.floor(S.x/TS),Math.floor((S.y+6)/TS)))return;
   _jelajahAmbT+=dt;
   if(_jelajahAmbT>52000){ _jelajahAmbT=0;
-    if(Math.random()<0.75){ S.energy=Math.max(1,(S.energy||0)-8); sfx("hurt"); vibrate(50);
-      addFloat(S.x,S.y-46,"🐺 Binatang buas menyerang! −8 ⚡","#ff9d5c"); burst(S.x,S.y-10,10,"#c9853a",0.05);
-      toast("🐺 Wilayah Jelajah memang liar — binatang buas mengintai! Hasil tebangan & tambang di sini lebih subur, tapi jaga energimu.",4200); queueSave(); } }
+    if(Math.random()<0.75){ sfx("hurt"); vibrate(50); /* PATCH 185: serangan hewan mengurangi HP, bukan energi */
+      burst(S.x,S.y-10,10,"#c9853a",0.05);
+      if(typeof hurt185==="function")hurt185(8,"Binatang buas");
+      toast("🐺 Wilayah Jelajah memang liar — binatang buas mengintai! Hasil tebangan & tambang di sini lebih subur, tapi jaga HP-mu.",4200); queueSave(); } }
 };
 /* ================= JALAN IBLIS — misi sosok di balik air terjun ================= */
 function iblisSheetHtml(){
@@ -12440,8 +12441,9 @@ setInterval(function(){
     if(m.aggro&&d<=32&&m.cd<=0){ m.cd=1150;
       var loss=Math.max(1,Math.round(2+m.lv*0.5));
       sfx("hurt"); vibrate(25); S._hurtT=t;
-      if(S.energy<=loss){ S.energy=0; faint(); }
-      else { S.energy-=loss; toast("💢 "+m.name+" menyerangmu! −"+loss+" ⚡ energi. Lawan dengan tombol aksi!",1400); }
+      /* PATCH 185: serangan hewan liar mengurangi HP terpisah, BUKAN energi */
+      if(typeof hurt185==="function")hurt185(loss,m.name);
+      else toast("💢 "+m.name+" menyerangmu! Lawan dengan tombol aksi!",1400);
     }
   });
 },130);
@@ -14792,7 +14794,7 @@ function actCostOf(a){
     case "hoe": return effCost(Math.max(1,4-S.toolHoe));
     case "water": return effCost(Math.max(1,4-S.toolCan));
     case "plant": case "harvest": case "forage": return effCost(2);
-    case "chop": case "mine": return effCost(6);
+    case "chop": case "mine": return effCost(1); /* PATCH 185 */
     case "fish": return effCost(5);
     default: return 0;
   }
@@ -14880,7 +14882,7 @@ var ATL={ground:null,props:null,fx:null};
      prosedural lama dipakai, lalu bertukar halus. Jaring pengaman:
      bila blok PATCH 161 tidak termuat, muat langsung seperti dulu. */
   function ld(key,src){ (window.__atlQueue161=window.__atlQueue161||[]).push({key:key,src:src}); }
-  ld("ground","atlas-ground.png"); ld("props","atlas-props.png"); ld("fx","atlas-fx.png");
+  ld("ground","assets/atlas-ground.png"); ld("props","assets/atlas-props.png"); ld("fx","assets/atlas-fx.png");
   setTimeout(function(){
     if(window.__patch161)return;
     (window.__atlQueue161||[]).forEach(function(it){
@@ -15081,7 +15083,7 @@ function afStart(){
   var st=document.createElement("style");
   st.textContent=
   ".sheetCard{font-size:15.5px;line-height:1.55;padding:20px 22px calc(20px + env(safe-area-inset-bottom));}"
-  +".sheetCard::before{content:'';display:block;height:24px;border-radius:8px;background:url(atlas-ui.png) center 0/cover no-repeat;margin:-6px -8px 14px;opacity:.95;box-shadow:inset 0 0 0 2px rgba(138,90,43,.5);}"
+  +".sheetCard::before{content:'';display:block;height:24px;border-radius:8px;background:url(assets/atlas-ui.png) center 0/cover no-repeat;margin:-6px -8px 14px;opacity:.95;box-shadow:inset 0 0 0 2px rgba(138,90,43,.5);}"
   +"#sleepOv .sheetCard::before{display:none;}"
   +".sheetCard h2{font-size:22px;margin:2px 0 14px;line-height:1.25;}"
   +".sheetCard h3{font-size:17px;margin:22px 0 10px;line-height:1.3;}"
@@ -15253,7 +15255,7 @@ drawSceneInterior=function(){
 };
 /* dekor dunia besar dari atlas dekor (tajuk pohon, bambu, pinus, kaktus, tenda…) */
 (function(){ /* PATCH 161: atlas dekor ikut antrean dekode malas (lihat pemuat ATL di atas) */
-  (window.__atlQueue161=window.__atlQueue161||[]).push({key:"decor",src:"atlas-decor.png"});
+  (window.__atlQueue161=window.__atlQueue161||[]).push({key:"decor",src:"assets/atlas-decor.png"});
 })();
 var _dgeFin2=drawGroundExtra;
 drawGroundExtra=function(camX,camY,x0,x1,y0,y1,t){
@@ -73156,7 +73158,7 @@ try{ var bv142=document.getElementById("bootVer122"); if(bv142&&typeof labelVers
 
 /* ---------- atlas sprite lingkungan ---------- */
 var ENV142={
-  src:"atlas-env142.png", img:null, ready:false, failed:false,
+  src:"assets/atlas-env142.png", img:null, ready:false, failed:false,
   draws:0, userOn:true, houseCache:{},
   rects:{
     inn:[1103,6,348,354], balai:[1224,1091,400,274], bengkel:[818,1091,400,310],
@@ -75405,7 +75407,7 @@ try{ var bv145=document.getElementById("bootVer122"); if(bv145&&typeof labelVers
 
 /* ---------- atlas sprite wilayah ---------- */
 var ENV145={
-  src:"atlas-env145.png", img:null, ready:false, failed:false, draws:0,
+  src:"assets/atlas-env145.png", img:null, ready:false, failed:false, draws:0,
   rects:{
     gate_wei:[6,6,400,349], gate_wu:[412,6,400,329], gate_shu:[818,6,400,312],
     capital_wei:[1224,6,400,340], capital_wu:[1630,6,400,336], capital_shu:[6,361,400,340],
@@ -86970,8 +86972,8 @@ window.__patch164TestRun=function(){
        (576×1024, sel 192×256, 3 kolom frame × 4 baris arah
        [0 bawah, 1 atas, 2 kanan, 3 kiri] — pemetaan sama kostum
        designer PATCH 113/163), dimuat lewat path relatif:
-         base-cowok165.png
-         base-cewek165.png
+         assets/base-cowok165.png
+         assets/base-cewek165.png
        (cadangan path nama berkas saja "base-cowok165.png" bila berkas
        diletakkan sejajar index.html di repo). TIDAK ditanam data-URL &
        tidak dikompres. Wajah manusia asli (mata/hidung/mulut), badan
@@ -87010,7 +87012,7 @@ try{ SYS_GUIDE.push({icon:"🧑",title:"Sprite Muka Manusia (PATCH 165)",where:"
 try{ var bv165=document.getElementById("bootVer122"); if(bv165&&typeof labelVersi122==="function")bv165.textContent=labelVersi122(); }catch(e){}
 
 /* ---------- (1) aset sprite berkas terpisah & pemuat beriris ---------- */
-var SPR165_FILES={cowok:"base-cowok165.png",cewek:"base-cewek165.png"};
+var SPR165_FILES={cowok:"assets/base-cowok165.png",cewek:"assets/base-cewek165.png"};
 var SPR165_BARE={cowok:"base-cowok165.png",cewek:"base-cewek165.png"};
 var SPR165_IMG={cowok:{img:null,ok:false,err:false},cewek:{img:null,ok:false,err:false}};
 var SPR165_STATE={started:false,loaded:0,slices:0};
@@ -87558,7 +87560,7 @@ window.__patch165={files:SPR165_FILES,ready:spr165Ready,enter:sky165Enter,ascend
 window.__p165Proof={
   ver:PATCH_VER,
   notes:PATCH_NOTES_LATEST165.length,
-  files:SPR165_FILES.cowok==="base-cowok165.png"&&SPR165_FILES.cewek==="base-cewek165.png",
+  files:SPR165_FILES.cowok==="assets/base-cowok165.png"&&SPR165_FILES.cewek==="assets/base-cewek165.png",
   loader:typeof spr165LoadSliced==="function", /* PATCH 166: mulai muat ditunda gerbang dekode */
   cell:spr165Cell("down",{_gblend:0}).row===0&&spr165Cell("up",{_gblend:0}).row===1&&
     spr165Cell("right",{_gblend:0}).row===2&&spr165Cell("left",{_gblend:0}).row===3&&
@@ -87761,11 +87763,11 @@ window.__patch165TestRun=function(){
    Gameplay, save, tapak & tampilan akhir TIDAK berubah;
    suite produksi tetap mati total (PATCH 52).
    Berkas terpisah final (unggah bersama index.html):
-     atlas-ground.png  (cadangan: atlas-ground.png)
-     atlas-props.png   atlas-fx.png
-     atlas-decor.png   atlas-env142.png
-     atlas-env145.png  atlas-ui.png
-     base-cowok165.png base-cewek165.png
+     assets/atlas-ground.png  (cadangan: atlas-ground.png)
+     assets/atlas-props.png   assets/atlas-fx.png
+     assets/atlas-decor.png   assets/atlas-env142.png
+     assets/atlas-env145.png  assets/atlas-ui.png
+     assets/base-cowok165.png assets/base-cewek165.png
    ============================================================ */
 PATCH_VER=166;
 PATCH_SUBTITLE="Bedah Beku Muat 5 — dekode atlas tidak menahan masuk dunia";
@@ -87777,10 +87779,10 @@ try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH
 try{ SYS_GUIDE.push({icon:"🚀",title:"Bedah Beku Muat 5 (PATCH 166)",where:"Otomatis — saat membuka game & masuk dunia.",how:"Atlas tanah dan semua atlas sprite lain adalah berkas gambar terpisah kualitas penuh (path relatif dengan cadangan nama berkas), bukan tertanam di berkas game. Tidak ada dekode atlas non-kritis sebelum pemain masuk dunia dan bingkai pertama berjalan: pekerjaan dekode ditahan di registry tunda sehingga antrean dekode saat masuk dunia kosong, lalu dilepas satu per satu saat perangkat diam dengan jeda napas. Sprite badan, sheet kostum designer, dan strip panel mengikuti gerbang yang sama; gambar prosedural cadangan tampil dulu lalu berganti mulus. Gameplay, save, tapak & tampilan akhir tidak berubah; suite uji tetap mati di build live.",req:"Tidak ada syarat — otomatis untuk semua pemain.",goto:"setel"}); }catch(e){}
 try{ var bv166=document.getElementById("bootVer122"); if(bv166&&typeof labelVersi122==="function")bv166.textContent=labelVersi122(); }catch(e){}
 
-var FILES166=["atlas-ground.png","atlas-props.png","atlas-fx.png",
-  "atlas-decor.png","atlas-env142.png","atlas-env145.png",
-  "atlas-ui.png","base-cowok165.png","base-cewek165.png"];
-var GROUND166={src:"atlas-ground.png",bare:"atlas-ground.png"};
+var FILES166=["assets/atlas-ground.png","assets/atlas-props.png","assets/atlas-fx.png",
+  "assets/atlas-decor.png","assets/atlas-env142.png","assets/atlas-env145.png",
+  "assets/atlas-ui.png","assets/base-cowok165.png","assets/base-cewek165.png"];
+var GROUND166={src:"assets/atlas-ground.png",bare:"atlas-ground.png"};
 window.__patch166Files=FILES166.slice();
 
 var DEFER166={jobs:[],labels:{},released:false,releasing:false,releasedAt:0,
@@ -87885,7 +87887,7 @@ window.__patch166={files:FILES166,ground:GROUND166,defer:DEFER166,
 window.__p166Proof={
   ver:PATCH_VER,
   notes:PATCH_NOTES_LATEST166.length,
-  groundSeparate:GROUND166.src==="atlas-ground.png"&&GROUND166.bare==="atlas-ground.png"&&
+  groundSeparate:GROUND166.src==="assets/atlas-ground.png"&&GROUND166.bare==="atlas-ground.png"&&
     GROUND166.src.indexOf("data:")!==0,
   filesSeparate:FILES166.length===9&&FILES166.every(function(f){
     return f.indexOf("assets/")===0&&/\.png$/.test(f); }),
@@ -87926,12 +87928,12 @@ window.__patch166TestRun=function(){
       window.__p166Proof.groundSeparate===true&&window.__p166Proof.filesSeparate===true&&
       window.__p166Proof.decodeQueueEmptyAtBoot===true&&window.__p166Proof.gateClosedAtBoot===true&&
       window.__p166Proof.spr165Deferred===true);
-    ck("atlas-tanah-berkas-terpisah",GROUND166.src==="atlas-ground.png"&&
+    ck("atlas-tanah-berkas-terpisah",GROUND166.src==="assets/atlas-ground.png"&&
       GROUND166.bare==="atlas-ground.png"&&GROUND166.src.indexOf("data:")!==0);
     ck("daftar-berkas-final-9",FILES166.length===9&&
-      FILES166.indexOf("atlas-ground.png")>=0&&
-      FILES166.indexOf("base-cowok165.png")>=0&&
-      FILES166.indexOf("base-cewek165.png")>=0);
+      FILES166.indexOf("assets/atlas-ground.png")>=0&&
+      FILES166.indexOf("assets/base-cowok165.png")>=0&&
+      FILES166.indexOf("assets/base-cewek165.png")>=0);
     /* gerbang tertutup: pekerjaan baru ditahan, antrean dekode tetap 0 */
     var q0=BOOT161.decodeQ.length, j0=DEFER166.jobs.length;
     var stashed=queueDecode161({kind:"atl",key:"uji166",src:"assets/atlas-uji166.png",label:"atlas-uji166"});
@@ -88321,9 +88323,9 @@ window.__patch167TestRun=function(){
         window.__p167Proof.rescue===true&&window.__p167Proof.barCritical===true&&
         window.__p167Proof.files166===true);
       ck("daftar-berkas-166-persis",FILES166.length===9&&
-        FILES166.indexOf("atlas-ground.png")>=0&&
-        FILES166.indexOf("base-cowok165.png")>=0&&
-        FILES166.indexOf("base-cewek165.png")>=0);
+        FILES166.indexOf("assets/atlas-ground.png")>=0&&
+        FILES166.indexOf("assets/base-cowok165.png")>=0&&
+        FILES166.indexOf("assets/base-cewek165.png")>=0);
       ck("bar-hanya-jalur-kritis",bootStageOf121({}).pct===25&&
         bootStageOf121({prefill:true}).pct===55&&
         bootStageOf121({loaded:true}).pct===80&&
@@ -88383,7 +88385,7 @@ window.__patch167TestRun=function(){
         (typeof ATL==="undefined"||!ATL.uji167));
 
       /* (E) atlas lambat: pengawas membebaskan sesudah batas keras */
-      var jobSlow={kind:"atl",key:"uji167lambat",src:"atlas-ground.png",label:"atlas-uji167lambat"};
+      var jobSlow={kind:"atl",key:"uji167lambat",src:"assets/atlas-ground.png",label:"atlas-uji167lambat"};
       startDecodeJob161(jobSlow);
       BOOT167._decodeJob=jobSlow;
       BOOT167._decodeSince=Date.now()-(IMG167_MS+1000);
@@ -88781,9 +88783,9 @@ window.__patch168TestRun=function(){
       typeof img167==="function"&&typeof rescue167==="function"&&
       String(spr165LoadOne).indexOf("img167")>=0);
     ck("daftar-berkas-166-persis",FILES166.length===9&&
-      FILES166.indexOf("atlas-ground.png")>=0&&
-      FILES166.indexOf("base-cowok165.png")>=0&&
-      FILES166.indexOf("base-cewek165.png")>=0);
+      FILES166.indexOf("assets/atlas-ground.png")>=0&&
+      FILES166.indexOf("assets/base-cowok165.png")>=0&&
+      FILES166.indexOf("assets/base-cewek165.png")>=0);
 
     ck("regresi-167-anti-jebakan",!!window.__p167Proof&&window.__p167Proof.ver===167&&
       window.__p167Proof.imgTimeout===true&&window.__p167Proof.rescue===true);
@@ -96343,7 +96345,7 @@ window.__patch182183TestRun=function(){
     DEC183.bitmapImpl=function(){
       return Promise.resolve({width:2048,height:2048}); };
     var bmp0=DEC183.bitmap;
-    var jobBmp={kind:"atl",key:"uji183bmp",src:"atlas-ground.png",
+    var jobBmp={kind:"atl",key:"uji183bmp",src:"assets/atlas-ground.png",
       label:"atlas-uji183bmp"};
     var tBmp=Date.now();
     startDecode183(jobBmp);
@@ -96634,6 +96636,577 @@ window.__patch184TestRun=function(){
   }catch(err){
     parts.push("error:"+(err&&err.message)); ok=false;
     return finish184();
+  }
+};
+</script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 185 — PAKET KRITIK PEMAIN (5 pesan WA pemain Lv.2,
+   7 Des 18:09–18:30) + batas energi/HP naik per level & alam
+   (tambahan pemilik):
+   (1) ANALOG TETAP: alas analog DIKUNCI di rumahnya di pojok
+       kiri bawah — tidak lagi muncul di jempol & tidak lagi
+       bergeser mengejar seretan (cabut perilaku dinamis 154;
+       fondasi zona tangkap/pointer capture 123 tetap). Hanya
+       kenop di dalam alas yang bergerak, ter-clamp di radius
+       alas. Tombol lain tidak berubah.
+   (2) ENERGI NEBANG/NAMBANG: biaya per pukulan 6 → 1 energi
+       (doChop/doMine permukaan + label biaya actCostOf).
+       Pohon 3 pukulan kini total 3 energi (dulu 18).
+   (3) BAR HP TERPISAH: HP dunia tersendiri (S.hp185, ikut
+       save) tampil di HUD di bawah bar energi. Serangan
+       hewan liar (mob lapangan & binatang buas Jelajah)
+       mengurangi HP, BUKAN energi lagi. Regen perlahan
+       sesudah 8 dtk tidak diserang; makan memulihkan HP
+       (nilai heal item, atau 2× energi makanan); tidur
+       memulihkan penuh. HP habis = pingsan, bangun di
+       rumah/plaza dengan HP separuh, tanpa kehilangan
+       barang/koin/energi.
+   (4) BATAS NAIK: energi maks dasar 100 (+20 Wu) + bonus
+       level lama dipertahankan & dikejar sampai
+       5×(level−2) bagi save lama + 10 per alam kultivasi;
+       HP maks = 100 + 10×(level−2) + 25 per alam.
+       Lv.2 alam awal = 100/100. Nilai saat ini tidak
+       pernah dikurangi oleh konversi; naik level/alam
+       menambah isi sebesar kenaikan batasnya.
+   (5) KAMERA ZOOM TERJAUH: LOD bertahap hanya saat zoom
+       manual paling jauh (≤0,66 dekor atlas dilewati;
+       ≤0,56 ubin & pohon digambar sederhana satu warna
+       tanah setempat) — zoom normal tidak berubah.
+       Isian layar-penuh hijau polos (#79b34a) diganti warna
+       tanah dasar setempat & latar panggung jadi warna
+       tanah, jadi tidak ada lagi kedip hijau.
+   Suite produksi tetap mati (gerbang PATCH 52).
+   ============================================================ */
+PATCH_VER=185;
+PATCH_SUBTITLE="Paket Kritik Pemain — Analog Tetap, HP & Kamera Ringan";
+var PATCH_NOTES_LATEST185=[
+  "🕹️ <b>Analog kini tetap di pojok</b> (tidak ikut bergeser lagi), <b>nebang & nambang cuma 1 energi per pukulan</b>, dan ada <b>bar HP ❤️ terpisah</b> di HUD: serangan hewan liar mengurangi HP, bukan energi. Makan & tidur memulihkan HP; HP habis = pingsan dan bangun di rumah/plaza tanpa kehilangan barang/koin.",
+  "📷 <b>Kamera zoom paling jauh kini jauh lebih ringan</b> (detail dekor dikurangi bertahap khusus di zoom terjauh, tanpa kedip hijau lagi). Batas <b>energi & HP ikut naik</b> saat naik level (+5⚡/+10❤️ per level di atas Lv.2) dan naik alam kultivasi (+10⚡/+25❤️ per alam) — Lv.2 alam awal tetap 100/100."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST185; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST185); }catch(e){}
+try{ SYS_GUIDE.push({icon:"❤️",title:"Bar HP & Analog Tetap (PATCH 185)",where:"HUD kiri atas (bar ❤️ di bawah bar ⚡) & analog pojok kiri bawah.",how:"Analog alasnya kini terkunci tetap di pojok — hanya kenopnya yang bergerak mengikuti jempol. Nebang pohon & nambang bongkahan permukaan kini 1 energi per pukulan. HP terpisah dari energi: serangan hewan liar mengurangi HP; HP pulih perlahan saat tidak diserang, pulih lewat makanan (2× nilai energinya, Ramuan Merah +40), dan penuh sesudah tidur. HP habis membuatmu pingsan dan bangun di rumah/plaza dengan HP separuh, tanpa kehilangan barang/koin. Batas energi/HP naik per level di atas Lv.2 (+5⚡/+10❤️) dan per alam kultivasi (+10⚡/+25❤️). Zoom kamera paling jauh memakai detail bertahap yang lebih ringan tanpa kedip hijau.",req:"Tidak ada syarat — otomatis untuk semua pemain; pemain lama mulai dengan HP penuh.",goto:"setel"}); }catch(e){}
+try{ var bv185=document.getElementById("bootVer122"); if(bv185&&typeof labelVersi122==="function")bv185.textContent=labelVersi122(); }catch(e){}
+
+var HP185={lastHurtAt:0,damages:0,heals:0,faints:0,regenTicks:0,
+  lodFrames:0,lodTiles:0,lodDecorSkipped:0,placeholderFills:0,analogClaims:0};
+window.__hp185=HP185;
+
+function level185(){ return (typeof S!=="undefined"&&S&&S.level)?Math.max(1,Math.floor(S.level)):1; }
+function realm185(){ return (typeof S!=="undefined"&&S&&S.cult&&S.cult.realm)?Math.max(0,Math.floor(S.cult.realm)):0; }
+function hpMax185For(level,realm){
+  return 100+Math.max(0,(Math.floor(level)||1)-2)*10+Math.max(0,Math.floor(realm)||0)*25;
+}
+function maxHp185(){ return hpMax185For(level185(),realm185()); }
+function energyLevelBonus185(level){ return Math.max(0,(Math.floor(level)||1)-2)*5; }
+function ensureHp185(){
+  if(typeof S==="undefined"||!S)return null;
+  if(typeof S.hp185!=="number"||!isFinite(S.hp185))S.hp185=maxHp185(); /* pemain lama: HP penuh */
+  if(S.hp185<0)S.hp185=0;
+  return S.hp185;
+}
+/* HP ikut save mengikuti pola state pemain yang ada */
+try{
+  var _ds185=defaultState;
+  defaultState=function(){ var s=_ds185.apply(null,arguments); s.hp185=hpMax185For(s.level||1,0); return s; };
+}catch(e){}
+try{
+  var _snap185=snapshot;
+  snapshot=function(){
+    var s=_snap185.apply(null,arguments);
+    try{ if(s&&typeof S!=="undefined"&&S){ ensureHp185(); s.hp185=Math.round(S.hp185*10)/10; } }catch(e){}
+    return s;
+  };
+}catch(e){}
+/* batas energi: dasar+bonus lama (rantai maxEnergy) + kejar bonus
+   level bagi save lama + 10 per alam. Tidak pernah menurunkan batas. */
+try{
+  var _maxEnergy185=maxEnergy;
+  maxEnergy=function(){
+    var base=_maxEnergy185.apply(null,arguments);
+    if(typeof S==="undefined"||!S)return base;
+    var enB=(S.g100&&S.g100.enBonus)||0;
+    var catchUp=Math.max(0,energyLevelBonus185(level185())-enB);
+    return base+catchUp+realm185()*10;
+  };
+}catch(e){}
+/* batas nyawa dungeon ikut skala level/alam yang sama */
+try{
+  var _maxHP185=maxHP;
+  maxHP=function(){
+    return _maxHP185.apply(null,arguments)+(maxHp185()-100);
+  };
+}catch(e){}
+
+function heal185(n){
+  if(typeof S==="undefined"||!S||!(n>0))return 0;
+  ensureHp185();
+  var mx=maxHp185(), before=S.hp185;
+  if(S.hp185<mx)S.hp185=Math.min(mx,S.hp185+n);
+  var gained=S.hp185-before;
+  if(gained>0){
+    HP185.heals++;
+    try{ if(typeof addFloat==="function")addFloat(S.x,S.y-58,"+"+Math.round(gained)+" ❤️","#ff9db0"); }catch(e){}
+    try{ if(typeof refreshHud==="function")refreshHud(); }catch(e){}
+  }
+  return gained;
+}
+function faintHp185(src){
+  HP185.faints++;
+  S.inDun=false; try{ DUN=null; }catch(e){}
+  S.inHome=false; S.inScene=null; S.inAula=false; S.flying=false;
+  var home=false;
+  try{
+    if(typeof myPlot!=="undefined"&&myPlot&&myPlot.stage>=3&&typeof plotHouseRect==="function"){
+      var hr=plotHouseRect(myPlot);
+      S.x=(hr.x+Math.floor(hr.w/2))*TS+20; S.y=(hr.y+hr.h)*TS+16; home=true;
+    }
+  }catch(e){}
+  if(!home){ S.x=SX*TS+20; S.y=SY*TS; } /* bangun di plaza Desa Awal */
+  S.dir="down";
+  S.hp185=Math.ceil(maxHp185()*0.5); /* HP sebagian pulih; barang/koin/energi utuh */
+  try{ toast("😵 HP-mu habis"+(src?(" oleh "+src):"")+"! Kamu pingsan dan terbangun di "+(home?"rumahmu":"plaza Desa Awal")+" dengan HP separuh — barang & koinmu utuh. Makan atau tidur untuk memulihkan HP.",4600); }catch(e){}
+  try{ if(typeof presenceWrite==="function")presenceWrite(true); }catch(e){}
+  try{ if(typeof refreshHud==="function")refreshHud(); }catch(e){}
+  try{ if(typeof queueSave==="function")queueSave(); }catch(e){}
+}
+function hurt185(n,src){
+  if(typeof S==="undefined"||!S||!(n>0))return false;
+  ensureHp185();
+  n=Math.max(1,Math.round(n));
+  S.hp185-=n; /* HP yang berkurang — energi tidak disentuh */
+  HP185.lastHurtAt=Date.now(); HP185.damages++;
+  try{ S._hurtT=nowMs(); }catch(e){}
+  try{ if(typeof addFloat==="function")addFloat(S.x,S.y-46,"−"+n+" ❤️","#ff8a7a"); }catch(e){}
+  if(S.hp185<=0){ faintHp185(src); return true; }
+  try{ toast("💢 "+(src||"Hewan liar")+" menyerangmu! −"+n+" ❤️ HP ("+Math.ceil(S.hp185)+"/"+maxHp185()+"). Lawan dengan tombol aksi!",1400); }catch(e){}
+  try{ if(typeof refreshHud==="function")refreshHud(); }catch(e){}
+  return true;
+}
+/* regen perlahan + tidur memulihkan penuh */
+function hp185Tick(){
+  if(typeof started==="undefined"||!started||typeof S==="undefined"||!S||!S.name)return;
+  ensureHp185();
+  var mx=maxHp185();
+  if(S.hp185>=mx)return;
+  if(S.sleeping){ S.hp185=Math.min(mx,S.hp185+Math.max(2,mx/10)); HP185.regenTicks++; return; }
+  if(Date.now()-HP185.lastHurtAt>8000){ S.hp185=Math.min(mx,S.hp185+0.5); HP185.regenTicks++; }
+}
+try{ setInterval(hp185Tick,1000); }catch(e){}
+try{
+  var _openSleep185=openSleep;
+  openSleep=function(){
+    var r=_openSleep185.apply(null,arguments);
+    try{ if(S&&S.sleeping){ ensureHp185(); S.hp185=maxHp185(); } }catch(e){} /* tidur = HP penuh */
+    return r;
+  };
+}catch(e){}
+/* makan memulihkan HP: nilai heal item bila ada, selain itu 2× energi */
+function eatHeal185(id,before){
+  try{
+    if(typeof S!=="undefined"&&S&&before>(((S.bag||{})[id])||0)){
+      var fd=(typeof FOODS!=="undefined")?FOODS[id]:null;
+      heal185(fd?(fd.heal||fd.energy*2):0);
+      if(typeof queueSave==="function")queueSave();
+    }
+  }catch(e){}
+}
+try{
+  var _eatDish185=eatDish;
+  eatDish=function(id){
+    var before=(typeof S!=="undefined"&&S&&S.bag)?(S.bag[id]||0):0;
+    var r=_eatDish185.apply(null,arguments);
+    eatHeal185(id,before);
+    return r;
+  };
+}catch(e){}
+try{
+  if(typeof eatDish119==="function"){
+    var _eatDish119_185=eatDish119;
+    eatDish119=function(id){
+      var before=(typeof S!=="undefined"&&S&&S.bag)?(S.bag[id]||0):0;
+      var r=_eatDish119_185.apply(null,arguments);
+      eatHeal185(id,before);
+      return r;
+    };
+  }
+}catch(e){}
+try{ /* mantou dimakan lewat handler data-eat, bukan eatDish */
+  document.addEventListener("click",function(e){
+    try{
+      var b=e.target&&e.target.closest?e.target.closest("[data-eat]"):null;
+      if(b&&typeof S!=="undefined"&&S&&S.bag&&(S.bag.mantou||0)>0)heal185(50);
+    }catch(err){}
+  },true);
+}catch(e){}
+/* naik level/alam: isi HP & energi bertambah sebesar kenaikan batas */
+try{
+  var _gainXp185=gainXp;
+  gainXp=function(n){
+    var lv0=level185(), hpMx0=maxHp185();
+    var r=_gainXp185.apply(null,arguments);
+    try{ if(level185()>lv0)heal185(maxHp185()-hpMx0); }catch(e){}
+    return r;
+  };
+}catch(e){}
+try{
+  var _onRealmUp185=onRealmUp;
+  onRealmUp=function(r){
+    var out=_onRealmUp185.apply(null,arguments);
+    try{
+      heal185(25);
+      if(typeof S!=="undefined"&&S)S.energy=Math.min(maxEnergy(),(S.energy||0)+10);
+      if(typeof addFloat==="function"&&S)addFloat(S.x,S.y-72,"Batas naik: +10 ⚡ · +25 ❤️","#ffe9a8");
+      if(typeof refreshHud==="function")refreshHud();
+    }catch(e){}
+    return out;
+  };
+}catch(e){}
+/* bar HP selalu tampil di HUD (dunia luar: HP185; dungeon: nyawa dungeon) */
+try{
+  var _refreshHud185=refreshHud;
+  refreshHud=function(){
+    var r=_refreshHud185.apply(null,arguments);
+    try{
+      if(typeof S!=="undefined"&&S){
+        ensureHp185();
+        var wrap=document.getElementById("hpWrap"), line=document.getElementById("hpLine"),
+            bar=document.getElementById("hpbar"), txt=document.getElementById("hpTxt");
+        if(wrap&&line&&bar&&txt){
+          var cur,mx;
+          if(S.inDun&&S.dun){ cur=Math.max(0,Math.ceil(S.dun.hp||0)); mx=maxHP(); }
+          else { cur=Math.ceil(S.hp185); mx=maxHp185(); }
+          wrap.style.display="block"; line.style.display="block";
+          bar.style.width=Math.max(0,Math.min(100,cur/mx*100))+"%";
+          txt.textContent=cur+"/"+mx;
+        }
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+
+/* ---------- (1) ANALOG TETAP: alas terkunci di rumahnya ---------- */
+function joy123Render(dx,dy){
+  joy.style.left=""; joy.style.top=""; /* alas tidak pernah berpindah */
+  var s=JOY123.scale||1;
+  knob.style.transform="translate(calc(-50% + "+(dx/s)+"px),calc(-50% + "+(dy/s)+"px))";
+}
+function joy123Update(x,y){
+  var dx=x-JOY123.ox, dy=y-JOY123.oy;
+  var len=Math.hypot(dx,dy), maxR=JOY123.maxR;
+  if(len>maxR){ dx*=maxR/len; dy*=maxR/len; } /* kenop ter-clamp di radius alas; alas diam */
+  joyVec.x=dx/maxR; joyVec.y=dy/maxR;
+  joy123Render(dx,dy);
+}
+function joy123Claim(e){
+  joy.style.transition=""; knob.style.transition="";
+  joy.style.left=""; joy.style.top="";
+  joy123Measure();
+  JOY123.ox=JOY123.homeX; JOY123.oy=JOY123.homeY; /* pusat = rumah tetap, bukan titik jempol */
+  JOY123.id=e.pointerId; JOY123.active=true; JOY123.claims++; HP185.analogClaims++;
+  joy.classList.add("joy123on");
+  try{ joy.setPointerCapture(e.pointerId); }catch(err){}
+  joy123Update(e.clientX,e.clientY);
+}
+
+/* ---------- (5) LOD zoom terjauh + placeholder warna tanah ---------- */
+function lod185Level(){
+  try{
+    var man=(typeof ZOOM_MAN!=="undefined")?ZOOM_MAN:1;
+    if(man<=0.56)return 2;
+    if(man<=0.66)return 1;
+  }catch(e){}
+  return 0;
+}
+function groundColor185(k){
+  var map={grass:"#74985a",forest:"#648c4c",pineforest:"#5d8148",flower:"#7ba35e",
+    sand:"#e0c48f",beach:"#eedcae",bank:"#e6d29c",savana:"#cdb06e",swamp:"#5f7350",
+    water:"#33719f",bridge:"#8a6a42",path:"#d9bd85",plaza:"#c6bda9",farm:"#8a5f36",
+    snow:"#e6eef8",snowpeak:"#dfe9f4",mountain:"#b3a78d",peak:"#a89a80",
+    redrock:"#c08552",redcliff:"#a8693c",building:"#8a7a56",block:"#8a7a56"};
+  return map[k]||"#8a7a56"; /* warna tanah dasar setempat — bukan hijau polos #79b34a */
+}
+function localKind185(){
+  try{
+    if(typeof S!=="undefined"&&S&&typeof tileKind==="function")
+      return tileKind(Math.floor(S.x/TS),Math.floor((S.y+6)/TS));
+  }catch(e){}
+  return "grass";
+}
+try{ /* latar panggung warna tanah: kanvas yang terhapus tak lagi berkedip hijau */
+  var st185=document.createElement("style"); st185.id="patch185Style";
+  st185.textContent="#stage{background:#8a7a56}";
+  document.head.appendChild(st185);
+}catch(e){}
+try{
+  var _drawTile185=drawTile;
+  drawTile=function(x,y,sx,sy,t){
+    if(lod185Level()>=2){
+      HP185.lodTiles++;
+      var k="grass"; try{ k=tileKind(x,y); }catch(e){}
+      var col=groundColor185(k);
+      var p=(typeof S!=="undefined"&&S&&S.plots)?S.plots[x+","+y]:null;
+      if(p&&p.tilled)col="#7a5636";
+      ctx.fillStyle=col; ctx.fillRect(sx,sy,TS+1,TS+1);
+      if(p&&p.crop){ ctx.fillStyle="#4e9a44"; ctx.fillRect(sx+13,sy+13,14,14); }
+      return;
+    }
+    return _drawTile185.apply(null,arguments);
+  };
+}catch(e){}
+try{
+  var _drawGroundExtra185=drawGroundExtra;
+  drawGroundExtra=function(){
+    if(lod185Level()>=1){ HP185.lodDecorSkipped++; return; } /* dekor/atlas tanah dilewati di zoom terjauh */
+    return _drawGroundExtra185.apply(null,arguments);
+  };
+}catch(e){}
+try{
+  var _drawAtlasDecor185=drawAtlasDecor;
+  drawAtlasDecor=function(){
+    if(lod185Level()>=1){ HP185.lodDecorSkipped++; return; }
+    return _drawAtlasDecor185.apply(null,arguments);
+  };
+}catch(e){}
+try{
+  var _drawTree185=drawTree;
+  drawTree=function(wx,wy,tr,near){
+    if(lod185Level()>=2&&tr){
+      if(tr.felled){ ctx.fillStyle="#8a5f36"; ctx.fillRect(wx+13,wy+24,14,10); return; }
+      ctx.fillStyle="#6e4423"; ctx.fillRect(wx+17,wy-8,7,44);
+      ctx.fillStyle="#3e7d33"; ctx.beginPath(); ctx.arc(wx+20,wy-18,24,0,7); ctx.fill();
+      ctx.fillStyle="#4e9a44"; ctx.beginPath(); ctx.arc(wx+13,wy-26,14,0,7); ctx.fill();
+      return;
+    }
+    return _drawTree185.apply(null,arguments);
+  };
+}catch(e){}
+try{
+  var _drawWorld185=drawWorld;
+  drawWorld=function(){
+    var origFill=null;
+    try{
+      origFill=ctx.fillRect;
+      ctx.fillRect=function(x,y,w,h){
+        if(ctx.fillStyle==="#79b34a"&&w>100&&h>100&&
+           w>=(typeof VWv!=="undefined"?VWv:0)-1&&h>=(typeof VHv!=="undefined"?VHv:0)-1){
+          HP185.placeholderFills++;
+          var prev=ctx.fillStyle;
+          ctx.fillStyle=groundColor185(localKind185()); /* placeholder warna tanah setempat */
+          var r=origFill.call(ctx,x,y,w,h);
+          ctx.fillStyle=prev;
+          return r;
+        }
+        return origFill.apply(ctx,arguments);
+      };
+    }catch(e){ origFill=null; }
+    try{
+      if(lod185Level()>0)HP185.lodFrames++;
+      return _drawWorld185.apply(null,arguments);
+    }finally{
+      try{ if(origFill)ctx.fillRect=origFill; }catch(e){}
+    }
+  };
+}catch(e){}
+
+window.__patch185={state:HP185,hurt:hurt185,heal:heal185,ensure:ensureHp185,
+  maxHp:maxHp185,hpMaxFor:hpMax185For,tick:hp185Tick,lodLevel:lod185Level,
+  groundColor:groundColor185};
+window.__p185Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST185.length,
+  analog:typeof joy123Claim==="function"&&
+    String(joy123Claim).indexOf("JOY123.homeX")>=0&&
+    String(joy123Update).indexOf("JOY123.ox+=")<0,
+  chopCost:typeof effCost==="function"&&effCost(1)===1,
+  hpBar:!!document.getElementById("hpWrap")&&!!document.getElementById("hpbar"),
+  caps:hpMax185For(2,0)===100&&hpMax185For(3,0)===110&&hpMax185For(2,1)===125&&
+    energyLevelBonus185(2)===0&&energyLevelBonus185(3)===5,
+  lod:typeof lod185Level==="function"&&typeof drawGroundExtra==="function",
+  placeholder:groundColor185("sand")!=="#79b34a"&&
+    groundColor185("grass")!=="#79b34a"&&
+    groundColor185("sand")!==groundColor185("water")&&
+    !!document.getElementById("patch185Style"),
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 185 — uji offline (gerbang ganda PATCH 52, fbOk dipaksa
+   mati): alas analog tidak berpindah saat drag jauh; nebang
+   1 energi/pukulan (pohon tumbang total 3); serangan hewan
+   mengurangi HP bukan energi; makan memulihkan HP; regen &
+   tidur; HP 0 → pingsan bangun di plaza tanpa kehilangan
+   barang/koin/energi; batas energi/HP naik per level & alam
+   (Lv.2 = 100/100) dan save lama terkonversi tanpa kehilangan
+   nilai saat ini; LOD zoom terjauh melewati dekor & menyeder-
+   hanakan ubin, placeholder berwarna tanah (tanpa hijau polos);
+   regresi 179–184 + rantai lama. Suite produksi tetap mati. */
+window.__patch185TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch185Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={};
+  try{
+    prev.S=S; prev.fbOk=fbOk; prev.started=started; prev.curSheet=curSheet;
+    prev.zoomMan=(typeof ZOOM_MAN!=="undefined")?ZOOM_MAN:1;
+    prev.myPlot=(typeof myPlot!=="undefined")?myPlot:null;
+    prev.myPlotId=(typeof myPlotId!=="undefined")?myPlotId:null;
+  }catch(e){}
+  function pev(type,x,y,id,target){
+    var e;
+    try{ e=new PointerEvent(type,{bubbles:true,cancelable:true,clientX:x,clientY:y,pointerId:id,pointerType:"touch",isPrimary:true}); }
+    catch(err){ e=new Event(type,{bubbles:true,cancelable:true}); e.clientX=x; e.clientY=y; e.pointerId=id; e.pointerType="touch"; }
+    (target||window).dispatchEvent(e); return e;
+  }
+  function finish185(){
+    try{
+      var j=$("joy"),k=$("joyKnob");
+      j.style.transition=""; j.style.left=""; j.style.top=""; j.classList.remove("joy123on");
+      k.style.transition=""; k.style.transform="translate(-50%,-50%)";
+      JOY123.active=false; JOY123.id=null; joyVec.x=0; joyVec.y=0;
+      try{ joyId=null; }catch(e){}
+      var sh=$("sheet"); if(sh)sh.classList.remove("open");
+    }catch(e){}
+    try{
+      S=prev.S; fbOk=prev.fbOk; started=prev.started; curSheet=prev.curSheet;
+      ZOOM_MAN=prev.zoomMan; myPlot=prev.myPlot; myPlotId=prev.myPlotId;
+    }catch(e){}
+    window.__patch185Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 185 (Paket Kritik Pemain): "+
+      (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch185Test;
+  }
+  try{
+    fbOk=false; started=false;
+    ck("versi-185",PATCH_VER===185);
+    ck("label-versi-185",typeof labelVersi122!=="function"||
+      labelVersi122()==="Versi 2 · Patch 185");
+    ck("catatan-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST185&&
+      PATCH_NOTES_LATEST185.length===2);
+    ck("bukti-185",!!window.__p185Proof&&window.__p185Proof.ver===185&&
+      window.__p185Proof.analog===true&&window.__p185Proof.chopCost===true&&
+      window.__p185Proof.hpBar===true&&window.__p185Proof.caps===true&&
+      window.__p185Proof.lod===true&&window.__p185Proof.placeholder===true);
+
+    /* fixture pemain Lv.2 alam awal, save lama tanpa hp185 */
+    S=defaultState(); S.name="Petani Uji185"; S.faction="Shu";
+    S.level=2; S.xp=0; S.cult={qi:0,realm:0,medTotal:0};
+    S.energy=100; delete S.hp185; S.coins=123; S.bag={kayu:2};
+    S._loaded=true; S.tutStep=-1; myPlot=null; myPlotId=null;
+    ensureHp185();
+    ck("save-lama-hp-penuh-energi-utuh",S.hp185===100&&S.energy===100);
+    ck("lv2-alam-awal-100-100",maxHp185()===100&&maxEnergy()===100);
+    S.level=3;
+    ck("naik-level-batas-naik",maxHp185()===110&&maxEnergy()===105);
+    S.cult.realm=1;
+    ck("naik-alam-batas-naik-lebih-besar",maxHp185()===135&&maxEnergy()===115);
+    S.level=2; S.cult.realm=0; S.hp185=100; S.energy=100;
+    ck("konversi-tidak-mengurangi-nilai",S.hp185===100&&S.energy===100&&
+      maxHp185()===100&&maxEnergy()===100);
+
+    /* (1) analog tetap: drag jauh, alas tidak berpindah */
+    var joyEl=$("joy"),cvEl=$("cv");
+    joyEl.style.left=""; joyEl.style.top=""; joyEl.classList.remove("joy123on");
+    JOY123.active=false; JOY123.id=null; joyVec.x=0; joyVec.y=0;
+    var jr=joyEl.getBoundingClientRect();
+    var hx=jr.left+jr.width/2, hy=jr.top+jr.height/2;
+    pev("pointerdown",hx,hy,185,cvEl);
+    ck("analog-terklaim-di-rumah",JOY123.active===true&&
+      Math.abs(JOY123.ox-hx)<1.5&&Math.abs(JOY123.oy-hy)<1.5);
+    pev("pointermove",hx+320,hy-40,185,window);
+    ck("alas-tidak-bergeser-saat-drag",Math.abs(JOY123.ox-hx)<1.5&&
+      Math.abs(JOY123.oy-hy)<1.5&&joyEl.style.left===""&&joyEl.style.top==="");
+    ck("kenop-vektor-penuh-terclamp",joyVec.x>0.9&&
+      Math.hypot(joyVec.x,joyVec.y)<=1.01);
+    pev("pointerup",hx+320,hy-40,185,window);
+    ck("lepas-berhenti-bersih",JOY123.active===false&&joyVec.x===0&&joyVec.y===0);
+
+    /* (2) nebang 1 energi/pukulan; pohon tumbang total 3 */
+    S.energy=100; S.bag={};
+    var tr={x:1,y:1,chops:3,felled:0};
+    doChop(tr); doChop(tr);
+    ck("nebang-1-energi-per-pukulan",S.energy===98&&tr.chops===1);
+    doChop(tr);
+    ck("pohon-tumbang-total-3-energi",S.energy===97&&!!tr.felled);
+    var orc={x:2,y:2,mined:0};
+    doMine(orc);
+    ck("nambang-1-energi",S.energy===96&&!!orc.mined);
+
+    /* (3) serangan hewan: HP berkurang, energi tidak */
+    S.hp185=100; S.energy=50;
+    hurt185(12,"Serigala Hutan");
+    ck("serangan-hewan-kurangi-hp-bukan-energi",S.hp185===88&&S.energy===50);
+
+    /* makan memulihkan HP (Sup Sayur energi 4 → HP +8) */
+    S.hp185=80; S.bag={m_supsayur:1};
+    eatDish("m_supsayur");
+    ck("makan-memulihkan-hp",S.hp185===88&&!(S.bag.m_supsayur>0));
+    try{ var sh2=$("sheet"); if(sh2)sh2.classList.remove("open"); }catch(e){}
+
+    /* regen perlahan sesudah tidak diserang + tidur penuh */
+    started=true; S.sleeping=false; S.hp185=50; HP185.lastHurtAt=Date.now()-9000;
+    hp185Tick();
+    ck("regen-perlahan",S.hp185===50.5);
+    S.sleeping=true;
+    for(var i=0;i<12;i++)hp185Tick();
+    ck("tidur-hp-penuh",S.hp185===maxHp185());
+    S.sleeping=false; started=false;
+
+    /* HP 0 → pingsan bangun di plaza, tanpa kehilangan apa pun */
+    S.hp185=5; S.energy=44; S.coins=123; S.bag={kayu:2};
+    S.x=(SX+500)*TS; S.y=(SY+500)*TS;
+    hurt185(10,"Babi Hutan");
+    ck("hp-habis-pingsan-di-plaza",S.hp185===50&&
+      S.x===SX*TS+20&&S.y===SY*TS);
+    ck("pingsan-tanpa-kehilangan",S.coins===123&&S.bag.kayu===2&&S.energy===44);
+
+    /* (5) LOD zoom terjauh + placeholder warna tanah */
+    ZOOM_MAN=1;
+    ck("zoom-normal-tanpa-lod",lod185Level()===0);
+    var tiles0=HP185.lodTiles, skip0=HP185.lodDecorSkipped;
+    ZOOM_MAN=0.45;
+    ck("zoom-terjauh-lod-aktif",lod185Level()===2);
+    drawGroundExtra(0,0,0,2,0,2,Date.now());
+    drawAtlasDecor(0,0,Date.now());
+    ck("lod-melewati-dekor",HP185.lodDecorSkipped>=skip0+2);
+    drawTile(SX,SY,0,0,Date.now());
+    ck("lod-ubin-sederhana",HP185.lodTiles===tiles0+1);
+    ck("placeholder-warna-tanah-bukan-hijau-polos",
+      groundColor185("sand")==="#e0c48f"&&
+      groundColor185("grass")!=="#79b34a"&&
+      groundColor185("water")!==groundColor185("sand")&&
+      String(drawWorld).indexOf("placeholderFills")>=0);
+    ZOOM_MAN=prev.zoomMan;
+
+    /* regresi 179–184 + rantai lama */
+    ck("regresi-184-presence",!!window.__p184Proof&&
+      window.__p184Proof.ver===184&&window.__p184Proof.nullGuard===true);
+    ck("regresi-183-dekode",!!window.__p183Proof&&
+      window.__p183Proof.ver===183&&window.__p183Proof.asyncBitmap===true);
+    ck("regresi-182-bengkel",!!window.__p182Proof&&
+      window.__p182Proof.gedung===true&&window.__p182Proof.order===true);
+    ck("regresi-181-tas-slot",!!window.__p181Proof&&
+      window.__p181Proof.ver===181&&window.__p181Proof.grid===true);
+    ck("regresi-180-kavling",!!window.__p180Proof&&
+      window.__p180Proof.ver===180&&window.__p180Proof.validator===true);
+    ck("regresi-179-save-latar",!!window.__p179Proof&&
+      window.__p179Proof.ver===179&&window.__p179Proof.queue===true);
+    ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"&&
+      typeof SUITE52!=="undefined"&&(SUITE52.dbGuard===true||
+        typeof db==="undefined"||!db));
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+
+    return finish185();
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    return finish185();
   }
 };
 </script>
