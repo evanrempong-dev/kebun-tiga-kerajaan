@@ -141,69 +141,91 @@ const IKAN = [
 ];
 
 const MENU = `🌾 *KEBUN TIGA KERAJAAN* 🌾
-_main dari WA, progres sama dengan versi web_
+_main dari WA, progres sama dengan versi web — total 160 perintah!_
 
-📱 *Akun*
-• *sambung <kode>* — hubungkan akun (kode dari dalam game; *kebun sambung <kode>* juga bisa)
-• *kebun putus* — putuskan sambungan nomor ini dari akun
-• *kebun profil* — info akunmu
-• *kebun saldo* — koin & Qi
-• *kebun tas* — isi tas & benih
-• *kebun misi* — misi cerita yang lagi jalan
-• *kebun transfer* — cek status transfer Dynasty -> Kebun
-• *kebun transfer klaim* — klaim transfer Dynasty langsung dari WA
-• *kebun tower* — rekor Tower Langit • *kebun tower naik* — ekspedisi tower
-• *kebun rumah* — tahap rumahmu • *kebun teleport <tujuan>* — pindah cepat (aturan web berlaku)
+Ketik *kebun menu <halaman>*:
+📱 *akun* — sambung, profil, saldo, tas, rumah, dll.
+🌱 *tani* — tanam, siram, panen, empang, ternak, dll.
+🛒 *pasar* — jual, beli, trade, pasar pemain, bank, dll.
+⚔️ *aksi* — dungeon, tower, perang, ekspedisi, dll.
+👥 *sosial* — kado, surat, lamar, serikat, dll.
+🎲 *mini* — dadu, slot, kuis, hoki, dll.
+📖 *semua* — daftar lengkap 160 perintah
 
-🏡 *Punya Kamu*
-• *kebun ternak* — daftar hewanmu
-• *kebun bisnis* — gedung bisnis & hasilnya
-• *kebun bank* — tabungan (nabung/tarik: *kebun bank nabung 5000*)
-• *kebun warung* — keadaan warungmu (*kebun warung buka/tutup*)
-• *kebun serikat* — info serikatmu
+Atau langsung ketik perintahnya, contoh: *kebun profil*`;
 
-🛒 *Pasar*
-• *kebun jual <nama> [jumlah]* — jual hasil dari tas
-• *kebun jual semua* — jual semua hasil tani & ikan
-• *kebun beli <nama> [jumlah]* — beli benih/barang toko
-• *kebun harian* — klaim hadiah login harian
-• *kebun trade* — tawaran trade masuk (buat/terima/tolak ada di dalamnya)
-• *kebun kos* — info kos • *kebun kos ambil* — ambil sewa
-
-🔨 *Lanjutan*
-• *kebun craft <resep> [jml]* — buat barang dari resep
-• *kebun kontes* — rekor kontes • *kebun kontes <tanaman>* — serahkan ke kontes
-• *kebun kasus* — status kasus • *kebun kasus <nama>* — tuduh tersangka
-• *kebun keluarga* • *kebun dungeon* • *kebun pencapaian*
-• *kebun misi klaim* — klaim hadiah misi yang tuntas
-
-⚔️ *Gelombang Terakhir*
-• *kebun perang benteng/duel* — perang serikat
-• *kebun ganti kostum/topi <nama>* — ganti penampilan
-• *kebun ekspedisi* — dungeon & kapal otomatis + klaim hasil
-• *kebun denah <1/2/3>* — terapkan preset denah rumah
-
-🌱 *Kebun & Dunia*
-• *kebun* — status ladang
-• *kebun tanam <nama>* • *kebun siram* • *kebun panen*
+const MENU_HAL = {
+akun: `📱 *MENU AKUN*
+• *sambung <kode>* / *kebun sambung <kode>* — hubungkan akun
+• *kebun putus* — putuskan sambungan
+• *kebun profil* • *kebun profilku* • *kebun lihat <pemain>*
+• *kebun saldo* • *kebun energi* • *kebun level* • *kebun qi*
+• *kebun gelar* • *kebun faksi* • *kebun statistik* • *kebun rekor*
+• *kebun tas* • *kebun benih* • *kebun barang*
+• *kebun rumah* • *kebun lokasi* • *kebun peta*
+• *kebun transfer* • *kebun transfer klaim*
+• *kebun absen* • *kebun hadiah* • *kebun simpanan*
+• *kebun versi* • *kebun tentang* • *kebun ping* • *kebun waktu*`,
+tani: `🌱 *MENU TANI & DUNIA*
+• *kebun* — status ladang • *kebun tanam <nama>* • *kebun siram* • *kebun panen*
 • *kebun tambang* • *kebun pakan* • *kebun empang* • *kebun ambil*
-• *kebun upeti*
-
-🎣 *Main di WA*
-• *kebun mancing* — lempar kail, balas *tarik* pas ikan menggigit!
-• *kebun kultivasi* — meditasi, tambah Qi (jeda 60 detik)
-
-🎁 *Lainnya*
-• *kebun klaim* • *kebun online* • *kebun peringkat* • *kebun acara* • *kebun cuaca*
-
-🧭 *Pelengkap*
-• *kebun lokasi* — posisi terakhirmu
-• *kebun masak <resep> [jml]* — masak dari WA • *kebun pil [jml]* — buat Pil Qi
-• *kebun investasi beli/jual <jml>* • *kebun pasar beli <barang>*
-• *kebun auto beli* — Auto Fishing permanen
-• *kebun misi harian* • *kebun misi harian klaim*
+• *kebun ternak* • *kebun bisnis* • *kebun gudang* • *kebun upeti*
+• *kebun mancing* • *tarik* • *kebun auto* • *kebun auto beli*
+• *kebun cuaca* • *kebun musim* • *kebun acara* • *kebun npc*
+• *kebun teleport <tujuan>* • *kebun pulang*`,
+pasar: `🛒 *MENU PASAR & UANG*
+• *kebun jual <nama> [jml]* • *kebun jual semua* • *kebun beli <nama> [jml]*
+• *kebun bank* • *kebun bank nabung <jml>* • *kebun bank tarik <jml>*
+• *kebun investasi* • *kebun investasi beli <jml>* • *kebun investasi jual <jml>*
+• *kebun warung* • *kebun warung buka* • *kebun warung tutup*
+• *kebun trade* • *kebun pasar* • *kebun pasar beli <barang>*
+• *kebun kos* • *kebun kos ambil* • *kebun harian*
+• *kebun harga* — panduan harga jual`,
+aksi: `⚔️ *MENU AKSI*
+• *kebun dungeon* • *kebun tower* • *kebun tower naik*
+• *kebun perang benteng* • *kebun perang duel*
+• *kebun ekspedisi* • *kebun denah <1/2/3>*
+• *kebun craft <resep> [jml]* • *kebun resep* • *kebun masak <resep> [jml]*
+• *kebun pil [jml]* • *kebun kultivasi*
+• *kebun misi* • *kebun misi klaim* • *kebun misi harian* • *kebun misi harian klaim*
+• *kebun kontes* • *kebun kontes <tanaman>* • *kebun kasus* • *kebun kasus <nama>*
+• *kebun pencapaian* • *kebun klaim*`,
+sosial: `👥 *MENU SOSIAL*
+• *kebun serikat* • *kebun anggota* • *kebun keluarga*
 • *kebun kado <pemain> <barang> [jml]* • *kebun surat <pemain> <pesan>*
-• *kebun lamar <nama>* • *kebun cerai*`;
+• *kebun lamar <nama>* • *kebun cerai*
+• *kebun online* • *kebun warga* • *kebun teman*
+• *kebun peringkat* • *kebun top koin* • *kebun top level* • *kebun top tower*
+• *kebun cari <pemain>* • *kebun pamer* • *kebun undang* • *kebun grup*
+• *kebun saran <teks>* • *kebun lapor <teks>*`,
+mini: `🎲 *MENU MINI & SERU*
+• *kebun dadu* — lempar dadu (hadiah harian)
+• *kebun koin <kepala/ekor>* — tebak lemparan koin
+• *kebun tebak <1-10>* — tebak angka
+• *kebun bgt <batu/gunting/kertas>* — lawan bot
+• *kebun slot* — mesin slot emoji
+• *kebun roda* — roda keberuntungan harian
+• *kebun hoki* — ramalan hoki hari ini
+• *kebun kuis* — kuis Tiga Kerajaan • *kebun jawab <jawaban>*
+• *kebun tantangan* — tantangan harian berhadiah
+• *kebun kata* — kata mutiara pendekar`,
+semua: `📖 *SEMUA PERINTAH (160)*
+Lihat per halaman: *kebun menu akun/tani/pasar/aksi/sosial/mini*
+Bantuan per topik: *kebun bantuan sambung/tanam/jual/bank/misi/perang/mancing/trade/kos/tower*`
+};
+
+const BANTUAN_TOPIK = {
+  sambung: '📱 *SAMBUNG*\n1) Buka game → menu Sambung WhatsApp → dapat kode 6 karakter (berlaku 10 menit).\n2) Kirim ke bot: *sambung <kode>* atau *kebun sambung <kode>*.\n3) Putuskan: *kebun putus*. Nomor pindah akun akan diumumkan bot.',
+  tanam: '🌱 *TANAM*\n*kebun tanam <nama benih>* menanam di petak kosong. Siram: *kebun siram*. Panen: *kebun panen*. Status: *kebun*.',
+  jual: '🛒 *JUAL*\n*kebun jual <nama> [jumlah]* jual dari tas. *kebun jual semua* jual semua hasil tani & ikan. Harga mengikuti game.',
+  bank: '🏦 *BANK*\n*kebun bank* cek saldo. *kebun bank nabung <jml>* & *kebun bank tarik <jml>*. Saat kamu offline >3 menit, bot mengeksekusi langsung; selain itu antre ke game.',
+  misi: '📜 *MISI*\n*kebun misi* misi cerita. *kebun misi klaim* klaim hadiahnya. *kebun misi harian* & *kebun misi harian klaim* buat misi harian.',
+  perang: '⚔️ *PERANG*\n*kebun perang benteng* serang benteng serikat lawan. *kebun perang duel* duel pemain. Jadwal & aturan mengikuti web.',
+  mancing: '🎣 *MANCING*\n*kebun mancing* lempar kail, balas *tarik* pas ikan menggigit. Ikan ASLI game masuk tas. *kebun auto beli* = Auto Fishing permanen 750 koin (syarat misi nelayan).',
+  trade: '🤝 *TRADE*\n*kebun trade* lihat tawaran masuk & petunjuk buat/terima/tolak — semua lewat escrow aman game.',
+  kos: '🏠 *KOS*\n*kebun kos* info kos. *kebun kos ambil* ambil sewa (harus sudah punya Rumah Kos; bangunnya dari game).',
+  tower: '🗼 *TOWER LANGIT*\nDi game: Balai Desa → Gerbang Dungeon → Tower Langit (99 lantai). Dari WA: *kebun tower* rekor, *kebun tower naik* ekspedisi otomatis.'
+};
 
 async function akunSaya(nomor) {
   const link = await get(`waLinks/${nomor}`);
@@ -705,6 +727,29 @@ async function lakukanSambung(kirim, nomor, kodeMentah) {
   await kirim(`✅ *Tersambung!* Akun WA ini sekarang terhubung ke pemain *${data.name || data.playerId}*.${ekstra}\nKetik *kebun* buat lihat semua perintah. Selamat berkebun! 🌾`);
 }
 
+// ===== v18: mini-game WA (hadiah kecil via waInbox, cap harian di node waMini) =====
+const KUIS_BANK = [
+  { t: 'Siapa pendiri faksi Shu?', j: 'liu bei' },
+  { t: 'Ibu kota faksi Wei yang jadi kota di game?', j: 'luoyang' },
+  { t: 'Senjata khas jalur elemen Petir di Kebun?', j: 'tombak' },
+  { t: 'Berapa lantai Tower Langit?', j: '99' },
+  { t: 'Faksi di wilayah Timur desa faksi?', j: 'shu' },
+  { t: 'Jalur elemen rahasia di balik air terjun?', j: 'iblis' },
+  { t: 'Pusaka pedang di Gua Tempa bernama?', j: 'mo ye' },
+  { t: 'Berapa alam kultivasi tertinggi (angkanya)?', j: '9' },
+];
+const sesiKuis = new Map();
+function hariIniWIB() { return new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10); }
+async function miniSudah(nomor, kunci) {
+  const d = await get(`waMini/${nomor}/${kunci}`).catch(() => null);
+  return d === hariIniWIB();
+}
+async function miniTandai(nomor, kunci) { await put(`waMini/${nomor}/${kunci}`, hariIniWIB()).catch(() => {}); }
+async function hadiahMini(kirim, playerId, koin, label) {
+  await setorInbox(playerId, { kind: 'coin', amount: koin });
+  await kirim(`🎁 +${koin} koin dari ${label} masuk kotak hadiah WA — klaim otomatis pas kamu buka game!`);
+}
+
 async function prosesKebun(kirim, nomor, teksMentah) {
   const teks = String(teksMentah || '').trim();
   if (!teks) return;
@@ -731,6 +776,9 @@ async function prosesKebun(kirim, nomor, teksMentah) {
   const sisa = teks.split(/\s+/).slice(2).join(' ').trim();
 
   if (!sub || sub === 'menu' || sub === 'bantuan' || sub === 'help') {
+    const hal = (kata[2] || '').toLowerCase();
+    if (sub && hal && BANTUAN_TOPIK[hal] && (sub === 'bantuan' || sub === 'help')) { await kirim(BANTUAN_TOPIK[hal]); return true; }
+    if (sub && hal && MENU_HAL[hal]) { await kirim(MENU_HAL[hal]); return true; }
     await kirim(MENU);
     return true;
   }
@@ -1326,6 +1374,291 @@ async function prosesKebun(kirim, nomor, teksMentah) {
       const musim = ambil(meta, ['musim', 'season'], ambil(save, ['musim', 'season'], null));
       if (!cuaca && !musim) { await kirim('🌦️ Info cuaca/musim belum tersedia dari data game saat ini. Cek langsung di versi web ya!'); return true; }
       await kirim(`🌦️ *CUACA & MUSIM*\nCuaca: ${cuaca || '-'}\nMusim: ${musim || '-'}`);
+      return true;
+    }
+    case 'pulang': {
+      await antreAksi(kirim, playerId, 'teleport', { tujuan: 'pulang' }, 'Teleport pulang');
+      return true;
+    }
+    case 'peta': {
+      await kirim('🧭 *PETA & TUJUAN TELEPORT*\n• desa awal • luoyang • jianye • chengdu • pelabuhan samudra • pulang (kembali ke rumah/spawn)\nKetik *kebun teleport <tujuan>*. Daerah terkunci mengikuti aturan web.');
+      return true;
+    }
+    case 'profilku': {
+      const { profil: pf2, save: sv2 } = await bacaProfil(playerId);
+      await kirim(`👤 *${pf2.name || 'Pemain'}*\nLevel: ${pf2.level ?? sv2.level ?? '?'} • Faksi: ${pf2.faction || '-'}\nGelar: ${sv2.title || pf2.title || 'Warga Baru'}\nKoin: ${fmt(sv2.coins || 0)} • Energi: ${sv2.energy ?? '?'}`);
+      return true;
+    }
+    case 'energi': {
+      const { save: svE } = await bacaProfil(playerId);
+      await kirim(`⚡ Energi kamu: *${svE.energy ?? '?'}*\nRegen +1/menit saat terjaga; tidur memulihkan jauh lebih cepat.`);
+      return true;
+    }
+    case 'level': {
+      const { profil: pfL, save: svL2 } = await bacaProfil(playerId);
+      await kirim(`⭐ Level kamu: *${pfL.level ?? svL2.level ?? '?'}* (maks prestise di Lv.30)`);
+      return true;
+    }
+    case 'qi': {
+      const { save: svQ } = await bacaProfil(playerId);
+      const c = svQ.cult || {};
+      await kirim(`☯️ *KULTIVASI*\nQi: ${fmt(c.qi || 0)} • Alam: ${(c.realm ?? 0) + 1} dari 9\nMeditasi dari WA: *kebun kultivasi*`);
+      return true;
+    }
+    case 'gelar': {
+      const { save: svG } = await bacaProfil(playerId);
+      await kirim(`🎖️ Gelarmu saat ini: *${svG.title || svG.tempTitle || 'Warga Baru'}*\nGelar lain didapat dari pencapaian, kontes & event di game.`);
+      return true;
+    }
+    case 'faksi': {
+      const { profil: pfF } = await bacaProfil(playerId);
+      await kirim(`🏳️ Faksimu: *${pfF.faction || 'belum memilih'}*\nUtara=Wei • Timur=Shu • Barat=Wu. Ganti faksi permanen cuma 1x dari dalam game.`);
+      return true;
+    }
+    case 'statistik':
+    case 'rekor': {
+      const { save: svS } = await bacaProfil(playerId);
+      const d = svS.dun || {}; const sky = (svS.g100 && svS.g100.sky165) || {};
+      await kirim(`📊 *STATISTIKMU*\nDungeon: lantai ${d.maxFloor || 0}, bunuh ${d.kills || 0}, bos ${d.bossKills || 0}\nTower Langit: rekor ${sky.maxFloor ?? sky.best ?? 0}/99\nKoin: ${fmt(svS.coins || 0)} • Level: ${svS.level || '?'}`);
+      return true;
+    }
+    case 'benih': {
+      const { save: svB } = await bacaProfil(playerId);
+      const sd = svB.seeds || {}; const keys = Object.keys(sd).filter((k) => sd[k] > 0);
+      await kirim(keys.length ? `🌰 *BENIH DI TAS*\n${keys.map((k) => `• ${k}: ${sd[k]}`).join('\n')}` : '🌰 Benihmu kosong. Beli di toko: *kebun beli <nama benih>*');
+      return true;
+    }
+    case 'barang': {
+      const { save: svBr } = await bacaProfil(playerId);
+      const bag = svBr.bag || {}; const keys = Object.keys(bag).filter((k) => bag[k] > 0);
+      await kirim(keys.length ? `🎒 *BARANG DI TAS*\n${keys.slice(0, 30).map((k) => `• ${k}: ${bag[k]}`).join('\n')}${keys.length > 30 ? `\n…dan ${keys.length - 30} lagi` : ''}` : '🎒 Tasmu kosong.');
+      return true;
+    }
+    case 'ikan': {
+      const { save: svI } = await bacaProfil(playerId);
+      const dex = (svI.g100 && svI.g100.fishDex) || {};
+      const n = Object.keys(dex).length;
+      await kirim(`🐟 *KOLEKSI IKAN*\nSudah tercatat: *${n}* jenis di dex mancing.\nMancing dari WA: *kebun mancing* — ikannya ASLI game & masuk tas.`);
+      return true;
+    }
+    case 'gudang': {
+      const { save: svGd } = await bacaProfil(playerId);
+      const biz = svGd.biz126 || {}; const keys = Object.keys(biz);
+      if (!keys.length) { await kirim('🏭 Belum ada gedung bisnis. Bangun dari kavling di game ya.'); return true; }
+      await kirim(`🏭 *GUDANG BISNIS*\n${keys.map((k) => `• ${k}: tersimpan ${fmt(biz[k].stored || 0)}`).join('\n')}\nAmbil hasil: *kebun ambil*`);
+      return true;
+    }
+    case 'anggota': {
+      const { save: svA } = await bacaProfil(playerId);
+      const g = svA.g100 && svA.g100.guild;
+      if (!g) { await kirim('🛡️ Kamu belum berserikat. Gabung dari Balai Desa di game ya.'); return true; }
+      await kirim(`🛡️ *SERIKATMU*\n${typeof g === 'object' ? (g.name || JSON.stringify(g).slice(0, 80)) : g}\nInfo lengkap & perang: *kebun serikat* / *kebun perang benteng*`);
+      return true;
+    }
+    case 'absen': {
+      const { save: svAb } = await bacaProfil(playerId);
+      const lg = svAb.g100 && svAb.g100.p35 && svAb.g100.p35.login;
+      await kirim(`📅 *LOGIN BERUNTUN*\nStreak: *${lg ? lg.streak || 0 : 0} hari*\nKlaim hari ini: *kebun harian*`);
+      return true;
+    }
+    case 'hadiah': {
+      const inbox = await get(`waInbox/${playerId}`);
+      const jumlah = inbox ? Object.keys(inbox).length : 0;
+      await kirim(jumlah ? `🎁 Ada *${jumlah} hadiah* menunggu — buka game sebentar, masuk otomatis!` : '🎁 Kotak hadiah WA kosong. Coba *kebun mancing* / *kebun dadu* / *kebun roda*!');
+      return true;
+    }
+    case 'simpanan': {
+      const { save: svSi } = await bacaProfil(playerId);
+      const bank = (svSi.g100 && svSi.g100.bank) || {};
+      await kirim(`💰 *SIMPANANMU*\nDi tangan: ${fmt(svSi.coins || 0)} koin\nDi bank: ${fmt(bank.bal || 0)} koin\nKelola: *kebun bank* • *kebun investasi*`);
+      return true;
+    }
+    case 'cari':
+    case 'lihat': {
+      const nama = (sisa || '').trim().toLowerCase();
+      if (!nama) { await kirim('🔎 Ketik *kebun cari <nama pemain>*'); return true; }
+      const semua = await get('profiles');
+      const cocok = Object.values(semua || {}).filter((p) => p && p.name && String(p.name).toLowerCase().includes(nama) && !String(p.name).startsWith('__suite__')).slice(0, 5);
+      if (!cocok.length) { await kirim(`🔎 Pemain *${sisa}* tidak ketemu.`); return true; }
+      await kirim(`🔎 *HASIL CARI*\n${cocok.map((p) => `• *${p.name}* — Lv.${p.level || '?'} ${p.faction || ''} • ${fmt(p.coins || 0)} koin`).join('\n')}`);
+      return true;
+    }
+    case 'warga': {
+      const semua = await get('profiles');
+      const arr = Object.values(semua || {}).filter((p) => p && p.name && !String(p.name).startsWith('__suite__')).sort((a, b) => (b.joinedAt || 0) - (a.joinedAt || 0)).slice(0, 10);
+      await kirim(`🧑‍🌾 *WARGA TERBARU*\n${arr.map((p) => `• ${p.name} (Lv.${p.level || 1})`).join('\n')}`);
+      return true;
+    }
+    case 'teman': {
+      const semua = await get('profiles');
+      const kini = Date.now();
+      const arr = Object.values(semua || {}).filter((p) => p && p.name && p.lastSeen && kini - p.lastSeen < 15 * 60 * 1000).slice(0, 15);
+      await kirim(arr.length ? `🟢 *LAGI ONLINE*\n${arr.map((p) => `• ${p.name}`).join('\n')}` : '⚪ Belum ada yang online 15 menit terakhir. Ajak di grup yuk!');
+      return true;
+    }
+    case 'top': {
+      const jenis = (sisa || '').toLowerCase();
+      if (!jenis) { await kirim('🏆 Pilih: *kebun top koin* • *kebun top level* • *kebun top tower* • atau *kebun peringkat*'); return true; }
+      const semua = await get('profiles');
+      const arr = Object.values(semua || {}).filter((p) => p && p.name && !String(p.name).startsWith('__suite__'));
+      let urut, label, ambil;
+      if (jenis === 'koin') { urut = (a, b) => (b.coins || 0) - (a.coins || 0); label = 'TOP KOIN'; ambil = (p) => `${fmt(p.coins || 0)} koin`; }
+      else if (jenis === 'level') { urut = (a, b) => (b.level || 0) - (a.level || 0); label = 'TOP LEVEL'; ambil = (p) => `Lv.${p.level || 1}`; }
+      else if (jenis === 'tower') { urut = (a, b) => (b.sky || b.tower || 0) - (a.sky || a.tower || 0); label = 'TOP TOWER'; ambil = (p) => `Lt.${p.sky || p.tower || 0}`; }
+      else { await kirim('🏆 Jenis top: koin / level / tower'); return true; }
+      const top10 = arr.sort(urut).slice(0, 10);
+      await kirim(`🏆 *${label}*\n${top10.map((p, i) => `${i + 1}. *${p.name}* — ${ambil(p)}`).join('\n')}`);
+      return true;
+    }
+    case 'pamer': {
+      const { profil: pfP, save: svP } = await bacaProfil(playerId);
+      await kirim(`🌾 *${pfP.name || 'Pemain'}* — Kebun Tiga Kerajaan\nLv.${pfP.level || svP.level || 1} ${pfP.faction || ''} • ${fmt(svP.coins || 0)} koin\nMain juga yuk: https://www.thedynastyadventure.web.id/`);
+      return true;
+    }
+    case 'undang': {
+      await kirim('💌 *UNDANG TEMAN*\nSalin & kirim ke temanmu:\n\nMain Kebun Tiga Kerajaan bareng aku! Bertani, mancing, dungeon & tower — bisa main dari WA juga 🌾\nhttps://www.thedynastyadventure.web.id/');
+      return true;
+    }
+    case 'grup': {
+      await kirim('👥 Grup WA komunitas Kebun: https://chat.whatsapp.com/FzSSUQevJ9yAzhPAyBSKkt');
+      return true;
+    }
+    case 'npc': {
+      await kirim('🧙 *NPC PENTING*\n• Penambang Tua — tiket dungeon permanen & info tambang\n• Kapten Bahari — ekspedisi kepulauan (Pelabuhan Samudra)\n• Chef Maior — koki master (update besok!)\n• Nelayan — misi Auto Fishing\nNgobrolnya langsung di game ya.');
+      return true;
+    }
+    case 'harga': {
+      await kirim('💹 *HARGA*\nHarga jual/beli persis mengikuti game & bisa berubah oleh event (buff Jual Mahal). Cek angka pastinya di toko/pasar dalam game; jual dari WA: *kebun jual <nama>*');
+      return true;
+    }
+    case 'resep': {
+      await kirim('📖 *RESEP*\nDaftar resep lengkap ada di panel Resep & Crafting dalam game. Dari WA: *kebun craft <resep>* buat barang, *kebun masak <resep>* buat makanan.');
+      return true;
+    }
+    case 'saran': {
+      const teksS = (sisa || '').trim();
+      if (!teksS) { await kirim('💡 Ketik *kebun saran <isi saranmu>*'); return true; }
+      await post('feedback', { cat: 'Kritik & Saran', text: teksS.slice(0, 500), from: 'wa', nomor, playerId, ts: Date.now() });
+      await kirim('💡 Saranmu sudah diteruskan ke pengembang. Makasih banyak! 🙏');
+      return true;
+    }
+    case 'lapor': {
+      const teksL = (sisa || '').trim();
+      if (!teksL) { await kirim('🐛 Ketik *kebun lapor <isi laporan bug>*'); return true; }
+      await post('feedback', { cat: 'Lapor Bug', text: teksL.slice(0, 500), from: 'wa', nomor, playerId, ts: Date.now() });
+      await kirim('🐛 Laporan bug-mu sudah dicatat. Makasih laporannya! 🙏');
+      return true;
+    }
+    case 'versi': {
+      await kirim('🧩 Bot WA Kebun v18 • Game: Versi 2 (Patch 174) • Web = acuan utama, WA = ekstensi.');
+      return true;
+    }
+    case 'tentang': {
+      await kirim('🌾 *KEBUN TIGA KERAJAAN*\nGame bertani cozy era Tiga Kerajaan: berkebun, mancing, masak, dungeon, Tower Langit 99 lantai, kultivasi 9 alam.\nMoto: "Dream it, play it, send me Your dreams" ✨');
+      return true;
+    }
+    case 'ping': {
+      await kirim('🏓 Pong! Bot Kebun aktif & nyambung ke game.');
+      return true;
+    }
+    case 'waktu': {
+      const el = (Date.now() - 1767225600000) * 4;
+      const hari = Math.floor(el / 86400000);
+      const jam = Math.floor((el % 86400000) / 3600000);
+      const mnt = Math.floor((el % 3600000) / 60000);
+      await kirim(`🕰️ *WAKTU GAME*\nHari ke-${hari} • pukul ${String(jam).padStart(2, '0')}:${String(mnt).padStart(2, '0')} (waktu game jalan 4x lebih cepat)`);
+      return true;
+    }
+    case 'dadu': {
+      if (await miniSudah(nomor, 'dadu')) { await kirim('🎲 Dadu hadiah cuma 1x sehari. Besok lagi ya!'); return true; }
+      const mata = 1 + Math.floor(Math.random() * 6);
+      await miniTandai(nomor, 'dadu');
+      await kirim(`🎲 Dadumu: *${mata}*`);
+      if (mata >= 5) await hadiahMini(kirim, playerId, 50, 'dadu');
+      else await kirim('Belum beruntung — hadiah koin cuma buat mata 5-6. Besok coba lagi!');
+      return true;
+    }
+    case 'koin': {
+      const tebak = (sisa || '').toLowerCase();
+      if (tebak !== 'kepala' && tebak !== 'ekor') { await kirim('🪙 Ketik *kebun koin kepala* atau *kebun koin ekor*'); return true; }
+      if (await miniSudah(nomor, 'koin')) { await kirim('🪙 Lempar koin hadiah cuma 1x sehari.'); return true; }
+      await miniTandai(nomor, 'koin');
+      const hasil = Math.random() < 0.5 ? 'kepala' : 'ekor';
+      await kirim(`🪙 Koinnya jatuh: *${hasil}*`);
+      if (hasil === tebak) await hadiahMini(kirim, playerId, 40, 'lempar koin');
+      else await kirim('Meleset! Besok coba lagi ya.');
+      return true;
+    }
+    case 'tebak': {
+      const n = parseInt(sisa, 10);
+      if (!n || n < 1 || n > 10) { await kirim('🔢 Ketik *kebun tebak <1-10>*'); return true; }
+      if (await miniSudah(nomor, 'tebak')) { await kirim('🔢 Tebak angka hadiah cuma 1x sehari.'); return true; }
+      await miniTandai(nomor, 'tebak');
+      const target = 1 + Math.floor(Math.random() * 10);
+      await kirim(`🔢 Angka rahasianya: *${target}* (tebakanmu ${n})`);
+      if (target === n) await hadiahMini(kirim, playerId, 100, 'tebak angka');
+      else await kirim('Belum tepat. Besok lagi!');
+      return true;
+    }
+    case 'bgt': {
+      const pilih = (sisa || '').toLowerCase();
+      if (!['batu', 'gunting', 'kertas'].includes(pilih)) { await kirim('✊ Ketik *kebun bgt batu/gunting/kertas*'); return true; }
+      const botPilih = ['batu', 'gunting', 'kertas'][Math.floor(Math.random() * 3)];
+      const menang = (pilih === 'batu' && botPilih === 'gunting') || (pilih === 'gunting' && botPilih === 'kertas') || (pilih === 'kertas' && botPilih === 'batu');
+      await kirim(`✊ Kamu: *${pilih}* vs Bot: *${botPilih}* — ${pilih === botPilih ? 'SERI!' : menang ? 'KAMU MENANG! 🎉' : 'Bot menang, coba lagi!'}`);
+      return true;
+    }
+    case 'slot': {
+      if (await miniSudah(nomor, 'slot')) { await kirim('🎰 Slot hadiah cuma 1x sehari.'); return true; }
+      await miniTandai(nomor, 'slot');
+      const sym = ['🍒', '🍋', '🍇', '⭐', '💎'];
+      const r = [0, 0, 0].map(() => sym[Math.floor(Math.random() * sym.length)]);
+      await kirim(`🎰 ${r.join(' ')}`);
+      if (r[0] === r[1] && r[1] === r[2]) await hadiahMini(kirim, playerId, 150, 'slot jackpot');
+      else if (r[0] === r[1] || r[1] === r[2] || r[0] === r[2]) await hadiahMini(kirim, playerId, 30, 'slot');
+      else await kirim('Belum hoki. Besok putar lagi!');
+      return true;
+    }
+    case 'roda': {
+      if (await miniSudah(nomor, 'roda')) { await kirim('🎡 Roda keberuntungan cuma 1x sehari.'); return true; }
+      await miniTandai(nomor, 'roda');
+      const hadiah = [10, 20, 30, 50, 75, 100, 200][Math.floor(Math.random() * 7)];
+      await kirim(`🎡 Rodanya berhenti di...`);
+      await hadiahMini(kirim, playerId, hadiah, 'roda keberuntungan');
+      return true;
+    }
+    case 'hoki': {
+      const daftar = ['🌟 Hari ini hoki besar buat panen!', '🍀 Keberuntungan mancing lagi tinggi.', '💰 Jualan bakal laris — buka warungmu!', '⚔️ Waktu bagus buat naik tower.', '🌧️ Hari tenang — cocok meditasi & kultivasi.', '🎁 Ada rezeki tak terduga hari ini.'];
+      const idx = Math.abs([...nomor].reduce((a, c) => a + c.charCodeAt(0), 0) + hariIniWIB().length * 7) % daftar.length;
+      await kirim(`🔮 *HOKI HARI INI*\n${daftar[idx]}`);
+      return true;
+    }
+    case 'kuis': {
+      const q = KUIS_BANK[Math.floor(Math.random() * KUIS_BANK.length)];
+      sesiKuis.set(nomor, { j: q.j, exp: Date.now() + 120000 });
+      await kirim(`🧠 *KUIS TIGA KERAJAAN*\n${q.t}\nJawab: *kebun jawab <jawaban>* (2 menit)`);
+      return true;
+    }
+    case 'jawab': {
+      const sk = sesiKuis.get(nomor);
+      if (!sk || Date.now() > sk.exp) { await kirim('🧠 Belum ada kuis aktif / sudah lewat. Mulai: *kebun kuis*'); return true; }
+      const jwb = (sisa || '').trim().toLowerCase();
+      sesiKuis.delete(nomor);
+      if (jwb === sk.j) { await kirim('🎉 *BENAR!*'); await hadiahMini(kirim, playerId, 60, 'kuis'); }
+      else await kirim(`❌ Kurang tepat. Jawabannya: *${sk.j}*`);
+      return true;
+    }
+    case 'tantangan': {
+      if (await miniSudah(nomor, 'tantangan')) { await kirim('🎯 Tantangan harian sudah diambil. Besok lagi!'); return true; }
+      await miniTandai(nomor, 'tantangan');
+      const daftarT = ['Panen 5 tanaman hari ini', 'Jual barang apa pun 3x', 'Mancing sampai dapat ikan', 'Kunjungi 1 kota lain (teleport)', 'Nabung ke bank berapa pun'];
+      const idx = Math.abs([...nomor].reduce((a, c) => a + c.charCodeAt(0), 0)) % daftarT.length;
+      await kirim(`🎯 *TANTANGAN HARIANMU*\n${daftarT[idx]}\nSelesaikan di game/WA — semangat! (Hadiah kejutan menanti pemain aktif ✨)`);
+      return true;
+    }
+    case 'kata': {
+      const daftarK = ['"Dream it, play it, send me Your dreams."', '"Petani yang sabar panennya besar."', '"Tower tinggi dimulai dari lantai satu."', '"Kebun dirawat, rezeki mendekat."', '"Pendekar sejati pulang membawa panen."'];
+      await kirim(`📜 ${daftarK[Math.floor(Math.random() * daftarK.length)]}`);
       return true;
     }
     default:
