@@ -99868,5 +99868,196 @@ window.__patch191TestRun=function(){
   }
 };
 </script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 192 — PERINTAH SERVIS & RESEP CHEF MAIOR DI DAFTAR
+   WHATSAPP (antrean update per jam). Daftar perintah WA di
+   panel 📱 Sambung WhatsApp (PATCH 175) dilengkapi dua hal
+   yang handler-nya sudah jalan di web:
+   (1) 🔧 perintah Bengkel Servis (wa182Servis, PATCH 182) di
+       kategori 🛒 Pasar & Uang, persis sesudah baris warung;
+   (2) 🍳 kategori akordeon baru paling akhir "Resep Chef
+       Maior" berisi 6 resep lanjutan (PATCH 177) + cara
+       membukanya lewat 5 misi Chef Maior.
+   Judul daftar tetap "📖 Daftar Perintah WhatsApp (160)"
+   (angka 160 = hitungan menu bot v19); kalimat pengantarnya
+   ditambah satu kalimat penutup. MURNI tampilan daftar:
+   gameplay, handler waActions/wa156ApplyAction, save, dan
+   jalur muat TIDAK berubah; pengaman 167 utuh; suite
+   produksi tetap mati (52).
+   ============================================================ */
+PATCH_VER=192;
+PATCH_SUBTITLE="Perintah Servis & Resep Chef Maior di Daftar WhatsApp";
+var PATCH_NOTES_LATEST192=[
+  "🔧 <b>Perintah servis Bengkel kini ada di daftar WhatsApp web!</b> Di <b>Setelan → 📱 Sambung WhatsApp → 📖 Daftar Perintah WhatsApp</b>, kategori 🛒 Pasar &amp; Uang kini memuat <b>kebun servis</b> untuk melihat antrean order Bengkel Servis dan <b>kebun servis perbaiki &lt;nomor&gt;</b> untuk memperbaiki order itu langsung dari chat WA (tanpa nomor: order pertama yang bahannya cukup).",
+  "🍳 <b>6 resep Chef Maior kini tampil di daftar WhatsApp web!</b> Kategori baru 🍳 Resep Chef Maior memuat keenam resep lanjutan beserta alat, bahan, dan misi pembukanya lewat 5 misi Chef Maior — masak dari WA dengan <b>kebun masak &lt;nama resep&gt;</b>."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST192; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST192); }catch(e){}
+try{ var bv192=document.getElementById("bootVer122"); if(bv192&&typeof labelVersi122==="function")bv192.textContent=labelVersi122(); }catch(e){}
+
+/* ---------- (1) baris servis sesudah warung di Pasar & Uang ---------- */
+var WA192_SERVIS_ITEM="<b>kebun servis</b> — lihat antrean order Bengkel Servis • <b>kebun servis perbaiki &lt;nomor&gt;</b> — perbaiki order itu (tanpa nomor: order pertama yang bahannya cukup)";
+try{
+  var katPasar192=null;
+  WA175_KATEGORI.forEach(function(kat){
+    if(kat.judul==="Pasar & Uang")katPasar192=kat;
+  });
+  if(katPasar192&&katPasar192.items.indexOf(WA192_SERVIS_ITEM)<0){
+    var idxWarung192=-1;
+    katPasar192.items.forEach(function(it,i){
+      if(it.indexOf("kebun warung tutup")>=0)idxWarung192=i;
+    });
+    if(idxWarung192>=0)katPasar192.items.splice(idxWarung192+1,0,WA192_SERVIS_ITEM);
+    else katPasar192.items.push(WA192_SERVIS_ITEM);
+  }
+}catch(e){}
+
+/* ---------- (2) kategori Resep Chef Maior, paling akhir ---------- */
+var WA192_KATEGORI={
+  "icon": "🍳",
+  "judul": "Resep Chef Maior",
+  "items": [
+   "<b>kebun masak &lt;nama resep&gt; [jml]</b> — masak resep Chef Maior dari WA (pakai doCook asli; resep yang masih terkunci ditolak)",
+   "🍲 <b>Sup Lobak Jahe Maior</b> — Panci: lobak×2, jahe, herba (+madu) — misi 1",
+   "🐟 <b>Ikan Kukus Teh Maior</b> — Panci: ikan, teh, jahe (+herba) — misi 2",
+   "🎃 <b>Labu Panggang Keju Madu</b> — Oven Batu: labu, keju, madu (+susu) — misi 3",
+   "🥟 <b>Pangsit Jamur Maior</b> — Wajan: padi×2, jamur×2, herba (+jahe) — misi 4",
+   "🍛 <b>Kari Ikan Terong Maior</b> — Panci: ikan, terong, jahe, herba (+jamur) — misi 5",
+   "🍧 <b>Es Semangka Madu Maior</b> — Penggiling: semangka, susu, madu, beri (+bunga) — pencuci mulut, terbuka sesudah misi 5",
+   "Resep terbuka bertahap lewat 5 misi Chef Maior di dekat Kios Pasar Desa Awal (total hadiah 3.500 🪙 + gelar Juru Masak Maior; misi 1 membuka 2 resep pertama, tiap misi berikut membuka 1 lagi)."
+  ]
+};
+try{
+  if(!WA175_KATEGORI.some(function(kat){ return kat.judul==="Resep Chef Maior"; }))
+    WA175_KATEGORI.push(WA192_KATEGORI);
+}catch(e){}
+
+/* ---------- (3) kalimat pengantar daftar ditambah penutup ---------- */
+try{
+  var _wa175Daftar192=wa175DaftarHtml;
+  wa175DaftarHtml=function(){
+    var h=_wa175Daftar192();
+    if(h.indexOf("Ditambah perintah 🔧 servis Bengkel")<0)
+      h=h.replace("sesudah akunmu tersambung.</div>",
+        "sesudah akunmu tersambung. Ditambah perintah 🔧 servis Bengkel & info 6 resep 🍳 Chef Maior di bawah.</div>");
+    return h;
+  };
+  if(window.__patch175)window.__patch175.daftarHtml=wa175DaftarHtml;
+}catch(e){}
+
+try{ SYS_GUIDE.push({icon:"🍳",title:"Perintah Servis & Resep Chef Maior di WhatsApp (PATCH 192)",
+  where:"⚙️ Setelan / 👤 Profil → 📱 Sambung WhatsApp → 📖 Daftar Perintah WhatsApp",
+  how:"Di kategori 🛒 Pasar & Uang kini ada kebun servis — lihat antrean order Bengkel Servis (barang, pelanggan, bahan, bayaran koin + reputasi) — dan kebun servis perbaiki <nomor> — perbaiki order itu langsung dari chat WA (tanpa nomor: order pertama yang bahannya cukup). Di kategori baru 🍳 Resep Chef Maior, paling akhir daftar, ada 6 resep lanjutan lengkap dengan alat & bahannya: 🍲 Sup Lobak Jahe Maior, 🐟 Ikan Kukus Teh Maior, 🎃 Labu Panggang Keju Madu, 🥟 Pangsit Jamur Maior, 🍛 Kari Ikan Terong Maior, dan 🍧 Es Semangka Madu Maior — masak dari WA dengan kebun masak <nama resep> [jml].",
+  req:"Syarat buka: perintah servis hanya jalan bila Bengkel Servis sudah dibangun (dari 🏢 Panel Bisnis di kavlingmu) — bila belum, bot membalas ramah agar bangun dulu. Resep Chef Maior terbuka bertahap lewat 5 misi Chef Maior di dekat Kios Pasar Desa Awal (misi 1 membuka 2 resep pertama, tiap misi berikut membuka 1 lagi, pencuci mulut terbuka sesudah misi 5; total hadiah 3.500 🪙 + gelar Juru Masak Maior) — resep yang masih terkunci ditolak.",
+  goto:"setel"}); }catch(e){}
+
+window.__patch192={servisItem:WA192_SERVIS_ITEM,kategori:WA192_KATEGORI};
+window.__p192Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST192.length,
+  servisDiDaftar:(function(){ try{ var h192=wa175DaftarHtml();
+    return h192.indexOf("kebun servis</b>")>=0
+      &&h192.indexOf("kebun servis perbaiki")>=0;
+  }catch(e){ return false; } })(),
+  enamResep:(function(){ try{ var h192=wa175DaftarHtml();
+    return ["Sup Lobak Jahe Maior","Ikan Kukus Teh Maior",
+      "Labu Panggang Keju Madu","Pangsit Jamur Maior",
+      "Kari Ikan Terong Maior","Es Semangka Madu Maior"]
+      .every(function(n){ return h192.indexOf(n)>=0; });
+  }catch(e){ return false; } })(),
+  kategoriBaru:WA175_KATEGORI.length>0
+    &&WA175_KATEGORI[WA175_KATEGORI.length-1].judul==="Resep Chef Maior"
+    &&WA175_KATEGORI[WA175_KATEGORI.length-1].icon==="🍳",
+  handler182:typeof WA156_ACTIONS!=="undefined"
+    &&WA156_ACTIONS.indexOf("servis")>=0,
+  resep177:typeof MAIOR177_RECIPES!=="undefined"
+    &&MAIOR177_RECIPES.length===6,
+  regresi175:!!window.__p175Proof&&window.__p175Proof.ver===175,
+  guards167:typeof IMG167_MS!=="undefined"&&IMG167_MS===6000
+    &&typeof RESCUE167_MS!=="undefined"&&RESCUE167_MS===20000
+    &&typeof DEFER166!=="undefined",
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 192 — uji offline (gerbang ganda PATCH 52): daftar WA
+   memuat perintah servis (persis sesudah baris warung) &
+   keenam nama resep Chef Maior, kategori baru paling akhir,
+   judul (160) & pengantar baru tampil, render ulang
+   wa156BoxHtml tidak menggandakan id wa175Box, regresi
+   175/182/177 & pengaman 167 utuh. Suite produksi tetap mati. */
+window.__patch192TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch192Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  try{
+    ck("versi-192",PATCH_VER===192);
+    ck("label-versi-192",typeof labelVersi122!=="function"||
+      labelVersi122()==="Versi 2 · Patch 192");
+    ck("catatan-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST192&&
+      PATCH_NOTES_LATEST192.length===2);
+    var box=wa156BoxHtml();
+    ck("panel-ada-daftar",box.indexOf('id="wa175Box"')>=0
+      &&box.indexOf("Daftar Perintah WhatsApp (160)")>=0);
+    ck("pengantar-baru",box.indexOf(
+      "Ditambah perintah 🔧 servis Bengkel & info 6 resep 🍳 Chef Maior di bawah.")>=0);
+    ck("perintah-servis",box.indexOf("kebun servis</b>")>=0
+      &&box.indexOf("kebun servis perbaiki")>=0);
+    ck("servis-sesudah-warung",
+      box.indexOf("kebun warung tutup")>=0
+      &&box.indexOf("kebun warung tutup")<box.indexOf("kebun servis</b>")
+      &&box.indexOf("kebun servis</b>")<box.indexOf("kebun trade</b>"));
+    ["Sup Lobak Jahe Maior","Ikan Kukus Teh Maior",
+     "Labu Panggang Keju Madu","Pangsit Jamur Maior",
+     "Kari Ikan Terong Maior","Es Semangka Madu Maior"]
+      .forEach(function(n){ ck("resep-"+n,box.indexOf(n)>=0); });
+    ck("kategori-resep-paling-akhir",
+      WA175_KATEGORI[WA175_KATEGORI.length-1].judul==="Resep Chef Maior"
+      &&box.indexOf("🍳 Resep Chef Maior")>
+        box.indexOf("📖 Menu & Bantuan per Topik"));
+    var box2=wa156BoxHtml();
+    ck("render-tidak-dobel",box2.split('id="wa175Box"').length===2);
+    ck("bukti-192",!!window.__p192Proof&&window.__p192Proof.ver===192
+      &&window.__p192Proof.servisDiDaftar===true
+      &&window.__p192Proof.enamResep===true
+      &&window.__p192Proof.kategoriBaru===true
+      &&window.__p192Proof.handler182===true
+      &&window.__p192Proof.resep177===true
+      &&window.__p192Proof.regresi175===true
+      &&window.__p192Proof.guards167===true);
+    ck("regresi-175-daftar-wa",!!window.__p175Proof&&
+      window.__p175Proof.ver===175&&window.__p175Proof.daftar===true
+      &&window.__p175Proof.panel===true);
+    ck("regresi-182-bengkel",!!window.__p182Proof&&
+      window.__p182Proof.ver===183&&window.__p182Proof.gedung===true
+      &&window.__p182Proof.order===true&&window.__p182Proof.wa===true);
+    ck("regresi-177-chef-maior",!!window.__p177in178Proof&&
+      window.__p177in178Proof.resep===true&&
+      window.__p177in178Proof.misi===true&&
+      MAIOR177_RECIPES.length===6);
+    ck("regresi-191-misi-harian",!!window.__p191Proof&&
+      window.__p191Proof.ver===191&&window.__p191Proof.pool===true);
+    ck("regresi-167-anti-jebakan",!!window.__p167Proof&&
+      window.__p167Proof.ver===167
+      &&window.__p167Proof.imgTimeout===true
+      &&window.__p167Proof.rescue===true);
+    ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"
+      &&typeof SUITE52!=="undefined"&&SUITE52.dbGuard===true);
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+  }
+  window.__patch192Test={ok:ok,parts:parts,ts:Date.now()};
+  if(window.console)console.log("[Kebun] Uji PATCH 192 (Perintah Servis & Resep Chef Maior di Daftar WhatsApp): "+
+    (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+  return window.__patch192Test;
+};
+</script>
 </body>
 </html>
