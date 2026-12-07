@@ -3425,6 +3425,7 @@ function doHarvest(p){
   toast(c.icon+" Panen "+c.name+"! +10 EXP"+(bonusPanen?" · ✨ Buff Panen: +1 hasil ekstra!":"")+(evPanen?" · 🌾 Panen Berkah: hasil ×2!":"")); queueSave();
 }
 function doChop(tr){
+  if(!tr||typeof tr.x!=="number"||!isFinite(tr.x)||typeof tr.y!=="number"||!isFinite(tr.y))return; /* PATCH 193: target tidak valid (mis. dipicu dari interior toko) — berhenti aman SEBELUM energi dipotong, tanpa mengubah state */
   if(!spendEnergy(1))return; /* PATCH 185: nebang 1 energi/pukulan (dulu 6; pohon 3 pukulan = 3 energi) */
   actFx("🪓"); sfx("chop");
   if(!S.treeShake)S.treeShake={};
@@ -3442,6 +3443,7 @@ function doChop(tr){
   queueSave();
 }
 function doMine(orc){
+  if(!orc||typeof orc.x!=="number"||!isFinite(orc.x)||typeof orc.y!=="number"||!isFinite(orc.y))return; /* PATCH 193: target tidak valid (mis. dipicu dari interior toko) — berhenti aman SEBELUM energi dipotong, tanpa mengubah state */
   if(!spendEnergy(1))return; /* PATCH 185: nambang permukaan 1 energi/pukulan (dulu 6) */
   actFx("⛏️"); sfx("chop"); burst(orc.x*TS+20,orc.y*TS+18,8,"#cfd6dd",0.07);
   var roll=Math.random(); var gold=roll<0.15, bijih=!gold&&roll<0.6;
@@ -100057,6 +100059,176 @@ window.__patch192TestRun=function(){
   if(window.console)console.log("[Kebun] Uji PATCH 192 (Perintah Servis & Resep Chef Maior di Daftar WhatsApp): "+
     (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
   return window.__patch192Test;
+};
+</script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 193 — HOTFIX TypeError doChop/doMine DARI DALAM TOKO
+   (antrean update per jam; auto-antre perbaikan bug).
+   Dua laporan error runtime terkonfirmasi di v190, pemain
+   'Gila Kamu' (Wu), konteks interior:shop | panel:tas:
+   "Uncaught TypeError: Cannot read properties of undefined
+   (reading 'x')" di doChop dan doMine. Penyebab: aksi
+   nebang/nambang dipicu tanpa target dunia yang valid
+   (pemain di dalam interior toko, panel tas terbuka)
+   sehingga target pohon/batu undefined lalu kode membaca
+   .x darinya — sesudah energi sempat terpotong.
+   Perbaikan dua lapis, murni penjaga:
+   (1) penjaga null di AWAL doChop & doMine dasar, SEBELUM
+       spendEnergy: target tidak ada / koordinat x,y bukan
+       angka berhingga = berhenti aman, tanpa error, tanpa
+       memotong energi, tanpa mengubah state apa pun;
+   (2) pembungkus terluar di sini dengan penjaga yang sama,
+       agar pembungkus lama (bonus, efek daun/floater) juga
+       tidak sempat menyentuh target tidak valid.
+   Biaya energi tetap 1 per pukulan (PATCH 185); perilaku
+   nebang/nambang normal di dunia luar, gameplay, save, dan
+   visual lain TIDAK berubah; suite produksi tetap mati
+   (PATCH 52).
+   ============================================================ */
+PATCH_VER=193;
+PATCH_SUBTITLE="Hotfix Nebang & Nambang dari Dalam Toko";
+var PATCH_NOTES_LATEST193=[
+  "🪓 <b>Error nebang dari dalam toko diperbaiki!</b> Aksi tebang yang terpicu tanpa pohon yang valid (mis. saat berada di dalam toko) kini berhenti dengan aman — tidak ada lagi error, dan energimu tidak ikut terpotong.",
+  "⛏️ <b>Error nambang dari dalam toko juga diperbaiki!</b> Sama seperti tebang: tanpa bongkahan yang valid aksinya dilewati diam-diam tanpa memotong energi. Nebang & nambang normal di dunia luar tetap sama persis, 1 energi per pukulan."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST193; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST193); }catch(e){}
+try{ var bv193=document.getElementById("bootVer122"); if(bv193&&typeof labelVersi122==="function")bv193.textContent=labelVersi122(); }catch(e){}
+
+/* ---------- penjaga target: ada + koordinat angka berhingga ----------
+   Koordinat 0 sah (bukan dicek truthy); string/NaN/Infinity ditolak. */
+function target193Valid(node){
+  return !!node&&typeof node.x==="number"&&isFinite(node.x)
+    &&typeof node.y==="number"&&isFinite(node.y);
+}
+try{
+  var _chop193=doChop;
+  doChop=function(tr){ if(!target193Valid(tr))return; return _chop193(tr); };
+  var _mine193=doMine;
+  doMine=function(orc){ if(!target193Valid(orc))return; return _mine193(orc); };
+}catch(e){}
+
+window.__patch193={valid:target193Valid};
+window.__p193Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST193.length,
+  chopGuard:(function(){ try{
+    doChop(undefined); doChop(null); doChop({});
+    doChop({x:NaN,y:1}); doChop({x:1}); doChop({x:"1",y:2});
+    return true;
+  }catch(e){ return false; } })(),
+  mineGuard:(function(){ try{
+    doMine(undefined); doMine(null); doMine({});
+    doMine({x:1,y:Infinity}); doMine({y:2}); doMine({x:1,y:"2"});
+    return true;
+  }catch(e){ return false; } })(),
+  validTarget:target193Valid({x:1,y:2})===true
+    &&target193Valid({x:0,y:0})===true
+    &&target193Valid(undefined)===false
+    &&target193Valid({x:NaN,y:0})===false,
+  outerGuard:String(doChop).indexOf("target193Valid")>=0
+    &&String(doMine).indexOf("target193Valid")>=0,
+  regresi192:!!window.__p192Proof&&window.__p192Proof.ver===192,
+  guards167:typeof IMG167_MS!=="undefined"&&IMG167_MS===6000
+    &&typeof RESCUE167_MS!=="undefined"&&RESCUE167_MS===20000
+    &&typeof DEFER166!=="undefined",
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 193 — uji offline (gerbang ganda PATCH 52, fbOk
+   dipaksa mati): doChop/doMine dengan target undefined,
+   null, kosong, dan koordinat tidak valid tidak melempar
+   error, tidak memotong energi, dan tidak mengubah koin,
+   tas, statistik, treeDiff/oreDiff/treeShake; nebang &
+   nambang target sah tetap jalan dengan biaya 1 energi
+   (PATCH 185); regresi 192/191 & pengaman 167 utuh.
+   Suite produksi tetap mati — tidak menulis ke Firebase. */
+window.__patch193TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch193Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={};
+  try{ prev.S=S; prev.fbOk=fbOk; prev.started=started; }catch(e){}
+  function finish193(){
+    try{ S=prev.S; fbOk=prev.fbOk; started=prev.started; }catch(e){}
+    window.__patch193Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 193 (Hotfix Nebang & Nambang dari Dalam Toko): "+
+      (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch193Test;
+  }
+  try{
+    ck("versi-193",PATCH_VER===193);
+    ck("label-versi-193",typeof labelVersi122!=="function"||
+      labelVersi122()==="Versi 2 · Patch 193");
+    ck("catatan-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST193&&
+      PATCH_NOTES_LATEST193.length===2);
+    ck("bukti-193",!!window.__p193Proof&&window.__p193Proof.ver===193&&
+      window.__p193Proof.chopGuard===true&&
+      window.__p193Proof.mineGuard===true&&
+      window.__p193Proof.validTarget===true&&
+      window.__p193Proof.outerGuard===true&&
+      window.__p193Proof.regresi192===true&&
+      window.__p193Proof.guards167===true);
+
+    try{ fbOk=false; }catch(e){}
+    started=false;
+    S=defaultState(); S.name="Petani Uji193"; S.faction="Wu";
+    S.energy=50; S.coins=123; S.bag={kayu:2,batu:1};
+    S.stats.wood=7; S.treeDiff={}; S.oreDiff={}; S.treeShake={};
+    S._loaded=true; S.tutStep=-1;
+
+    /* target tidak valid: tanpa error, tanpa potong energi,
+       tanpa ubah state apa pun (konteks interior toko) */
+    var invalid193=[undefined,null,{},{x:NaN,y:1},{x:1,y:Infinity},
+      {x:"3",y:4},{x:3},{y:4}];
+    var threw193=false;
+    try{
+      invalid193.forEach(function(t){ doChop(t); doMine(t); });
+    }catch(e){ threw193=true; }
+    ck("target-invalid-tidak-error",!threw193);
+    ck("target-invalid-energi-utuh",S.energy===50);
+    ck("target-invalid-state-utuh",S.coins===123&&
+      S.bag.kayu===2&&S.bag.batu===1&&S.stats.wood===7&&
+      Object.keys(S.treeDiff).length===0&&
+      Object.keys(S.oreDiff).length===0&&
+      Object.keys(S.treeShake).length===0);
+
+    /* target sah di dunia luar: perilaku normal, 1 energi */
+    var tr193={x:1,y:1,chops:3,felled:0};
+    doChop(tr193);
+    ck("nebang-normal-1-energi",S.energy===49&&tr193.chops===2);
+    var orc193={x:2,y:2,mined:0};
+    doMine(orc193);
+    ck("nambang-normal-1-energi",S.energy===48&&!!orc193.mined&&
+      S.bag.batu>=2);
+
+    ck("regresi-192-daftar-wa",!!window.__p192Proof&&
+      window.__p192Proof.ver===192&&
+      window.__p192Proof.servisDiDaftar===true&&
+      window.__p192Proof.enamResep===true);
+    ck("regresi-191-misi-harian",!!window.__p191Proof&&
+      window.__p191Proof.ver===191&&window.__p191Proof.pool===true);
+    ck("regresi-167-anti-jebakan",!!window.__p167Proof&&
+      window.__p167Proof.ver===167&&
+      window.__p167Proof.imgTimeout===true&&
+      window.__p167Proof.rescue===true);
+    ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"&&
+      typeof SUITE52!=="undefined"&&(SUITE52.dbGuard===true||
+        typeof db==="undefined"||!db));
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+
+    return finish193();
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    return finish193();
+  }
 };
 </script>
 </body>
