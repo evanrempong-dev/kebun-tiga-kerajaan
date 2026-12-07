@@ -194,7 +194,16 @@ _main dari WA, progres sama dengan versi web_
 • *kebun kultivasi* — meditasi, tambah Qi (jeda 60 detik)
 
 🎁 *Lainnya*
-• *kebun klaim* • *kebun online* • *kebun peringkat* • *kebun acara* • *kebun cuaca*`;
+• *kebun klaim* • *kebun online* • *kebun peringkat* • *kebun acara* • *kebun cuaca*
+
+🧭 *Pelengkap*
+• *kebun lokasi* — posisi terakhirmu
+• *kebun masak <resep> [jml]* — masak dari WA • *kebun pil [jml]* — buat Pil Qi
+• *kebun investasi beli/jual <jml>* • *kebun pasar beli <barang>*
+• *kebun auto beli* — Auto Fishing permanen
+• *kebun misi harian* • *kebun misi harian klaim*
+• *kebun kado <pemain> <barang> [jml]* • *kebun surat <pemain> <pesan>*
+• *kebun lamar <nama>* • *kebun cerai*`;
 
 async function akunSaya(nomor) {
   const link = await get(`waLinks/${nomor}`);
@@ -968,6 +977,11 @@ async function prosesKebun(kirim, nomor, teksMentah) {
     }
     case 'misi': {
       if (sisa === 'klaim') { await antreAksi(kirim, playerId, 'misi_klaim', {}, 'Klaim hadiah misi'); return true; }
+      if (sisa.startsWith('harian')) {
+        if (sisa.includes('klaim')) { await antreAksi(kirim, playerId, 'misi_harian_klaim', {}, 'Klaim hadiah misi harian'); return true; }
+        await kirim('📅 *MISI HARIAN*\nStatus lengkapnya tampil di panel Misi dalam game. Kalau misinya sudah tuntas, klaim dari sini: *kebun misi harian klaim*');
+        return true;
+      }
       const { save: svM } = await bacaProfil(playerId);
       const m = (svM.mission && typeof svM.mission === 'object') ? svM.mission : null;
       if (!m || !m.label) { await kirim('📜 Nggak ada misi cerita yang lagi aktif. Cek panel Misi di game buat misi lainnya ya.'); return true; }
@@ -1213,6 +1227,77 @@ async function prosesKebun(kirim, nomor, teksMentah) {
         return true;
       }
       await antreAksi(kirim, playerId, 'teleport', { tujuan }, `Teleport ke ${tujuan}`);
+      return true;
+    }
+    case 'masak': {
+      const bagian = sisa.split(/\s+/).filter(Boolean);
+      if (!bagian.length) { await kirim('🍳 *MASAK*\nKetik *kebun masak <nama resep> [jumlah]* — contoh: *kebun masak nasi kepal 2*.\nResep & bahan mengikuti game persis; yang belum kebuka ditolak ramah kok.'); return true; }
+      let qty = 1; const akhir = bagian[bagian.length - 1];
+      if (/^\d+$/.test(akhir) && bagian.length > 1) { qty = Math.max(1, parseInt(akhir, 10)); bagian.pop(); }
+      await antreAksi(kirim, playerId, 'masak', { resep: bagian.join(' '), qty }, `Masak ${bagian.join(' ')}`);
+      return true;
+    }
+    case 'pil': {
+      const qty = Math.max(1, parseInt(sisa, 10) || 1);
+      await antreAksi(kirim, playerId, 'pil', { qty }, 'Membuat Pil Qi di Tungku Pil');
+      return true;
+    }
+    case 'investasi': {
+      const b = sisa.split(/\s+/).filter(Boolean);
+      if (b.length >= 2 && (b[0] === 'beli' || b[0] === 'jual')) {
+        const qty = Math.max(1, parseInt(b[1], 10) || 1);
+        await antreAksi(kirim, playerId, 'investasi', { aksi: b[0], qty }, `Investasi ${b[0]}`);
+        return true;
+      }
+      await kirim('📈 *INVESTASI*\nBeli: *kebun investasi beli <jumlah>* • Jual: *kebun investasi jual <jumlah>*\nHarga & aturan mengikuti Bank & Investasi di game persis.');
+      return true;
+    }
+    case 'pasar': {
+      const b = sisa.split(/\s+/).filter(Boolean);
+      if (b.length >= 2 && b[0] === 'beli') {
+        await antreAksi(kirim, playerId, 'pasar_beli', { listing: b.slice(1).join(' ') }, 'Beli dari Pasar Pemain');
+        return true;
+      }
+      await kirim('🏪 *PASAR PEMAIN*\nBuat beli barang pemain lain: *kebun pasar beli <nama barang>*\nDaftar lengkap & harga tampil di Pasar Pemain dalam game; pembelian diproses game lewat jalur aman (escrow).');
+      return true;
+    }
+    case 'auto': {
+      if ((sisa || '') === 'beli') { await antreAksi(kirim, playerId, 'auto_beli', {}, 'Beli Auto Fishing'); return true; }
+      await kirim('🎣 *AUTO FISHING*\nFitur mancing otomatis permanen (750 koin, syarat misi nelayan dari game). Beli dari sini: *kebun auto beli*');
+      return true;
+    }
+    case 'kado': {
+      const b = sisa.split(/\s+/).filter(Boolean);
+      if (b.length < 2) { await kirim('🎁 *KIRIM KADO*\nKetik *kebun kado <nama pemain> <nama barang> [jumlah]* — contoh: *kebun kado Budi apel 3*'); return true; }
+      let qty = 1; const akhir = b[b.length - 1];
+      if (/^\d+$/.test(akhir) && b.length > 2) { qty = Math.max(1, parseInt(akhir, 10)); b.pop(); }
+      const ke = b[0]; const item = b.slice(1).join(' ');
+      await antreAksi(kirim, playerId, 'kado', { ke, item, qty }, `Kirim kado ke ${ke}`);
+      return true;
+    }
+    case 'surat': {
+      const b = sisa.split(/\s+/).filter(Boolean);
+      if (b.length < 2) { await kirim('✉️ *KIRIM SURAT*\nKetik *kebun surat <nama pemain> <isi pesan>* — contoh: *kebun surat Budi halo, main bareng yuk!*'); return true; }
+      const ke = b[0]; const pesan = b.slice(1).join(' ').slice(0, 300);
+      await antreAksi(kirim, playerId, 'surat', { ke, pesan }, `Kirim surat ke ${ke}`);
+      return true;
+    }
+    case 'lamar': {
+      const nama = (sisa || '').trim();
+      if (!nama) { await kirim('💍 *LAMAR*\nKetik *kebun lamar <nama>* — syarat & biaya mengikuti game persis.'); return true; }
+      await antreAksi(kirim, playerId, 'lamar', { nama }, `Melamar ${nama}`);
+      return true;
+    }
+    case 'cerai': {
+      await antreAksi(kirim, playerId, 'cerai', {}, 'Cerai');
+      return true;
+    }
+    case 'lokasi': {
+      const { save: svL } = await bacaProfil(playerId);
+      const px = svL && (svL.x != null ? svL.x : (svL.pos && svL.pos.x));
+      const py = svL && (svL.y != null ? svL.y : (svL.pos && svL.pos.y));
+      if (px == null || py == null) { await kirim('📍 Posisi terakhir kamu belum terbaca dari data game. Buka game-nya bentar ya.'); return true; }
+      await kirim(`📍 *POSISI TERAKHIR*\nPetak ±(${Math.round(px / 40)}, ${Math.round(py / 40)})\nPindah cepat: *kebun teleport <tujuan>*`);
       return true;
     }
     case 'acara': {
