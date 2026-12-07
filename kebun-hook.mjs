@@ -178,13 +178,16 @@ pasar: `🛒 *MENU PASAR & UANG*
 • *kebun bank* • *kebun bank nabung <jml>* • *kebun bank tarik <jml>*
 • *kebun investasi* • *kebun investasi beli <jml>* • *kebun investasi jual <jml>*
 • *kebun warung* • *kebun warung buka* • *kebun warung tutup*
-• *kebun trade* • *kebun pasar* • *kebun pasar beli <barang>*
+• *kebun trade* • *kebun trade buat* • *kebun trade terima* • *kebun trade tolak*
+• *kebun pasar* • *kebun pasar beli <barang>*
 • *kebun kos* • *kebun kos ambil* • *kebun harian*
 • *kebun harga* — panduan harga jual`,
 aksi: `⚔️ *MENU AKSI*
 • *kebun dungeon* • *kebun tower* • *kebun tower naik*
 • *kebun perang benteng* • *kebun perang duel*
-• *kebun ekspedisi* • *kebun denah <1/2/3>*
+• *kebun ganti kostum <nama>* • *kebun ganti topi <nama>*
+• *kebun ekspedisi* • *kebun ekspedisi dungeon* • *kebun ekspedisi kapal* • *kebun ekspedisi ambil*
+• *kebun denah <1/2/3>* • *kebun antrian* • *kebun batal <id>* • *kebun riwayat*
 • *kebun craft <resep> [jml]* • *kebun resep* • *kebun masak <resep> [jml]*
 • *kebun pil [jml]* • *kebun kultivasi*
 • *kebun misi* • *kebun misi klaim* • *kebun misi harian* • *kebun misi harian klaim*
@@ -208,7 +211,10 @@ mini: `🎲 *MENU MINI & SERU*
 • *kebun hoki* — ramalan hoki hari ini
 • *kebun kuis* — kuis Tiga Kerajaan • *kebun jawab <jawaban>*
 • *kebun tantangan* — tantangan harian berhadiah
-• *kebun kata* — kata mutiara pendekar`,
+• *kebun kata* — kata mutiara pendekar
+• *kebun doa* • *kebun pantun* • *kebun fakta* • *kebun motivasi*
+• *kebun hitung <soal>* • *kebun acak <a-b>* • *kebun pilih <a>/<b>* • *kebun nama*
+• *kebun jamrame* • *kebun kalender*`,
 semua: `📖 *SEMUA PERINTAH (160)*
 Lihat per halaman: *kebun menu akun/tani/pasar/aksi/sosial/mini*
 Bantuan per topik: *kebun bantuan sambung/tanam/jual/bank/misi/perang/mancing/trade/kos/tower*`
@@ -1550,7 +1556,7 @@ async function prosesKebun(kirim, nomor, teksMentah) {
       return true;
     }
     case 'versi': {
-      await kirim('🧩 Bot WA Kebun v18 • Game: Versi 2 (Patch 174) • Web = acuan utama, WA = ekstensi.');
+      await kirim('🧩 Bot WA Kebun v19 • Game: Versi 2 (Patch 174) • Web = acuan utama, WA = ekstensi.');
       return true;
     }
     case 'tentang': {
@@ -1659,6 +1665,87 @@ async function prosesKebun(kirim, nomor, teksMentah) {
     case 'kata': {
       const daftarK = ['"Dream it, play it, send me Your dreams."', '"Petani yang sabar panennya besar."', '"Tower tinggi dimulai dari lantai satu."', '"Kebun dirawat, rezeki mendekat."', '"Pendekar sejati pulang membawa panen."'];
       await kirim(`📜 ${daftarK[Math.floor(Math.random() * daftarK.length)]}`);
+      return true;
+    }
+    case 'antrian': {
+      const acts = await get(`waActions/${playerId}`);
+      const pend = acts ? Object.entries(acts).filter(([, a]) => a && a.status === 'pending') : [];
+      await kirim(pend.length ? `⏳ *ANTRIAN AKSIMU*\n${pend.map(([id, a]) => `• ${a.type} (id: ${id})`).join('\n')}\nBatalkan: *kebun batal <id>*\nAksi jalan pas kamu buka game (atau langsung bila type instan & kamu offline).` : '✅ Nggak ada aksi yang lagi antre.');
+      return true;
+    }
+    case 'batal': {
+      const id = (sisa || '').trim();
+      if (!id) { await kirim('Ketik *kebun batal <id>* — id-nya lihat di *kebun antrian*'); return true; }
+      const a = await get(`waActions/${playerId}/${id}`);
+      if (!a || a.status !== 'pending') { await kirim('ℹ️ Aksi itu sudah jalan / tidak ditemukan.'); return true; }
+      await del(`waActions/${playerId}/${id}`);
+      await kirim(`🗑️ Aksi *${a.type}* dibatalkan.`);
+      return true;
+    }
+    case 'riwayat': {
+      const acts = await get(`waActions/${playerId}`);
+      const arr = acts ? Object.values(acts).filter((a) => a && a.status !== 'pending').slice(-8).reverse() : [];
+      await kirim(arr.length ? `📜 *RIWAYAT AKSI WA*\n${arr.map((a) => `• ${a.type}: ${a.status === 'done' ? '✅' : '❌'} ${a.result ? String(a.result).slice(0, 60) : ''}`).join('\n')}` : '📜 Belum ada riwayat aksi WA.');
+      return true;
+    }
+    case 'jamrame': {
+      const semua = await get('profiles');
+      const kini = Date.now();
+      const on = Object.values(semua || {}).filter((p) => p && p.lastSeen && kini - p.lastSeen < 15 * 60 * 1000).length;
+      await kirim(`🔥 *JAM RAME*\nSekarang online: *${on}* pemain.\nJam paling rame biasanya sore-malam (15:00-21:00 WIB) — ajak temanmu main bareng di jam itu biar desa hidup!`);
+      return true;
+    }
+    case 'kalender': {
+      const ev = await get('adminEvent125');
+      await kirim(`🗓️ *KALENDER DESA*\n${ev && ev.active ? '🎉 Lagi ada acara jalan — cek *kebun acara*!' : 'Belum ada acara aktif.'}\nRutin: Misi Harian (reset tiap hari), Kontes Panen Musiman, Kasus Misteri Mingguan, Pasar Malam Mingguan.`);
+      return true;
+    }
+    case 'doa': {
+      const daftarD = ['Semoga panenmu melimpah hari ini 🌾', 'Semoga tower-mu naik satu lantai lagi 🗼', 'Semoga ikan emas mau menggigit 🎣', 'Semoga warungmu laris manis 🏪', 'Semoga Qi-mu mengalir deras ☯️'];
+      await kirim(`🙏 ${daftarD[Math.floor(Math.random() * daftarD.length)]}`);
+      return true;
+    }
+    case 'pantun': {
+      const daftarP = ['Pergi ke pasar membeli benih,\npulangnya mampir beli ketan.\nRajin menyiram janganlah letih,\npanen raya jadi kenyataan!', 'Ikan lele di dalam empang,\nkoi emas berenang tenang.\nMain Kebun hati pun senang,\nteman datang silih berganti datang.', 'Naik tower sampai ke awan,\nbos besar menghadang di tengah.\nJangan menyerah wahai kawan,\nVeteran Dynasty tak kenal lelah!'];
+      await kirim(`🎤 *PANTUN*\n${daftarP[Math.floor(Math.random() * daftarP.length)]}`);
+      return true;
+    }
+    case 'fakta': {
+      const daftarF = ['Tiga Kerajaan: Wei, Shu & Wu bertarung sesudah runtuhnya Dinasti Han (220-280 M).', 'Zhuge Liang, ahli strategi Shu, dijuluki Naga Tidur.', 'Pertempuran Chibi (208 M) di Sungai Yangtze mengubah sejarah Tiga Kerajaan.', 'Guan Yu dihormati sebagai dewa perang & kesetiaan.', 'Cao Cao pendiri Wei juga penyair terkenal di zamannya.'];
+      await kirim(`📚 *FAKTA TIGA KERAJAAN*\n${daftarF[Math.floor(Math.random() * daftarF.length)]}`);
+      return true;
+    }
+    case 'motivasi': {
+      const daftarM = ['"Dream it, play it, send me Your dreams."', '"Kalah sekali bukan akhir — tower masih 99 lantai."', '"Yang rajin login, yang panen duluan."', '"Game besar lahir dari pemain yang berani bermimpi."'];
+      await kirim(`💪 ${daftarM[Math.floor(Math.random() * daftarM.length)]}`);
+      return true;
+    }
+    case 'hitung': {
+      const eks = (sisa || '').replace(/[^0-9+\-*/(). ]/g, '');
+      if (!eks || eks.length > 40) { await kirim('🧮 Ketik *kebun hitung <soal>* — contoh: *kebun hitung 1500*3+250*'); return true; }
+      try {
+        const hasil = Function(`"use strict"; return (${eks})`)();
+        await kirim(`🧮 ${eks} = *${Math.round(hasil * 100) / 100}*`);
+      } catch (_) { await kirim('🧮 Soal hitungnya tidak valid.'); }
+      return true;
+    }
+    case 'acak': {
+      const m = (sisa || '').match(/(\d+)\s*-\s*(\d+)/);
+      if (!m) { await kirim('🎲 Ketik *kebun acak <min>-<max>* — contoh: *kebun acak 1-100*'); return true; }
+      const lo = parseInt(m[1], 10), hi = parseInt(m[2], 10);
+      await kirim(`🎲 Angka acak ${lo}-${hi}: *${lo + Math.floor(Math.random() * (hi - lo + 1))}*`);
+      return true;
+    }
+    case 'pilih': {
+      const opsi = (sisa || '').split('/').map((x) => x.trim()).filter(Boolean);
+      if (opsi.length < 2) { await kirim('🤔 Ketik *kebun pilih <a>/<b>/<c>*'); return true; }
+      await kirim(`🤔 Bot memilih: *${opsi[Math.floor(Math.random() * opsi.length)]}*`);
+      return true;
+    }
+    case 'nama': {
+      const awal = ['Long', 'Yun', 'Feng', 'Xiao', 'Ming', 'Tian', 'Zhi', 'Han', 'Yu', 'Jin'];
+      const akhir = ['wei', 'yun', 'long', 'feng', 'hao', 'jie', 'tao', 'bo', 'ning', 'rui'];
+      await kirim(`🐉 Nama pendekar buatmu: *${awal[Math.floor(Math.random() * 10)]}${akhir[Math.floor(Math.random() * 10)]}*`);
       return true;
     }
     default:
