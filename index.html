@@ -9471,7 +9471,7 @@ renderPanduan=function(){
     html+='<div class="chips">'+keys.map(function(i){ return '<button class="chip" data-readstory="'+i+'">📜 '+(i+1)+". "+esc(kakekStoryAt(i).title.slice(0,22))+"</button>"; }).join("")+"</div>"; }
   /* ---- DIREKTORI TEMPAT ---- */
   html+='<h3 id="gsecTempat">🗺️ Direktori Tempat — Di Mana & Cara ke Sana</h3>';
-  html+=guideRow("🏯 Desa Awal (pusat negeri)","Penginapan, Balai Desa, Kios Pasar, Toko Pakaian, Bengkel, Toko Mebel, Tungku Pil, Gerbang Dungeon, plaza & air mancur. Titik mulai semua pemain; Pulang ke sini selalu GRATIS.");
+  html+=guideRow("🏯 Desa Awal (pusat negeri)","Penginapan, Balai Desa, Kios Pasar, Toko Pakaian, Bengkel, Toko Mebel, Tungku Pil, Gerbang Dungeon, plaza & air mancur, dan Gerbang Tower Langit di plaza (sudut timur laut plaza — pintu masuk Tower Langit 99 lantai, panel & aturan sama seperti lewat Gerbang Dungeon). Titik mulai semua pemain; Pulang ke sini selalu GRATIS.");
   VILLAGES.forEach(function(v){ html+=guideRow((v.capital?"👑 ":"🏡 ")+v.name+(v.capital?" — Ibu Kota "+v.capital:""),"Koordinat ±("+v.x+", "+v.y+"). Balai, rumah warga, ladang, Batu Teleport"+(v.capital?", Toko Pakaian & stan Pasar Malam":"")+". Cara ke sana: jalan raya antar wilayah, atau Teleport (25 🪙) setelah wilayahnya dijelajahi."); });
   LANDMARKS.forEach(function(lm){ html+=guideRow(lm.icon+" "+lm.name,"Koordinat ±("+lm.x+", "+lm.y+"). Muncul sebagai titik Teleport setelah kabut petanya terbuka (jelajahi sampai dekat)."); });
   CAVES.forEach(function(cv){ html+=guideRow(cv.icon+" "+cv.name,"Koordinat ±("+cv.x+", "+cv.y+"). "+cv.desc); });
@@ -98937,6 +98937,484 @@ window.__patch189TestRun=function(){
   }catch(err){
     parts.push("error:"+(err&&err.message)); ok=false;
     return finish189();
+  }
+};
+</script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 190 — GERBANG TOWER LANGIT DI PLAZA DESA AWAL
+   (antrean update per jam). Tower Langit (PATCH 165) selama ini
+   hanya bisa diakses lewat panel Gerbang Dungeon di Balai Desa
+   sehingga banyak pemain tidak menemukannya. Patch ini murni
+   AKSES & VISIBILITAS — gameplay, save, dan rumus tidak berubah:
+   (1) GERBANG MENARA BARU di sudut timur laut plaza Desa Awal
+       (SX+5, SY-4 — terverifikasi bebas: bukan air mancur
+       SX-1..SX/SY+1..SY+2, bukan titik festival SX,SY, bukan
+       jalur jalan raya, bukan panggung plaza SX+7.., bukan
+       stand Toko Rupiah di utara plaza). Petaknya solid seperti
+       air mancur (isSolid + isSolidFly). Digambar prosedural
+       sebagai menara pagoda tinggi bercahaya gaya 2.5D PATCH
+       187/189: bayangan jatuh cast187 ke tenggara, dan karena
+       terdaftar sebagai entitas bangunan ia ikut urutan
+       kedalaman Y-sort yang sama (di belakangnya tertutup
+       sebagian, di depannya tampil penuh). Label melayang
+       "🗼 Tower Langit" + cincin & percik berkilau selalu
+       tampil selama gerbang di layar. Visual penuh di zoom
+       normal tidak turun (satu objek prosedural ringan).
+   (2) INTERAKSI SAMA PERSIS: aksi jarak-dekat "🗼 Gerbang
+       Tower Langit" membuka panel Gerbang Dungeon yang sama
+       (openSheet "gua" + bagian 🗼 Tower Langit PATCH 165,
+       digeser ke bagian Tower-nya). Aturan akses TIDAK berubah:
+       permanen bila gerbang dungeon terbuka (quest Penjaga
+       Sungai) atau 1 Tiket Gerbang sekali masuk; masuk Lantai 1
+       atau lanjut rekor; hadiah, boss tiap 10 lantai, dan mati
+       koin -10% persis seperti sebelumnya (sky165Enter utuh).
+   (3) NAVIGASI & PANDUAN: POI mapPois "towerplaza" (always)
+       untuk Peta Dunia & daftar teleport; tombol "🗼 Ke Gerbang
+       Tower (Plaza)" di panel Gerbang Dungeon (pola data-goto
+       "gate"); hintOnce saat mendekati gerbang plaza; entri
+       SYS_GUIDE Tower Langit menyebut kedua pintu masuk.
+   Suite produksi tetap mati (PATCH 52).
+   ============================================================ */
+PATCH_VER=190;
+PATCH_SUBTITLE="Gerbang Tower Langit di Plaza";
+var PATCH_NOTES_LATEST190=[
+  "🗼 <b>Tower Langit kini punya gerbang sendiri di plaza Desa Awal!</b> Menara pagoda bercahaya berdiri di sudut timur laut plaza, lengkap label melayang dan penanda berkilau — tidak perlu lagi mencarinya di panel Balai Desa. Dekati gerbangnya dan tekan tombol <b>🗼 Gerbang Tower Langit</b> untuk membuka panel Tower Langit.",
+  "🎟️ <b>Aturan masuknya sama persis</b> seperti lewat Gerbang Dungeon: akses permanen bila gerbang dungeon sudah terbuka (quest Penjaga Sungai), atau 1 Tiket Gerbang untuk sekali masuk. Masuk dari Lantai 1 atau lanjut dari rekor, boss tiap 10 lantai, hadiah dan aturan mati (koin −10%) tidak berubah. Gerbang plaza juga muncul di Peta Dunia & daftar teleport, dan panel Gerbang Dungeon kini punya tombol <b>🗼 Ke Gerbang Tower (Plaza)</b>."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST190; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST190); }catch(e){}
+try{ var bv190=document.getElementById("bootVer122"); if(bv190&&typeof labelVersi122==="function")bv190.textContent=labelVersi122(); }catch(e){}
+
+/* ---------- (1) gerbang menara di plaza ---------- */
+var TOWER190={x:SX+5,y:SY-4}; /* sudut timur laut plaza, petak bebas terverifikasi */
+var T190={drawn:0,opened:0,goto:0};
+window.__t190=T190;
+var TOWER_BLD190=null;
+try{
+  TOWER_BLD190={x:TOWER190.x,y:TOWER190.y,w:1,h:1,kind:"tower190",
+    label:"Tower Langit",door:{x:TOWER190.x,y:TOWER190.y+1}};
+  BUILDINGS.push(TOWER_BLD190); /* ikut Y-sort kedalaman PATCH 187 + proksimitas bangunan */
+}catch(e){}
+/* petak gerbang solid seperti air mancur — jalan kaki & terbang */
+try{
+  var _isSolid190=isSolid;
+  isSolid=function(x,y){
+    if(x===TOWER190.x&&y===TOWER190.y)return true;
+    return _isSolid190(x,y);
+  };
+}catch(e){}
+try{
+  var _isSolidFly190=isSolidFly;
+  isSolidFly=function(x,y){
+    if(x===TOWER190.x&&y===TOWER190.y)return true;
+    return _isSolidFly190(x,y);
+  };
+}catch(e){}
+
+/* gambar menara pagoda bercahaya (prosedural, gaya 2.5D 187/189) */
+function roof190(cx,yTop,w){
+  /* atap pagoda: trapesium genteng teal, eave melengkung ke atas, lis emas */
+  var hw=w/2;
+  ctx.fillStyle="#26505e";
+  ctx.beginPath();
+  ctx.moveTo(cx-hw,yTop+9); ctx.quadraticCurveTo(cx-hw+3,yTop+3,cx-hw+9,yTop+2);
+  ctx.lineTo(cx-7,yTop-6); ctx.lineTo(cx+7,yTop-6); ctx.lineTo(cx+hw-9,yTop+2);
+  ctx.quadraticCurveTo(cx+hw-3,yTop+3,cx+hw,yTop+9);
+  ctx.quadraticCurveTo(cx,yTop+13,cx-hw,yTop+9);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle="#3f8296";
+  ctx.beginPath();
+  ctx.moveTo(cx-hw+8,yTop+2); ctx.lineTo(cx-7,yTop-6); ctx.lineTo(cx,yTop-6);
+  ctx.lineTo(cx,yTop+6); ctx.quadraticCurveTo(cx-hw/2,yTop+8,cx-hw+8,yTop+2);
+  ctx.closePath(); ctx.fill();
+  px(cx-8,yTop-8,16,3,"#e9b949"); /* nok emas */
+  px(cx-hw-1,yTop+7,4,4,"#e9b949"); px(cx+hw-3,yTop+7,4,4,"#e9b949"); /* ujung eave emas */
+}
+function drawTower190(sx,sy,t){
+  if(typeof sx!=="number"||typeof sy!=="number")return false;
+  var cx=sx+20, base=sy+38;
+  if(sx<-100||sx>VWv+100||base<-170||sy>VHv+70)return false;
+  t=(typeof t==="number")?t:nowMs();
+  T190.drawn++;
+  var pulse=0.5+0.5*Math.sin(t/520);
+  /* bayangan jatuh ke tenggara (satu cahaya PATCH 187) + kontak tanah */
+  try{ if(typeof cast187==="function")cast187(cx+17,base+4,33,7.5,0.13); }catch(e){}
+  ctx.fillStyle="rgba(40,34,14,.26)";
+  ctx.beginPath(); ctx.ellipse(cx+3,base+3,27,6,0,0,7); ctx.fill();
+  /* penanda berkilau: cincin emas berdenyut di kaki gerbang */
+  var rp=1+Math.sin(t/380)*0.10;
+  ctx.strokeStyle="rgba(255,217,77,"+(0.55+0.35*pulse).toFixed(3)+")"; ctx.lineWidth=2.4;
+  ctx.beginPath(); ctx.ellipse(cx,base+2,25*rp,8.5*rp,0,0,7); ctx.stroke();
+  ctx.strokeStyle="rgba(127,227,255,.45)"; ctx.lineWidth=1.3;
+  ctx.beginPath(); ctx.ellipse(cx,base+2,30*rp,10.5*rp,0,0,7); ctx.stroke();
+  /* berkas cahaya lembut menjulang dari puncak */
+  ctx.fillStyle="rgba(160,225,255,"+(0.05+0.04*pulse).toFixed(3)+")";
+  ctx.beginPath();
+  ctx.moveTo(cx-7,base-116); ctx.lineTo(cx+7,base-116);
+  ctx.lineTo(cx+17,base-168); ctx.lineTo(cx-17,base-168);
+  ctx.closePath(); ctx.fill();
+  /* alas batu bertingkat */
+  px(cx-25,base-3,50,6,"#5d6b82"); px(cx-25,base-3,50,2,"#7d8aa0");
+  px(cx-20,base-8,40,6,"#6b7a92"); px(cx-20,base-8,40,2,"#93a3ba");
+  /* tingkat 1: badan batu + portal bercahaya */
+  px(cx-15,base-42,30,34,"#7d8aa0");
+  px(cx-15,base-42,9,34,"#93a3ba");       /* sisi terang barat laut */
+  px(cx+8,base-42,7,34,"#5d6b82");        /* sisi gelap tenggara */
+  px(cx-15,base-42,30,3,"#aebdd2");
+  for(var st1=0;st1<3;st1++)px(cx-14,base-32+st1*9,28,1.4,"rgba(50,62,82,.45)"); /* garis bata */
+  /* portal lengkung: cahaya langit berputar */
+  var pg=ctx.createLinearGradient(cx,base-38,cx,base-8);
+  pg.addColorStop(0,"#dff7ff"); pg.addColorStop(0.55,"#7fe3ff"); pg.addColorStop(1,"#2e9fd8");
+  ctx.fillStyle=pg;
+  ctx.beginPath();
+  ctx.moveTo(cx-8,base-8); ctx.lineTo(cx-8,base-27);
+  ctx.quadraticCurveTo(cx-8,base-37,cx,base-37);
+  ctx.quadraticCurveTo(cx+8,base-37,cx+8,base-27);
+  ctx.lineTo(cx+8,base-8); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle="rgba(255,255,255,.85)"; ctx.lineWidth=1.6;
+  for(var sw=0;sw<3;sw++){
+    var sa=t/700+sw*2.1;
+    ctx.beginPath();
+    ctx.ellipse(cx,base-22,3.5+sw*1.8,7+sw*2.6,Math.sin(sa)*0.35,sa,sa+3.6);
+    ctx.stroke();
+  }
+  ctx.fillStyle="rgba(255,255,255,"+(0.55+0.35*pulse).toFixed(3)+")";
+  ctx.beginPath(); ctx.ellipse(cx,base-22,2.6,8,0,0,7); ctx.fill();
+  /* bingkai portal emas + lentera gantung */
+  ctx.strokeStyle="#e9b949"; ctx.lineWidth=2.2;
+  ctx.beginPath();
+  ctx.moveTo(cx-9.5,base-8); ctx.lineTo(cx-9.5,base-27);
+  ctx.quadraticCurveTo(cx-9.5,base-38.5,cx,base-38.5);
+  ctx.quadraticCurveTo(cx+9.5,base-38.5,cx+9.5,base-27);
+  ctx.lineTo(cx+9.5,base-8); ctx.stroke();
+  px(cx-14.5,base-30,3.4,5,"#ffd94d"); px(cx+11.1,base-30,3.4,5,"#ffd94d");
+  px(cx-14.5,base-31.6,3.4,1.8,"#b3372a"); px(cx+11.1,base-31.6,3.4,1.8,"#b3372a");
+  roof190(cx,base-42,52);
+  /* tingkat 2: lebih ramping, jendela menyala */
+  px(cx-11,base-74,22,24,"#8494ab");
+  px(cx-11,base-74,7,24,"#9fb0c6"); px(cx+6,base-74,5,24,"#66758e");
+  px(cx-11,base-74,22,2.6,"#b6c4d8");
+  px(cx-4,base-68,8,11,"#ffd94d"); px(cx-4,base-68,8,3,"#fff3c4");
+  px(cx-0.8,base-68,1.6,11,"#8a6d1f"); px(cx-4,base-63,8,1.6,"#8a6d1f");
+  roof190(cx,base-74,44);
+  /* tingkat 3: puncak menara */
+  px(cx-8,base-100,16,18,"#8d9db4");
+  px(cx-8,base-100,5,18,"#aab9cf"); px(cx+4.5,base-100,3.5,18,"#6e7d96");
+  px(cx-3,base-95,6,8,"#ffe9a3"); px(cx-0.7,base-95,1.4,8,"#8a6d1f");
+  roof190(cx,base-100,36);
+  /* bola cahaya + tiang puncak */
+  px(cx-1.2,base-116,2.4,7,"#e9b949");
+  ctx.fillStyle="rgba(127,227,255,"+(0.30+0.25*pulse).toFixed(3)+")";
+  ctx.beginPath(); ctx.arc(cx,base-120,8.5+2*pulse,0,7); ctx.fill();
+  ctx.fillStyle="#dff7ff";
+  ctx.beginPath(); ctx.arc(cx,base-120,4.2,0,7); ctx.fill();
+  ctx.fillStyle="#ffffff";
+  ctx.beginPath(); ctx.arc(cx-1.3,base-121.5,1.6,0,7); ctx.fill();
+  /* percik berkilau mengorbit menara */
+  for(var sp2=0;sp2<6;sp2++){
+    var ang=t/900+sp2*1.047, orbR=21+Math.sin(t/640+sp2*2)*4;
+    var spx=cx+Math.cos(ang)*orbR, spy=base-58+Math.sin(ang*1.3+sp2)*34;
+    var tw2=0.5+0.5*Math.sin(t/300+sp2*1.7);
+    if(tw2<0.25)continue;
+    ctx.fillStyle="rgba(255,233,163,"+(0.45+0.5*tw2).toFixed(3)+")";
+    ctx.beginPath();
+    ctx.moveTo(spx,spy-3.4); ctx.lineTo(spx+1.1,spy-1.1); ctx.lineTo(spx+3.4,spy);
+    ctx.lineTo(spx+1.1,spy+1.1); ctx.lineTo(spx,spy+3.4); ctx.lineTo(spx-1.1,spy+1.1);
+    ctx.lineTo(spx-3.4,spy); ctx.lineTo(spx-1.1,spy-1.1);
+    ctx.closePath(); ctx.fill();
+  }
+  /* label melayang — terlihat dari jauh selama gerbang di layar */
+  var bobY=Math.sin(t/600)*2.2, ly=base-146+bobY;
+  ctx.font="900 12.5px Trebuchet MS"; ctx.textAlign="center";
+  var lbl190="🗼 Tower Langit", lw190=ctx.measureText(lbl190).width+20;
+  ctx.fillStyle="rgba(14,38,66,.88)"; ctx.strokeStyle="#e9b949"; ctx.lineWidth=1.8;
+  ctx.beginPath();
+  if(ctx.roundRect)ctx.roundRect(cx-lw190/2,ly-13,lw190,19,8);
+  else ctx.rect(cx-lw190/2,ly-13,lw190,19);
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle="#ffeec2"; ctx.fillText(lbl190,cx,ly+1);
+  return true;
+}
+try{
+  var _drawBuilding190=drawBuilding;
+  drawBuilding=function(b,sx,sy){
+    if(b&&b.kind==="tower190"){ drawTower190(sx,sy,nowMs()); return; }
+    return _drawBuilding190.apply(null,arguments);
+  };
+}catch(e){}
+
+/* ---------- (2) interaksi sama persis ---------- */
+function tower190Record(){
+  try{
+    var m=(typeof S!=="undefined"&&S&&S.g100&&S.g100.sky165)?S.g100.sky165.max:1;
+    m=parseInt(m,10)||1;
+    return Math.max(1,Math.min(99,m));
+  }catch(e){ return 1; }
+}
+function openTower190(){
+  T190.opened++;
+  openSheet("gua"); /* panel Gerbang Dungeon yang sama + bagian 🗼 PATCH 165 */
+  try{
+    var el=document.getElementById("sky165Panel");
+    if(el&&el.scrollIntoView)el.scrollIntoView({block:"start"});
+  }catch(e){}
+}
+function tower190Action(){
+  return {id:"tower190",label:"🗼 Gerbang Tower Langit",
+    hint:"Tower Langit 99 lantai — rekor L"+tower190Record()+"/99",
+    fn:function(){ openTower190(); }};
+}
+try{
+  var _buildingAction190=buildingAction;
+  buildingAction=function(b){
+    if(b&&b.kind==="tower190")return tower190Action();
+    return _buildingAction190.apply(null,arguments);
+  };
+}catch(e){}
+
+/* ---------- (3) navigasi & panduan ---------- */
+try{
+  var _mapPois190=mapPois;
+  mapPois=function(){
+    var list=_mapPois190.apply(null,arguments);
+    list.push({id:"towerplaza",icon:"🗼",name:"Tower Langit · Plaza Desa Awal",
+      x:TOWER190.x,y:TOWER190.y+1,always:true});
+    return list;
+  };
+}catch(e){}
+function gotoTower190(){
+  T190.goto++;
+  try{ var sh=document.getElementById("sheet"); if(sh)sh.classList.remove("open"); }catch(e){}
+  S.x=TOWER190.x*TS+20; S.y=(TOWER190.y+1)*TS+4; S.dir="up";
+  try{ CAM.x=S.x; CAM.y=S.y; }catch(e){}
+  toast("🗼 Ini Gerbang Tower Langit di plaza — hadapi gerbangnya & tekan tombol aksi untuk membuka panel Tower Langit.");
+  try{ presenceWrite(true); }catch(e){}
+}
+/* tombol di panel Gerbang Dungeon (pola data-goto="gate") */
+try{
+  var _openSheet190=openSheet;
+  openSheet=function(kind){
+    var r=_openSheet190.apply(null,arguments);
+    try{
+      if(kind==="gua"&&typeof S!=="undefined"&&S&&
+         !document.querySelector('[data-goto="towerplaza"]')){
+        var host=document.getElementById("sky165Panel")||
+                 document.getElementById("sheetBody");
+        if(host){
+          var btn=document.createElement("button");
+          btn.className="btn";
+          btn.setAttribute("data-goto","towerplaza");
+          btn.setAttribute("style","width:100%;padding:11px;margin-top:7px");
+          btn.textContent="🗼 Ke Gerbang Tower (Plaza)";
+          host.appendChild(btn);
+        }
+      }
+    }catch(e){}
+    return r;
+  };
+  document.addEventListener("click",function(e){
+    var t=e.target&&e.target.closest?e.target:null; if(!t)return;
+    if(t.closest('[data-goto="towerplaza"]'))gotoTower190();
+  });
+}catch(e){}
+/* hint sekali tampil saat mendekati gerbang plaza */
+try{
+  var _pktHints190=pktHints;
+  pktHints=function(){
+    var r=_pktHints190.apply(null,arguments);
+    try{
+      if(typeof S!=="undefined"&&S&&!S.inDun&&!S.inHome&&!S.inScene&&!S.inAula){
+        var tx190=Math.floor(S.x/TS), ty190=Math.floor((S.y+6)/TS);
+        if(Math.hypot(tx190-TOWER190.x,ty190-TOWER190.y)<=4)
+          hintOnce("towerplaza190","🗼 Ini Gerbang Tower Langit — menara 99 lantai kini bisa dimasuki langsung dari plaza Desa Awal! Dekati gerbangnya lalu tekan tombol 🗼 Gerbang Tower Langit. Aturan masuk sama seperti lewat Gerbang Dungeon: akses permanen bila gerbang dungeon terbuka, atau 1 Tiket Gerbang sekali masuk.");
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+/* panduan: entri Tower Langit menyebut kedua pintu masuk */
+try{
+  for(var gi190=0;gi190<SYS_GUIDE.length;gi190++){
+    if(SYS_GUIDE[gi190].title==="Tower Langit (PATCH 165)"){
+      SYS_GUIDE[gi190].where="Gerbang 🗼 Tower Langit di plaza Desa Awal (sudut timur laut plaza) — atau panel 🌀 Gerbang Dungeon di Balai Desa → bagian 🗼 Tower Langit. Kedua pintu masuk membuka panel dan aturan yang sama.";
+      break;
+    }
+  }
+  SYS_GUIDE.push({icon:"🗼",title:"Gerbang Tower Langit di Plaza (PATCH 190)",
+    where:"Sudut timur laut plaza Desa Awal — menara pagoda bercahaya berlabel 🗼 Tower Langit; juga muncul di Peta Dunia & daftar teleport sebagai Tower Langit · Plaza Desa Awal.",
+    how:"Dekati gerbang menara di plaza lalu tekan tombol aksi 🗼 Gerbang Tower Langit — panel Tower Langit yang sama dengan bagian 🗼 di panel Gerbang Dungeon akan terbuka (masuk Lantai 1 atau lanjut dari rekor). Panel Gerbang Dungeon juga kini punya tombol 🗼 Ke Gerbang Tower (Plaza) yang memindahkanmu ke depan gerbang plaza. Ini murni pintu masuk kedua yang lebih terlihat: tidak ada aturan baru.",
+    req:"Sama seperti lewat Gerbang Dungeon: akses permanen bila gerbang dungeon sudah terbuka (quest Penjaga Sungai), atau 1 Tiket Gerbang untuk sekali masuk. Hadiah, boss tiap 10 lantai, dan mati koin −10% tidak berubah.",
+    goto:"gua"});
+}catch(e){}
+
+window.__patch190={tower:TOWER190,building:TOWER_BLD190,draw:drawTower190,
+  action:tower190Action,open:openTower190,goto:gotoTower190,record:tower190Record};
+window.__p190Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST190.length,
+  inPlaza:TOWER190.x>=PLAZAS[0].x0&&TOWER190.x<=PLAZAS[0].x1&&
+    TOWER190.y>=PLAZAS[0].y0&&TOWER190.y<=PLAZAS[0].y1,
+  solid:isSolid(TOWER190.x,TOWER190.y)===true&&
+    isSolid(TOWER190.x,TOWER190.y+1)===false,
+  building:!!TOWER_BLD190&&BUILDINGS.indexOf(TOWER_BLD190)>=0&&
+    buildingAction(TOWER_BLD190).id==="tower190",
+  poi:mapPois().some(function(p){ return p.id==="towerplaza"&&p.always===true; }),
+  draw:typeof drawTower190==="function"&&
+    String(drawBuilding).indexOf("tower190")>=0,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 190 — uji offline (gerbang ganda PATCH 52, fbOk dipaksa
+   mati): gerbang di dalam plaza & petaknya bebas dari air
+   mancur/festival/jalan/panggung, solid jalan kaki & terbang,
+   aksi proksimitas membuka panel yang sama, POI teleport ada,
+   tombol data-goto towerplaza di panel Gerbang Dungeon,
+   hintOnce mendekat, panduan menyebut kedua pintu, akses
+   Tower Langit tidak berubah (terkunci tanpa tiket/gerbang,
+   masuk dengan akses permanen), regresi 188–189 tetap lulus.
+   Suite produksi tetap mati. */
+window.__patch190TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch190Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={};
+  try{
+    prev.S=S; prev.fbOk=fbOk; prev.started=started; prev.curSheet=curSheet;
+    prev.camX=CAM.x; prev.camY=CAM.y; prev.vwv=VWv; prev.vhv=VHv;
+  }catch(e){}
+  function finish190(){
+    try{
+      S=prev.S; fbOk=prev.fbOk; started=prev.started; curSheet=prev.curSheet;
+      CAM.x=prev.camX; CAM.y=prev.camY; VWv=prev.vwv; VHv=prev.vhv;
+      var sh=$("sheet"); if(sh)sh.classList.remove("open");
+    }catch(e){}
+    window.__patch190Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 190 (Gerbang Tower Langit di Plaza): "+
+      (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch190Test;
+  }
+  try{
+    fbOk=false; started=false;
+    S=defaultState(); S.name="Petani Uji190"; S.faction="Shu";
+    S.x=TOWER190.x*TS+20; S.y=(TOWER190.y+1)*TS+4; S.dir="up";
+
+    ck("versi-190",PATCH_VER===190);
+    ck("label-versi-190",typeof labelVersi122!=="function"||
+      labelVersi122()==="Versi 2 · Patch 190");
+    ck("catatan-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST190&&
+      PATCH_NOTES_LATEST190.length===2);
+    ck("bukti-190",!!window.__p190Proof&&window.__p190Proof.ver===190&&
+      window.__p190Proof.inPlaza===true&&window.__p190Proof.solid===true&&
+      window.__p190Proof.building===true&&window.__p190Proof.poi===true&&
+      window.__p190Proof.draw===true);
+
+    /* posisi: di plaza, bebas tabrakan */
+    ck("di-dalam-plaza",inPlaza(TOWER190.x,TOWER190.y)&&
+      tileKind(TOWER190.x,TOWER190.y)==="plaza");
+    ck("bukan-air-mancur-festival",
+      !(TOWER190.x>=FOUNTAIN.x&&TOWER190.x<FOUNTAIN.x+2&&
+        TOWER190.y>=FOUNTAIN.y&&TOWER190.y<FOUNTAIN.y+2)&&
+      !(TOWER190.x===SX&&TOWER190.y===SY));
+    ck("bukan-jalur-jalan",!isRoad(TOWER190.x,TOWER190.y));
+    var stage190=(typeof stageRect97==="function")?stageRect97():null;
+    ck("bukan-panggung-plaza",!stage190||
+      !(TOWER190.x>=stage190.x&&TOWER190.x<stage190.x+stage190.w&&
+        TOWER190.y>=stage190.y&&TOWER190.y<stage190.y+stage190.h));
+    ck("solid-jalan-kaki-terbang",isSolid(TOWER190.x,TOWER190.y)===true&&
+      isSolidFly(TOWER190.x,TOWER190.y)===true&&
+      isSolid(TOWER190.x,TOWER190.y+1)===false);
+
+    /* aksi jarak-dekat: label, hint rekor, proksimitas */
+    S.g100.sky165={max:7,clears:6,boss:0};
+    var act190=tower190Action();
+    ck("aksi-label-hint",act190.id==="tower190"&&
+      act190.label==="🗼 Gerbang Tower Langit"&&
+      act190.hint==="Tower Langit 99 lantai — rekor L7/99");
+    var pc190=proxCandidates();
+    ck("proksimitas-menemukan-gerbang",pc190.some(function(c){
+      return c.act&&c.act.id==="tower190"; }));
+    ck("aksi-bangunan-sama",buildingAction(TOWER_BLD190).id==="tower190");
+
+    /* panel yang sama + tombol ke gerbang plaza */
+    openTower190();
+    var panel190=document.getElementById("sky165Panel");
+    var btn190=document.querySelector('[data-goto="towerplaza"]');
+    ck("panel-tower-sama",!!panel190&&
+      panel190.innerHTML.indexOf("Tower Langit")>=0&&
+      panel190.innerHTML.indexOf("Rekor")>=0);
+    ck("tombol-ke-gerbang-plaza",!!btn190&&
+      btn190.textContent.indexOf("Ke Gerbang Tower (Plaza)")>=0);
+    S.x=SX*TS+20; S.y=SY*TS;
+    gotoTower190();
+    ck("goto-depan-gerbang",
+      Math.floor(S.x/TS)===TOWER190.x&&
+      Math.floor((S.y+6)/TS)===TOWER190.y+1&&S.dir==="up");
+
+    /* POI peta & teleport */
+    var poi190=null;
+    mapPois().forEach(function(p){ if(p.id==="towerplaza")poi190=p; });
+    ck("poi-towerplaza",!!poi190&&poi190.icon==="🗼"&&
+      poi190.name==="Tower Langit · Plaza Desa Awal"&&
+      poi190.x===TOWER190.x&&poi190.always===true&&
+      !isSolid(poi190.x,poi190.y));
+
+    /* hintOnce saat mendekat */
+    S.hintsSeen={};
+    started=true;
+    pktHints();
+    ck("hint-mendekat",!!S.hintsSeen.towerplaza190);
+    started=false;
+
+    /* panduan menyebut kedua pintu masuk */
+    var guide190=null;
+    SYS_GUIDE.forEach(function(g){
+      if(g.title==="Tower Langit (PATCH 165)")guide190=g; });
+    ck("panduan-dua-pintu",!!guide190&&
+      guide190.where.indexOf("plaza Desa Awal")>=0&&
+      guide190.where.indexOf("Balai Desa")>=0);
+
+    /* gambar menara jalan tanpa error */
+    VWv=800; VHv=600;
+    var drawn190=T190.drawn;
+    ck("gambar-menara",drawTower190(200,300,nowMs())===true&&
+      T190.drawn>drawn190);
+    drawBuilding(TOWER_BLD190,200,300);
+    ck("gambar-lewat-entitas-bangunan",T190.drawn>drawn190+1);
+
+    /* akses Tower Langit TIDAK berubah */
+    S.dun.unlocked=false; S.dun.tix=0; S.inDun=false;
+    ck("terkunci-tanpa-akses",sky165Enter(1)===false&&!S.inDun);
+    S.dun.tix=1;
+    ck("tiket-sekali-masuk",sky165Enter(1)===true&&S.inDun===true&&
+      S._sky165===true&&S.dun.tix===0);
+    exitDungeon(false);
+    ck("keluar-seperti-dungeon",!S.inDun&&!S._sky165);
+    S.dun.unlocked=true;
+    ck("akses-permanen-tetap",sky165Enter(7)===true&&S.inDun===true&&
+      DUN.floor===7);
+    exitDungeon(false);
+
+    /* regresi 188–189 + gerbang suite */
+    ck("regresi-189-ambient",!!window.__p189Proof&&
+      window.__p189Proof.ver===189&&window.__p189Proof.cloud===true);
+    ck("regresi-188-rumah-bersama",!!window.__p188Proof&&
+      window.__p188Proof.ver===188&&window.__p188Proof.set===true);
+    ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"&&
+      typeof SUITE52!=="undefined"&&(SUITE52.dbGuard===true||
+        typeof db==="undefined"||!db));
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+
+    return finish190();
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    return finish190();
   }
 };
 </script>
