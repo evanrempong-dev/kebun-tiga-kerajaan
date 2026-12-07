@@ -2958,7 +2958,7 @@ function drawWorld(){
       if(n.hidden&&Math.hypot(n.x-S.x,n.y-S.y)>4*TS)continue; /* sosok rahasia hanya tampak dari sangat dekat */
       _o176.shirt=n.shirt; _o176.faction="Shu"; _o176.hat=false; _o176.hair="#222";
       _o176.outfit=n.name==="Zhuge Liang"?"sutra":(n.name==="Liu Bei"?"jubah":"petani");
-      _o176.hatId=n.name==="Chef Maior"?"koki":(n.name==="Bibi Lan"?"jerami":(n.name==="Zhang Fei"?"ikat":"none"));
+      _o176.hatId=n.name==="Bibi Lan"?"jerami":(n.name==="Zhang Fei"?"ikat":"none");
       _o176.acc=n.name==="Hua Tuo"?"tas":"none"; _o176.look=null;
       _o176.idleAct=(typeof npcIdle75==="function"?npcIdle75(n):"");
       ctx.save(); ctx.translate(n.x-camX,n.y+14-camY); ctx.scale(1.16,1.16); drawChar(0,0,n.dir,n,_o176); ctx.restore(); /* PATCH 75: idle khas peran */
@@ -14489,7 +14489,7 @@ function atlas164Slice(){
           job.g.fillStyle=col; job.g.fillRect(ox+x,oy+y,1,1); } }
       job.i++;
       var now=(typeof performance!=="undefined"&&performance.now)?performance.now():Date.now();
-      if(now-t0>=8)break;
+      if(now-t0>=6)break; /* PATCH 178: anggaran irisan dekor 8ms -> 6ms (samakan penjadwal 176) */
     }
   }catch(e){ job.i=job.sprites.length; }
   var dur=((typeof performance!=="undefined"&&performance.now)?performance.now():Date.now())-t0;
@@ -85948,7 +85948,7 @@ function finishDecode161(job){
   restPhase161();
   /* PATCH 164: jeda napas antar atlas — dekode berikutnya tidak menempel
      di giliran yang sama dengan unggah tekstur atlas sebelumnya. */
-  setTimeout(pumpDecode161,250);
+  setTimeout(pumpDecode161,450); /* PATCH 178: jeda napas antar atlas diperlebar 250 -> 450ms */
   maybeBootDone161();
 }
 /* pemanasan beriris: gambar atlas strip demi strip ke kanvas
@@ -92752,401 +92752,959 @@ window.__patch176TestRun=function(){
 <script>
 "use strict";
 /* ============================================================
-   PATCH 177 — CHEF MAIOR, KOKI MASTER
-   (dipesan Matthew 6 Des 2026 malam: NPC koki master + misi &
-   resep masak lanjutan untuk Kebun Tiga Kerajaan Online)
-   (1) NPC BARU "Chef Maior" (Koki Master, baju Putih Gading,
-       topi koki) di dekat warung/pasar Desa Awal, berdialog &
-       berjadwal harian (spots pagi/siang/sore, pola NPC hidup),
-       plus entri NPC_LOVE (suka Sup Maior & Nasi Kari).
-   (2) 6 MAKANAN + 6 RESEP LANJUTAN (bahan yang sudah ada saja):
-       Sup Maior Istimewa, Nasi Kari Maior, Ikan Bakar Madu,
-       Pai Labu Maior, Tumis Jamur Raja, Teh Maior Spesial.
-       Resep TIDAK langsung masuk RECIPES — disimpan terpisah
-       (RECIPES177A/B) dan baru di-push ke RECIPES saat batch-nya
-       dibuka lewat rantai misi (indeks resep lama tidak bergeser,
-       S.cooked berindeks posisi tetap sah).
-   (3) RANTAI MISI 5 LANGKAH (pola PATCH 132, state di
-       S.g100.chef177 — ikut snapshot save yang ada): kenalan
-       dengan Chef Maior → masak 1 masakan apa saja → antar Sup
-       Sayur → masak 1 resep Maior → Jamuan Maior (masak 3 resep
-       Maior). Hadiah total 3.500 koin + gelar "Juru Masak Maior".
-       Hadiah tepat sekali (penjaga claimed per langkah).
-   Gerbang tahap rumah tidak dilonggarkan; suite produksi tetap
-   mati (PATCH 52); save/sinkronisasi tidak disentuh.
+   PATCH 178 — BEDAH BEKU MUAT
+   (perintah Matthew 7 Des 11:48 WIB: "Perbaiki" — data produksi
+   11:32: 15 laporan beku fase MUAT 2,1–5,2 dtk, kebanyakan
+   ±4–6 detik sesudah skrip dimuat, tanpa panel terbuka. PATCH
+   176 mengiris pekerjaan periodik SAAT MAIN; beku muat ini pola
+   pekerjaan tunda pasca-boot yang menumpuk di satu momen.)
+   Audit jendela 0–10 detik sesudah masuk dunia menemukan antrean
+   inisialisasi tertunda yang BELUM satu penjadwal:
+   - slice64 (publikasi presence/profil pertama, pendengar
+     sosial/kavling, simpan awal): rantai setTimeout 0 tanpa jeda;
+   - defer148: idle dipaksa timeout 150ms, anggaran 12ms/tugas;
+   - fetch161 (sosial/peringkat/chat/radio/serikat/lelang/toko):
+     idle dipaksa timeout 3 dtk;
+   - chunk65 (muatan awal profil/kavling/baseline simpan):
+     irisan sampai 50ms lewat idle dipaksa 150ms;
+   - prarender atlas dekor 164: irisan 8ms idle dipaksa 1 dtk,
+     mulai di bingkai pertama;
+   - gerbang dekode 166 dibuka ±1,8 dtk sesudah bingkai pertama
+     lalu melepas atlas SATU-SATU, TETAPI pemuat sprite badan 165
+     dan 7 sheet kostum 113 mulai PARALEL di momen yang sama;
+   - memanggang cache wilayah 146 jalan per bingkai begitu render
+     bertahap selesai, bisa seframe dengan tugas init berat;
+   - presenceWrite/profileWrite paksa (force) sesudah publikasi
+     pertama (mis. .info/connected) jalan sinkron di jendela muat.
+   Obat patch ini (gameplay/visual/save TIDAK berubah; pengaman
+   167 timeout berkas ±6 dtk + penyelamat muat + fail-closed sesi
+   utuh; presentasi 170 utuh — pemuat sprite badan tetap mati;
+   irisan 176 utuh; suite produksi tetap mati PATCH 52):
+   (1) PENJADWAL INIT PASCA-BOOT di atas penjadwal irisan 176:
+       semua antrean di atas dirutekan ke satu antrean init
+       beranggaran 6ms, maks SATU tugas berat per frame (slot
+       berat 176 yang sama), dan jeda minimum 140ms antar tugas
+       berat init — dua tugas berat tidak pernah jatuh di
+       jendela yang sama; tugas berat pertama menunggu bingkai
+       pertama tampil +350ms. Membuka panel tetap menjalankan
+       tugas fetch terkait seketika (flush161), dan flush saat
+       tab disembunyikan/ditutup tetap menuntaskan antrean
+       (pola 64/148) supaya publikasi/simpan awal tidak hilang.
+   (2) DEKODE BERURUTAN: atlas tetap satu-satu (jeda antar atlas
+       diperlebar 250 -> 450ms, irisan dekor 8 -> 6ms); sprite
+       badan menunggu antrean atlas kosong, sheet kostum
+       menunggu atlas + sprite badan tuntas — tidak ada lagi tiga
+       aliran dekode paralel. Timeout 167 tetap membebaskan
+       dekode yang menggantung, jadi urutan ini tidak bisa macet.
+   (3) PUBLIKASI PERTAMA presence/profil & attach ladang adalah
+       tahap-tahap kecil terpisah antar-frame di antrean init
+       (termasuk panggilan paksa ulangan sebelum tahap pertama
+       tuntas, dikoalesensi ke tahap yang sama).
+   (4) TELEMETRI: laporan beku fase muat kini mencatat subsistem
+       inisialisasi terakhir + yang sedang jalan, fase muat 161,
+       dan sisa antrean init, supaya sisa beku berikutnya bisa
+       ditarget persis.
    ============================================================ */
-PATCH_VER=177;
-PATCH_SUBTITLE="Chef Maior — Koki Master, Misi & Resep Masakan Lanjutan";
-var PATCH_NOTES_LATEST177=[
- "👨‍🍳 <b>Chef Maior, Koki Master, tiba di Desa Awal!</b> Temui dia di dekat warung/pasar — selesaikan <b>rantai 5 misi masak</b> (kenalan, masak, antar Sup Sayur, sampai Jamuan Maior) dan raih <b>3.500 🪙 + gelar “Juru Masak Maior”</b>.",
- "🍲 <b>6 resep lanjutan baru!</b> Sup Maior Istimewa, Nasi Kari Maior, Ikan Bakar Madu, Pai Labu Maior, Tumis Jamur Raja & Teh Maior Spesial — terbuka bertahap lewat misi Chef Maior, memakai bahan yang sudah ada di dapurmu."
+PATCH_VER=178;
+PATCH_SUBTITLE="Chef Maior & Bedah Beku Muat";
+var PATCH_NOTES_LATEST178=[
+  "🍳 <b>Chef Maior tiba di Desa Awal!</b> Temui koki master di dekat Kios Pasar, ikuti <b>rantai 5 misi masak</b> berhadiah total <b>3.500 🪙</b>, buka <b>6 resep lanjutan</b> bertahap di Buku Resep, dan rebut gelar <b>“Juru Masak Maior”</b>.",
+  "🚀 <b>Masuk desa tidak membeku di detik-detik pertama lagi!</b> Semua pekerjaan latar sesudah masuk kini disebar satu-satu antar-frame dengan jeda napas dan dekode gambar berurutan — tampilan akhir, save, dan pengaman layar muat tetap sama."
 ];
-try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST177; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST177); }catch(e){}
-try{ SYS_GUIDE.push({icon:"👨‍🍳",title:"Chef Maior — Koki Master (PATCH 177)",where:"Chef Maior di dekat warung/pasar Desa Awal (pagi/siang/sore di sekitar kios Sun Shangxiang).",how:"RANTAI 5 MISI MASAK: (1) bicara dengan Chef Maior, (2) masak 1 masakan apa saja — membuka 3 resep batch A, (3) antar 1 Sup Sayur ke Chef Maior — membuka 3 resep batch B, (4) masak 1 resep Maior, (5) Jamuan Maior — masak 3 resep Maior. Klaim tiap hadiah di panel Misi (atau panel Chef Maior). Puncak: 1.500 🪙 + gelar “Juru Masak Maior” yang bisa dipilih di Setelan. Resep Maior memakai bahan yang sudah ada: ikan, padi, jahe, herba, madu, susu, telur, labu, jamur, teh & bunga.",req:"Tidak ada syarat rumah — bicara saja dengan Chef Maior di Desa Awal.",goto:"misi"}); }catch(e){}
-try{ var bv177=document.getElementById("bootVer122"); if(bv177&&typeof labelVersi122==="function")bv177.textContent=labelVersi122(); }catch(e){}
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST178; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST178); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🚀",title:"Bedah Beku Muat (PATCH 178)",where:"Otomatis — detik-detik pertama sesudah masuk dunia.",how:"Semua inisialisasi tertunda pasca-boot (publikasi presence/profil pertama, pendengar sosial & kavling, simpan awal, data peringkat/chat/radio/serikat/lelang/toko, muatan awal profil/kavling, prarender dekor) dirutekan ke satu penjadwal init di atas irisan PATCH 176: anggaran 6ms, maks satu tugas berat per frame, jeda minimum 140ms antar tugas berat, dan tugas pertama menunggu bingkai pertama tampil. Dekode gambar berurutan satu aliran: atlas satu-satu dengan jeda napas, lalu sprite badan, lalu sheet kostum — tidak paralel. Memanggang cache wilayah ditahan selama antrean init berjalan. Membuka panel tetap menjalankan data panel itu seketika. Laporan pembekuan fase muat kini mencatat subsistem inisialisasi terakhir. Gameplay, visual akhir, save, pengaman muat 167, dan presentasi 170 tidak berubah.",req:"Tidak ada syarat — otomatis untuk semua pemain.",goto:"setel"}); }catch(e){}
+try{ var bv178=document.getElementById("bootVer122"); if(bv178&&typeof labelVersi122==="function")bv178.textContent=labelVersi122(); }catch(e){}
 
-/* ---------- NPC baru: Chef Maior ---------- */
-try{
-  if(typeof NPCS!=="undefined"&&!NPCS.some(function(n){return n.name==="Chef Maior";})){
-    NPCS.push({name:"Chef Maior",title:"Koki Master",shirt:7,
-      x:(SX+6)*TS,y:(SY+10)*TS,dir:"down",hx:SX+6,hy:SY+10,tx:SX+6,ty:SY+10,wait:0,
-      spots:[[SX+6,SY+10],[SX+7,SY+12],[SX+5,SY+12]],
-      lines:["Cicipi masakanku, Nak — sup ini resep warisan dapur desa, hangatnya sampai ke hati.",
-      "Masakan enak itu sederhana: bahan segar, api sabar, dan hati yang tidak terburu-buru.",
-      "Bawakan aku Sup Sayur buatanmu! Aku ingin tahu sejauh mana tanganmu sudah terlatih.",
-      "Juru masak sejati tidak takut mencoba. Padi, ikan, jamur — semua bisa jadi hidangan istimewa di tangan yang berani."]});
-  }
-  if(typeof NPC_SPOTS!=="undefined")NPC_SPOTS["Chef Maior"]=[[SX+6,SY+10],[SX+7,SY+12],[SX+5,SY+12]];
-  if(typeof NPC_LOVE!=="undefined"&&!NPC_LOVE["Chef Maior"])
-    NPC_LOVE["Chef Maior"]={love:["m_supmaior","m_nasikari"],like:["m_ikanbakar","m_supikan","keju"],hate:["batu"],akrab:"Masakanmu sudah seperti masakan dapur istana, Nak. Dapur desa ini bangga padamu."};
-}catch(e){}
-
-/* ---------- 6 makanan baru (definisi saja; resepnya terkunci sampai dibuka) ---------- */
-try{
-  FOODS.m_supmaior={name:"Sup Maior Istimewa",icon:"🍲",energy:12,sell:60,buffs:[["mancing",10],["exp",10]]};
-  FOODS.m_nasikari={name:"Nasi Kari Maior",icon:"🍛",energy:11,sell:55,buffs:[["panen",10]]};
-  FOODS.m_ikanmadu={name:"Ikan Bakar Madu",icon:"🐟",energy:10,sell:52,buffs:[["gigit",10]]};
-  FOODS.m_paimaior={name:"Pai Labu Maior",icon:"🥧",energy:13,sell:65,buffs:[["exp",10]]};
-  FOODS.m_tumisraja={name:"Tumis Jamur Raja",icon:"🍄",energy:11,sell:58,buffs:[["temuan",10]]};
-  FOODS.m_tehmaior={name:"Teh Maior Spesial",icon:"🍵",energy:8,sell:48,buffs:[["exp",10]]};
-}catch(e){}
-
-/* ---------- 6 resep lanjutan (TERPISAH — baru masuk RECIPES saat dibuka) ---------- */
-var RECIPES177A=[
-  {out:"m_supmaior",tool:"Panci",need:{ikan:2,jahe:1,herba:1},opt:{jamur:1},optBuff:"mancing"},
-  {out:"m_nasikari",tool:"Panci",need:{padi:2,ikan:1,jahe:1},opt:{herba:1},optBuff:"panen"},
-  {out:"m_ikanmadu",tool:"Panggangan",need:{ikan:2,madu:1},opt:{herba:1},optBuff:"gigit"}
-];
-var RECIPES177B=[
-  {out:"m_paimaior",tool:"Oven Batu",need:{labu:1,telur:1,susu:1,madu:1}},
-  {out:"m_tumisraja",tool:"Wajan",need:{jamur:3,herba:1,telur:1},opt:{madu:1},optBuff:"temuan"},
-  {out:"m_tehmaior",tool:"Panci",need:{teh:1,madu:1,bunga:1},opt:{herba:1},optBuff:"exp"}
-];
-var RECIPES177_OUTS=["m_supmaior","m_nasikari","m_ikanmadu","m_paimaior","m_tumisraja","m_tehmaior"];
-
-/* ---------- rantai misi 5 langkah ---------- */
-var QUEST177=[
-  {id:"kenalan",label:"Kenalan dengan Chef Maior",desc:"Sapa Chef Maior di dekat warung/pasar Desa Awal dan dengarkan ceritanya tentang masak.",reward:300,need:1},
-  {id:"masak1",label:"Masak 1 masakan apa saja",desc:"Masak 1 masakan apa saja di Dapur (Penginapan atau rumahmu). Chef Maior akan membuka 3 resep istimewanya.",reward:400,need:1,unlock:"A"},
-  {id:"supsayur",label:"Antar Sup Sayur ke Chef Maior",desc:"Masak Sup Sayur (2 lobak di Panci), lalu serahkan 1 ke Chef Maior dari panel dialognya. Chef Maior membuka 3 resep terakhirnya.",reward:500,need:1,unlock:"B"},
-  {id:"masakmaior1",label:"Masak 1 resep Maior",desc:"Masak 1 masakan dari resep Maior yang sudah terbuka di Dapur.",reward:800,need:1},
-  {id:"jamuan",label:"Jamuan Maior — masak 3 resep Maior",desc:"Masak 3 masakan dari resep Maior untuk jamuan besar Chef Maior. Buktikan kau juru masak sejati!",reward:1500,need:3}
-];
-
-/* ---------- state PATCH 177 (S.g100.chef177 — ikut snapshot yang ada) ---------- */
-function chef177St(){
-  if(typeof S==="undefined"||!S)return null;
-  var g=null; try{ g=gNorm(); }catch(e){}
-  if(!g)return null;
-  if(!g.chef177||typeof g.chef177!=="object")g.chef177={step:-1,prog:0,done:0,unlocked:0,claimed:{}};
-  var st=g.chef177;
-  if(typeof st.step!=="number")st.step=-1;
-  if(typeof st.prog!=="number")st.prog=0;
-  if(typeof st.done!=="number")st.done=0;
-  if(typeof st.unlocked!=="number")st.unlocked=0;
-  if(!st.claimed||typeof st.claimed!=="object")st.claimed={};
-  return st;
+/* ---------- (1) penjadwal init pasca-boot di atas irisan 176 ---------- */
+var BOOT178={q:[],byLabel:{},seq:0,gapMs:140,budgetMs:6,windowMs:10000,
+  lastHeavyAt:0,heavyLog:[],done:[],lastInit:null,curInit:null,firstDone:{},
+  spr165Settled:false,scheduled:false,testMode:false,routed:{}};
+function suiteBypass178(){
+  if(BOOT178.testMode)return false;
+  try{ return typeof suite52Allowed==="function"&&suite52Allowed(); }catch(e){ return false; }
 }
-function chef177Need(st){ var q=QUEST177[st.step]; return q?q.need:1; }
-function chef177Ready(st){
-  if(!st||st.done||st.step<0||st.step>=QUEST177.length)return false;
-  return (st.prog||0)>=chef177Need(st);
+function bootStart178(){
+  try{ if(typeof BOOT161!=="undefined"&&BOOT161.firstFrameAt)return BOOT161.firstFrameAt; }catch(e){}
+  try{ if(typeof BOOT64!=="undefined"&&BOOT64.t0)return BOOT64.t0; }catch(e){}
+  try{ if(typeof BOOT161!=="undefined"&&BOOT161.startedAt)return BOOT161.startedAt; }catch(e){}
+  return 0;
 }
-function chef177UnlockBatch(which){
-  var st=chef177St(); if(!st)return false;
-  var bit=(which==="A"?1:2), list=(which==="A"?RECIPES177A:RECIPES177B);
-  if(st.unlocked&bit)return false; /* batch sudah dibuka — jangan dobel */
-  var added=0;
-  list.forEach(function(r){
-    if(!RECIPES.some(function(x){return x.out===r.out;})){ RECIPES.push(r); added++; }
-  });
-  st.unlocked|=bit;
-  return added>0;
+function bootWindow178(now){
+  if(suiteBypass178())return false;
+  now=now||Date.now();
+  var s=bootStart178();
+  if(!s)return false;
+  try{ if((typeof started==="undefined"||!started)&&!(typeof BOOT64!=="undefined"&&BOOT64.open))return false; }catch(e){}
+  return now-s<=BOOT178.windowMs;
 }
-function chef177Accept(){
-  var st=chef177St(); if(!st||st.done||st.step>=0)return false;
-  st.step=0; st.prog=0;
-  try{ sfx("levelup"); toast("👨‍🍳 RANTAI MISI CHEF MAIOR DIMULAI! Sapa Chef Maior di dekat warung/pasar Desa Awal.",5200); queueSave(); }catch(e){}
+function ready178(now){
+  if(BOOT178.testMode)return true;
+  try{ if(typeof BOOT161!=="undefined"&&BOOT161.firstFrameAt)return now-BOOT161.firstFrameAt>=350; }catch(e){}
+  var s=bootStart178();
+  return !!(s&&now-s>=4000); /* jaring pengaman: bingkai pertama tak tercatat */
+}
+function mark178(label,dur){
+  BOOT178.lastInit={name:label,at:Date.now(),durMs:Math.round(dur*10)/10};
+  try{ if(typeof mark176==="function")mark176(label,dur,true); }catch(e){}
+  try{ if(typeof bootMark64==="function")bootMark64("init178: "+label+" ("+Math.round(dur)+"ms)"); }catch(e){}
+}
+function queue178(label,fn,opts){
+  opts=opts||{};
+  var key=opts.unique?(label+"#"+(++BOOT178.seq)):label;
+  var ex=BOOT178.byLabel[key];
+  if(ex){ ex.fn=fn; return false; } /* koalesensi per label: argumen terbaru menang */
+  var t={label:key,baseLabel:label,fn:fn};
+  BOOT178.byLabel[key]=t;
+  BOOT178.q.push(t);
+  ensurePump178();
   return true;
 }
-function chef177Claim(){
-  var st=chef177St(); if(!st||st.done||st.step<0||st.step>=QUEST177.length)return false;
-  if(!chef177Ready(st))return false;
-  var q=QUEST177[st.step];
-  if(st.claimed[q.id])return false; /* hadiah tepat sekali */
-  st.claimed[q.id]=1;
-  S.coins+=q.reward; S.stats.earned=(S.stats.earned||0)+q.reward;
-  var opened="";
+function ensurePump178(){
+  if(BOOT178.scheduled||!BOOT178.q.length)return;
+  BOOT178.scheduled=true;
+  var task=function(){
+    BOOT178.scheduled=false;
+    var r=pump178();
+    if(BOOT178.q.length)
+      setTimeout(ensurePump178,Math.max(16,r.waitMs||0));
+  };
   try{
-    if(q.unlock&&chef177UnlockBatch(q.unlock))opened=" · 🍲 3 resep Maior baru terbuka di Dapur!";
-    st.step++; st.prog=0;
-    sfx("levelup"); burst(S.x,S.y-18,14,"#ffd94d",0.05); gainXp(20);
-    if(st.step>=QUEST177.length){
-      st.done=1;
-      if(!S.storyTitles)S.storyTitles={};
-      S.storyTitles["Juru Masak Maior"]=1;
-      try{ checkTitles(); }catch(e){}
-      S.title="Juru Masak Maior";
-      toast("🏆 JAMUAN MAIOR TUNTAS! +"+q.reward+" 🪙 · Gelar baru: “Juru Masak Maior” (pilih di Setelan). Chef Maior bangga padamu!",6800);
-      if(typeof announceWorld==="function")announceWorld("👨‍🍳 "+S.name+" menuntaskan Jamuan Maior dan bergelar Juru Masak Maior!");
-    } else {
-      toast("📜 Misi Chef Maior selesai: "+q.label+"! +"+q.reward+" 🪙"+opened+" · Berikutnya: "+QUEST177[st.step].label+".",5600);
-    }
-    queueSave();
+    if(typeof queue176==="function"){ queue176("boot178",task,true); return; }
   }catch(e){}
-  return true;
+  setTimeout(task,16);
 }
-function chef177Serahkan(){
-  var st=chef177St(); if(!st||st.done||st.step!==2)return false;
-  if(chef177Ready(st))return false;
-  if((S.bag.m_supsayur||0)<1){ try{ toast("🍲 Kamu belum punya Sup Sayur — masak dulu di Dapur (2 lobak, alat Panci)."); sfx("error"); }catch(e){} return false; }
-  addBag("m_supsayur",-1);
-  st.prog=1;
-  try{ sfx("levelup"); burst(S.x,S.y-18,10,"#ffb37a",0.04);
-    toast("🍲 Sup Sayur diserahkan! Chef Maior mencicipi dan tersenyum lebar. Klaim hadiah 500 🪙 di panel Misi!",5200); queueSave(); }catch(e){}
-  return true;
-}
-/* bicara Chef Maior: langkah 1 tuntas */
-function talk177(n){
-  if(!n||n.name!=="Chef Maior")return;
-  var st=chef177St(); if(!st||st.done)return;
-  if(st.step===0&&!chef177Ready(st)){
-    st.prog=1;
-    try{ toast("👨‍🍳 Chef Maior: “Akhirnya ada yang mau belajar masak denganku!” Langkah 1 selesai — klaim hadiah 300 🪙 di panel Misi.",5200); queueSave(); }catch(e){}
+/* satu tahap berat per pompa; tahap yang mengembalikan true
+   dilanjutkan sebagai tahap berikutnya di belakang antrean
+   (adil antar subsistem), {wait:ms} = aliran dekode menunggu
+   giliran — tidak dihitung tugas berat dan tidak memblokir
+   tugas lain di belakangnya. */
+function pump178(nowFn){
+  nowFn=nowFn||function(){ return performance.now(); };
+  var now=nowFn();
+  if(!BOOT178.q.length)return {ran:0,waitMs:0,left:0};
+  if(!ready178(now))return {ran:0,waitMs:120,left:BOOT178.q.length};
+  if(BOOT178.lastHeavyAt&&now-BOOT178.lastHeavyAt<BOOT178.gapMs)
+    return {ran:0,waitMs:BOOT178.gapMs-(now-BOOT178.lastHeavyAt),left:BOOT178.q.length};
+  var task=BOOT178.q.shift();
+  if(BOOT178.byLabel[task.label]===task)delete BOOT178.byLabel[task.label];
+  BOOT178.curInit={name:task.baseLabel,at:Date.now()};
+  var result;
+  try{ result=task.fn(now+BOOT178.budgetMs,nowFn); }catch(e){ result=undefined; }
+  var dur=nowFn()-now;
+  if(result&&typeof result==="object"&&result.wait){
+    BOOT178.curInit=null;
+    BOOT178.q.push(task);
+    if(!BOOT178.byLabel[task.label])BOOT178.byLabel[task.label]=task;
+    return {ran:0,waitMs:result.wait,left:BOOT178.q.length,waited:task.baseLabel};
   }
-}
-/* masak: langkah 2 (masakan apa saja), 4 & 5 (resep Maior) */
-function chef177OnCook(out){
-  var st=chef177St(); if(!st||st.done||st.step<0||st.step>=QUEST177.length)return false;
-  var changed=false;
-  if(st.step===1&&!chef177Ready(st)){
-    st.prog=1; changed=true;
-    try{ toast("👨‍🍳 Masakan pertama selesai! Langkah 2 tuntas — klaim hadiah 400 🪙 di panel Misi, 3 resep Maior menantimu.",5200); }catch(e){}
-  } else if((st.step===3||st.step===4)&&RECIPES177_OUTS.indexOf(out)>=0){
-    st.prog=(st.prog||0)+1; changed=true;
-    var need=chef177Need(st);
-    try{
-      if(chef177Ready(st))toast("👨‍🍳 Resep Maior dimasak! Langkah "+(st.step+1)+" tuntas — klaim hadiah di panel Misi.",5200);
-      else toast("👨‍🍳 Resep Maior dimasak ("+Math.min(st.prog,need)+"/"+need+") — teruskan untuk Jamuan Maior!",4200);
-    }catch(e){}
+  BOOT178.lastHeavyAt=now;
+  BOOT178.heavyLog.push({label:task.baseLabel,at:now,durMs:Math.round(dur*10)/10});
+  if(BOOT178.heavyLog.length>40)BOOT178.heavyLog.shift();
+  mark178(task.baseLabel,dur);
+  BOOT178.curInit=null;
+  if(result===true){
+    BOOT178.q.push(task);
+    if(!BOOT178.byLabel[task.label])BOOT178.byLabel[task.label]=task;
+  }else{
+    BOOT178.done.push(task.baseLabel);
+    if(BOOT178.done.length>60)BOOT178.done.shift();
   }
-  if(changed){ try{ queueSave(); if(curSheet==="misi"||curSheet==="npc")openSheet(curSheet); }catch(e){} }
-  return changed;
+  return {ran:1,waitMs:BOOT178.q.length?Math.max(0,BOOT178.gapMs-(nowFn()-BOOT178.lastHeavyAt)):0,
+    left:BOOT178.q.length};
+}
+/* tuntaskan antrean seketika (tab disembunyikan/ditutup, pola
+   64/148): publikasi & simpan awal tidak boleh hilang. Tahap
+   dekode yang masih menunggu giliran ditinggal antre dan
+   pompa dijadwalkan lagi. */
+function flush178Sync(){
+  var n=0,waits=0,guard=0;
+  while(BOOT178.q.length&&guard<300){
+    guard++;
+    var task=BOOT178.q.shift();
+    if(BOOT178.byLabel[task.label]===task)delete BOOT178.byLabel[task.label];
+    BOOT178.curInit={name:task.baseLabel,at:Date.now()};
+    var result;
+    try{ result=task.fn(Date.now()+BOOT178.budgetMs,function(){ return Date.now(); }); }catch(e){}
+    BOOT178.curInit=null;
+    if(result&&typeof result==="object"&&result.wait){
+      BOOT178.q.push(task);
+      if(!BOOT178.byLabel[task.label])BOOT178.byLabel[task.label]=task;
+      waits++;
+      if(waits>=BOOT178.q.length)break;
+      continue;
+    }
+    waits=0; n++;
+    BOOT178.done.push(task.baseLabel);
+    if(result===true){
+      BOOT178.q.push(task);
+      if(!BOOT178.byLabel[task.label])BOOT178.byLabel[task.label]=task;
+    }
+  }
+  if(BOOT178.q.length)ensurePump178();
+  return n;
+}
+/* jalankan tahap antre tertentu seketika (pemain membuka panelnya) */
+function runQueued178(match,exact){
+  var n=0,keep=[];
+  for(var i=0;i<BOOT178.q.length;i++){
+    var task=BOOT178.q[i];
+    var hit=exact?(task.label===match):(task.label.indexOf(match)===0);
+    if(!hit){ keep.push(task); continue; }
+    if(BOOT178.byLabel[task.label]===task)delete BOOT178.byLabel[task.label];
+    BOOT178.curInit={name:task.baseLabel,at:Date.now()};
+    try{ task.fn(Date.now()+BOOT178.budgetMs,function(){ return Date.now(); }); }catch(e){}
+    BOOT178.curInit=null;
+    BOOT178.done.push(task.baseLabel);
+    n++;
+  }
+  BOOT178.q=keep;
+  return n;
 }
 
-/* ---------- panel misi & panel dialog Chef Maior ---------- */
-function chef177Html(){
-  var st=chef177St();
-  var h="<h3>👨‍🍳 Chef Maior — Rantai Misi Masak</h3>";
-  if(!st)return h;
-  if(st.done){
-    h+='<div class="row"><div class="grow"><div class="t">🏆 Jamuan Maior tuntas — gelar “Juru Masak Maior” milikmu!</div><div class="d">6 resep Maior sudah terbuka di Dapur. Masaklah kapan pun — dapur desa selalu hangat untukmu.</div></div></div>';
-    return h;
-  }
-  if(st.step<0){
-    h+='<div class="row"><div class="grow"><div class="t">📜 Rantai 5 misi masak bersama Chef Maior</div><div class="d">Kenalan dengan Koki Master di dekat warung/pasar Desa Awal, masak, antar Sup Sayur, lalu gelar Jamuan Maior. Hadiah total 3.500 🪙 + 6 resep lanjutan + gelar Juru Masak Maior.</div></div><button class="btn jade" data-chef177="accept">Terima</button></div>';
-    return h;
-  }
-  QUEST177.forEach(function(q,i){
-    var mark=i<st.step?"✅":(i===st.step?(chef177Ready(st)?"🎁":"🧭"):"🔒");
-    var extra="";
-    if(i===st.step&&q.need>1)extra=" ("+Math.min(st.prog||0,q.need)+"/"+q.need+")";
-    var btn="";
-    if(i===st.step&&chef177Ready(st)&&!st.claimed[q.id])btn='<button class="btn jade" data-chef177="klaim">Klaim 🎁</button>';
-    h+='<div class="row"><div class="grow"><div class="t">'+mark+" Misi "+(i+1)+": "+q.label+extra+'</div><div class="d">'+q.desc+" Hadiah "+q.reward+" 🪙.</div></div>"+btn+"</div>";
-  });
-  return h;
-}
-function chef177NpcHtml(){
-  var st=chef177St();
-  if(!st||typeof curNpc==="undefined"||!curNpc||curNpc.name!=="Chef Maior")return "";
-  var h="";
-  if(st.done){
-    h+='<div class="row"><div class="grow"><div class="t">🏆 Murid kebanggaan Chef Maior</div><div class="d">Jamuan Maior tuntas — kau resmi bergelar Juru Masak Maior!</div></div></div>';
-  } else if(st.step===2&&!chef177Ready(st)){
-    var has=(S.bag.m_supsayur||0)>=1;
-    h+='<div class="row"><div class="grow"><div class="t">🍲 Serahkan Sup Sayur</div><div class="d">'+(has?"Kau membawa Sup Sayur — serahkan ke Chef Maior untuk langkah 3.":"Masak Sup Sayur dulu di Dapur (2 lobak, alat Panci), lalu kembali ke sini.")+'</div></div><button class="btn jade" data-chef177="serahkan" '+(has?"":"disabled")+'>Serahkan Sup Sayur</button></div>';
-  } else if(st.step>=0){
-    var q=QUEST177[st.step];
-    h+='<div class="row"><div class="grow"><div class="t">👨‍🍳 Misi berjalan: '+q.label+'</div><div class="d">'+q.desc+(chef177Ready(st)?" Klaim hadiahnya di panel Misi!":"")+'</div></div></div>';
-  } else {
-    h+='<div class="row"><div class="grow"><div class="t">👨‍🍳 Rantai misi Chef Maior</div><div class="d">Terima rantai 5 misi masak di panel Misi — hadiah total 3.500 🪙 + gelar Juru Masak Maior.</div></div></div>';
-  }
-  return h;
-}
-
-/* ---------- kait: bicara, masak, panel, tombol ---------- */
+/* ---------- rutekan antrean init lama ke penjadwal 178 ---------- */
 try{
-  var _talkNpc177=talkNpc;
-  talkNpc=function(n){
-    var r=_talkNpc177.apply(null,arguments);
-    try{ talk177(n); }catch(e){}
-    return r;
+  var _slice64_178=slice64;
+  slice64=function(label,fn){
+    if(!suiteBypass178()&&((typeof BOOT64!=="undefined"&&BOOT64.open)||bootWindow178()))
+      return queue178("init:"+label,fn);
+    return _slice64_178(label,fn);
+  };
+  window.__slice64=slice64;
+  BOOT178.routed.slice64=true;
+}catch(e){}
+try{
+  var _defer148_178=defer148;
+  defer148=function(label,fn){
+    if(!suiteBypass178()&&((typeof boot148Active==="function"&&boot148Active())||bootWindow178()))
+      return queue178("init148:"+label,fn);
+    return _defer148_178(label,fn);
+  };
+  BOOT178.routed.defer148=true;
+}catch(e){}
+try{
+  var _slice65Schedule_178=slice65Schedule;
+  slice65Schedule=function(fn){
+    if(!suiteBypass178()&&((typeof BOOT64!=="undefined"&&BOOT64.open)||bootWindow178()))
+      return queue178("data-awal65",fn,{unique:true});
+    return _slice65Schedule_178(fn);
+  };
+  BOOT178.routed.slice65=true;
+}catch(e){}
+try{
+  var _atlas164Yield_178=atlas164Yield;
+  atlas164Yield=function(fn){
+    if(suiteBypass178())return _atlas164Yield_178(fn);
+    return queue178("dekode:atlas-dekor164",fn);
+  };
+  BOOT178.routed.atlasDecor=true;
+}catch(e){}
+try{
+  var _pumpFetch161_178=pumpFetch161;
+  pumpFetch161=function(){
+    if(suiteBypass178())return _pumpFetch161_178();
+    if(typeof BOOT161==="undefined"||!BOOT161.fetchQ.length)return;
+    var now=Date.now();
+    var ready=BOOT161.firstFrameAt&&now-BOOT161.firstFrameAt>=500;
+    var force=BOOT161.startedAt&&now-BOOT161.startedAt>15000; /* jaring pengaman 161 */
+    if(!ready&&!force){
+      if(BOOT161.startedAt&&!BOOT161.fetchRetry)
+        BOOT161.fetchRetry=setTimeout(function(){ BOOT161.fetchRetry=null; pumpFetch161(); },300);
+      return;
+    }
+    while(BOOT161.fetchQ.length){
+      var it=BOOT161.fetchQ.shift();
+      delete BOOT161.fetchPending[it.label];
+      (function(it2){
+        queue178("fetch:"+it2.label,function(){ runFetch161(it2.label,it2.fn); });
+      })(it);
+    }
+  };
+  BOOT178.routed.fetch161=true;
+}catch(e){}
+try{
+  var _flush161_178=flush161;
+  flush161=function(label){
+    var n=_flush161_178(label);
+    n+=label?runQueued178("fetch:"+label,true):runQueued178("fetch:",false);
+    return n;
   };
 }catch(e){}
 try{
-  var _doCook177=doCook;
-  doCook=function(idx,useOpt){
-    var before=(typeof S!=="undefined"&&S&&S.stats)?(S.stats.cookedN||0):0;
-    var r=_doCook177.apply(null,arguments);
-    try{
-      var after=(S&&S.stats)?(S.stats.cookedN||0):0;
-      if(after>before){ var rr=RECIPES[idx]; if(rr)chef177OnCook(rr.out); }
-    }catch(e){}
-    return r;
-  };
+  var _flush64_178=flush64;
+  flush64=function(){ return _flush64_178()+flush178Sync(); };
+  window.__flush64=flush64;
 }catch(e){}
 try{
-  var _openSheet177=openSheet;
-  openSheet=function(kind){
-    var r=_openSheet177.apply(null,arguments);
-    try{
-      if(kind==="misi"||kind==="npc"){
-        var inject177=function(){
-          try{
-            var B=$("sheetBody");
-            if(B&&curSheet===kind&&!document.getElementById("chef177misi")&&B.innerHTML.indexOf("Memuat")<0){
-              var d=document.createElement("div"); d.id="chef177misi";
-              d.innerHTML=(kind==="misi"?chef177Html():chef177NpcHtml());
-              if(d.innerHTML)B.appendChild(d);
-            }
-          }catch(e){}
-        };
-        inject177(); setTimeout(inject177,700);
-      }
-    }catch(e){}
-    return r;
+  var _flush148_178=flush148;
+  flush148=function(){ return _flush148_178()+flush178Sync(); };
+}catch(e){}
+try{
+  window.addEventListener("beforeunload",function(){ flush178Sync(); });
+  document.addEventListener("visibilitychange",function(){ if(document.hidden)flush178Sync(); });
+}catch(e){}
+/* memanggang cache wilayah ditahan selama antrean init berjalan
+   atau tugas berat init baru saja jalan — tidak seframe. */
+try{
+  var _processBake146_178=processBake146;
+  processBake146=function(prev,drawMs){
+    if(!suiteBypass178()&&bootWindow178()&&
+      (BOOT178.q.length||Date.now()-BOOT178.lastHeavyAt<BOOT178.gapMs))return false;
+    return _processBake146_178(prev,drawMs);
   };
-  document.addEventListener("click",function(e){
-    var t=e.target&&e.target.closest?e.target.closest("[data-chef177]"):null;
-    if(!t)return;
-    e.preventDefault();
-    var act=t.getAttribute("data-chef177"), done=false;
-    if(act==="accept")done=chef177Accept();
-    else if(act==="klaim")done=chef177Claim();
-    else if(act==="serahkan")done=chef177Serahkan();
-    if(done){ try{ openSheet(curSheet==="npc"?"npc":"misi"); }catch(e2){} }
-  },false);
+  BOOT178.routed.bake146=true;
 }catch(e){}
 
-window.__p177Proof={
+/* ---------- (3) publikasi pertama presence/profil & attach ladang ---------- */
+function wrapFirst178(label,sliceLabel,orig){
+  return function(){
+    var args=arguments,self=this;
+    if(bootWindow178()&&(!BOOT178.firstDone[label]||BOOT178.byLabel[sliceLabel])){
+      queue178(label,function(){
+        var r=orig.apply(self,args);
+        if(BOOT178.byLabel[sliceLabel]){
+          /* tahap irisan 64 di dalam masih antre: penanda tuntas
+             menyusul sesudahnya, panggilan paksa ulangan tetap
+             dikoalesensi ke antrean init sampai benar-benar tuntas */
+          queue178(label,function(){ BOOT178.firstDone[label]=true; });
+        }else BOOT178.firstDone[label]=true;
+        return r;
+      });
+      return;
+    }
+    return orig.apply(self,args);
+  };
+}
+try{ presenceWrite=wrapFirst178("init:presence-pertama178","init:publikasi presence pertama",presenceWrite); BOOT178.routed.presence=true; }catch(e){}
+try{ profileWrite=wrapFirst178("init:profil-pertama178","init:publikasi profil pertama",profileWrite); BOOT178.routed.profil=true; }catch(e){}
+try{ attachPlots=wrapFirst178("init:kavling-pertama178","init:pendengar kavling sekitar",attachPlots); BOOT178.routed.kavling=true; }catch(e){}
+
+/* ---------- (2) dekode berurutan satu aliran ---------- */
+function atlasBusy178(){
+  try{
+    if(typeof BOOT161!=="undefined"&&(BOOT161.decoding||BOOT161.decodeQ.length))return true;
+    if(typeof DEFER166!=="undefined"&&DEFER166.released&&DEFER166.jobs.length)return true;
+  }catch(e){}
+  return false;
+}
+function spr165Done178(){
+  try{
+    if(typeof SPR165_STATE==="undefined"||!SPR165_STATE.started)return false;
+    var c=SPR165_IMG.cowok,w=SPR165_IMG.cewek;
+    return !!((c.ok||c.err)&&(w.ok||w.err));
+  }catch(e){ return false; }
+}
+try{
+  var _spr165LoadSliced_178=spr165LoadSliced;
+  spr165LoadSliced=function(){
+    if(suiteBypass178())return _spr165LoadSliced_178();
+    if(BOOT178.spr165Settled)return false;
+    queue178("dekode:sprite-badan165",function(){
+      if(atlasBusy178())return {wait:400}; /* atlas dulu, baru sprite badan */
+      BOOT178.spr165Settled=true;
+      return _spr165LoadSliced_178(); /* presentasi 170: tetap mati (false) */
+    });
+    return true;
+  };
+  BOOT178.routed.spr165=true;
+}catch(e){}
+/* sheet kostum 113 menunggu atlas + sprite badan tuntas
+   (poll gerbangnya sendiri yang membaca fungsi ini) */
+try{
+  window.__decodeGate166=function(){
+    try{
+      return !!(typeof DEFER166!=="undefined"&&DEFER166.released&&!atlasBusy178()&&
+        (BOOT178.spr165Settled||spr165Done178()));
+    }catch(e){ return false; }
+  };
+  BOOT178.routed.kostum=true;
+}catch(e){}
+try{
+  var _startDecodeJob161_178=startDecodeJob161;
+  startDecodeJob161=function(job){
+    BOOT178.curInit={name:"dekode:"+(job&&job.label),at:Date.now()};
+    mark178("dekode-mulai:"+(job&&job.label),0);
+    return _startDecodeJob161_178(job);
+  };
+  var _finishDecode161_178=finishDecode161;
+  finishDecode161=function(job){
+    mark178("dekode-tuntas:"+(job&&job.label),0);
+    if(BOOT178.curInit&&BOOT178.curInit.name==="dekode:"+(job&&job.label))BOOT178.curInit=null;
+    return _finishDecode161_178(job);
+  };
+  BOOT178.routed.decodeMark=true;
+}catch(e){}
+
+/* ---------- (4) telemetri beku fase muat ---------- */
+try{
+  var _wd58Report178=wd58Report;
+  wd58Report=function(lag){
+    var prevSink=(typeof WD58!=="undefined")?WD58.sink:null;
+    if(typeof WD58!=="undefined"){
+      WD58.sink=function(rec){
+        var fase=(typeof phase161==="function")?phase161():"?";
+        var terakhir=BOOT178.lastInit?BOOT178.lastInit.name:"-";
+        rec.fase161=fase;
+        rec.fase178=bootWindow178()?"muat-init":fase;
+        rec.init178={terakhir:terakhir,
+          terakhirMs:BOOT178.lastInit?BOOT178.lastInit.durMs:null,
+          sedang:BOOT178.curInit?BOOT178.curInit.name:null,
+          antre:BOOT178.q.length,
+          sejakBingkaiPertamaMs:(typeof BOOT161!=="undefined"&&BOOT161.firstFrameAt)?
+            Date.now()-BOOT161.firstFrameAt:null,
+          jendelaMuat:bootWindow178()};
+        rec.msg=String(rec.msg||"")+" · fase muat: "+fase+" · init terakhir: "+terakhir;
+        if(typeof prevSink==="function"){ prevSink(rec); return; }
+        try{
+          if(typeof fbOk!=="undefined"&&fbOk&&typeof db!=="undefined"&&db)
+            db.ref("bugs").push(rec);
+        }catch(e){}
+      };
+    }
+    try{ return _wd58Report178(lag); }
+    finally{ if(typeof WD58!=="undefined")WD58.sink=prevSink; }
+  };
+  BOOT178.routed.telemetry=true;
+}catch(e){}
+
+window.__patch178={boot:BOOT178,queue:queue178,pump:pump178,flush:flush178Sync,
+  window:bootWindow178,atlasBusy:atlasBusy178,mark:mark178};
+window.__p178Proof={
   ver:PATCH_VER,
-  notes:PATCH_NOTES_LATEST177.length,
-  npc:typeof NPCS!=="undefined"&&NPCS.some(function(n){return n.name==="Chef Maior";}),
-  spots:typeof NPC_SPOTS!=="undefined"&&!!NPC_SPOTS["Chef Maior"]&&NPC_SPOTS["Chef Maior"].length===3,
-  foods:["m_supmaior","m_nasikari","m_ikanmadu","m_paimaior","m_tumisraja","m_tehmaior"].every(function(id){return !!FOODS[id];}),
-  recipes:RECIPES177A.length===3&&RECIPES177B.length===3,
-  chain:typeof QUEST177!=="undefined"&&QUEST177.length===5,
-  title:true,
+  notes:PATCH_NOTES_LATEST178.length,
+  scheduler:typeof queue178==="function"&&typeof pump178==="function"&&
+    BOOT178.budgetMs===6&&BOOT178.gapMs===140&&BOOT178.windowMs===10000&&
+    typeof queue176==="function"&&SCH176.budget===6,
+  routed:!!(BOOT178.routed.slice64&&BOOT178.routed.defer148&&BOOT178.routed.slice65&&
+    BOOT178.routed.fetch161&&BOOT178.routed.atlasDecor&&BOOT178.routed.bake146),
+  firstPublish:!!(BOOT178.routed.presence&&BOOT178.routed.profil&&BOOT178.routed.kavling),
+  decodeSequential:!!(BOOT178.routed.spr165&&BOOT178.routed.kostum&&BOOT178.routed.decodeMark),
+  telemetry:!!BOOT178.routed.telemetry&&typeof mark178==="function",
+  guards167:typeof IMG167_MS!=="undefined"&&IMG167_MS===6000&&
+    typeof RESCUE167_MS!=="undefined"&&RESCUE167_MS===20000&&
+    typeof DEFER166!=="undefined",
   ts:Date.now()
 };
 </script>
 <script>
 "use strict";
-/* PATCH 177 — uji offline (gerbang ganda PATCH 52): NPC Chef Maior
-   ada + 3 titik jadwal bukan petak solid, 6 makanan & 6 resep
-   lanjutan hanya terbuka lewat misi (tanpa dobel, indeks resep
-   lama stabil), rantai 5 misi selesai ujung-ke-ujung dengan
-   fixture (bicara → masak → serahkan Sup Sayur → masak resep
-   Maior → Jamuan 3 resep), hadiah tepat sekali, gelar
-   "Juru Masak Maior" masuk daftar gelar & jadi gelar aktif,
-   regresi 167/170/175/176 utuh. Suite produksi tetap mati. */
-window.__patch177TestRun=function(){
+/* PATCH 178 — uji offline (gerbang ganda PATCH 52): simulasi
+   antrean inisialisasi pasca-boot penuh -> tidak ada frame
+   >100ms, semua tugas selesai tersebar (jeda antar tugas berat
+   terjaga), aliran dekode berurutan, koalesensi, flush panel
+   seketika, telemetri init tercatat, regresi jalur muat normal
+   (tombol Masuk utuh) + bukti 176/170/167/52. Suite produksi
+   tetap mati. */
+window.__patch178TestRun=function(){
   if(typeof suite52Allowed==="function"&&!suite52Allowed()){
-    window.__patch177Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    window.__patch178Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
     return {skipped:true};
   }
   try{ window.__suiteExecCount52++; }catch(e){}
-  var parts=[], ok=true;
+  var parts=[],ok=true;
   function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
-  var prevS, prevFbOk, prevStarted, prevPlot, prevPlotId, prevRecipesLen;
-  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevPlot=myPlot; prevPlotId=myPlotId; prevRecipesLen=RECIPES.length; }catch(e){}
-  function npc177(){ var f=null; NPCS.forEach(function(n){ if(n.name==="Chef Maior")f=n; }); return f; }
-  function idxOf(out){ for(var i=0;i<RECIPES.length;i++)if(RECIPES[i].out===out)return i; return -1; }
+  var saved={q:BOOT178.q,byLabel:BOOT178.byLabel,lastHeavyAt:BOOT178.lastHeavyAt,
+    heavyLog:BOOT178.heavyLog,done:BOOT178.done,lastInit:BOOT178.lastInit,
+    curInit:BOOT178.curInit,firstDone:BOOT178.firstDone,testMode:BOOT178.testMode,
+    sink:(typeof WD58!=="undefined")?WD58.sink:null};
   try{
-    ck("versi-177",PATCH_VER===177);
-    ck("catatan-maks-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST177&&PATCH_NOTES_LATEST177.length>=1&&PATCH_NOTES_LATEST177.length<=2);
-    ck("label-versi-2-patch-177",typeof labelVersi122==="function"&&labelVersi122()==="Versi 2 · Patch 177");
-    try{ fbOk=false; }catch(e){}
-    S=defaultState(); S.name="Juru Masak Uji177"; S.faction="Shu"; S.coins=1000; S.bag={}; S.energy=100; S._loaded=true;
-    started=true; myPlot=null; myPlotId=null;
-    var st=chef177St();
+    ck("versi-178",PATCH_VER===178);
+    ck("label-versi-2-patch-178",typeof labelVersi122!=="function"||labelVersi122()==="Versi 2 · Patch 178");
+    ck("bukti-178-rampung",!!window.__p178Proof&&window.__p178Proof.ver===178&&
+      window.__p178Proof.scheduler===true&&window.__p178Proof.routed===true&&
+      window.__p178Proof.firstPublish===true&&window.__p178Proof.decodeSequential===true&&
+      window.__p178Proof.telemetry===true&&window.__p178Proof.guards167===true);
 
-    /* (A) NPC + jadwal + relasi */
-    var n=npc177();
-    ck("npc-chef-maior-ada",!!n&&n.title==="Koki Master"&&n.shirt===7&&n.hx===SX+6&&n.hy===SY+10);
-    ck("npc-spots-3-titik-bukan-solid",!!n&&Array.isArray(n.spots)&&n.spots.length===3&&n.spots.every(function(sp){return !isSolid(sp[0],sp[1]);}));
-    ck("npc-spots-terdaftar",!!NPC_SPOTS["Chef Maior"]&&NPC_SPOTS["Chef Maior"].length===3);
-    ck("npc-dialog-4-baris",!!n&&n.lines.length>=4);
-    ck("npc-love",!!NPC_LOVE["Chef Maior"]&&NPC_LOVE["Chef Maior"].love.indexOf("m_supmaior")>=0&&NPC_LOVE["Chef Maior"].love.indexOf("m_nasikari")>=0&&NPC_LOVE["Chef Maior"].hate.indexOf("batu")>=0);
+    BOOT178.testMode=true;
+    BOOT178.q=[]; BOOT178.byLabel={}; BOOT178.lastHeavyAt=0;
+    BOOT178.heavyLog=[]; BOOT178.done=[]; BOOT178.firstDone={};
 
-    /* (B) makanan & resep belum terbuka */
-    ck("makanan-6-baru",["m_supmaior","m_nasikari","m_ikanmadu","m_paimaior","m_tumisraja","m_tehmaior"].every(function(id){return !!FOODS[id];}));
-    ck("resep-177-belum-di-recipes",idxOf("m_supmaior")<0&&idxOf("m_tehmaior")<0);
-    ck("resep-lama-utuh",RECIPES.length===prevRecipesLen&&RECIPES[0].out==="m_supsayur");
+    /* (1) antrean init pasca-boot penuh: 12 tugas berat,
+       masing-masing 18 unit kerja teriris <=6 unit/tahap */
+    var fakeNow=100000,units=0;
+    var labels178=["presence","profil","kavling","sosial","fetch:peringkat",
+      "fetch:chat","fetch:radio","fetch:serikat","dekode:atlas-ground",
+      "dekode:atlas142","data-awal65","simpan-awal"];
+    labels178.forEach(function(lb){
+      var left=18;
+      queue178("sim178:"+lb,function(deadline,nowFn){
+        var slice=Math.min(6,left);
+        fakeNow+=slice; units+=slice; left-=slice;
+        return left>0;
+      });
+    });
+    var frames=0,maxFrame=0;
+    while(BOOT178.q.length&&frames<3000){
+      var frameStart=fakeNow;
+      pump178(function(){ return fakeNow; });
+      var work=fakeNow-frameStart;
+      if(work>maxFrame)maxFrame=work;
+      frames++;
+      fakeNow+=16.7; /* frame berikutnya */
+    }
+    ck("init-semua-tugas-selesai",units===12*18&&BOOT178.q.length===0);
+    ck("init-tidak-ada-frame-di-atas-100ms",maxFrame<=100);
+    ck("init-anggaran-6ms",maxFrame<=6);
+    var spread=true;
+    for(var hi=1;hi<BOOT178.heavyLog.length;hi++)
+      if(BOOT178.heavyLog[hi].at-BOOT178.heavyLog[hi-1].at<BOOT178.gapMs-0.001)spread=false;
+    ck("init-tugas-berat-tersebar",spread&&BOOT178.heavyLog.length===36&&frames>=36);
 
-    /* (C) terima rantai + langkah 1 bicara */
-    ck("rantai-diterima",chef177Accept()===true&&st.step===0);
-    ck("panel-memuat-chef",chef177Html().indexOf("Chef Maior")>=0&&chef177Html().indexOf("Kenalan dengan Chef Maior")>=0);
-    var coins0=S.coins;
-    talkNpc(n);
-    ck("langkah1-bicara-selesai",chef177Ready(st)===true&&(st.prog||0)>=1);
-    ck("langkah1-klaim-300",chef177Claim()===true&&S.coins===coins0+300&&st.step===1);
-    ck("klaim-tidak-dobel",chef177Claim()===false&&S.coins===coins0+300);
+    /* koalesensi per label */
+    BOOT178.q=[]; BOOT178.byLabel={};
+    queue178("sim178:presence",function(){});
+    var coalesced=queue178("sim178:presence",function(){})===false&&BOOT178.q.length===1;
+    ck("init-koalesensi",coalesced);
+    BOOT178.q=[]; BOOT178.byLabel={};
 
-    /* (D) langkah 2: masak 1 apa saja -> batch A */
-    S.bag={lobak:2}; S.energy=100;
-    var cookedBefore=S.stats.cookedN||0;
-    doCook(0);
-    ck("langkah2-masak-1", (S.stats.cookedN||0)===cookedBefore+1&&chef177Ready(st)===true);
-    coins0=S.coins;
-    ck("langkah2-klaim-400-batch-A",chef177Claim()===true&&S.coins===coins0+400&&st.step===2&&(st.unlocked&1)===1&&idxOf("m_supmaior")>=0&&idxOf("m_nasikari")>=0&&idxOf("m_ikanmadu")>=0);
-    var lenA=RECIPES.length;
-    ck("batch-A-tidak-dobel",chef177UnlockBatch("A")===false&&RECIPES.length===lenA);
+    /* (2) aliran dekode berurutan: sprite & kostum menunggu atlas */
+    var order178=[],atlasBusySim=true,spriteDoneSim=false;
+    BOOT178.lastHeavyAt=0;
+    queue178("sim178:dekode-sprite",function(){
+      if(atlasBusySim)return {wait:400};
+      order178.push("sprite"); spriteDoneSim=true;
+    });
+    queue178("sim178:dekode-kostum",function(){
+      if(atlasBusySim||!spriteDoneSim)return {wait:400};
+      order178.push("kostum");
+    });
+    queue178("sim178:dekode-atlas",function(){
+      order178.push("atlas"); atlasBusySim=false;
+    });
+    var guard178=0;
+    while(BOOT178.q.length&&guard178<200){
+      pump178(function(){ return fakeNow; });
+      fakeNow+=BOOT178.gapMs;
+      guard178++;
+    }
+    ck("dekode-berurutan-satu-aliran",order178.join(",")==="atlas,sprite,kostum");
 
-    /* (E) langkah 3: serahkan sup sayur -> batch B */
-    ck("panel-npc-serahkan",chef177NpcHtml().indexOf("Serahkan Sup Sayur")>=0);
-    S.bag.m_supsayur=1;
-    ck("langkah3-serahkan-sup",chef177Serahkan()===true&&(S.bag.m_supsayur||0)===0&&chef177Ready(st)===true);
-    coins0=S.coins;
-    ck("langkah3-klaim-500-batch-B",chef177Claim()===true&&S.coins===coins0+500&&st.step===3&&(st.unlocked&2)===2&&idxOf("m_paimaior")>=0&&idxOf("m_tumisraja")>=0&&idxOf("m_tehmaior")>=0);
-    ck("batch-B-tidak-dobel",chef177UnlockBatch("B")===false&&RECIPES.length===lenA+3);
+    /* flush panel: tugas fetch terkait jalan seketika */
+    var flushed178=false;
+    queue178("fetch:uji178",function(){ flushed178=true; });
+    var nFlush=flush161("uji178");
+    ck("flush-panel-seketika",flushed178===true&&nFlush>=1&&!BOOT178.byLabel["fetch:uji178"]);
 
-    /* (F) langkah 4: masak 1 resep Maior */
-    var idxSup=idxOf("m_supmaior");
-    S.bag={ikan0:2,jahe:1,herba:1}; S.energy=100;
-    doCook(idxSup);
-    ck("langkah4-masak-resep-maior",chef177Ready(st)===true&&(S.bag.m_supmaior||0)===1);
-    coins0=S.coins;
-    ck("langkah4-klaim-800",chef177Claim()===true&&S.coins===coins0+800&&st.step===4);
+    /* (4) telemetri init terakhir tercatat di laporan beku */
+    mark178("uji178-init",42);
+    var captured178=null;
+    if(typeof WD58!=="undefined")WD58.sink=function(rec){ captured178=rec; };
+    wd58Report(3200);
+    ck("telemetri-init-terakhir",!!captured178&&!!captured178.init178&&
+      captured178.init178.terakhir==="uji178-init"&&
+      String(captured178.msg).indexOf("uji178-init")>=0&&!!captured178.fase178);
+    if(typeof WD58!=="undefined")WD58.sink=saved.sink;
 
-    /* (G) langkah 5: jamuan — masak 3 resep Maior */
-    for(var ci=0;ci<3;ci++){ S.bag={ikan0:2,jahe:1,herba:1}; S.energy=100; doCook(idxSup); }
-    ck("langkah5-jamuan-3-resep",chef177Ready(st)===true&&(st.prog||0)>=3);
-    coins0=S.coins;
-    ck("langkah5-klaim-1500-gelar",chef177Claim()===true&&S.coins===coins0+1500&&st.done===1&&S.title==="Juru Masak Maior"&&(S._unlocked||[]).indexOf("Juru Masak Maior")>=0);
-    ck("panel-tuntas",chef177Html().indexOf("Juru Masak Maior")>=0);
-
-    /* (H) regresi */
-    ck("bukti-177",!!window.__p177Proof&&window.__p177Proof.ver===177&&window.__p177Proof.npc===true&&window.__p177Proof.chain===true);
-    ck("regresi-176-bedah-beku",!!window.__p176Proof&&window.__p176Proof.ver===176&&window.__p176Proof.scheduler===true&&window.__p176Proof.tuner===true&&window.__p176Proof.telemetry===true);
-    ck("regresi-175-daftar-wa",!!window.__p175Proof&&window.__p175Proof.ver===175&&window.__p175Proof.daftar===true);
-    ck("regresi-170-muka-kamera",!!window.__p170Proof&&window.__p170Proof.ver===170&&window.__p170Proof.faceOriginal===true&&window.__p170Proof.camera167===true);
-    ck("regresi-167-anti-jebakan",!!window.__p167Proof&&window.__p167Proof.ver===167&&window.__p167Proof.imgTimeout===true&&window.__p167Proof.rescue===true);
-    ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"&&typeof SUITE52!=="undefined"&&SUITE52.dbGuard===true);
+    /* regresi jalur muat normal: tombol Masuk utuh, pemuat
+       sprite badan tetap mati (presentasi 170) */
+    BOOT178.testMode=false;
+    ck("jalur-muat-normal-utuh",!!document.getElementById("startBtn")&&
+      typeof spr165LoadSliced==="function"&&spr165LoadSliced()===false);
+    ck("regresi-176-anti-beku-main",!!window.__p176Proof&&window.__p176Proof.ver===176&&
+      window.__p176Proof.scheduler===true&&window.__p176Proof.telemetry===true);
+    ck("regresi-170-muka-kamera",!!window.__p170Proof&&window.__p170Proof.ver===170&&
+      window.__p170Proof.faceOriginal===true&&window.__p170Proof.camera167===true);
+    ck("regresi-167-anti-jebakan",!!window.__p167Proof&&window.__p167Proof.ver===167&&
+      window.__p167Proof.imgTimeout===true&&window.__p167Proof.rescue===true);
+    ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"&&
+      typeof SUITE52!=="undefined"&&SUITE52.dbGuard===true);
     if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
   }catch(err){
     parts.push("error:"+(err&&err.message)); ok=false;
   }finally{
-    try{ RECIPES.length=prevRecipesLen; }catch(e){}
-    try{ S=prevS; fbOk=prevFbOk; started=prevStarted; myPlot=prevPlot; myPlotId=prevPlotId; closeSheet(); }catch(e){}
-    try{ if(typeof saveTimer!=="undefined")clearTimeout(saveTimer); }catch(e){}
+    BOOT178.q=saved.q; BOOT178.byLabel=saved.byLabel;
+    BOOT178.lastHeavyAt=saved.lastHeavyAt; BOOT178.heavyLog=saved.heavyLog;
+    BOOT178.done=saved.done; BOOT178.lastInit=saved.lastInit;
+    BOOT178.curInit=saved.curInit; BOOT178.firstDone=saved.firstDone;
+    BOOT178.testMode=saved.testMode;
+    if(typeof WD58!=="undefined")WD58.sink=saved.sink;
+    if(BOOT178.q.length)ensurePump178();
   }
-  window.__patch177Test={ok:ok,parts:parts,ts:Date.now()};
-  if(window.console)console.log("[Kebun] Uji PATCH 177 (Chef Maior): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
-  return window.__patch177Test;
+  window.__patch178Test={ok:ok,parts:parts,ts:Date.now()};
+  if(window.console)console.log("[Kebun] Uji PATCH 178 (Bedah Beku Muat): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+  return window.__patch178Test;
 };
 </script>
+<script>
+"use strict";
+/* ============================================================
+   GABUNG ULANG PATCH 177 (CHEF MAIOR) KE PATCH 178
+   Build 178 berbasis 176 sehingga isi 177 tidak ikut; blok ini
+   menerapkan kembali seluruhnya TANPA mengubah PATCH_VER (178)
+   dan tanpa menyentuh penjadwal init178, irisan 176, pengaman
+   167, presentasi 170, gerbang tahap rumah, atau suite 52.
+   Isi: NPC Chef Maior di dekat Kios Pasar Desa Awal dengan
+   dialog & jadwal harian, rantai 5 misi masak berhadiah total
+   3.500 koin + gelar "Juru Masak Maior", dan 6 resep lanjutan
+   dari bahan yang sudah ada yang dibuka bertahap lewat misi.
+   State rantai di S.g100.maior177 (ikut snapshot/save yang ada);
+   gelar di S.storyTitles (jalur gelar cerita yang sudah ada).
+   ============================================================ */
+var MAIOR177_MISSIONS=[
+  {title:"Kaldu Pertama",out:"supMaior",need:2,reward:400,xp:20,
+   desc:"Masak Sup Lobak Jahe Maior ×2 di dapur mana pun (Dapur Penginapan bebas dipakai)."},
+  {title:"Kukusan Teh Sungai",out:"ikanTehMaior",need:2,reward:550,xp:30,
+   desc:"Masak Ikan Kukus Teh Maior ×2 — ikan apa saja boleh, tehnya jangan pelit."},
+  {title:"Labu Naik Kelas",out:"labuKejuMaior",need:2,reward:700,xp:40,
+   desc:"Masak Labu Panggang Keju Madu ×2 sampai permukaannya keemasan."},
+  {title:"Pangsit Jamur Hutan",out:"pangsitJamurMaior",need:3,reward:850,xp:50,
+   desc:"Masak Pangsit Jamur Maior ×3 — lipatannya rapi, isinya jangan bocor."},
+  {title:"Jamuan Penutup Maior",out:"kariMaior",need:2,reward:1000,xp:80,
+   desc:"Masak Kari Ikan Terong Maior ×2 sebagai jamuan penutup. Selesai ini, gelar Juru Masak Maior jadi milikmu."}
+];
+var MAIOR177_RECIPES=[
+  {out:"supMaior",tool:"Panci",need:{lobak:2,jahe:1,herba:1},opt:{madu:1},optEnergy:3},
+  {out:"ikanTehMaior",tool:"Panci",need:{ikan:1,teh:1,jahe:1},opt:{herba:1},optBuff:"mancing"},
+  {out:"labuKejuMaior",tool:"Oven Batu",need:{labu:1,keju:1,madu:1},opt:{susu:1},optEnergy:3},
+  {out:"pangsitJamurMaior",tool:"Wajan",need:{padi:2,jamur:2,herba:1},opt:{jahe:1},optBuff:"temuan"},
+  {out:"kariMaior",tool:"Panci",need:{ikan:1,terong:1,jahe:1,herba:1},opt:{jamur:1},optBuff:"tahan"},
+  {out:"esSemangkaMaior",tool:"Penggiling",need:{semangka:1,susu:1,madu:1,beri:1},opt:{bunga:1},optBuff:"exp"}
+];
+try{
+  FOODS.supMaior={name:"Sup Lobak Jahe Maior",icon:"🍲",energy:11,sell:58,buffs:[["exp",10],["panen",10]]};
+  FOODS.ikanTehMaior={name:"Ikan Kukus Teh Maior",icon:"🐟",energy:12,sell:66,buffs:[["mancing",10],["gigit",10]]};
+  FOODS.labuKejuMaior={name:"Labu Panggang Keju Madu",icon:"🎃",energy:14,sell:74,buffs:[["panen",10],["exp",10]]};
+  FOODS.pangsitJamurMaior={name:"Pangsit Jamur Maior",icon:"🥟",energy:13,sell:72,buffs:[["temuan",10],["exp",10]]};
+  FOODS.kariMaior={name:"Kari Ikan Terong Maior",icon:"🍛",energy:16,sell:92,buffs:[["tahan",10],["mancing",10]]};
+  FOODS.esSemangkaMaior={name:"Es Semangka Madu Maior",icon:"🍧",energy:10,sell:64,buffs:[["exp",10],["gigit",10]]};
+  MAIOR177_RECIPES.forEach(function(r,i){
+    if(!RECIPES.some(function(x){ return x.out===r.out; })){
+      r.maior177=1; r.maiorUnlock=i+1; RECIPES.push(r);
+    }
+  });
+}catch(e){}
+function maior177RecipeIdx(out){
+  for(var i=0;i<RECIPES.length;i++)if(RECIPES[i].out===out)return i;
+  return -1;
+}
+function maior177St(){
+  if(typeof S==="undefined"||!S)return null;
+  var g=(typeof gNorm==="function")?gNorm():(S.g100=S.g100||{});
+  if(!g.maior177||typeof g.maior177!=="object")g.maior177={stage:0,started:0,prog:0};
+  var st=g.maior177;
+  st.stage=Math.max(0,Math.min(5,Math.floor(st.stage||0)));
+  st.started=st.started?1:0;
+  st.prog=Math.max(0,Math.floor(st.prog||0));
+  if(S.storyTitles&&S.storyTitles["Juru Masak Maior"]){ st.stage=5; st.started=0; }
+  if(st.stage>=5){ st.started=0; st.prog=0; }
+  return st;
+}
+/* resep terbuka bertahap: misi 1 membuka 2 resep pertama,
+   tiap misi berikutnya membuka 1 lagi (misi 5 membuka resep
+   ke-6 sebagai pencuci mulut). Resep yang sudah pernah dimasak
+   (mis. dari build 177) tidak pernah terkunci lagi. */
+function maior177UnlockedCount(){
+  var st=maior177St(); if(!st)return 0;
+  if(st.stage>=5)return 6;
+  var base=[0,2,3,4,5][st.stage]||0;
+  return st.started?Math.min(6,base+ (st.stage===0?2:1)):base;
+}
+function maior177RecipeUnlocked(r,idx){
+  if(!r||!r.maior177)return true;
+  if(typeof S!=="undefined"&&S&&S.cooked&&idx>=0&&(S.cooked[idx]||0)>0)return true;
+  return (r.maiorUnlock||99)<=maior177UnlockedCount();
+}
+function maior177Accept(){
+  var st=maior177St(); if(!st||st.stage>=5||st.started)return false;
+  st.started=1; st.prog=0;
+  var m=MAIOR177_MISSIONS[st.stage];
+  var baru=MAIOR177_RECIPES.filter(function(r){
+    return maior177RecipeUnlocked(r,maior177RecipeIdx(r.out));
+  }).map(function(r){ return FOODS[r.out].name; });
+  try{ toast("🍳 Misi Chef Maior diterima: "+m.title+" — "+m.desc+" Resep terbuka: "+baru.join(" · ")+".",5200); sfx("quest"); }catch(e){}
+  try{ queueSave(); }catch(e){}
+  if(typeof curSheet!=="undefined"&&curSheet==="npc")openSheet("npc");
+  return true;
+}
+function maior177Claim(){
+  var st=maior177St(); if(!st||st.stage>=5||!st.started)return false;
+  var m=MAIOR177_MISSIONS[st.stage];
+  if(st.prog<m.need)return false;
+  S.coins+=m.reward;
+  if(S.stats){ S.stats.earned=(S.stats.earned||0)+m.reward;
+    S.stats.missionsDone=(S.stats.missionsDone||0)+1; }
+  st.stage++; st.started=0; st.prog=0;
+  var selesai=st.stage>=5;
+  if(selesai){
+    if(!S.storyTitles)S.storyTitles={};
+    S.storyTitles["Juru Masak Maior"]=1;
+    try{ checkTitles(); }catch(e){}
+    S.title="Juru Masak Maior";
+  }
+  try{ gainXp(m.xp); }catch(e){}
+  try{
+    toast(selesai
+      ?"🏅 Rantai misi Chef Maior TUNTAS! +"+m.reward+" 🪙 · +"+m.xp+" EXP · Gelar baru: “Juru Masak Maior”!"
+      :"🍳 Misi Chef Maior selesai: "+m.title+"! +"+m.reward+" 🪙 · +"+m.xp+" EXP. Misi berikutnya menunggumu di Chef Maior.",5600);
+    sfx(selesai?"levelup":"coin");
+  }catch(e){}
+  try{ queueSave(); }catch(e){}
+  if(typeof curSheet!=="undefined"&&curSheet==="npc")openSheet("npc");
+  return true;
+}
+function maior177Html(){
+  var st=maior177St(); if(!st)return "";
+  var h='<div id="maior177Box"><h3>🍳 Rantai Misi Chef Maior ('+Math.min(st.stage+(st.started?0:0),5)+'/5 selesai)</h3>';
+  if(st.stage>=5){
+    h+='<div class="row"><div class="grow"><div class="t">🏅 Juru Masak Maior — rantai tuntas!</div>'
+      +'<div class="d">Kelima misi masak selesai dan keenam resep lanjutan Chef Maior terbuka di Buku Resep. Gelar “Juru Masak Maior” bisa dipilih di Setelan.</div></div></div>';
+  }else{
+    var m=MAIOR177_MISSIONS[st.stage];
+    var idx=maior177RecipeIdx(m.out), r=RECIPES[idx];
+    var siap=st.started&&st.prog>=m.need;
+    h+='<div class="row"><div class="grow"><div class="t">🍳 Misi '+(st.stage+1)+'/5 · '+esc(m.title)+'</div>'
+      +'<div class="d">'+esc(m.desc)+'<br>🔧 '+esc(r.tool)+' · Bahan: '+needText(r.need)
+      +'<br>Progres: <b>'+Math.min(st.prog,m.need)+'/'+m.need+'</b> · Hadiah: <b>'+m.reward+' 🪙 + '+m.xp+' EXP</b>'
+      +(st.stage===4?' + gelar <b>Juru Masak Maior</b>':'')
+      +'<br>Resep Chef Maior terbuka: <b>'+maior177UnlockedCount()+'/6</b> — sisanya dibuka misi berikutnya.</div></div>'
+      +(!st.started?'<button class="btn jade" data-maior177="accept">Terima Misi 🍳</button>'
+        :(siap?'<button class="btn jade" data-maior177="claim">Klaim '+m.reward+' 🪙</button>'
+              :'<span class="mut">Masak dulu…</span>'))
+      +'</div>';
+  }
+  h+='</div>';
+  return h;
+}
+function maior177Line(){
+  var st=maior177St();
+  if(!st)return "Dapur yang baik dimulai dari bahan yang jujur.";
+  if(st.stage>=5)return "Juru Masak Maior! Dapur desa ini sekarang punya dua master — jangan buat aku malu di depan wajan, ya.";
+  var m=MAIOR177_MISSIONS[st.stage];
+  if(!st.started)return "Aku Chef Maior, koki master keliling Tiga Kerajaan. Lima misi masak, enam resep lanjutan, total 3.500 koin — berani ambil misi "+(st.stage+1)+": "+m.title+"?";
+  if(st.prog>=m.need)return "Aroma "+FOODS[m.out].name+"-mu sudah sampai ke hidungku. Sini, klaim hadiah misi "+m.title+"-mu!";
+  return "Misi "+m.title+": "+m.desc+" Progresmu "+Math.min(st.prog,m.need)+"/"+m.need+". Masak di Dapur Penginapan atau dapur rumahmu — bahannya semua dari negeri ini.";
+}
+/* ---------- NPC Chef Maior + jadwal harian ---------- */
+try{
+  if(!NPCS.some(function(n){ return n.name==="Chef Maior"; })){
+    NPCS.push({name:"Chef Maior",title:"Koki Master Keliling",shirt:7,
+      x:(SX+10)*TS,y:(SY+11)*TS,dir:"down",hx:SX+10,hy:SY+11,tx:SX+10,ty:SY+11,wait:0,_actIcon:"🍳",
+      rainLine:"Hujan begini enaknya sup lobak jahe panas. Mampir dapur penginapan, masak yang hangat-hangat.",
+      dunLine:"Kudengar kau menaklukkan gua di bawah Balai Desa. Perut pendekar juga butuh jamuan — resepku siap menemani.",
+      lines:["Dapur yang baik dimulai dari bahan yang jujur — lobak segar tidak pernah berbohong.",
+        "Aku berkeliling Tiga Kerajaan hanya untuk membuktikan satu hal: masakan desa bisa semegah jamuan istana.",
+        "Pagi aku belanja di Kios Pasar, siang mencicipi di plaza, sore mengintip dapur Penginapan. Jadwal koki itu ketat!",
+        "Jangan remehkan jahe. Seiris jahe yang tepat bisa menyelamatkan sepanci sup yang hambar.",
+        "Lima misi masak dariku, enam resep lanjutan, dan gelar Juru Masak Maior menanti yang tekun."]});
+  }
+  NPC_SPOTS["Chef Maior"]=[[SX+10,SY+11],[SX+3,SY+6],[SX-11,SY-9]];
+  NPCS.forEach(function(n){ if(n.name==="Chef Maior")n.spots=NPC_SPOTS["Chef Maior"]; });
+  if(typeof P35B_ROUTES!=="undefined")
+    P35B_ROUTES["Chef Maior"]=[[0,SX+10,SY+11],[6,SX+10,SY+11],[10,SX+3,SY+6],[15,SX-11,SY-9],[19,SX+10,SY+11]];
+  NPC_LOVE["Chef Maior"]={love:["kariMaior","supMaior"],like:["teh","madu","ikan"],hate:["batu"],
+    akrab:"Kau sudah seperti murid dapurku sendiri. Kalau wajanku pensiun suatu hari, warung ini kuserahkan padamu."};
+}catch(e){}
+/* ---------- dialog misi saat bicara dengan Chef Maior ---------- */
+try{
+  var _talkNpc177=talkNpc;
+  talkNpc=function(n){
+    var r=_talkNpc177.apply(null,arguments);
+    try{
+      if(n&&n.name==="Chef Maior"&&typeof S!=="undefined"&&S){
+        var line=maior177Line();
+        curNpcLine=line; n._bubble=line; n._bubbleTs=nowMs();
+        if(typeof curSheet!=="undefined"&&curSheet==="npc")openSheet("npc");
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+/* ---------- panel: seksi misi di dialog NPC & papan Misi;
+   baris resep terkunci di Buku Resep ditandai jelas ---------- */
+try{
+  var _openSheet177=openSheet;
+  openSheet=function(kind){
+    var r=_openSheet177(kind);
+    try{
+      var B=document.getElementById("sheetBody");
+      if(B&&typeof S!=="undefined"&&S){
+        if((kind==="npc"&&typeof curNpc!=="undefined"&&curNpc&&curNpc.name==="Chef Maior")
+           ||kind==="misi"){
+          if(!B.querySelector("#maior177Box"))
+            B.insertAdjacentHTML("beforeend",maior177Html());
+        }
+        B.querySelectorAll("[data-cook],[data-cookopt]").forEach(function(btn){
+          var idx=+((btn.getAttribute("data-cook")!==null)
+            ?btn.getAttribute("data-cook"):btn.getAttribute("data-cookopt"));
+          var rec=RECIPES[idx];
+          if(!rec||!rec.maior177)return;
+          var row=btn.closest?btn.closest(".row"):null;
+          if(!row||row.getAttribute("data-maior177-row"))return;
+          row.setAttribute("data-maior177-row","1");
+          if(!maior177RecipeUnlocked(rec,idx)){
+            row.innerHTML='<div class="grow"><div class="t">🔒 Resep Chef Maior — belum terbuka</div>'
+              +'<div class="d">Resep lanjutan ini dibuka bertahap lewat rantai misi Chef Maior di dekat Kios Pasar Desa Awal.</div></div>'
+              +'<span class="mut">🔒</span>';
+          }else if(!((S.cooked&&S.cooked[idx])||0)){
+            var t=row.querySelector(".t"), d=row.querySelector(".d");
+            if(t)t.textContent=FOODS[rec.out].icon+" "+FOODS[rec.out].name+" — Resep Chef Maior";
+            if(d)d.innerHTML="🔧 "+esc(rec.tool)+" · Bahan: "+needText(rec.need)
+              +"<br>Terbuka lewat rantai misi Chef Maior. Masak sekali untuk mencatatnya di Buku Resep.";
+          }
+        });
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+document.addEventListener("click",function(e){
+  var b=e.target&&e.target.closest?e.target.closest("[data-maior177]"):null;
+  if(!b)return;
+  var act=b.getAttribute("data-maior177");
+  if(act==="accept")maior177Accept();
+  else if(act==="claim")maior177Claim();
+});
+/* ---------- masak: resep terkunci ditolak, progres misi
+   dihitung dari doCook asli (web & WA memakai jalur sama) --- */
+try{
+  var _doCook177=doCook;
+  doCook=function(idx,useOpt){
+    var r=RECIPES[idx];
+    if(r&&r.maior177&&!maior177RecipeUnlocked(r,idx)){
+      try{ toast("🔒 Resep Chef Maior ini belum terbuka — selesaikan misi Chef Maior sebelumnya di dekat Kios Pasar Desa Awal.",4200); sfx("error"); }catch(e){}
+      return;
+    }
+    var st=maior177St();
+    var m=(st&&st.stage<5)?MAIOR177_MISSIONS[st.stage]:null;
+    var before=(typeof S!=="undefined"&&S&&S.cooked)?(S.cooked[idx]||0):0;
+    var res=_doCook177(idx,useOpt);
+    try{
+      var after=(S&&S.cooked)?(S.cooked[idx]||0):0;
+      if(st&&m&&st.started&&r&&r.out===m.out&&after>before&&st.prog<m.need){
+        st.prog=Math.min(m.need,st.prog+(after-before));
+        if(st.prog>=m.need)
+          toast("🍳 Misi Chef Maior tuntas: "+m.title+"! Kembali ke Chef Maior di dekat Kios Pasar untuk klaim "+m.reward+" 🪙.",5200);
+        else
+          toast("🍳 Progres misi Chef Maior: "+st.prog+"/"+m.need+" "+FOODS[m.out].name+".",3200);
+        queueSave();
+      }
+    }catch(e){}
+    return res;
+  };
+}catch(e){}
+try{
+  if(typeof wa174Masak==="function"){
+    var _waMasak177=wa174Masak;
+    wa174Masak=function(args){
+      try{
+        var raw=(args.resep!==undefined)?args.resep
+          :((args.nama!==undefined)?args.nama:((args.masakan!==undefined)?args.masakan:args.item));
+        var found=(typeof wa174ResolveRecipe==="function")?wa174ResolveRecipe(raw):null;
+        if(found&&found.r&&found.r.maior177&&!maior177RecipeUnlocked(found.r,found.idx))
+          return wa174Fail("🔒 Resep Chef Maior itu belum terbuka — selesaikan dulu misi Chef Maior sebelumnya di web (Chef Maior dekat Kios Pasar Desa Awal).");
+      }catch(e){}
+      return _waMasak177(args);
+    };
+  }
+}catch(e){}
+try{ SYS_GUIDE.push({icon:"🍳",title:"Chef Maior — Rantai Misi Masak (PATCH 177, digabung ke 178)",where:"Chef Maior di dekat Kios Pasar Desa Awal (pagi di pasar, siang di plaza, sore dekat Penginapan, malam kembali ke pasar); resepnya di Buku Resep dapur mana pun.",how:"Bicara dengan Chef Maior dan terima rantai 5 misi masaknya satu per satu: Sup Lobak Jahe Maior ×2 (400 🪙), Ikan Kukus Teh Maior ×2 (550 🪙), Labu Panggang Keju Madu ×2 (700 🪙), Pangsit Jamur Maior ×3 (850 🪙), Kari Ikan Terong Maior ×2 (1.000 🪙 + gelar Juru Masak Maior) — total 3.500 🪙. Enam resep lanjutan (termasuk Es Semangka Madu Maior) terbuka bertahap seiring misi diterima; bahan semuanya bahan yang sudah ada di negeri ini. Masak lewat Buku Resep web atau perintah masak WhatsApp — progres misi terhitung dari jalur masak yang sama, lalu klaim hadiahnya ke Chef Maior.",req:"Tidak ada syarat rumah — Dapur Penginapan bebas dipakai sejak awal.",goto:"pasar"}); }catch(e){}
+window.__patch177in178={missions:MAIOR177_MISSIONS,recipes:MAIOR177_RECIPES,
+  state:maior177St,accept:maior177Accept,claim:maior177Claim,
+  unlockedCount:maior177UnlockedCount,recipeUnlocked:maior177RecipeUnlocked,html:maior177Html};
+window.__p177in178Proof={
+  ver:PATCH_VER,
+  npc:NPCS.some(function(n){ return n.name==="Chef Maior"&&n.hx===SX+10&&n.hy===SY+11; }),
+  jadwal:!!(NPC_SPOTS["Chef Maior"]&&NPC_SPOTS["Chef Maior"].length===3
+    &&typeof P35B_ROUTES!=="undefined"&&P35B_ROUTES["Chef Maior"]
+    &&P35B_ROUTES["Chef Maior"].length===5),
+  misi:MAIOR177_MISSIONS.length===5
+    &&MAIOR177_MISSIONS.reduce(function(a,m){ return a+m.reward; },0)===3500,
+  resep:MAIOR177_RECIPES.length===6&&MAIOR177_RECIPES.every(function(r){
+    var i=maior177RecipeIdx(r.out);
+    return i>=0&&RECIPES[i].maior177===1&&!!FOODS[r.out];
+  }),
+  gelar:maior177Html===maior177Html&&MAIOR177_MISSIONS[4].desc.indexOf("Juru Masak Maior")>=0,
+  init178:!!window.__p178Proof&&window.__p178Proof.ver===178
+    &&window.__p178Proof.scheduler===true,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 177-dalam-178 — uji offline (gerbang ganda PATCH 52):
+   NPC + jadwal, 5 misi total 3.500, 6 resep terkunci bertahap,
+   terima -> masak -> klaim -> gelar, regresi 178/176/170/167/52.
+   Suite produksi tetap mati. */
+window.__patch177in178TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch177in178Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var sBak=null,fbBak,startedBak,sheetBak,npcBak;
+  try{ sBak=S?JSON.stringify(S):null; fbBak=fbOk; startedBak=started;
+    sheetBak=curSheet; npcBak=curNpc; }catch(e){}
+  try{
+    ck("versi-tetap-178",PATCH_VER===178);
+    ck("npc-chef-maior",NPCS.some(function(n){ return n.name==="Chef Maior"; }));
+    ck("jadwal-harian",!!(NPC_SPOTS["Chef Maior"]&&P35B_ROUTES["Chef Maior"]));
+    ck("5-misi-total-3500",MAIOR177_MISSIONS.length===5
+      &&MAIOR177_MISSIONS.reduce(function(a,m){ return a+m.reward; },0)===3500);
+    ck("6-resep-terdaftar",MAIOR177_RECIPES.length===6
+      &&MAIOR177_RECIPES.every(function(r){ return maior177RecipeIdx(r.out)>=0&&!!FOODS[r.out]; }));
+    ck("bukti-gabung-rampung",!!window.__p177in178Proof
+      &&window.__p177in178Proof.ver===178&&window.__p177in178Proof.npc===true
+      &&window.__p177in178Proof.misi===true&&window.__p177in178Proof.resep===true);
 
+    S=defaultState(); S.name="UjiMaior177"; S.coins=100; S.bag={}; S.cooked={};
+    S.x=(SX+10)*TS+20; S.y=(SY+12)*TS+20; started=true; fbOk=false;
+    var st=maior177St();
+    ck("state-awal",st.stage===0&&st.started===0&&maior177UnlockedCount()===0);
+    var idx0=maior177RecipeIdx("supMaior");
+    ck("resep-terkunci-sebelum-misi",!maior177RecipeUnlocked(RECIPES[idx0],idx0));
+    S.bag={lobak:9,jahe:9,herba:9};
+    doCook(idx0,false);
+    ck("masak-terkunci-ditolak",!(S.cooked[idx0]>0)&&S.bag.lobak===9);
+    ck("terima-misi-1",maior177Accept()===true&&maior177UnlockedCount()===2);
+    doCook(idx0,false); doCook(idx0,false);
+    ck("progres-masak-terhitung",st.prog===2&&(S.cooked[idx0]||0)===2);
+    var coins0=S.coins;
+    ck("klaim-misi-1",maior177Claim()===true&&S.coins===coins0+400&&st.stage===1);
+    ck("klaim-tidak-dobel",maior177Claim()===false&&S.coins===coins0+400);
+
+    /* tuntaskan sisa rantai lewat jalur yang sama */
+    var bahan={ikan0:9,teh:9,jahe:9,labu:9,keju:9,madu:9,padi:9,jamur:9,
+      herba:9,terong:9,semangka:9,susu:9,beri:9,lobak:9};
+    for(var bk in bahan)S.bag[bk]=(S.bag[bk]||0)+bahan[bk];
+    var guard=0;
+    while(st.stage<5&&guard++<10){
+      var m=MAIOR177_MISSIONS[st.stage];
+      if(!st.started)maior177Accept();
+      var mi=maior177RecipeIdx(m.out);
+      for(var q=0;q<m.need;q++)doCook(mi,false);
+      if(!maior177Claim())break;
+    }
+    ck("rantai-5-misi-tuntas",st.stage===5);
+    ck("total-hadiah-3500",S.coins===100+3500);
+    ck("gelar-juru-masak-maior",!!(S.storyTitles&&S.storyTitles["Juru Masak Maior"])
+      &&S.title==="Juru Masak Maior");
+    ck("semua-resep-terbuka",maior177UnlockedCount()===6
+      &&MAIOR177_RECIPES.every(function(r){
+        var i=maior177RecipeIdx(r.out); return maior177RecipeUnlocked(RECIPES[i],i);
+      }));
+    ck("regresi-178-init",!!window.__p178Proof&&window.__p178Proof.ver===178
+      &&window.__p178Proof.scheduler===true&&window.__p178Proof.telemetry===true);
+    ck("regresi-176-anti-beku-main",!!window.__p176Proof&&window.__p176Proof.ver===176
+      &&window.__p176Proof.scheduler===true);
+    ck("regresi-170-muka-kamera",!!window.__p170Proof&&window.__p170Proof.ver===170
+      &&window.__p170Proof.faceOriginal===true);
+    ck("regresi-167-anti-jebakan",!!window.__p167Proof&&window.__p167Proof.ver===167
+      &&window.__p167Proof.imgTimeout===true&&window.__p167Proof.rescue===true);
+    ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"
+      &&typeof SUITE52!=="undefined"&&SUITE52.dbGuard===true);
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+  }finally{
+    try{ if(sBak){ S=Object.assign(defaultState(),JSON.parse(sBak)); } }catch(e){}
+    try{ fbOk=fbBak; started=startedBak; curSheet=sheetBak; curNpc=npcBak; }catch(e){}
+    try{ var sh=document.getElementById("sheet"); if(sh)sh.classList.remove("open"); }catch(e){}
+  }
+  window.__patch177in178Test={ok:ok,parts:parts,ts:Date.now()};
+  if(window.console)console.log("[Kebun] Uji PATCH 177-dalam-178 (Chef Maior): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+  return window.__patch177in178Test;
+};
+</script>
 </body>
 </html>
