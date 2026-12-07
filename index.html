@@ -98542,5 +98542,403 @@ window.__patch188TestRun=function(){
   }
 };
 </script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 189 — GELOMBANG 2.5D KEDUA: LAPISAN AMBIENT
+   (antrean update per jam; lanjutan PATCH 187).
+   MURNI lapisan gambar/animasi di atas render yang sudah ada:
+   gameplay, save, data pemain, zoom, dan LOD PATCH 186 tidak
+   berubah; rantai gambar atlas/prosedural 184/186 tidak
+   dilewati sedikit pun (overlay digambar SESUDAH ubin asli,
+   sebelum entitas). Isi:
+   (1) BAYANGAN AWAN MELINTAS: 3 gumpalan bayangan lembut
+       (satu sprite gradien radial di-cache, digambar elips
+       lebar) melayang perlahan ke timur melintasi layar,
+       alpha sangat redup (maks ±0,13) mengikuti jam game —
+       tegas di tengah hari, nyaris hilang di malam hari.
+   (2) KILAU CAHAYA DI AIR: garis/percik putih keemasan yang
+       bergeser & bernapas mengikuti waktu, HANYA di ubin
+       air (danau/sungai/kolam), jarang & tidak serempak.
+   (3) RUMPUT & BUNGA BERGOYANG: jumbai rumput tambahan dan
+       kepala bunga di padang bunga berayun kecil searah satu
+       angin bersama (fase per ubin agar tidak kaku serempak).
+   RINGAN: Mode HP Ringan/Visual Ringan melewati goyangan &
+   mengurangi awan; zoom mentok LOD 2 melewati kilau/goyang;
+   Kualitas Hemat melewati goyangan (selaras PATCH 130);
+   jank beruntun (EMA frame >34ms) mematikan lapisan ini
+   sementara sampai lancar lagi (pulih <22ms). Suite
+   produksi tetap mati (PATCH 52).
+   ============================================================ */
+PATCH_VER=189;
+PATCH_SUBTITLE="Gelombang 2.5D Kedua — Awan, Kilau Air & Angin";
+var PATCH_NOTES_LATEST189=[
+  "☁️ <b>Bayangan awan kini melintas di atas desa!</b> Gumpalan bayangan lembut melayang perlahan melintasi plaza dan ladang mengikuti jam game — terasa di tengah hari, nyaris hilang di malam hari. <b>Kilau cahaya putih keemasan</b> juga bergeser pelan di permukaan danau dan sungai.",
+  "🌾 <b>Rumput dan bunga bergoyang tertiup angin</b> — ayunan kecil searah satu tiupan bersama, halus dan tidak mengganggu permainan. Semua ini murni lapisan gambar: gameplay dan save tidak berubah, dan efeknya otomatis dikurangi di Mode Ringan, zoom paling jauh, atau saat HP sedang kepanasan."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST189; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST189); }catch(e){}
+try{ var bv189=document.getElementById("bootVer122"); if(bv189&&typeof labelVersi122==="function")bv189.textContent=labelVersi122(); }catch(e){}
+try{ SYS_GUIDE.push({icon:"☁️",title:"Gelombang 2.5D Kedua (PATCH 189)",where:"Seluruh dunia luar ruangan — otomatis.",how:"Tiga lapisan ambient di atas dunia: bayangan awan lembut melayang perlahan melintasi desa (redup, mengikuti jam game), kilau cahaya putih keemasan bergeser di permukaan danau dan sungai, dan rumput serta bunga bergoyang kecil searah angin. Di Mode HP Ringan/Visual Ringan goyangan dilewati dan awan dikurangi; zoom kamera paling jauh melewati kilau dan goyangan; bila HP terdeteksi jank beruntun lapisan ini mati sementara dan hidup lagi sendiri sesudah lancar. Gameplay, save, dan zoom tidak berubah.",req:"Tidak ada syarat — otomatis untuk semua pemain.",goto:"setel"}); }catch(e){}
+
+var AMB189={cloud:0,glint:0,sway:0,flower:0,liteSkip:0,lodSkip:0,jankSkip:0,
+  ema:16,off:false,lastFrame:0,inWorld:false,_cacheT:0,_rain:false,_winter:false};
+window.__amb189=AMB189;
+function lite189(){
+  try{ if(typeof lite187==="function")return lite187(); }catch(e){}
+  try{ if(window.__liteMode&&window.__liteMode())return true; }catch(e){}
+  try{ if(typeof VIS168!=="undefined"&&VIS168.mode==="ringan")return true; }catch(e){}
+  return false;
+}
+function lod2_189(){
+  try{ return typeof lod186Level==="function"&&lod186Level()>=2; }catch(e){ return false; }
+}
+function perfReduced189(){
+  try{ return (window.__perfDprCap||2)<=1.5; }catch(e){ return false; }
+}
+/* kekuatan cahaya hari 0,25–1 (cache 250ms milik PATCH 187) */
+function day189(){
+  try{ if(typeof day187==="function")return day187(); }catch(e){}
+  try{
+    var h=gameHourFloat();
+    var v=Math.max(0,Math.min(1,Math.sin(Math.max(0,h-6)/12*Math.PI)));
+    return 0.25+0.75*(isFinite(v)?v:1);
+  }catch(e){ return 1; }
+}
+/* cuaca & musim di-cache 500ms — tidak dihitung per ubin */
+function ambCache189(t){
+  if(t-AMB189._cacheT<500)return;
+  AMB189._cacheT=t;
+  try{ AMB189._rain=(typeof weatherTier==="function"&&weatherTier()>=2); }catch(e){ AMB189._rain=false; }
+  try{ AMB189._winter=(typeof seasonNow==="function"&&seasonNow()==="Dingin"); }catch(e){ AMB189._winter=false; }
+}
+/* satu angin bersama: tiupan pelan + hembusan kecil, fase per
+   ubin/pohon menggesernya agar tidak kaku serempak. |nilai|≤1,6 */
+function wind189(t,phase){
+  var p=phase||0;
+  return Math.sin(t/2400+p)+0.6*Math.sin(t/977+p*1.7+1.3);
+}
+function lean189(x,y,t){
+  return wind189(t,x*0.11+y*0.07)*2.4; /* miring maks ±3,8px ke timur */
+}
+/* penjaga jank: EMA jarak antar-frame; mati sementara bila
+   beruntun lambat, pulih sendiri sesudah lancar (histeresis) */
+function amb189Frame(dt){
+  if(!(dt>0)||dt>250)return AMB189.off; /* jeda tab/pindah app bukan jank */
+  AMB189.ema+=(dt-AMB189.ema)*0.08;
+  if(!AMB189.off&&AMB189.ema>34)AMB189.off=true;
+  else if(AMB189.off&&AMB189.ema<22)AMB189.off=false;
+  return AMB189.off;
+}
+function amb189Reset(){ AMB189.ema=16; AMB189.off=false; AMB189.lastFrame=0; }
+
+/* ---------- (1) bayangan awan melintas ---------- */
+var CLOUDS189=[
+  {speed:14,rx:300,ry:105,yFrac:0.22,seed:0,   a:0.11},
+  {speed:9, rx:420,ry:140,yFrac:0.58,seed:520, a:0.09},
+  {speed:18,rx:240,ry:85, yFrac:0.82,seed:980, a:0.12}
+];
+function cloud189(i,t,vw,vh){
+  var c=CLOUDS189[i%CLOUDS189.length];
+  var span=vw+c.rx*2;
+  var x=((t/1000*c.speed+c.seed)%span+span)%span-c.rx;
+  var y=c.yFrac*vh+Math.sin(t/9000+c.seed)*18;
+  return {x:x,y:y,rx:c.rx,ry:c.ry,a:c.a};
+}
+var _cloudSpr189=null;
+function cloudSpr189(){
+  if(_cloudSpr189)return _cloudSpr189;
+  var c=document.createElement("canvas"); c.width=128; c.height=128;
+  var g=c.getContext("2d");
+  var gr=g.createRadialGradient(64,64,4,64,64,64);
+  gr.addColorStop(0,"rgba(24,38,30,0.85)");
+  gr.addColorStop(0.55,"rgba(24,38,30,0.45)");
+  gr.addColorStop(1,"rgba(24,38,30,0)");
+  g.fillStyle=gr; g.fillRect(0,0,128,128);
+  _cloudSpr189=c;
+  return c;
+}
+function drawClouds189(t){
+  if(!(VWv>0)||!(VHv>0))return 0;
+  ambCache189(t);
+  var n=(lite189()||perfReduced189())?2:3;
+  var dayF=day189();
+  var rainF=AMB189._rain?1.15:1;
+  var drawn=0;
+  try{
+    var prev=ctx.globalAlpha;
+    for(var i=0;i<n;i++){
+      var cl=cloud189(i,t,VWv,VHv);
+      var a=Math.min(0.15,cl.a*dayF*rainF*(n===2?0.85:1));
+      if(!(a>0.004))continue;
+      ctx.globalAlpha=prev*a;
+      ctx.drawImage(cloudSpr189(),cl.x-cl.rx,cl.y-cl.ry,cl.rx*2,cl.ry*2);
+      drawn++;
+    }
+    ctx.globalAlpha=prev;
+  }catch(e){ try{ ctx.globalAlpha=1; }catch(e2){} }
+  AMB189.cloud+=drawn;
+  return drawn;
+}
+try{
+  var _drawWorld189=drawWorld;
+  drawWorld=function(){
+    var now=(typeof performance!=="undefined"&&performance.now)?performance.now():Date.now();
+    if(AMB189.lastFrame)amb189Frame(now-AMB189.lastFrame);
+    AMB189.lastFrame=now;
+    var r=_drawWorld189.apply(null,arguments);
+    try{
+      if(!AMB189.inWorld&&typeof S!=="undefined"&&S&&!S.inDun&&!S.inHome&&!S.inAula&&!S.inScene){
+        if(AMB189.off)AMB189.jankSkip++;
+        else{ AMB189.inWorld=true; drawClouds189(nowMs()); AMB189.inWorld=false; }
+      }
+    }catch(e){ AMB189.inWorld=false; }
+    return r;
+  };
+}catch(e){}
+
+/* ---------- (2)+(3) kilau air & goyangan rumput/bunga ----------
+   Pembungkus drawTile: ubin asli (atlas/prosedural penuh)
+   digambar dulu persis seperti sebelumnya, overlay ambient
+   menyusul di atasnya dan di bawah entitas. */
+var FCOLS189=["#e86a8a","#ffd94d","#ffffff","#b48ae0","#ff9d5c"];
+function ambTile189(x,y,sx,sy,t){
+  if(AMB189.off){ AMB189.jankSkip++; return; }
+  if(lod2_189()){ AMB189.lodSkip++; return; }
+  var k;
+  try{ k=tileKind(x,y); }catch(e){ return; }
+  if(k!=="water"&&k!=="grass"&&k!=="flower")return;
+  ambCache189(t);
+  var h=hash2(x,y);
+  if(k==="water"){
+    if(AMB189._rain)return; /* mendung/hujan: permukaan tanpa kilau matahari */
+    if(lite189()&&h<0.55){ AMB189.liteSkip++; return; } /* ringan: kilau lebih jarang */
+    var tw=0.5+0.5*Math.sin(t/780+h*6.283+x*0.13+y*0.09);
+    if(tw<0.62)return; /* hanya sebagian ubin berkilau pada satu saat */
+    var a=(tw-0.62)/0.38;
+    var dayF=0.3+0.7*((day189()-0.25)/0.75);
+    var drift=((t/36+h*46)%30)-15;
+    px(sx+7+drift*0.5+h*10,sy+9+h*16,9,2,"rgba(255,242,196,"+(0.5*a*dayF).toFixed(3)+")");
+    px(sx+16-drift*0.4+h*8,sy+23+h*8,6,1.8,"rgba(255,255,255,"+(0.42*a*dayF).toFixed(3)+")");
+    if(a>0.8)px(sx+12+h*16,sy+13+h*12,2.2,2.2,"rgba(255,250,220,"+(0.65*a*dayF).toFixed(3)+")");
+    AMB189.glint++;
+    return;
+  }
+  /* rumput & bunga bergoyang */
+  if(lite189()){ AMB189.liteSkip++; return; }
+  try{ if(typeof visualQuality==="function"&&!visualQuality())return; }catch(e){}
+  var lean=lean189(x,y,t);
+  var bladeA=AMB189._winter?0.32:0.5;
+  if(k==="grass"){
+    if(hash2(x*7+3,y*11+5)>=0.6)return; /* ±60% ubin, tidak menumpuk detail */
+    for(var gi=0;gi<2;gi++){
+      var gx=sx+5+hash2(x*31+gi*7,y*7+gi)*28;
+      var gy=sy+9+hash2(x*3+gi,y*29+gi*5)*22;
+      px(gx,gy+3,2,3,"rgba(46,93,39,"+(bladeA*0.75).toFixed(3)+")");
+      px(gx+lean*0.6,gy+1,2,3,"rgba(62,125,48,"+(bladeA*0.9).toFixed(3)+")");
+      px(gx+lean,gy-1,1.8,3,"rgba(96,164,72,"+bladeA.toFixed(3)+")");
+    }
+    AMB189.sway++;
+    return;
+  }
+  /* padang bunga: kepala bunga berayun di ujung tangkainya */
+  var cols=(typeof FCOLS146!=="undefined")?FCOLS146:FCOLS189;
+  for(var fi=0;fi<3;fi++){
+    var fx=sx+5+hash2(x*17+fi*3,y*23+fi)*29;
+    var fy=sy+7+hash2(x*7+fi,y*19+fi*5)*24;
+    px(fx+lean*0.45,fy+3,1.6,4,"rgba(62,125,48,"+(bladeA*0.85).toFixed(3)+")");
+    px(fx+lean,fy,3.4,3.4,cols[Math.floor(hash2(x+fi,y-fi)*5)%5]);
+    px(fx+lean+1,fy+1,1.4,1.4,"#fff6c9");
+  }
+  AMB189.flower++;
+}
+try{
+  var _drawTile189=drawTile;
+  drawTile=function(x,y,sx,sy,t){
+    var r=_drawTile189.apply(null,arguments);
+    try{ ambTile189(x,y,sx,sy,(typeof t==="number")?t:nowMs()); }catch(e){}
+    return r;
+  };
+}catch(e){}
+
+window.__patch189={state:AMB189,cloud:cloud189,drawClouds:drawClouds189,
+  wind:wind189,lean:lean189,frame:amb189Frame,reset:amb189Reset,
+  lite:lite189,day:day189};
+window.__p189Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST189.length,
+  cloud:typeof drawClouds189==="function"&&typeof cloud189==="function"&&
+    String(drawWorld).indexOf("drawClouds189")>=0,
+  tileOverlay:String(drawTile).indexOf("ambTile189")>=0,
+  wind:typeof wind189==="function"&&Math.abs(wind189(0,0))<=1.6,
+  jank:typeof amb189Frame==="function",
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 189 — uji offline (gerbang ganda PATCH 52, fbOk dipaksa
+   mati): awan bergerak & redup; angin terbatas & berubah;
+   kilau hanya bertambah di ubin air; rumput & bunga bergoyang;
+   Mode Ringan melewati goyangan; zoom mentok LOD 2 melewati
+   overlay; jank beruntun mematikan lapisan lalu pulih;
+   regresi 185–188 tetap lulus. Suite produksi tetap mati. */
+window.__patch189TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch189Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={};
+  try{
+    prev.S=S; prev.fbOk=fbOk; prev.started=started; prev.curSheet=curSheet;
+    prev.zoomMan=(typeof ZOOM_MAN!=="undefined")?ZOOM_MAN:1;
+    prev.liteMode=window.__liteMode;
+    prev.visMode=(typeof VIS168!=="undefined")?VIS168.mode:null;
+    prev.vwv=VWv; prev.vhv=VHv; prev.perfCap=window.__perfDprCap;
+    prev.visq=(typeof VISQ!=="undefined")?VISQ:1;
+  }catch(e){}
+  function finish189(){
+    try{
+      S=prev.S; fbOk=prev.fbOk; started=prev.started; curSheet=prev.curSheet;
+      ZOOM_MAN=prev.zoomMan; window.__liteMode=prev.liteMode;
+      if(typeof VIS168!=="undefined"&&prev.visMode)VIS168.mode=prev.visMode;
+      VWv=prev.vwv; VHv=prev.vhv; window.__perfDprCap=prev.perfCap;
+      if(typeof VISQ!=="undefined")VISQ=prev.visq;
+      AMB189._cacheT=0;
+      amb189Reset();
+      var sh=$("sheet"); if(sh)sh.classList.remove("open");
+    }catch(e){}
+    window.__patch189Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 189 (Gelombang 2.5D Kedua): "+
+      (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch189Test;
+  }
+  function findKind189(cx,cy,r,kind){
+    for(var y=cy-r;y<=cy+r;y++)for(var x=cx-r;x<=cx+r;x++)
+      if(tileKind(x,y)===kind)return {x:x,y:y};
+    return null;
+  }
+  try{
+    fbOk=false; started=false; ZOOM_MAN=1;
+    window.__liteMode=function(){ return false; };
+    if(typeof VIS168!=="undefined")VIS168.mode="penuh";
+    window.__perfDprCap=2;
+    if(typeof VISQ!=="undefined")VISQ=1;
+    amb189Reset();
+    S=defaultState(); S.name="Petani Uji189"; S.faction="Shu";
+    S.x=SX*TS+20; S.y=SY*TS;
+
+    ck("versi-189",PATCH_VER===189);
+    ck("label-versi-189",typeof labelVersi122!=="function"||
+      labelVersi122()==="Versi 2 · Patch 189");
+    ck("catatan-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST189&&
+      PATCH_NOTES_LATEST189.length===2);
+    ck("bukti-189",!!window.__p189Proof&&window.__p189Proof.ver===189&&
+      window.__p189Proof.cloud===true&&window.__p189Proof.tileOverlay===true&&
+      window.__p189Proof.wind===true&&window.__p189Proof.jank===true);
+
+    /* awan: bergerak ke timur & alpha dasar selalu redup */
+    var c0=cloud189(0,0,800,600), c1=cloud189(0,10000,800,600);
+    ck("awan-bergerak",c1.x>c0.x&&c1.x-c0.x>50);
+    ck("awan-redup",CLOUDS189.every(function(c){ return c.a>0&&c.a<=0.13; }));
+    VWv=800; VHv=600;
+    var cloud0=AMB189.cloud;
+    ck("awan-tergambar",drawClouds189(Date.now())>=2&&AMB189.cloud>cloud0);
+
+    /* angin: terbatas, berubah mengikuti waktu, miring kecil */
+    var wMax=0,wVar=false,w0=wind189(0,0);
+    for(var wt=0;wt<=20000;wt+=500){
+      var wv=wind189(wt,0.7);
+      if(Math.abs(wv)>wMax)wMax=Math.abs(wv);
+      if(Math.abs(wv-w0)>0.4)wVar=true;
+    }
+    ck("angin-terbatas-berubah",wMax<=1.6&&wVar);
+    ck("miring-kecil",Math.abs(lean189(SX,SY,12345))<=3.9&&
+      lean189(SX,SY,0)!==lean189(SX,SY,1500));
+
+    /* kilau air: ubin danau asli, sapu waktu agar fase menyala */
+    var water189=findKind189(23200,15800,4,"water");
+    ck("ubin-air-ditemukan",!!water189);
+    /* bekukan cache cuaca selama sapuan waktu sintetis uji */
+    AMB189._rain=false; AMB189._winter=false; AMB189._cacheT=9007199254740991;
+    var glint0=AMB189.glint;
+    if(water189)for(var gt=0;gt<=9000;gt+=300)
+      drawTile(water189.x,water189.y,0,0,gt);
+    ck("kilau-di-air",AMB189.glint>glint0);
+
+    /* rumput bergoyang di ubin rumput asli dekat desa
+       (yang lolos gerbang kerapatan ±60% lapisan ambient) */
+    var grass189=null;
+    for(var gy189=SY+10;gy189<=SY+70&&!grass189;gy189++)
+      for(var gx189=SX+10;gx189<=SX+70;gx189++)
+        if(tileKind(gx189,gy189)==="grass"&&hash2(gx189*7+3,gy189*11+5)<0.6){
+          grass189={x:gx189,y:gy189}; break;
+        }
+    ck("ubin-rumput-ditemukan",!!grass189);
+    var sway0=AMB189.sway;
+    if(grass189)for(var st2=0;st2<=6000;st2+=600)
+      drawTile(grass189.x,grass189.y,0,0,st2);
+    ck("rumput-bergoyang",AMB189.sway>sway0);
+
+    /* bunga bergoyang di Ladang Bunga */
+    var flower189=findKind189(52000,24000,60,"flower");
+    var flower0=AMB189.flower;
+    if(flower189)drawTile(flower189.x,flower189.y,0,0,3000);
+    ck("bunga-bergoyang",!flower189||AMB189.flower>flower0);
+
+    /* Mode Ringan: goyangan dilewati */
+    window.__liteMode=function(){ return true; };
+    if(typeof VIS168!=="undefined")VIS168.mode="ringan";
+    var swayL=AMB189.sway, liteSkip0=AMB189.liteSkip;
+    if(grass189)drawTile(grass189.x,grass189.y,0,0,3000);
+    ck("ringan-lewati-goyang",AMB189.sway===swayL&&AMB189.liteSkip>liteSkip0);
+    window.__liteMode=function(){ return false; };
+    if(typeof VIS168!=="undefined")VIS168.mode="penuh";
+
+    /* zoom mentok LOD 2: overlay dilewati, ubin asli tetap jalan */
+    ZOOM_MAN=0.45;
+    ck("lod2-aktif",lod2_189()===true);
+    var swayZ=AMB189.sway, glintZ=AMB189.glint, lodSkip0=AMB189.lodSkip;
+    if(grass189)drawTile(grass189.x,grass189.y,0,0,3000);
+    if(water189)drawTile(water189.x,water189.y,0,0,3000);
+    ck("lod2-lewati-overlay",AMB189.sway===swayZ&&AMB189.glint===glintZ&&
+      AMB189.lodSkip>lodSkip0);
+    ZOOM_MAN=1;
+
+    /* jank beruntun mematikan lapisan, lancar menghidupkan lagi */
+    amb189Reset();
+    for(var jf=0;jf<60;jf++)amb189Frame(50);
+    ck("jank-mematikan-ambient",AMB189.off===true);
+    var swayJ=AMB189.sway;
+    if(grass189)drawTile(grass189.x,grass189.y,0,0,3000);
+    ck("jank-overlay-berhenti",AMB189.sway===swayJ);
+    for(var jr=0;jr<200;jr++)amb189Frame(16);
+    ck("lancar-menghidupkan-lagi",AMB189.off===false);
+    amb189Reset();
+
+    /* regresi 185–188 + rantai lama */
+    ck("regresi-188-rumah-bersama",!!window.__p188Proof&&
+      window.__p188Proof.ver===188&&window.__p188Proof.set===true);
+    ck("regresi-187-2.5d",!!window.__p187Proof&&
+      window.__p187Proof.ver===187&&window.__p187Proof.charShadow===true&&
+      window.__p187Proof.jumpShadow===true);
+    ck("regresi-186-visual",!!window.__p186Proof&&
+      window.__p186Proof.ver===186&&window.__p186Proof.lodOnlyFarthest===true);
+    ck("regresi-185-paket-kritik",!!window.__p185Proof&&
+      window.__p185Proof.ver===185&&window.__p185Proof.hpBar===true);
+    ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"&&
+      typeof SUITE52!=="undefined"&&(SUITE52.dbGuard===true||
+        typeof db==="undefined"||!db));
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+
+    return finish189();
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    return finish189();
+  }
+};
+</script>
 </body>
 </html>
