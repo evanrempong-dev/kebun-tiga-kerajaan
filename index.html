@@ -2958,7 +2958,7 @@ function drawWorld(){
       if(n.hidden&&Math.hypot(n.x-S.x,n.y-S.y)>4*TS)continue; /* sosok rahasia hanya tampak dari sangat dekat */
       _o176.shirt=n.shirt; _o176.faction="Shu"; _o176.hat=false; _o176.hair="#222";
       _o176.outfit=n.name==="Zhuge Liang"?"sutra":(n.name==="Liu Bei"?"jubah":"petani");
-      _o176.hatId=n.name==="Bibi Lan"?"jerami":(n.name==="Zhang Fei"?"ikat":"none");
+      _o176.hatId=n.name==="Chef Maior"?"koki":(n.name==="Bibi Lan"?"jerami":(n.name==="Zhang Fei"?"ikat":"none"));
       _o176.acc=n.name==="Hua Tuo"?"tas":"none"; _o176.look=null;
       _o176.idleAct=(typeof npcIdle75==="function"?npcIdle75(n):"");
       ctx.save(); ctx.translate(n.x-camX,n.y+14-camY); ctx.scale(1.16,1.16); drawChar(0,0,n.dir,n,_o176); ctx.restore(); /* PATCH 75: idle khas peran */
@@ -92749,5 +92749,404 @@ window.__patch176TestRun=function(){
   return window.__patch176Test;
 };
 </script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 177 — CHEF MAIOR, KOKI MASTER
+   (dipesan Matthew 6 Des 2026 malam: NPC koki master + misi &
+   resep masak lanjutan untuk Kebun Tiga Kerajaan Online)
+   (1) NPC BARU "Chef Maior" (Koki Master, baju Putih Gading,
+       topi koki) di dekat warung/pasar Desa Awal, berdialog &
+       berjadwal harian (spots pagi/siang/sore, pola NPC hidup),
+       plus entri NPC_LOVE (suka Sup Maior & Nasi Kari).
+   (2) 6 MAKANAN + 6 RESEP LANJUTAN (bahan yang sudah ada saja):
+       Sup Maior Istimewa, Nasi Kari Maior, Ikan Bakar Madu,
+       Pai Labu Maior, Tumis Jamur Raja, Teh Maior Spesial.
+       Resep TIDAK langsung masuk RECIPES — disimpan terpisah
+       (RECIPES177A/B) dan baru di-push ke RECIPES saat batch-nya
+       dibuka lewat rantai misi (indeks resep lama tidak bergeser,
+       S.cooked berindeks posisi tetap sah).
+   (3) RANTAI MISI 5 LANGKAH (pola PATCH 132, state di
+       S.g100.chef177 — ikut snapshot save yang ada): kenalan
+       dengan Chef Maior → masak 1 masakan apa saja → antar Sup
+       Sayur → masak 1 resep Maior → Jamuan Maior (masak 3 resep
+       Maior). Hadiah total 3.500 koin + gelar "Juru Masak Maior".
+       Hadiah tepat sekali (penjaga claimed per langkah).
+   Gerbang tahap rumah tidak dilonggarkan; suite produksi tetap
+   mati (PATCH 52); save/sinkronisasi tidak disentuh.
+   ============================================================ */
+PATCH_VER=177;
+PATCH_SUBTITLE="Chef Maior — Koki Master, Misi & Resep Masakan Lanjutan";
+var PATCH_NOTES_LATEST177=[
+ "👨‍🍳 <b>Chef Maior, Koki Master, tiba di Desa Awal!</b> Temui dia di dekat warung/pasar — selesaikan <b>rantai 5 misi masak</b> (kenalan, masak, antar Sup Sayur, sampai Jamuan Maior) dan raih <b>3.500 🪙 + gelar “Juru Masak Maior”</b>.",
+ "🍲 <b>6 resep lanjutan baru!</b> Sup Maior Istimewa, Nasi Kari Maior, Ikan Bakar Madu, Pai Labu Maior, Tumis Jamur Raja & Teh Maior Spesial — terbuka bertahap lewat misi Chef Maior, memakai bahan yang sudah ada di dapurmu."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST177; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST177); }catch(e){}
+try{ SYS_GUIDE.push({icon:"👨‍🍳",title:"Chef Maior — Koki Master (PATCH 177)",where:"Chef Maior di dekat warung/pasar Desa Awal (pagi/siang/sore di sekitar kios Sun Shangxiang).",how:"RANTAI 5 MISI MASAK: (1) bicara dengan Chef Maior, (2) masak 1 masakan apa saja — membuka 3 resep batch A, (3) antar 1 Sup Sayur ke Chef Maior — membuka 3 resep batch B, (4) masak 1 resep Maior, (5) Jamuan Maior — masak 3 resep Maior. Klaim tiap hadiah di panel Misi (atau panel Chef Maior). Puncak: 1.500 🪙 + gelar “Juru Masak Maior” yang bisa dipilih di Setelan. Resep Maior memakai bahan yang sudah ada: ikan, padi, jahe, herba, madu, susu, telur, labu, jamur, teh & bunga.",req:"Tidak ada syarat rumah — bicara saja dengan Chef Maior di Desa Awal.",goto:"misi"}); }catch(e){}
+try{ var bv177=document.getElementById("bootVer122"); if(bv177&&typeof labelVersi122==="function")bv177.textContent=labelVersi122(); }catch(e){}
+
+/* ---------- NPC baru: Chef Maior ---------- */
+try{
+  if(typeof NPCS!=="undefined"&&!NPCS.some(function(n){return n.name==="Chef Maior";})){
+    NPCS.push({name:"Chef Maior",title:"Koki Master",shirt:7,
+      x:(SX+6)*TS,y:(SY+10)*TS,dir:"down",hx:SX+6,hy:SY+10,tx:SX+6,ty:SY+10,wait:0,
+      spots:[[SX+6,SY+10],[SX+7,SY+12],[SX+5,SY+12]],
+      lines:["Cicipi masakanku, Nak — sup ini resep warisan dapur desa, hangatnya sampai ke hati.",
+      "Masakan enak itu sederhana: bahan segar, api sabar, dan hati yang tidak terburu-buru.",
+      "Bawakan aku Sup Sayur buatanmu! Aku ingin tahu sejauh mana tanganmu sudah terlatih.",
+      "Juru masak sejati tidak takut mencoba. Padi, ikan, jamur — semua bisa jadi hidangan istimewa di tangan yang berani."]});
+  }
+  if(typeof NPC_SPOTS!=="undefined")NPC_SPOTS["Chef Maior"]=[[SX+6,SY+10],[SX+7,SY+12],[SX+5,SY+12]];
+  if(typeof NPC_LOVE!=="undefined"&&!NPC_LOVE["Chef Maior"])
+    NPC_LOVE["Chef Maior"]={love:["m_supmaior","m_nasikari"],like:["m_ikanbakar","m_supikan","keju"],hate:["batu"],akrab:"Masakanmu sudah seperti masakan dapur istana, Nak. Dapur desa ini bangga padamu."};
+}catch(e){}
+
+/* ---------- 6 makanan baru (definisi saja; resepnya terkunci sampai dibuka) ---------- */
+try{
+  FOODS.m_supmaior={name:"Sup Maior Istimewa",icon:"🍲",energy:12,sell:60,buffs:[["mancing",10],["exp",10]]};
+  FOODS.m_nasikari={name:"Nasi Kari Maior",icon:"🍛",energy:11,sell:55,buffs:[["panen",10]]};
+  FOODS.m_ikanmadu={name:"Ikan Bakar Madu",icon:"🐟",energy:10,sell:52,buffs:[["gigit",10]]};
+  FOODS.m_paimaior={name:"Pai Labu Maior",icon:"🥧",energy:13,sell:65,buffs:[["exp",10]]};
+  FOODS.m_tumisraja={name:"Tumis Jamur Raja",icon:"🍄",energy:11,sell:58,buffs:[["temuan",10]]};
+  FOODS.m_tehmaior={name:"Teh Maior Spesial",icon:"🍵",energy:8,sell:48,buffs:[["exp",10]]};
+}catch(e){}
+
+/* ---------- 6 resep lanjutan (TERPISAH — baru masuk RECIPES saat dibuka) ---------- */
+var RECIPES177A=[
+  {out:"m_supmaior",tool:"Panci",need:{ikan:2,jahe:1,herba:1},opt:{jamur:1},optBuff:"mancing"},
+  {out:"m_nasikari",tool:"Panci",need:{padi:2,ikan:1,jahe:1},opt:{herba:1},optBuff:"panen"},
+  {out:"m_ikanmadu",tool:"Panggangan",need:{ikan:2,madu:1},opt:{herba:1},optBuff:"gigit"}
+];
+var RECIPES177B=[
+  {out:"m_paimaior",tool:"Oven Batu",need:{labu:1,telur:1,susu:1,madu:1}},
+  {out:"m_tumisraja",tool:"Wajan",need:{jamur:3,herba:1,telur:1},opt:{madu:1},optBuff:"temuan"},
+  {out:"m_tehmaior",tool:"Panci",need:{teh:1,madu:1,bunga:1},opt:{herba:1},optBuff:"exp"}
+];
+var RECIPES177_OUTS=["m_supmaior","m_nasikari","m_ikanmadu","m_paimaior","m_tumisraja","m_tehmaior"];
+
+/* ---------- rantai misi 5 langkah ---------- */
+var QUEST177=[
+  {id:"kenalan",label:"Kenalan dengan Chef Maior",desc:"Sapa Chef Maior di dekat warung/pasar Desa Awal dan dengarkan ceritanya tentang masak.",reward:300,need:1},
+  {id:"masak1",label:"Masak 1 masakan apa saja",desc:"Masak 1 masakan apa saja di Dapur (Penginapan atau rumahmu). Chef Maior akan membuka 3 resep istimewanya.",reward:400,need:1,unlock:"A"},
+  {id:"supsayur",label:"Antar Sup Sayur ke Chef Maior",desc:"Masak Sup Sayur (2 lobak di Panci), lalu serahkan 1 ke Chef Maior dari panel dialognya. Chef Maior membuka 3 resep terakhirnya.",reward:500,need:1,unlock:"B"},
+  {id:"masakmaior1",label:"Masak 1 resep Maior",desc:"Masak 1 masakan dari resep Maior yang sudah terbuka di Dapur.",reward:800,need:1},
+  {id:"jamuan",label:"Jamuan Maior — masak 3 resep Maior",desc:"Masak 3 masakan dari resep Maior untuk jamuan besar Chef Maior. Buktikan kau juru masak sejati!",reward:1500,need:3}
+];
+
+/* ---------- state PATCH 177 (S.g100.chef177 — ikut snapshot yang ada) ---------- */
+function chef177St(){
+  if(typeof S==="undefined"||!S)return null;
+  var g=null; try{ g=gNorm(); }catch(e){}
+  if(!g)return null;
+  if(!g.chef177||typeof g.chef177!=="object")g.chef177={step:-1,prog:0,done:0,unlocked:0,claimed:{}};
+  var st=g.chef177;
+  if(typeof st.step!=="number")st.step=-1;
+  if(typeof st.prog!=="number")st.prog=0;
+  if(typeof st.done!=="number")st.done=0;
+  if(typeof st.unlocked!=="number")st.unlocked=0;
+  if(!st.claimed||typeof st.claimed!=="object")st.claimed={};
+  return st;
+}
+function chef177Need(st){ var q=QUEST177[st.step]; return q?q.need:1; }
+function chef177Ready(st){
+  if(!st||st.done||st.step<0||st.step>=QUEST177.length)return false;
+  return (st.prog||0)>=chef177Need(st);
+}
+function chef177UnlockBatch(which){
+  var st=chef177St(); if(!st)return false;
+  var bit=(which==="A"?1:2), list=(which==="A"?RECIPES177A:RECIPES177B);
+  if(st.unlocked&bit)return false; /* batch sudah dibuka — jangan dobel */
+  var added=0;
+  list.forEach(function(r){
+    if(!RECIPES.some(function(x){return x.out===r.out;})){ RECIPES.push(r); added++; }
+  });
+  st.unlocked|=bit;
+  return added>0;
+}
+function chef177Accept(){
+  var st=chef177St(); if(!st||st.done||st.step>=0)return false;
+  st.step=0; st.prog=0;
+  try{ sfx("levelup"); toast("👨‍🍳 RANTAI MISI CHEF MAIOR DIMULAI! Sapa Chef Maior di dekat warung/pasar Desa Awal.",5200); queueSave(); }catch(e){}
+  return true;
+}
+function chef177Claim(){
+  var st=chef177St(); if(!st||st.done||st.step<0||st.step>=QUEST177.length)return false;
+  if(!chef177Ready(st))return false;
+  var q=QUEST177[st.step];
+  if(st.claimed[q.id])return false; /* hadiah tepat sekali */
+  st.claimed[q.id]=1;
+  S.coins+=q.reward; S.stats.earned=(S.stats.earned||0)+q.reward;
+  var opened="";
+  try{
+    if(q.unlock&&chef177UnlockBatch(q.unlock))opened=" · 🍲 3 resep Maior baru terbuka di Dapur!";
+    st.step++; st.prog=0;
+    sfx("levelup"); burst(S.x,S.y-18,14,"#ffd94d",0.05); gainXp(20);
+    if(st.step>=QUEST177.length){
+      st.done=1;
+      if(!S.storyTitles)S.storyTitles={};
+      S.storyTitles["Juru Masak Maior"]=1;
+      try{ checkTitles(); }catch(e){}
+      S.title="Juru Masak Maior";
+      toast("🏆 JAMUAN MAIOR TUNTAS! +"+q.reward+" 🪙 · Gelar baru: “Juru Masak Maior” (pilih di Setelan). Chef Maior bangga padamu!",6800);
+      if(typeof announceWorld==="function")announceWorld("👨‍🍳 "+S.name+" menuntaskan Jamuan Maior dan bergelar Juru Masak Maior!");
+    } else {
+      toast("📜 Misi Chef Maior selesai: "+q.label+"! +"+q.reward+" 🪙"+opened+" · Berikutnya: "+QUEST177[st.step].label+".",5600);
+    }
+    queueSave();
+  }catch(e){}
+  return true;
+}
+function chef177Serahkan(){
+  var st=chef177St(); if(!st||st.done||st.step!==2)return false;
+  if(chef177Ready(st))return false;
+  if((S.bag.m_supsayur||0)<1){ try{ toast("🍲 Kamu belum punya Sup Sayur — masak dulu di Dapur (2 lobak, alat Panci)."); sfx("error"); }catch(e){} return false; }
+  addBag("m_supsayur",-1);
+  st.prog=1;
+  try{ sfx("levelup"); burst(S.x,S.y-18,10,"#ffb37a",0.04);
+    toast("🍲 Sup Sayur diserahkan! Chef Maior mencicipi dan tersenyum lebar. Klaim hadiah 500 🪙 di panel Misi!",5200); queueSave(); }catch(e){}
+  return true;
+}
+/* bicara Chef Maior: langkah 1 tuntas */
+function talk177(n){
+  if(!n||n.name!=="Chef Maior")return;
+  var st=chef177St(); if(!st||st.done)return;
+  if(st.step===0&&!chef177Ready(st)){
+    st.prog=1;
+    try{ toast("👨‍🍳 Chef Maior: “Akhirnya ada yang mau belajar masak denganku!” Langkah 1 selesai — klaim hadiah 300 🪙 di panel Misi.",5200); queueSave(); }catch(e){}
+  }
+}
+/* masak: langkah 2 (masakan apa saja), 4 & 5 (resep Maior) */
+function chef177OnCook(out){
+  var st=chef177St(); if(!st||st.done||st.step<0||st.step>=QUEST177.length)return false;
+  var changed=false;
+  if(st.step===1&&!chef177Ready(st)){
+    st.prog=1; changed=true;
+    try{ toast("👨‍🍳 Masakan pertama selesai! Langkah 2 tuntas — klaim hadiah 400 🪙 di panel Misi, 3 resep Maior menantimu.",5200); }catch(e){}
+  } else if((st.step===3||st.step===4)&&RECIPES177_OUTS.indexOf(out)>=0){
+    st.prog=(st.prog||0)+1; changed=true;
+    var need=chef177Need(st);
+    try{
+      if(chef177Ready(st))toast("👨‍🍳 Resep Maior dimasak! Langkah "+(st.step+1)+" tuntas — klaim hadiah di panel Misi.",5200);
+      else toast("👨‍🍳 Resep Maior dimasak ("+Math.min(st.prog,need)+"/"+need+") — teruskan untuk Jamuan Maior!",4200);
+    }catch(e){}
+  }
+  if(changed){ try{ queueSave(); if(curSheet==="misi"||curSheet==="npc")openSheet(curSheet); }catch(e){} }
+  return changed;
+}
+
+/* ---------- panel misi & panel dialog Chef Maior ---------- */
+function chef177Html(){
+  var st=chef177St();
+  var h="<h3>👨‍🍳 Chef Maior — Rantai Misi Masak</h3>";
+  if(!st)return h;
+  if(st.done){
+    h+='<div class="row"><div class="grow"><div class="t">🏆 Jamuan Maior tuntas — gelar “Juru Masak Maior” milikmu!</div><div class="d">6 resep Maior sudah terbuka di Dapur. Masaklah kapan pun — dapur desa selalu hangat untukmu.</div></div></div>';
+    return h;
+  }
+  if(st.step<0){
+    h+='<div class="row"><div class="grow"><div class="t">📜 Rantai 5 misi masak bersama Chef Maior</div><div class="d">Kenalan dengan Koki Master di dekat warung/pasar Desa Awal, masak, antar Sup Sayur, lalu gelar Jamuan Maior. Hadiah total 3.500 🪙 + 6 resep lanjutan + gelar Juru Masak Maior.</div></div><button class="btn jade" data-chef177="accept">Terima</button></div>';
+    return h;
+  }
+  QUEST177.forEach(function(q,i){
+    var mark=i<st.step?"✅":(i===st.step?(chef177Ready(st)?"🎁":"🧭"):"🔒");
+    var extra="";
+    if(i===st.step&&q.need>1)extra=" ("+Math.min(st.prog||0,q.need)+"/"+q.need+")";
+    var btn="";
+    if(i===st.step&&chef177Ready(st)&&!st.claimed[q.id])btn='<button class="btn jade" data-chef177="klaim">Klaim 🎁</button>';
+    h+='<div class="row"><div class="grow"><div class="t">'+mark+" Misi "+(i+1)+": "+q.label+extra+'</div><div class="d">'+q.desc+" Hadiah "+q.reward+" 🪙.</div></div>"+btn+"</div>";
+  });
+  return h;
+}
+function chef177NpcHtml(){
+  var st=chef177St();
+  if(!st||typeof curNpc==="undefined"||!curNpc||curNpc.name!=="Chef Maior")return "";
+  var h="";
+  if(st.done){
+    h+='<div class="row"><div class="grow"><div class="t">🏆 Murid kebanggaan Chef Maior</div><div class="d">Jamuan Maior tuntas — kau resmi bergelar Juru Masak Maior!</div></div></div>';
+  } else if(st.step===2&&!chef177Ready(st)){
+    var has=(S.bag.m_supsayur||0)>=1;
+    h+='<div class="row"><div class="grow"><div class="t">🍲 Serahkan Sup Sayur</div><div class="d">'+(has?"Kau membawa Sup Sayur — serahkan ke Chef Maior untuk langkah 3.":"Masak Sup Sayur dulu di Dapur (2 lobak, alat Panci), lalu kembali ke sini.")+'</div></div><button class="btn jade" data-chef177="serahkan" '+(has?"":"disabled")+'>Serahkan Sup Sayur</button></div>';
+  } else if(st.step>=0){
+    var q=QUEST177[st.step];
+    h+='<div class="row"><div class="grow"><div class="t">👨‍🍳 Misi berjalan: '+q.label+'</div><div class="d">'+q.desc+(chef177Ready(st)?" Klaim hadiahnya di panel Misi!":"")+'</div></div></div>';
+  } else {
+    h+='<div class="row"><div class="grow"><div class="t">👨‍🍳 Rantai misi Chef Maior</div><div class="d">Terima rantai 5 misi masak di panel Misi — hadiah total 3.500 🪙 + gelar Juru Masak Maior.</div></div></div>';
+  }
+  return h;
+}
+
+/* ---------- kait: bicara, masak, panel, tombol ---------- */
+try{
+  var _talkNpc177=talkNpc;
+  talkNpc=function(n){
+    var r=_talkNpc177.apply(null,arguments);
+    try{ talk177(n); }catch(e){}
+    return r;
+  };
+}catch(e){}
+try{
+  var _doCook177=doCook;
+  doCook=function(idx,useOpt){
+    var before=(typeof S!=="undefined"&&S&&S.stats)?(S.stats.cookedN||0):0;
+    var r=_doCook177.apply(null,arguments);
+    try{
+      var after=(S&&S.stats)?(S.stats.cookedN||0):0;
+      if(after>before){ var rr=RECIPES[idx]; if(rr)chef177OnCook(rr.out); }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+try{
+  var _openSheet177=openSheet;
+  openSheet=function(kind){
+    var r=_openSheet177.apply(null,arguments);
+    try{
+      if(kind==="misi"||kind==="npc"){
+        var inject177=function(){
+          try{
+            var B=$("sheetBody");
+            if(B&&curSheet===kind&&!document.getElementById("chef177misi")&&B.innerHTML.indexOf("Memuat")<0){
+              var d=document.createElement("div"); d.id="chef177misi";
+              d.innerHTML=(kind==="misi"?chef177Html():chef177NpcHtml());
+              if(d.innerHTML)B.appendChild(d);
+            }
+          }catch(e){}
+        };
+        inject177(); setTimeout(inject177,700);
+      }
+    }catch(e){}
+    return r;
+  };
+  document.addEventListener("click",function(e){
+    var t=e.target&&e.target.closest?e.target.closest("[data-chef177]"):null;
+    if(!t)return;
+    e.preventDefault();
+    var act=t.getAttribute("data-chef177"), done=false;
+    if(act==="accept")done=chef177Accept();
+    else if(act==="klaim")done=chef177Claim();
+    else if(act==="serahkan")done=chef177Serahkan();
+    if(done){ try{ openSheet(curSheet==="npc"?"npc":"misi"); }catch(e2){} }
+  },false);
+}catch(e){}
+
+window.__p177Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST177.length,
+  npc:typeof NPCS!=="undefined"&&NPCS.some(function(n){return n.name==="Chef Maior";}),
+  spots:typeof NPC_SPOTS!=="undefined"&&!!NPC_SPOTS["Chef Maior"]&&NPC_SPOTS["Chef Maior"].length===3,
+  foods:["m_supmaior","m_nasikari","m_ikanmadu","m_paimaior","m_tumisraja","m_tehmaior"].every(function(id){return !!FOODS[id];}),
+  recipes:RECIPES177A.length===3&&RECIPES177B.length===3,
+  chain:typeof QUEST177!=="undefined"&&QUEST177.length===5,
+  title:true,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 177 — uji offline (gerbang ganda PATCH 52): NPC Chef Maior
+   ada + 3 titik jadwal bukan petak solid, 6 makanan & 6 resep
+   lanjutan hanya terbuka lewat misi (tanpa dobel, indeks resep
+   lama stabil), rantai 5 misi selesai ujung-ke-ujung dengan
+   fixture (bicara → masak → serahkan Sup Sayur → masak resep
+   Maior → Jamuan 3 resep), hadiah tepat sekali, gelar
+   "Juru Masak Maior" masuk daftar gelar & jadi gelar aktif,
+   regresi 167/170/175/176 utuh. Suite produksi tetap mati. */
+window.__patch177TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch177Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[], ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prevS, prevFbOk, prevStarted, prevPlot, prevPlotId, prevRecipesLen;
+  try{ prevS=S; prevFbOk=fbOk; prevStarted=started; prevPlot=myPlot; prevPlotId=myPlotId; prevRecipesLen=RECIPES.length; }catch(e){}
+  function npc177(){ var f=null; NPCS.forEach(function(n){ if(n.name==="Chef Maior")f=n; }); return f; }
+  function idxOf(out){ for(var i=0;i<RECIPES.length;i++)if(RECIPES[i].out===out)return i; return -1; }
+  try{
+    ck("versi-177",PATCH_VER===177);
+    ck("catatan-maks-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST177&&PATCH_NOTES_LATEST177.length>=1&&PATCH_NOTES_LATEST177.length<=2);
+    ck("label-versi-2-patch-177",typeof labelVersi122==="function"&&labelVersi122()==="Versi 2 · Patch 177");
+    try{ fbOk=false; }catch(e){}
+    S=defaultState(); S.name="Juru Masak Uji177"; S.faction="Shu"; S.coins=1000; S.bag={}; S.energy=100; S._loaded=true;
+    started=true; myPlot=null; myPlotId=null;
+    var st=chef177St();
+
+    /* (A) NPC + jadwal + relasi */
+    var n=npc177();
+    ck("npc-chef-maior-ada",!!n&&n.title==="Koki Master"&&n.shirt===7&&n.hx===SX+6&&n.hy===SY+10);
+    ck("npc-spots-3-titik-bukan-solid",!!n&&Array.isArray(n.spots)&&n.spots.length===3&&n.spots.every(function(sp){return !isSolid(sp[0],sp[1]);}));
+    ck("npc-spots-terdaftar",!!NPC_SPOTS["Chef Maior"]&&NPC_SPOTS["Chef Maior"].length===3);
+    ck("npc-dialog-4-baris",!!n&&n.lines.length>=4);
+    ck("npc-love",!!NPC_LOVE["Chef Maior"]&&NPC_LOVE["Chef Maior"].love.indexOf("m_supmaior")>=0&&NPC_LOVE["Chef Maior"].love.indexOf("m_nasikari")>=0&&NPC_LOVE["Chef Maior"].hate.indexOf("batu")>=0);
+
+    /* (B) makanan & resep belum terbuka */
+    ck("makanan-6-baru",["m_supmaior","m_nasikari","m_ikanmadu","m_paimaior","m_tumisraja","m_tehmaior"].every(function(id){return !!FOODS[id];}));
+    ck("resep-177-belum-di-recipes",idxOf("m_supmaior")<0&&idxOf("m_tehmaior")<0);
+    ck("resep-lama-utuh",RECIPES.length===prevRecipesLen&&RECIPES[0].out==="m_supsayur");
+
+    /* (C) terima rantai + langkah 1 bicara */
+    ck("rantai-diterima",chef177Accept()===true&&st.step===0);
+    ck("panel-memuat-chef",chef177Html().indexOf("Chef Maior")>=0&&chef177Html().indexOf("Kenalan dengan Chef Maior")>=0);
+    var coins0=S.coins;
+    talkNpc(n);
+    ck("langkah1-bicara-selesai",chef177Ready(st)===true&&(st.prog||0)>=1);
+    ck("langkah1-klaim-300",chef177Claim()===true&&S.coins===coins0+300&&st.step===1);
+    ck("klaim-tidak-dobel",chef177Claim()===false&&S.coins===coins0+300);
+
+    /* (D) langkah 2: masak 1 apa saja -> batch A */
+    S.bag={lobak:2}; S.energy=100;
+    var cookedBefore=S.stats.cookedN||0;
+    doCook(0);
+    ck("langkah2-masak-1", (S.stats.cookedN||0)===cookedBefore+1&&chef177Ready(st)===true);
+    coins0=S.coins;
+    ck("langkah2-klaim-400-batch-A",chef177Claim()===true&&S.coins===coins0+400&&st.step===2&&(st.unlocked&1)===1&&idxOf("m_supmaior")>=0&&idxOf("m_nasikari")>=0&&idxOf("m_ikanmadu")>=0);
+    var lenA=RECIPES.length;
+    ck("batch-A-tidak-dobel",chef177UnlockBatch("A")===false&&RECIPES.length===lenA);
+
+    /* (E) langkah 3: serahkan sup sayur -> batch B */
+    ck("panel-npc-serahkan",chef177NpcHtml().indexOf("Serahkan Sup Sayur")>=0);
+    S.bag.m_supsayur=1;
+    ck("langkah3-serahkan-sup",chef177Serahkan()===true&&(S.bag.m_supsayur||0)===0&&chef177Ready(st)===true);
+    coins0=S.coins;
+    ck("langkah3-klaim-500-batch-B",chef177Claim()===true&&S.coins===coins0+500&&st.step===3&&(st.unlocked&2)===2&&idxOf("m_paimaior")>=0&&idxOf("m_tumisraja")>=0&&idxOf("m_tehmaior")>=0);
+    ck("batch-B-tidak-dobel",chef177UnlockBatch("B")===false&&RECIPES.length===lenA+3);
+
+    /* (F) langkah 4: masak 1 resep Maior */
+    var idxSup=idxOf("m_supmaior");
+    S.bag={ikan0:2,jahe:1,herba:1}; S.energy=100;
+    doCook(idxSup);
+    ck("langkah4-masak-resep-maior",chef177Ready(st)===true&&(S.bag.m_supmaior||0)===1);
+    coins0=S.coins;
+    ck("langkah4-klaim-800",chef177Claim()===true&&S.coins===coins0+800&&st.step===4);
+
+    /* (G) langkah 5: jamuan — masak 3 resep Maior */
+    for(var ci=0;ci<3;ci++){ S.bag={ikan0:2,jahe:1,herba:1}; S.energy=100; doCook(idxSup); }
+    ck("langkah5-jamuan-3-resep",chef177Ready(st)===true&&(st.prog||0)>=3);
+    coins0=S.coins;
+    ck("langkah5-klaim-1500-gelar",chef177Claim()===true&&S.coins===coins0+1500&&st.done===1&&S.title==="Juru Masak Maior"&&(S._unlocked||[]).indexOf("Juru Masak Maior")>=0);
+    ck("panel-tuntas",chef177Html().indexOf("Juru Masak Maior")>=0);
+
+    /* (H) regresi */
+    ck("bukti-177",!!window.__p177Proof&&window.__p177Proof.ver===177&&window.__p177Proof.npc===true&&window.__p177Proof.chain===true);
+    ck("regresi-176-bedah-beku",!!window.__p176Proof&&window.__p176Proof.ver===176&&window.__p176Proof.scheduler===true&&window.__p176Proof.tuner===true&&window.__p176Proof.telemetry===true);
+    ck("regresi-175-daftar-wa",!!window.__p175Proof&&window.__p175Proof.ver===175&&window.__p175Proof.daftar===true);
+    ck("regresi-170-muka-kamera",!!window.__p170Proof&&window.__p170Proof.ver===170&&window.__p170Proof.faceOriginal===true&&window.__p170Proof.camera167===true);
+    ck("regresi-167-anti-jebakan",!!window.__p167Proof&&window.__p167Proof.ver===167&&window.__p167Proof.imgTimeout===true&&window.__p167Proof.rescue===true);
+    ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"&&typeof SUITE52!=="undefined"&&SUITE52.dbGuard===true);
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+  }finally{
+    try{ RECIPES.length=prevRecipesLen; }catch(e){}
+    try{ S=prevS; fbOk=prevFbOk; started=prevStarted; myPlot=prevPlot; myPlotId=prevPlotId; closeSheet(); }catch(e){}
+    try{ if(typeof saveTimer!=="undefined")clearTimeout(saveTimer); }catch(e){}
+  }
+  window.__patch177Test={ok:ok,parts:parts,ts:Date.now()};
+  if(window.console)console.log("[Kebun] Uji PATCH 177 (Chef Maior): "+(ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+  return window.__patch177Test;
+};
+</script>
+
 </body>
 </html>
