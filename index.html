@@ -10551,8 +10551,15 @@ setInterval(function(){
    akun (hash sandi), wardrobe (beli→pakai→render→sinkron), proksimitas bangunan,
    peta ekspansi (wilayah lama identik + wilayah baru terisi), kultivasi.
    Hasil tersimpan di window.__REGRESI & console — BUKAN teks untuk pemain. */
+/* PATCH 195: gerbang blok regresi — hanya harness offline (gerbang ganda PATCH 52).
+   Tanpa gerbang ini blok menulis profil/presence fixture __suite__ ke Firebase asli:
+   cultGainQi → onRealmUp → profileWrite(true)+presenceWrite(true) saat S masih fixture,
+   dan timer 1,6 dtk bisa menyala sebelum guard PATCH 51/52/53 ter-parse di perangkat lambat.
+   Gerbang didefinisikan di bootstrap awal (~baris 121) sehingga tersedia bahkan mid-parse. */
+function regresi195Allowed(){ try{ return typeof window.__suite52Gate==="function"&&window.__suite52Gate()===true; }catch(e){ return false; } }
 window.__REGRESI={done:false,pass:0,fail:0,log:[]};
 setTimeout(function(){
+  if(!regresi195Allowed())return;
   var R=window.__REGRESI;
   function ok(name,cond){ R.log.push((cond?"✔":"✘")+" "+name); if(cond)R.pass++; else R.fail++; }
   try{
@@ -100630,6 +100637,89 @@ window.__patch194TestRun=function(){
       return finish194();
     }
   })();
+};
+</script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 195 — MATIKAN SUMBER PROFIL __suite__
+   Blok __REGRESI kini terkunci gerbang ganda PATCH 52
+   (regresi195Allowed → window.__suite52Gate). Di build terkirim
+   gerbang DILAS TERTUTUP → blok tidak jalan sama sekali.
+   Gameplay, save, dan data pemain tidak berubah; suite produksi
+   tetap mati (PATCH 52).
+   ============================================================ */
+PATCH_VER=195;
+PATCH_SUBTITLE="Matikan Sumber Profil __suite__";
+var PATCH_NOTES_LATEST195=[
+  "🛡️ <b>Profil uji '__suite__' tidak bisa lagi lahir ke daftar warga.</b> Blok regresi internal yang menulis profil & kehadiran contoh ke database asli kini terkunci gerbang pengembang — hanya jalan di salinan uji offline, tidak pernah di versi pemain.",
+  "🔒 <b>Tidak ada perubahan gameplay, save, atau data pemain.</b> Semua profil pemain tetap utuh; perbaikan ini hanya menutup jalur lahirnya profil contoh."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST195; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST195); }catch(e){}
+try{ var bv195=document.getElementById("bootVer122"); if(bv195&&typeof labelVersi122==="function")bv195.textContent=labelVersi122(); }catch(e){}
+window.__p195Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST195.length,
+  regresiGated:typeof regresi195Allowed==="function",
+  regresiWired:(function(){ try{ return document.documentElement.innerHTML.indexOf("regresi195Allowed")>=0; }catch(e){ return false; } })(),
+  regresiGateClosed:(function(){ var g=null; try{ g=window.__suite52Gate; window.__suite52Gate=function(){ return false; }; var r=regresi195Allowed(); window.__suite52Gate=g; return r===false; }catch(e){ try{ if(g)window.__suite52Gate=g; }catch(_){} return false; } })(),
+  guards52:typeof window.__suite52Gate==="function"&&typeof SUITE52!=="undefined"&&SUITE52.dbGuard===true,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 195 — uji offline (gerbang ganda PATCH 52, Firebase
+   produksi tidak disentuh): gerbang blok regresi menutup saat
+   gerbang ganda tertutup & membuka saat aktif; versi 195;
+   catatan 2 poin; proof 194/193/192/167/52 tetap utuh.
+   Suite produksi tetap mati. */
+window.__patch195TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch195Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={};
+  try{ prev.gate=window.__suite52Gate; }catch(e){}
+  function finish195(){
+    try{ window.__suite52Gate=prev.gate; }catch(e){}
+    window.__patch195Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 195 (Matikan Sumber Profil __suite__): "+
+      (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch195Test;
+  }
+  try{
+    ck("versi-195",PATCH_VER===195);
+    ck("label-versi-195",typeof labelVersi122!=="function"||
+      labelVersi122()==="Versi 2 · Patch 195");
+    ck("catatan-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST195&&
+      PATCH_NOTES_LATEST195.length===2);
+    ck("gerbang-regresi-ada",typeof regresi195Allowed==="function");
+    ck("gerbang-regresi-buka-saat-gerbang-aktif",regresi195Allowed()===true);
+    try{
+      window.__suite52Gate=function(){ return false; };
+      ck("gerbang-regresi-tutup-saat-gerbang-tertutup",regresi195Allowed()===false);
+    }finally{ try{ window.__suite52Gate=prev.gate; }catch(e){} }
+    ck("gerbang-regresi-buka-lagi-sesudah-pulih",regresi195Allowed()===true);
+    ck("bukti-195",!!window.__p195Proof&&window.__p195Proof.ver===195&&
+      window.__p195Proof.regresiGated===true&&
+      window.__p195Proof.regresiWired===true&&
+      window.__p195Proof.regresiGateClosed===true);
+    ck("regresi-194-peringkat-instan",!!window.__p194Proof&&window.__p194Proof.ver===194);
+    ck("regresi-193-hotfix",!!window.__p193Proof&&window.__p193Proof.ver===193);
+    ck("regresi-192-daftar-wa",!!window.__p192Proof&&window.__p192Proof.ver===192);
+    ck("regresi-167-anti-jebakan",!!window.__p167Proof&&window.__p167Proof.ver===167&&window.__p167Proof.imgTimeout===true);
+    ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"&&
+      typeof SUITE52!=="undefined"&&SUITE52.dbGuard===true);
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    return finish195();
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    return finish195();
+  }
 };
 </script>
 </body>
