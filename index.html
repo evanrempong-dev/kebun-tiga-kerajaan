@@ -101953,5 +101953,843 @@ window.__patch198TestRun=function(){
   }
 };
 </script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 199 — BOGEM + PEDE KELUARGA
+   (saran pemain via Matthew, 8 Des 12:01 WIB)
+   (a) BOGEM: tombol 👊 Bogem muncul di atas tombol aksi saat
+   ada pemain lain / NPC / hewan liar dalam radius interaksi.
+   Animasi main-main: target bergeser mundur ±14px lalu
+   kembali (hanya visual sesaat di layar pembogem — posisi
+   asli tidak pernah diubah), 3 bintang ★ berputar di atas
+   kepala target ±1 detik, bunyi "bog!" prosedural WebAudio
+   (osilator 300→80 Hz, 0,15 dtk, memakai AudioContext game
+   yang sudah ada). Bogem ke pemain lain TIDAK mengurangi HP
+   dan tidak mengubah posisi mereka: hanya notifikasi ringan
+   lewat kotak marryBox yang sudah ada (type "bogem199",
+   tanpa node/rules baru) — penerima melihat toast
+   "kamu dibogem {nama}! 😆" dan penghitung bogemDiterima
+   naik. Bogem ke hewan liar (WMOBS) memakai jalur combat
+   yang sudah ada (wmobAttack) persis seperti tombol ⚔️ Lawan.
+   Bogem ke Trio Pede (PATCH 197) membuka panel Adu Pede yang
+   sama sesudah animasi. Jeda anti-spam 1 detik (tombol abu-
+   abu + hitung mundur). Statistik di S.g100.bogemCount &
+   S.g100.bogemDiterima (ikut snapshot inti), tampil di panel
+   Profil & Statistik.
+   (b) PEDE KELUARGA: orang tua pemain yang masih hidup dan
+   berada di dunia (sistem Keturunan & Generasi PATCH 143)
+   menjadi pembawa persona Pede; bila tidak ada orang tua
+   yang hidup di dunia (ayah pemain sudah wafat dalam cerita
+   Wasiat Ayah), peran itu pindah ke PASANGAN yang sudah
+   resmi menikah (termasuk saat di Rumah Bersama PATCH 188).
+   Dialog sesumbar orisinal gaya Simulator PD saat diajak
+   bicara / di panel pasangan, plus balon dialog pede
+   sesekali saat berdekatan. Terhubung ke state pdSim PATCH
+   197 (Poin Pede ditampilkan, tidak diubah); tidak ada gelar
+   baru dan gelar "Sempurnanya Aku" tidak didobel.
+   Ekonomi, aturan inti, gameplay, save, dan visual lama
+   tidak berubah. Semua dialog orisinal, tanpa lirik lagu
+   apa pun. Blok __REGRESI tidak disentuh; suite produksi
+   tetap mati (PATCH 52).
+   ============================================================ */
+PATCH_VER=199;
+PATCH_SUBTITLE="Bogem + Pede Keluarga";
+var PATCH_NOTES_LATEST199=[
+  "👊 <b>Bogem main-main tiba!</b> Dekati pemain lain, warga desa, atau hewan liar lalu tekan tombol <b>👊 Bogem</b> di atas tombol aksi: target terdorong mundur sedikit, bintang pusing berputar di kepalanya, dan terdengar bunyi “bog!”. Bogem ke pemain lain murni bercanda — <b>HP dan posisi mereka tidak berubah</b>, mereka hanya dapat notifikasi “kamu dibogem! 😆”. Jeda 1 detik antar bogem.",
+  "😎 <b>Bogem Trio Pede = jalan pintas Adu Pede!</b> Membogem Bang Pede, Mpok Yakin, atau Kang Mantap langsung membuka panel duel sesumbar PATCH 197. Total bogem & bogem yang kamu terima tercatat sebagai statistik seru di panel 👤 Profil & Statistik.",
+  "👨‍👩‍👧 <b>Pede Keluarga!</b> Orang tuamu yang masih hidup di dunia kini sesumbar kocak ala Simulator PD saat diajak bicara dan sesekali lewat balon dialog. Bila orang tua sudah tiada, pasanganmu yang mengambil peran pede itu — termasuk saat kalian di Rumah Bersama."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST199; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST199); }catch(e){}
+try{ SYS_GUIDE.push({icon:"👊",title:"Bogem + Pede Keluarga (PATCH 199)",where:"Tombol 👊 Bogem di atas tombol aksi (muncul saat dekat pemain lain/NPC/hewan liar) · panel 👤 Profil & Statistik · dialog orang tua/pasangan.",how:"Dekati pemain lain, warga desa, atau hewan liar sampai tombol 👊 Bogem muncul, lalu tekan: target terdorong mundur sedikit, 3 bintang pusing berputar di atas kepalanya, dan bunyi “bog!” terdengar. Bogem ke pemain lain TIDAK mengurangi HP dan tidak menggeser posisi mereka — mereka hanya menerima notifikasi ringan “kamu dibogem {nama}! 😆”. Bogem ke hewan liar mengikuti aturan combat yang sudah ada seperti tombol ⚔️ Lawan. Jeda antar bogem 1 detik (tombol abu-abu dengan hitung mundur). Membogem Bang Pede, Mpok Yakin, atau Kang Mantap membuka panel 😎 Adu Pede yang sama seperti PATCH 197. Total bogem dan bogem diterima tampil di panel Profil & Statistik. PEDE KELUARGA: orang tua yang masih hidup di dunia sesumbar kocak saat diajak bicara dan sesekali menampilkan balon dialog pede saat berdekatan; bila orang tua sudah tiada, pasangan yang sudah resmi menikah yang mengambil peran itu, termasuk di Rumah Bersama. Poin Pede dari Simulator PD tetap satu-satunya sumber gelar “Sempurnanya Aku” — tidak ada gelar baru.",req:"Tidak ada syarat — semua pemain bisa langsung bogem main-main. Pede Keluarga mengikuti status keluargamu (orang tua yang hidup, atau pasangan resmi).",goto:"profil"}); }catch(e){}
+try{ var bv199=document.getElementById("bootVer122"); if(bv199&&typeof labelVersi122==="function")bv199.textContent=labelVersi122(); }catch(e){}
+
+/* ---------- state & konstanta ---------- */
+var BOGEM199={cdMs:1000,lastAt:0,anim:null,btn:null,
+  pedeText:"",pedeUntil:0,pedeIdx:0,recvBusy:false};
+function bogemState199(){
+  if(typeof S==="undefined"||!S)return null;
+  if(!S.g100||typeof S.g100!=="object")S.g100={};
+  if(typeof S.g100.bogemCount!=="number")S.g100.bogemCount=0;
+  if(typeof S.g100.bogemDiterima!=="number")S.g100.bogemDiterima=0;
+  return S.g100;
+}
+var BOGEM199_REACT=[
+  "Aduh! Eh… bogem sayang ya? 😆",
+  "Waduh, bintang-bintangnya lucu juga.",
+  "Bogem diterima! Balasnya besok ya, lagi antre pede.",
+  "Hah! Kaget, tapi gayaku tetap terjaga."
+];
+var PEDE199_ORTU=[
+  "Orang tuamu ini dulu sekali senyum, matahari minta izin dulu sebelum terbit.",
+  "Bukan sombong, Nak. Dulu tetangga sebelah sampai antre minta tanda tangan di cangkulku.",
+  "Kalau ada lomba pede antardesa, panitianya sudah telepon aku duluan. Katanya biar yang lain nggak usah capek.",
+  "Dulu aku mancing nggak pakai umpan. Ikannya yang datang minta difoto bareng.",
+  "Kamu hebat itu turunan. Yang nggak turunan cuma rasa malu — itu aku simpan sendiri."
+];
+var PEDE199_PASANGAN=[
+  "Pasanganmu ini bangun tidur aja sudah kayak pengumuman desa: semua langsung tahu ada yang istimewa.",
+  "Kalau aku jalan di plaza, bayanganku aja jalan duluan biar orang-orang siap kagum.",
+  "Dulu sebelum nikah sama kamu, antrean pengagumku sampai gerbang desa. Sekarang antreannya aku bubarkan — demi kamu.",
+  "Masakanku sekali cicip, warung sebelah langsung tutup lebih awal. Katanya nggak enak hati.",
+  "Kita ini pasangan paling mantap sedesa. Yang lain cuma figuran di kisah kita."
+];
+
+/* ---------- bunyi "bog!" prosedural (AudioContext game) ---------- */
+function bogSound199(){
+  try{
+    if(typeof S!=="undefined"&&S&&S.mute)return false;
+    if(typeof AC==="undefined")return false;
+    if(!AC){ var ACtor=window.AudioContext||window.webkitAudioContext;
+      if(!ACtor)return false; AC=new ACtor(); }
+    if(AC.state==="suspended")AC.resume();
+    var t0=AC.currentTime;
+    var o=AC.createOscillator(), g=AC.createGain();
+    o.type="triangle";
+    o.frequency.setValueAtTime(300,t0);
+    o.frequency.exponentialRampToValueAtTime(80,t0+0.15);
+    g.gain.setValueAtTime(0.14,t0);
+    g.gain.exponentialRampToValueAtTime(0.001,t0+0.15);
+    o.connect(g); g.connect(AC.destination);
+    o.start(t0); o.stop(t0+0.17);
+    return true;
+  }catch(e){ return false; }
+}
+
+/* ---------- cari target bogem terdekat ---------- */
+function bogemTarget199(){
+  try{
+    if(typeof S==="undefined"||!S||S.sleeping)return null;
+    if(typeof started!=="undefined"&&!started)return null;
+    if(S.inDun||S.inHome||S.inAula||S.inScene)return null;
+    var best=null;
+    function consider(kind,name,x,y,ref,pid){
+      var d=Math.hypot(x-S.x,y-S.y);
+      var maxD=(kind==="wmob"?2.4:2.5)*TS;
+      if(d>maxD)return;
+      if(!best||d<best.dist-1||(d<=best.dist+1&&best.kind==="wmob"&&kind!=="wmob"))
+        best={kind:kind,name:name,x:x,y:y,ref:ref,pid:pid||"",dist:d};
+    }
+    if(typeof NPCS!=="undefined")for(var i=0;i<NPCS.length;i++){
+      var n=NPCS[i]; if(!n||n.hidden)continue;
+      consider("npc",n.name,n.x,n.y,n,"");
+    }
+    if(typeof remotes!=="undefined")for(var pid in remotes){
+      var r=remotes[pid]; if(!r||r.dun)continue;
+      if(r.zone&&/^(Di dalam|Aula|Dungeon)/.test(r.zone))continue;
+      var rx=(typeof r._rx==="number")?r._rx:r.x,
+          ry=(typeof r._ry==="number")?r._ry:r.y;
+      if(typeof rx!=="number"||typeof ry!=="number")continue;
+      consider("player",r.name||"Petani",rx,ry,r,pid);
+    }
+    if(typeof WMOBS!=="undefined")for(var j=0;j<WMOBS.length;j++){
+      var m=WMOBS[j]; if(!m||m.dead)continue;
+      consider("wmob",m.name,m.x,m.y,m,"");
+    }
+    return best;
+  }catch(e){ return null; }
+}
+
+/* ---------- kirim notifikasi ke pemain target ----------
+   Lewat kotak marryBox yang sudah ada (rules produksi sudah
+   mencakupnya) dengan type baru "bogem199": penerima versi
+   lama mengabaikannya, penerima PATCH 199 memproses &
+   menghapusnya. Isi hanya nama pembogem — tanpa posisi/HP. */
+function bogemSend199(pid){
+  try{
+    if(typeof fbOk==="undefined"||!fbOk||!pid)return false;
+    db.ref("marryBox/"+pid).push({type:"bogem199",from:PID,
+      fromName:(S&&S.name)||"Petani",ts:nowMs()});
+    return true;
+  }catch(e){ return false; }
+}
+
+/* ---------- aksi bogem ---------- */
+function doBogem199(target,opts){
+  opts=opts||{};
+  var now=(typeof opts.now==="number")?opts.now:nowMs();
+  if(now-BOGEM199.lastAt<BOGEM199.cdMs)
+    return {blocked:true,waitMs:BOGEM199.cdMs-(now-BOGEM199.lastAt)};
+  var t=target||bogemTarget199();
+  if(!t)return null;
+  var g=bogemState199(); if(!g)return null;
+  BOGEM199.lastAt=now;
+  g.bogemCount++;
+  var dx=t.x-S.x, dy=t.y-S.y, len=Math.hypot(dx,dy)||1;
+  BOGEM199.anim={kind:t.kind,ref:t.ref,pid:t.pid,name:t.name,
+    x:t.x,y:t.y,ux:dx/len,uy:dy/len,t0:now};
+  bogSound199();
+  try{ vibrate(15); }catch(e){}
+  try{ addFloat(t.x,t.y-46,"👊 bog!","#ffe27a"); }catch(e){}
+  var trio=false;
+  if(t.kind==="player"){
+    /* cozy: HP & posisi target TIDAK disentuh sama sekali */
+    if(typeof opts.send==="function")opts.send(t.pid,
+      {type:"bogem199",from:(typeof PID!=="undefined"?PID:""),
+       fromName:(S&&S.name)||"Petani",ts:now});
+    else bogemSend199(t.pid);
+  }else if(t.kind==="npc"){
+    var n=t.ref;
+    if(n&&n.pd){
+      trio=true;
+      var openFn=(typeof opts.openPd==="function")?opts.openPd
+        :(typeof openPd197==="function"?openPd197:null);
+      if(openFn){
+        if(opts.immediateOpen)openFn(n);
+        else setTimeout(function(){ try{ openFn(n); }catch(e){} },650);
+      }
+    }else if(n){
+      n._bubble=BOGEM199_REACT[ri(0,BOGEM199_REACT.length-1)];
+      n._bubbleTs=now;
+    }
+  }else if(t.kind==="wmob"){
+    /* hewan liar: jalur combat yang sudah ada, persis ⚔️ Lawan */
+    try{ if(typeof wmobAttack==="function")wmobAttack(t.ref); }catch(e){}
+  }
+  try{ queueSave(); }catch(e){}
+  bogemRefresh199();
+  return {blocked:false,kind:t.kind,name:t.name,trio:trio,
+    count:g.bogemCount};
+}
+
+/* ---------- terima bogem (kotak marryBox) ---------- */
+function bogemReceive199(entries,opts){
+  opts=opts||{};
+  var now=(typeof opts.now==="number")?opts.now:nowMs();
+  var g=bogemState199(); if(!g||!entries)return 0;
+  var names=[], got=0;
+  for(var key in entries){
+    var e=entries[key];
+    if(!e||e.type!=="bogem199")continue;
+    if(typeof opts.remove==="function")opts.remove(key);
+    else if(typeof marryRemoveBox27==="function")marryRemoveBox27(key);
+    if(e.ts&&now-e.ts>10*60*1000)continue; /* basi: bersihkan saja */
+    got++; g.bogemDiterima++;
+    names.push(e.fromName||"Seseorang");
+  }
+  if(got){
+    BOGEM199.anim={kind:"self",ref:null,pid:"",name:S.name,
+      x:S.x,y:S.y,ux:0,uy:-1,t0:now};
+    bogSound199();
+    try{
+      toast(got===1
+        ?("👊 Kamu dibogem "+names[0]+"! 😆 (main-main — HP-mu aman)")
+        :("👊 Kamu dibogem "+got+"× ("+names.join(", ")+")! 😆 (main-main — HP-mu aman)"),
+        3200);
+    }catch(e){}
+    try{ queueSave(); }catch(e){}
+  }
+  return got;
+}
+try{
+  var _mpb199=marryProcessBox27;
+  marryProcessBox27=function(){
+    var r=_mpb199.apply(null,arguments);
+    try{
+      if(typeof marryBoxCache27!=="undefined"&&marryBoxCache27)
+        bogemReceive199(marryBoxCache27);
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+
+/* ---------- tombol 👊 Bogem di atas tombol aksi ---------- */
+try{
+  var st199=document.createElement("style"); st199.id="patch199Style";
+  st199.textContent="#bogemBtn199{position:absolute;right:0;bottom:calc(100% + 8px);"
+    +"width:106px;padding:10px 4px;border-radius:999px;border:3px solid #fff3cf;"
+    +"background:radial-gradient(circle at 35% 30%,#ffb35c,#d96c2c);color:#4a2403;"
+    +"font-weight:900;font-size:14px;box-shadow:0 5px 13px rgba(0,0,0,.38);"
+    +"z-index:6;cursor:pointer;line-height:1.1}"
+    +"#bogemBtn199:disabled{opacity:.55;filter:grayscale(.5);cursor:default}"
+    +"body.photo36 #bogemBtn199{display:none!important}";
+  document.head.appendChild(st199);
+  var aw199=document.getElementById("actWrap");
+  if(aw199&&!document.getElementById("bogemBtn199")){
+    var bb199=document.createElement("button");
+    bb199.id="bogemBtn199"; bb199.type="button";
+    bb199.textContent="👊 Bogem"; bb199.style.display="none";
+    bb199.title="Bogem main-main (HP pemain lain aman)";
+    bb199.addEventListener("pointerdown",function(e){
+      e.preventDefault(); doBogem199();
+    });
+    aw199.appendChild(bb199);
+    BOGEM199.btn=bb199;
+  }
+}catch(e){}
+function bogemRefresh199(){
+  try{
+    var btn=BOGEM199.btn||document.getElementById("bogemBtn199");
+    if(!btn)return;
+    BOGEM199.btn=btn;
+    var sheet=$("sheet");
+    var open=sheet&&sheet.classList.contains("open");
+    var t=open?null:bogemTarget199();
+    if(!t){ btn.style.display="none"; return; }
+    btn.style.display="block";
+    var wait=BOGEM199.cdMs-(nowMs()-BOGEM199.lastAt);
+    if(wait>0){
+      btn.disabled=true;
+      btn.textContent="👊 Bogem "+(wait/1000).toFixed(1).replace(".",",")+"d";
+    }else{
+      btn.disabled=false;
+      btn.textContent="👊 Bogem";
+    }
+    btn.title="Bogem "+t.name+" (main-main)";
+  }catch(e){}
+}
+try{ setInterval(bogemRefresh199,200); }catch(e){}
+
+/* ---------- animasi: geser visual sesaat + bintang pusing ----------
+   Koordinat entitas digeser hanya selama drawWorld berjalan
+   lalu dipulihkan persis — posisi asli tidak pernah berubah. */
+function bogemAnimOffset199(now){
+  var a=BOGEM199.anim; if(!a)return 0;
+  var age=now-a.t0;
+  if(age<0||age>1000)return 0;
+  if(a.kind==="self")return 0;
+  var k=age<200?(age/200):Math.max(0,1-(age-200)/150);
+  return 14*k;
+}
+function bogemDrawStars199(now){
+  var a=BOGEM199.anim; if(!a)return;
+  var age=now-a.t0;
+  if(age<0||age>1000){ BOGEM199.anim=null; return; }
+  try{
+    var x=a.x, y=a.y;
+    if(a.kind==="npc"&&a.ref){ x=a.ref.x; y=a.ref.y; }
+    else if(a.kind==="wmob"&&a.ref){ x=a.ref.x; y=a.ref.y; }
+    else if(a.kind==="player"&&a.pid&&typeof remotes!=="undefined"
+      &&remotes[a.pid]){
+      var r=remotes[a.pid];
+      x=(typeof r._rx==="number")?r._rx:a.x;
+      y=(typeof r._ry==="number")?r._ry:a.y;
+    }else if(a.kind==="self"&&typeof S!=="undefined"&&S){ x=S.x; y=S.y; }
+    var camX=lastCam.x, camY=lastCam.y;
+    ctx.save();
+    ctx.font="15px sans-serif"; ctx.textAlign="center";
+    for(var i=0;i<3;i++){
+      var ang=now/180+i*(Math.PI*2/3);
+      var sx=x-camX+Math.cos(ang)*16;
+      var sy=y-52-camY+Math.sin(ang)*5;
+      ctx.lineWidth=3; ctx.strokeStyle="rgba(90,60,10,.85)";
+      ctx.strokeText("★",sx,sy);
+      ctx.fillStyle="#ffe27a"; ctx.fillText("★",sx,sy);
+    }
+    ctx.restore();
+  }catch(e){}
+}
+try{
+  var _dw199=drawWorld;
+  drawWorld=function(){
+    var a=BOGEM199.anim, saved=null, off=0;
+    try{
+      if(a&&a.kind!=="self"){
+        off=bogemAnimOffset199(nowMs());
+        if(off>0){
+          if(a.kind==="npc"&&a.ref){
+            saved={o:a.ref,x:a.ref.x,y:a.ref.y};
+            a.ref.x+=a.ux*off; a.ref.y+=a.uy*off;
+          }else if(a.kind==="wmob"&&a.ref){
+            saved={o:a.ref,x:a.ref.x,y:a.ref.y};
+            a.ref.x+=a.ux*off; a.ref.y+=a.uy*off;
+          }else if(a.kind==="player"&&a.pid
+            &&typeof remotes!=="undefined"&&remotes[a.pid]){
+            var r=remotes[a.pid];
+            saved={o:r,x:r._rx,y:r._ry,rem:true};
+            if(typeof r._rx==="number")r._rx+=a.ux*off;
+            if(typeof r._ry==="number")r._ry+=a.uy*off;
+          }
+        }
+      }
+    }catch(e){ saved=null; }
+    var r2;
+    try{ r2=_dw199.apply(null,arguments); }
+    finally{
+      try{
+        if(saved){
+          if(saved.rem){ saved.o._rx=saved.x; saved.o._ry=saved.y; }
+          else { saved.o.x=saved.x; saved.o.y=saved.y; }
+        }
+      }catch(e){}
+    }
+    bogemDrawStars199(nowMs());
+    pedeBubbleDraw199();
+    return r2;
+  };
+}catch(e){}
+
+/* ---------- Pede Keluarga ---------- */
+function pedeKeluarga199(){
+  try{
+    if(typeof S==="undefined"||!S)return null;
+    /* (1) orang tua yang masih hidup & berada di dunia */
+    var parents=[];
+    if(typeof NPCS!=="undefined")for(var i=0;i<NPCS.length;i++){
+      var n=NPCS[i];
+      if(n&&(n.parentOfPlayer||n.isParent199)&&!n.hidden)
+        parents.push(n);
+    }
+    if(!parents.length&&S.family&&Array.isArray(S.family.parents)
+      &&typeof NPCS!=="undefined"){
+      S.family.parents.forEach(function(p){
+        if(!p||!p.name||p.alive===false||p.dead)return;
+        for(var j=0;j<NPCS.length;j++)
+          if(NPCS[j].name===p.name){ parents.push(NPCS[j]); break; }
+      });
+    }
+    if(parents.length)
+      return {role:"ortu",name:parents[0].name,npc:parents[0],
+        pid:"",kind:"npc",all:parents};
+    /* (2) orang tua tiada → pasangan resmi mengambil peran */
+    var m=(typeof M27==="function")?M27():null;
+    if(m&&m.status==="married"){
+      if(m.kind==="npc"){
+        var npc=null;
+        if(typeof NPCS!=="undefined")
+          for(var k=0;k<NPCS.length;k++)
+            if(NPCS[k].name===m.name){ npc=NPCS[k]; break; }
+        return {role:"pasangan",name:m.name,npc:npc,pid:"",kind:"npc"};
+      }
+      if(m.kind==="player"&&m.pid)
+        return {role:"pasangan",name:m.name,npc:null,pid:m.pid,
+          kind:"player"};
+    }
+    return null;
+  }catch(e){ return null; }
+}
+function pedeLines199(role){
+  return role==="ortu"?PEDE199_ORTU:PEDE199_PASANGAN;
+}
+function pedeLine199(bearer,idx){
+  if(!bearer)return "";
+  var lines=pedeLines199(bearer.role);
+  var i=(typeof idx==="number")?idx:BOGEM199.pedeIdx;
+  /* terhubung ke pdSim PATCH 197: Poin Pede menggeser varian */
+  try{
+    if(typeof pdSim197==="function"){
+      var st=pdSim197();
+      if(st&&typeof st.pts==="number")i+=st.pts;
+    }
+  }catch(e){}
+  return lines[((i%lines.length)+lines.length)%lines.length];
+}
+function pedeHtml199(bearer){
+  if(!bearer)return "";
+  var pts=0;
+  try{ if(typeof pdSim197==="function"){ var st=pdSim197();
+    if(st)pts=st.pts||0; } }catch(e){}
+  return '<div class="row" data-pede199="1"><div class="grow">'
+    +'<div class="t">😎 Pede Keluarga — '+esc(bearer.name)
+    +' <span class="mut">('+(bearer.role==="ortu"?"orang tuamu":"pasanganmu")
+    +' · Poin Pede: '+pts+')</span></div>'
+    +'<div class="d" data-pede199-line="1" style="font-size:14px">💬 “'
+    +esc(pedeLine199(bearer))+'”</div></div></div>'
+    +'<button class="btn" data-pede199-next="1" style="margin:-2px 0 10px">'
+    +'😎 Dengar Sesumbar Lagi</button>';
+}
+function bogemStatsHtml199(){
+  var g=bogemState199();
+  var c=g?g.bogemCount:0, d=g?g.bogemDiterima:0;
+  return '<div class="row" data-bogem199="1"><div class="grow">'
+    +'<div class="t">👊 Statistik Bogem</div>'
+    +'<div class="d">Total bogem: <b>'+c+'</b> · Dibogem: <b>'+d
+    +'</b> — bogem main-main, HP pemain lain selalu aman 😆</div>'
+    +'</div></div>';
+}
+/* dialog pede saat diajak bicara (NPC pembawa peran) */
+try{
+  var _talk199=talkNpc;
+  talkNpc=function(n){
+    var r=_talk199.apply(null,arguments);
+    try{
+      var b=pedeKeluarga199();
+      if(b&&b.npc&&n===b.npc){
+        n._bubble=pedeLine199(b); n._bubbleTs=nowMs();
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+/* seksi pede di panel dialog/pasangan + statistik di profil */
+try{
+  var _os199=openSheet;
+  openSheet=function(kind){
+    var r=_os199.apply(null,arguments);
+    try{
+      var B=document.getElementById("sheetBody"); if(!B)return r;
+      if(kind==="profil"&&!B.querySelector("[data-bogem199]"))
+        B.insertAdjacentHTML("beforeend",bogemStatsHtml199());
+      var b=pedeKeluarga199();
+      if(b&&!B.querySelector("[data-pede199]")){
+        var show=false;
+        if(kind==="npc"&&typeof curNpc!=="undefined"&&curNpc
+          &&b.npc&&curNpc===b.npc)show=true;
+        else if(kind==="nikah"&&b.role==="pasangan")show=true;
+        else if(kind==="warga"&&b.kind==="player"
+          &&typeof curWargaId!=="undefined"&&curWargaId===b.pid)
+          show=true;
+        else if(kind==="keluarga")show=true;
+        if(show)B.insertAdjacentHTML("beforeend",pedeHtml199(b));
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+try{
+  document.addEventListener("click",function(e){
+    try{
+      var t=e.target&&e.target.closest
+        ?e.target.closest("[data-pede199-next]"):null;
+      if(!t)return;
+      BOGEM199.pedeIdx++;
+      var b=pedeKeluarga199(); if(!b)return;
+      var line=pedeLine199(b);
+      var el=document.querySelector("[data-pede199-line]");
+      if(el)el.textContent="💬 “"+line+"”";
+      if(b.npc){ b.npc._bubble=line; b.npc._bubbleTs=nowMs(); }
+      try{ sfx("pop"); }catch(err){}
+    }catch(err){}
+  },false);
+}catch(e){}
+/* balon dialog pede sesekali saat berdekatan (tidak memblokir) */
+function pedeAmbient199(){
+  try{
+    if(typeof S==="undefined"||!S||S.sleeping)return;
+    if(typeof started!=="undefined"&&!started)return;
+    var b=pedeKeluarga199(); if(!b)return;
+    var now=nowMs();
+    if(now<BOGEM199.pedeUntil)return;
+    if(Math.random()>0.35)return;
+    if(S.inHome){
+      /* termasuk Rumah Bersama: pasangan pede di dalam rumah */
+      if(b.role!=="pasangan")return;
+      BOGEM199.pedeIdx++;
+      BOGEM199.pedeText="😎 "+b.name+": "+pedeLine199(b);
+      BOGEM199.pedeUntil=now+4500;
+      if(b.npc){ b.npc._bubble=pedeLine199(b); b.npc._bubbleTs=now; }
+      return;
+    }
+    if(S.inDun||S.inAula||S.inScene)return;
+    if(b.npc){
+      if(Math.hypot(b.npc.x-S.x,b.npc.y-S.y)>6*TS)return;
+      if(b.npc._bubble&&now-b.npc._bubbleTs<4500)return;
+      BOGEM199.pedeIdx++;
+      b.npc._bubble=pedeLine199(b); b.npc._bubbleTs=now;
+      BOGEM199.pedeUntil=now+4500;
+    }else if(b.kind==="player"&&typeof remotes!=="undefined"
+      &&remotes[b.pid]){
+      var r=remotes[b.pid];
+      var rx=(typeof r._rx==="number")?r._rx:r.x,
+          ry=(typeof r._ry==="number")?r._ry:r.y;
+      if(typeof rx!=="number"||Math.hypot(rx-S.x,ry-S.y)>6*TS)return;
+      BOGEM199.pedeIdx++;
+      BOGEM199.pedeText="😎 "+pedeLine199(b);
+      BOGEM199.pedeUntil=now+4500;
+    }
+  }catch(e){}
+}
+try{ setInterval(pedeAmbient199,4000); }catch(e){}
+/* balon pede pasangan pemain (lokal, di atas avatarnya) +
+   balon pede di interior rumah bersama */
+function pedeBubbleDraw199(){
+  try{
+    var now=nowMs();
+    if(!BOGEM199.pedeText||now>=BOGEM199.pedeUntil)return;
+    if(typeof S==="undefined"||!S||S.inHome)return;
+    var b=pedeKeluarga199();
+    if(!b||b.kind!=="player"||typeof remotes==="undefined"
+      ||!remotes[b.pid])return;
+    var r=remotes[b.pid];
+    var rx=(typeof r._rx==="number")?r._rx:r.x,
+        ry=(typeof r._ry==="number")?r._ry:r.y;
+    if(typeof rx!=="number")return;
+    drawNameTag(rx-lastCam.x,ry-40-lastCam.y,"","",
+      BOGEM199.pedeText,4500-(BOGEM199.pedeUntil-now));
+  }catch(e){}
+}
+try{
+  var _dhi199=drawHomeInterior;
+  drawHomeInterior=function(){
+    var r=_dhi199.apply(null,arguments);
+    try{
+      var now=nowMs();
+      if(BOGEM199.pedeText&&now<BOGEM199.pedeUntil
+        &&typeof S!=="undefined"&&S&&S.inHome
+        &&typeof HOME!=="undefined"&&HOME){
+        var rw=HOME.w*TS, rh=HOME.h*TS;
+        var camX=rw<=VWv?(rw-VWv)/2:clamp(CAM.x-VWv/2,0,rw-VWv);
+        var camY=rh<=VHv?(rh-VHv)/2:clamp(CAM.y-VHv/2,0,rh-VHv);
+        drawNameTag(S.x-camX,S.y-64-camY,"","",BOGEM199.pedeText,
+          4500-(BOGEM199.pedeUntil-now));
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+
+window.__patch199={target:bogemTarget199,doBogem:doBogem199,
+  receive:bogemReceive199,sound:bogSound199,state:bogemState199,
+  refresh:bogemRefresh199,offset:bogemAnimOffset199,
+  pede:pedeKeluarga199,pedeLine:pedeLine199,pedeHtml:pedeHtml199,
+  statsHtml:bogemStatsHtml199,ambient:pedeAmbient199,
+  linesOrtu:PEDE199_ORTU,linesPasangan:PEDE199_PASANGAN,
+  BOGEM:BOGEM199};
+window.__p199Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST199.length,
+  btn:!!document.getElementById("bogemBtn199"),
+  cooldown:BOGEM199.cdMs===1000,
+  trio:typeof openPd197==="function"
+    &&String(doBogem199).indexOf("openPd197")>=0,
+  sound:String(bogSound199).indexOf("300")>=0
+    &&String(bogSound199).indexOf("80")>=0,
+  pedeLines:PEDE199_ORTU.length>=4&&PEDE199_PASANGAN.length>=4,
+  pdSim:typeof pdSim197==="function"
+    &&String(pedeLine199).indexOf("pdSim197")>=0,
+  regresi198:!!window.__p198Proof&&window.__p198Proof.ver===198,
+  guards52:typeof window.__suite52Gate==="function"
+    &&typeof SUITE52!=="undefined"&&SUITE52.dbGuard===true,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 199 — uji offline (gerbang ganda PATCH 52, fbOk
+   dipaksa mati, pengiriman notifikasi & pembuka panel Adu
+   Pede distub lewat opts, semua state yang diubah
+   dipulihkan): versi & catatan; tombol Bogem ada; target
+   terdekat NPC/pemain/hewan; jeda 1 detik; bogem pemain
+   tidak mengubah HP/posisi target & payload notifikasi
+   benar; bogem Trio Pede membuka panel Adu Pede; bogem
+   hewan liar mengurangi HP lewat combat lama; statistik
+   ikut snapshot & tampil di html profil; terima bogem
+   menaikkan bogemDiterima + toast; Pede Keluarga: orang
+   tua hidup menang, tanpa orang tua pasangan mengambil
+   peran, dialog orisinal tanpa gelar baru; regresi
+   198/197/196/195 & gerbang 52 utuh. Suite produksi mati. */
+window.__patch199TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch199Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={}, bang=null, parentFix=null, mobFix=null;
+  function finish199(){
+    try{
+      if(prev.queueSave)queueSave=prev.queueSave;
+      if(prev.toast)toast=prev.toast;
+      fbOk=prev.fbOk; started=prev.started;
+      if(typeof S!=="undefined"&&S){
+        S.x=prev.x; S.y=prev.y; S.mute=prev.mute;
+        S.inHome=prev.inHome; S.inDun=prev.inDun;
+        S.inAula=prev.inAula; S.inScene=prev.inScene;
+        S.sleeping=prev.sleeping;
+        if(prev.hadMarry)S.marry=prev.marry; else delete S.marry;
+        if(S.g100){
+          if(prev.hadBogem)S.g100.bogemCount=prev.bogemCount;
+          else delete S.g100.bogemCount;
+          if(prev.hadDiterima)S.g100.bogemDiterima=prev.bogemDiterima;
+          else delete S.g100.bogemDiterima;
+          if(prev.hadPdSim)S.g100.pdSim=prev.pdSim;
+          else delete S.g100.pdSim;
+        }
+      }
+      remotes=prev.remotes;
+      if(bang){ bang.x=prev.bangX; bang.y=prev.bangY;
+        bang._bubble=prev.bangBubble; bang._bubbleTs=prev.bangBubbleTs; }
+      if(parentFix){ var pi=NPCS.indexOf(parentFix);
+        if(pi>=0)NPCS.splice(pi,1); }
+      if(mobFix&&typeof WMOBS!=="undefined"){
+        var mi=WMOBS.indexOf(mobFix);
+        if(mi>=0)WMOBS.splice(mi,1);
+      }
+      BOGEM199.lastAt=prev.lastAt; BOGEM199.anim=prev.anim;
+      BOGEM199.pedeText=prev.pedeText; BOGEM199.pedeUntil=prev.pedeUntil;
+      BOGEM199.pedeIdx=prev.pedeIdx;
+      bogemRefresh199();
+    }catch(e){}
+    window.__patch199Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 199 (Bogem + Pede Keluarga): "+
+      (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch199Test;
+  }
+  try{
+    /* versi, catatan, bukti */
+    ck("versi-199",PATCH_VER===199);
+    ck("label-versi-199",typeof labelVersi122!=="function"||
+      labelVersi122()==="Versi 2 · Patch 199");
+    ck("catatan-3-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST199&&
+      PATCH_NOTES_LATEST199.length===3);
+    ck("bukti-199",!!window.__p199Proof&&window.__p199Proof.ver===199&&
+      window.__p199Proof.btn===true&&
+      window.__p199Proof.cooldown===true&&
+      window.__p199Proof.trio===true&&
+      window.__p199Proof.sound===true&&
+      window.__p199Proof.pedeLines===true&&
+      window.__p199Proof.pdSim===true);
+    ck("tombol-bogem-ada",
+      !!document.getElementById("bogemBtn199")&&
+      document.getElementById("bogemBtn199").textContent.indexOf("Bogem")>=0);
+
+    /* simpan state asli, stub publikasi */
+    prev.fbOk=fbOk; prev.started=started;
+    prev.queueSave=queueSave; prev.toast=toast;
+    var toasts199=[];
+    queueSave=function(){};
+    toast=function(m){ toasts199.push(String(m)); };
+    fbOk=false; started=true;
+    prev.x=S.x; prev.y=S.y; prev.mute=S.mute;
+    prev.inHome=S.inHome; prev.inDun=S.inDun;
+    prev.inAula=S.inAula; prev.inScene=S.inScene;
+    prev.sleeping=S.sleeping;
+    prev.hadMarry=!!S.marry;
+    prev.marry=prev.hadMarry?JSON.parse(JSON.stringify(S.marry)):null;
+    if(!S.g100)S.g100={};
+    prev.hadBogem=typeof S.g100.bogemCount==="number";
+    prev.bogemCount=S.g100.bogemCount;
+    prev.hadDiterima=typeof S.g100.bogemDiterima==="number";
+    prev.bogemDiterima=S.g100.bogemDiterima;
+    prev.hadPdSim=!!S.g100.pdSim;
+    prev.pdSim=prev.hadPdSim?JSON.parse(JSON.stringify(S.g100.pdSim)):null;
+    prev.remotes=remotes;
+    prev.lastAt=BOGEM199.lastAt; prev.anim=BOGEM199.anim;
+    prev.pedeText=BOGEM199.pedeText; prev.pedeUntil=BOGEM199.pedeUntil;
+    prev.pedeIdx=BOGEM199.pedeIdx;
+    S.mute=true; S.inHome=false; S.inDun=false;
+    S.inAula=false; S.inScene=false; S.sleeping=false;
+    S.g100.bogemCount=0; S.g100.bogemDiterima=0;
+    S.g100.pdSim={pts:0,beat:{bang:0,mpok:0,kang:0},day:0,won:{}};
+    BOGEM199.lastAt=0; BOGEM199.anim=null;
+
+    /* fixture: pemain di plaza, Bang Pede di dekatnya */
+    bang=(typeof pdNpc197==="function")?pdNpc197("bang"):null;
+    ck("trio-bang-ada",!!bang&&bang.pd===true);
+    prev.bangX=bang.x; prev.bangY=bang.y;
+    prev.bangBubble=bang._bubble; prev.bangBubbleTs=bang._bubbleTs;
+    S.x=bang.x-12; S.y=bang.y;
+    remotes={};
+    var t0=nowMs()+100000;
+    var tgt=bogemTarget199();
+    ck("target-npc-trio",!!tgt&&tgt.kind==="npc"&&tgt.ref===bang);
+
+    /* bogem trio: membuka panel Adu Pede (stub), hitung naik */
+    var opened199=null;
+    var r1=doBogem199(null,{now:t0,immediateOpen:true,
+      openPd:function(n){ opened199=n; }});
+    ck("bogem-trio-buka-adu-pede",!!r1&&r1.trio===true&&
+      opened199===bang&&S.g100.bogemCount===1);
+    ck("animasi-bintang-aktif",!!BOGEM199.anim&&
+      BOGEM199.anim.kind==="npc"&&bogemAnimOffset199(t0+200)===14&&
+      bogemAnimOffset199(t0+1000)===0);
+
+    /* jeda anti-spam 1 detik */
+    var rBlock=doBogem199(null,{now:t0+500,immediateOpen:true,
+      openPd:function(){}});
+    ck("jeda-1-detik",!!rBlock&&rBlock.blocked===true&&
+      S.g100.bogemCount===1);
+    var r2=doBogem199(null,{now:t0+1000,immediateOpen:true,
+      openPd:function(){}});
+    ck("sesudah-1-detik-boleh",!!r2&&!r2.blocked&&
+      S.g100.bogemCount===2);
+
+    /* bogem pemain lain: HP/posisi utuh, payload notifikasi */
+    remotes={teman199:{name:"TemanUji199",_rx:S.x+20,_ry:S.y,
+      x:S.x+20,y:S.y,hp:77,zone:"Plaza"}};
+    var sent199=null;
+    var r3=doBogem199({kind:"player",name:"TemanUji199",
+      x:S.x+20,y:S.y,ref:remotes.teman199,pid:"teman199",dist:20},
+      {now:t0+2000,send:function(pid,payload){
+        sent199={pid:pid,payload:payload}; }});
+    ck("bogem-pemain-cozy",!!r3&&r3.kind==="player"&&
+      remotes.teman199.hp===77&&
+      remotes.teman199._rx===S.x+20&&remotes.teman199._ry===S.y&&
+      !!sent199&&sent199.pid==="teman199"&&
+      sent199.payload.type==="bogem199"&&
+      sent199.payload.fromName===S.name&&
+      !("hp" in sent199.payload)&&!("x" in sent199.payload));
+
+    /* bogem hewan liar: HP turun lewat combat lama */
+    mobFix={name:"Babi Uji199",icon:"🐗",x:S.x+24,y:S.y,hx:0,hy:0,
+      tx:S.x+24,ty:S.y,aggro:false,lv:1,hp:9999,maxHp:9999,
+      cd:0,dead:false,respawnAt:0,frame:0};
+    if(typeof WMOBS!=="undefined")WMOBS.push(mobFix);
+    var hpBefore=mobFix.hp;
+    var r4=doBogem199({kind:"wmob",name:mobFix.name,x:mobFix.x,
+      y:mobFix.y,ref:mobFix,pid:"",dist:24},{now:t0+3000});
+    ck("bogem-hewan-hp-turun",!!r4&&r4.kind==="wmob"&&
+      mobFix.hp<hpBefore&&!mobFix.dead);
+
+    /* statistik ikut snapshot & html profil */
+    ck("statistik-snapshot-profil",
+      snapshot().g100.bogemCount===S.g100.bogemCount&&
+      bogemStatsHtml199().indexOf("Statistik Bogem")>=0&&
+      bogemStatsHtml199().indexOf(String(S.g100.bogemCount))>=0);
+
+    /* terima bogem: penghitung + toast + entri dibersihkan */
+    var removed199=[];
+    var got199=bogemReceive199(
+      {k1:{type:"bogem199",from:"x",fromName:"Pengirim199",ts:t0},
+       k2:{type:"lamaran",from:"y",fromName:"BukanBogem",ts:t0}},
+      {now:t0,remove:function(k){ removed199.push(k); }});
+    ck("terima-bogem",got199===1&&S.g100.bogemDiterima===1&&
+      removed199.length===1&&removed199[0]==="k1"&&
+      toasts199.some(function(m){
+        return m.indexOf("dibogem Pengirim199")>=0; }));
+
+    /* Pede Keluarga: tanpa orang tua & tanpa pasangan = null */
+    S.marry={status:"single",kind:"",name:"",pid:"",since:0,
+      giftDay:"",events:{},divorceAt:0,pendingOut:"",pendingTs:0,
+      lastPropTs:0};
+    ck("pede-tanpa-keluarga-null",pedeKeluarga199()===null);
+    /* pasangan resmi mengambil peran */
+    S.marry={status:"married",kind:"npc",name:"Liu Bei",pid:"",
+      since:nowMs(),giftDay:"",events:{},divorceAt:0,
+      pendingOut:"",pendingTs:0,lastPropTs:0};
+    var bPas=pedeKeluarga199();
+    ck("pede-pasangan",!!bPas&&bPas.role==="pasangan"&&
+      bPas.name==="Liu Bei"&&!!bPas.npc&&
+      PEDE199_PASANGAN.indexOf(pedeLine199(bPas,0))>=0);
+    ck("pede-html-poin-pdSim",
+      pedeHtml199(bPas).indexOf("Pede Keluarga")>=0&&
+      pedeHtml199(bPas).indexOf("Poin Pede: 0")>=0);
+    /* orang tua hidup menang atas pasangan */
+    parentFix={name:"OrangTuaUji199",title:"Orang Tuamu",shirt:0,
+      x:S.x+40,y:S.y,dir:"down",hx:0,hy:0,tx:0,ty:0,wait:0,
+      lines:["Halo."],parentOfPlayer:true};
+    NPCS.push(parentFix);
+    var bOrtu=pedeKeluarga199();
+    ck("pede-orang-tua-menang",!!bOrtu&&bOrtu.role==="ortu"&&
+      bOrtu.npc===parentFix&&
+      PEDE199_ORTU.indexOf(pedeLine199(bOrtu,0))>=0);
+    /* dialog orisinal, tanpa gelar baru/dobel */
+    var semua199=PEDE199_ORTU.concat(PEDE199_PASANGAN).join(" ");
+    ck("dialog-orisinal-tanpa-gelar",
+      PEDE199_ORTU.length>=4&&PEDE199_PASANGAN.length>=4&&
+      semua199.indexOf("Sempurnanya")<0);
+
+    /* regresi */
+    ck("regresi-198-hotfix",!!window.__p198Proof&&
+      window.__p198Proof.ver===198&&window.__p198Proof.guard===true);
+    ck("regresi-197-simulator-pd",!!window.__p197Proof&&
+      window.__p197Proof.ver===197&&window.__p197Proof.trio===true);
+    ck("regresi-196-beku",!!window.__p196Proof&&
+      window.__p196Proof.ver===196&&
+      window.__p196Proof.panelSliced===true);
+    ck("regresi-195-suite-mati",!!window.__p195Proof&&
+      window.__p195Proof.ver===195&&
+      window.__p195Proof.regresiGateClosed===true);
+    ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"&&
+      typeof SUITE52!=="undefined"&&SUITE52.dbGuard===true);
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    return finish199();
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    return finish199();
+  }
+};
+</script>
 </body>
 </html>
