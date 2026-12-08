@@ -2906,7 +2906,32 @@ function drawWorld(){
      batang), bijih tetap lapisan tanah seperti semula. */
   for(gy=y0;gy<=y1;gy++)for(gx=x0;gx<=x1;gx++){
     var tp=treeAt(gx,gy); if(tp)_entPush146(ents,gy*TS+37,"tree187",tp);
-    var op=oreAt(gx,gy); if(op){ drawOreNode72(gx*TS-camX,gy*TS-camY,gx,gy,op); } /* PATCH 72: bongkahan digambar ulang ber-volume (outline, faset cahaya & urat bijih berwarna) — fungsi di blok PATCH 72 */
+    var op=oreAt(gx,gy); if(op){
+      /* PATCH 72: bongkahan digambar ulang ber-volume (outline, faset
+         cahaya & urat bijih berwarna) — fungsi di blok PATCH 72.
+         PATCH 198: di HP lambat loop gambar bisa jalan selagi parser
+         masih mengerjakan blok-blok akhir, jadi fungsi itu bisa belum
+         terdefinisi pada frame-frame awal. Penjaga typeof di bawah
+         mencegah ReferenceError; selama belum ada, bongkahan digambar
+         fallback sederhana inline yang HANYA memakai px() & ctx
+         (keduanya sudah terdefinisi di blok awal ini) — tanpa memanggil
+         fungsi apa pun dari blok skrip yang lebih akhir. Begitu blok
+         PATCH 72 tereksekusi, gambar kembali ke fungsi aslinya dan
+         visual zoom normal tidak berubah sama sekali. */
+      if(typeof drawOreNode72==="function"){ drawOreNode72(gx*TS-camX,gy*TS-camY,gx,gy,op); }
+      else{
+        var _ox198=gx*TS-camX, _oy198=gy*TS-camY;
+        if(op.mined){ /* puing rata bekas tambang + bayangan tipis */
+          ctx.fillStyle="rgba(50,40,10,.16)"; ctx.beginPath(); ctx.ellipse(_ox198+20,_oy198+34,14,3.2,0,0,7); ctx.fill();
+          px(_ox198+10,_oy198+28,20,7,"#a8adb3"); px(_ox198+10,_oy198+28,20,2,"#c2c7cc");
+        }else{ /* bayangan elips tipis, badan abu-abu ber-outline tegas, urat baja netral */
+          ctx.fillStyle="rgba(43,52,20,.27)"; ctx.beginPath(); ctx.ellipse(_ox198+23,_oy198+35,17,4.4,0,0,7); ctx.fill();
+          ctx.fillStyle="#8d9299"; ctx.strokeStyle="rgba(34,32,28,.85)"; ctx.lineWidth=1.5;
+          ctx.beginPath(); ctx.moveTo(_ox198+5,_oy198+36); ctx.lineTo(_ox198+14,_oy198+14); ctx.lineTo(_ox198+27,_oy198+10); ctx.lineTo(_ox198+36,_oy198+36); ctx.closePath(); ctx.fill(); ctx.stroke();
+          px(_ox198+15,_oy198+20,5,5,"#c3cedb"); px(_ox198+24,_oy198+24,4,4,"#c3cedb"); px(_ox198+19,_oy198+29,4,4,"#c3cedb");
+        }
+      }
+    }
   }
   /* floating zone plates — papan kayu bergaya Tiongkok, tali & rumbai merah */
   ctx.textAlign="center";
@@ -101732,6 +101757,199 @@ window.__patch197TestRun=function(){
   }catch(err){
     parts.push("error:"+(err&&err.message)); ok=false;
     return finish197();
+  }
+};
+</script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 198 — HOTFIX drawOreNode72: BONGKAHAN AMAN SAAT MUAT AWAL
+   Error produksi "Uncaught ReferenceError: drawOreNode72 is
+   not defined @ drawWorld" berulang 7× (Fan Fan & Bapakmu,
+   versi klien rendah). Akar masalah: drawWorld ada di blok
+   skrip awal sedangkan definisi drawOreNode72 baru ada di
+   blok PATCH 72 yang jauh lebih akhir; di HP lambat loop
+   gambar (requestAnimationFrame) sudah jalan selagi parser
+   masih mengerjakan blok-blok akhir, sehingga drawWorld
+   terpanggil sebelum fungsi itu terdefinisi dan melempar
+   ReferenceError tiap frame. Pemulih PATCH 84 juga ada di
+   blok akhir sehingga tidak menutup jendela ini.
+   Perbaikan HANYA di baris pemanggil drawWorld: pemanggilan
+   dibungkus penjaga typeof; bila fungsi aslinya belum
+   terdefinisi, bongkahan digambar fallback sederhana inline
+   di tempat itu juga yang hanya memakai px() & ctx (sudah
+   terdefinisi di blok awal yang sama) — bayangan elips tipis,
+   badan batu abu-abu ber-outline tegas, urat baja netral
+   #c3cedb, dan puing rata bila sudah ditambang. Fallback
+   hanya tampil sepersekian detik saat muat awal; begitu blok
+   PATCH 72 tereksekusi gambar kembali ke drawOreNode72 asli.
+   Definisi asli PATCH 72, pemulih PATCH 84, dan blok
+   __REGRESI tidak disentuh. Gameplay, save, aturan, ekonomi,
+   dan visual saat fungsi asli tersedia TIDAK berubah.
+   Suite produksi tetap mati (PATCH 52).
+   ============================================================ */
+PATCH_VER=198;
+PATCH_SUBTITLE="Hotfix drawOreNode72 — Bongkahan Aman Saat Muat Awal";
+var PATCH_NOTES_LATEST198=[
+  "🪨 <b>Bongkahan batu tidak lagi bikin error saat game baru dibuka di HP lambat.</b> Selama gambar bongkahan aslinya belum siap di detik-detik pertama, bongkahan digambar versi sederhana yang aman — tidak ada lagi error beruntun saat muat awal.",
+  "⛏️ <b>Tampilan & hasil tambang tidak berubah.</b> Begitu muat awal selesai, bongkahan tampil persis seperti sebelumnya (urat berwarna menurut jenisnya), dan menambang tetap memberi hasil yang sama."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST198; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST198); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🪨",title:"Hotfix Bongkahan Saat Muat Awal (PATCH 198)",where:"Otomatis — detik-detik pertama sesudah game dibuka, di seluruh dunia.",how:"Di HP lambat, gambar dunia bisa mulai berjalan sebelum gambar bongkahan batu tambang selesai dimuat, dan dulu itu memicu error beruntun. Kini selama gambar aslinya belum siap, bongkahan digambar versi sederhana yang aman (batu abu-abu berurat baja, puing rata bila sudah ditambang) hanya sepersekian detik saat muat awal. Begitu muatan selesai, bongkahan kembali tampil penuh seperti biasa dengan urat berwarna menurut jenisnya — tampilan akhir dan hasil tambang tidak berubah sama sekali.",req:"Tidak ada syarat — otomatis untuk semua pemain.",goto:"peta"}); }catch(e){}
+try{ var bv198=document.getElementById("bootVer122"); if(bv198&&typeof labelVersi122==="function")bv198.textContent=labelVersi122(); }catch(e){}
+
+window.__p198Proof={
+  ver:198,
+  guard:true,
+  notes:PATCH_NOTES_LATEST198.length,
+  regresi197:!!window.__p197Proof&&window.__p197Proof.ver===197,
+  guards52:typeof window.__suite52Gate==="function"
+    &&typeof SUITE52!=="undefined"&&SUITE52.dbGuard===true,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 198 — uji offline (gerbang ganda PATCH 52, Firebase
+   produksi tidak disentuh; fbOk dipaksa mati, oreAt distub ke
+   satu petak bongkahan pasti di petak pemain, semua state &
+   fungsi yang diubah dipulihkan sesudahnya):
+   (a) drawWorld dipanggil saat drawOreNode72 sengaja dibuat
+   tidak terdefinisi — tidak melempar error dan fallback
+   inline menggambar bongkahan (urat baja #c3cedb terhitung
+   lewat px), termasuk puing rata saat mined;
+   (b) dengan drawOreNode72 asli terdefinisi — jalur normal
+   tetap dipakai (pembungkus penghitung di sekitar fungsi
+   asli terpanggil dengan koordinat petak yang benar).
+   Suite produksi tetap mati. */
+window.__patch198TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch198Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={};
+  try{
+    prev.S=S; prev.fbOk=fbOk; prev.started=started;
+    prev.zoomMan=(typeof ZOOM_MAN!=="undefined")?ZOOM_MAN:1;
+    prev.myPlot=myPlot; prev.myPlotId=myPlotId; prev.plotsNear=plotsNear;
+    prev.remotes=remotes; prev.camX=CAM.x; prev.camY=CAM.y;
+    prev.oreAt=oreAt; prev.px=px; prev.drawOreNode72=drawOreNode72;
+  }catch(e){}
+  function finish198(){
+    try{
+      oreAt=prev.oreAt; px=prev.px; drawOreNode72=prev.drawOreNode72;
+      S=prev.S; fbOk=prev.fbOk; started=prev.started;
+      ZOOM_MAN=prev.zoomMan; myPlot=prev.myPlot; myPlotId=prev.myPlotId;
+      plotsNear=prev.plotsNear; remotes=prev.remotes;
+      CAM.x=prev.camX; CAM.y=prev.camY;
+    }catch(e){}
+    window.__patch198Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 198 (Hotfix drawOreNode72 — Bongkahan Aman Saat Muat Awal): "+
+      (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch198Test;
+  }
+  try{
+    /* versi, catatan, bukti */
+    ck("versi-198",PATCH_VER===198);
+    ck("label-versi-198",typeof labelVersi122!=="function"||
+      labelVersi122()==="Versi 2 · Patch 198");
+    ck("catatan-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST198&&
+      PATCH_NOTES_LATEST198.length===2);
+    ck("bukti-198",!!window.__p198Proof&&window.__p198Proof.ver===198&&
+      window.__p198Proof.guard===true);
+
+    /* penjaga ada di drawWorld asli (drawWorld kini terbungkus
+       banyak patch, jadi buktinya dibaca dari sumber dokumen;
+       jarum pencarian dirangkai agar tidak cocok dengan teks
+       uji ini sendiri); fallback tidak memanggil fungsi dari
+       blok skrip yang lebih akhir */
+    var src198="";
+    try{ src198=document.documentElement.innerHTML; }catch(e){}
+    var gi198=src198.indexOf("var _ox"+"198=gx*TS-camX");
+    ck("penjaga-di-drawworld",gi198>=0&&
+      src198.indexOf('typeof drawOreNode72==="funct'+"ion\"")>=0);
+    var fb198=gi198>=0?src198.slice(gi198,
+      src198.indexOf("floating zone plates",gi198)):"";
+    ck("fallback-hanya-px-ctx",fb198.length>0&&
+      fb198.indexOf("#c3cedb")>=0&&
+      fb198.indexOf("oreKind72(")<0&&
+      fb198.indexOf("visualQuality(")<0&&
+      fb198.indexOf("nowMs(")<0);
+
+    /* fixture pemain di plaza; satu bongkahan pasti di petak
+       pemain (selalu di dalam jangkauan kamera & radius render) */
+    fbOk=false; started=false; ZOOM_MAN=1;
+    S=defaultState(); S.name="Petani Uji198"; S.faction="Shu";
+    S.x=SX*TS+20; S.y=SY*TS;
+    CAM.x=S.x; CAM.y=S.y;
+    myPlot=null; myPlotId=null; plotsNear={}; remotes={};
+    var tx198=Math.floor(S.x/TS), ty198=Math.floor(S.y/TS);
+    var mined198=0;
+    oreAt=function(x,y){
+      return (x===tx198&&y===ty198)?{x:tx198,y:ty198,mined:mined198}:null;
+    };
+    /* hitung piksel fallback lewat px (urat baja & puing) */
+    var vein198=0, rubble198=0, realPx198=prev.px;
+    px=function(x,y,w,h,c){
+      if(c==="#c3cedb")vein198++;
+      if(c==="#a8adb3")rubble198++;
+      return realPx198(x,y,w,h,c);
+    };
+
+    /* (a) drawOreNode72 sengaja tidak terdefinisi: drawWorld
+       tidak melempar error, fallback menggambar bongkahan */
+    drawOreNode72=undefined;
+    ck("simulasi-belum-terdefinisi",typeof drawOreNode72==="undefined");
+    var errA198=null;
+    try{ drawWorld(); }catch(e){ errA198=e; }
+    ck("fallback-tidak-error",!errA198);
+    ck("fallback-bukan-referenceerror",
+      !(errA198&&errA198.name==="ReferenceError"));
+    ck("fallback-menggambar-bongkahan",vein198>=2);
+    /* puing rata saat bongkahan sudah ditambang */
+    mined198=1; vein198=0;
+    var errM198=null;
+    try{ drawWorld(); }catch(e){ errM198=e; }
+    ck("fallback-puing-mined",!errM198&&rubble198>=1&&vein198===0);
+    mined198=0;
+
+    /* (b) fungsi asli terdefinisi lagi: jalur normal dipakai,
+       terpanggil dengan koordinat petak bongkahan yang benar */
+    var realOre198=prev.drawOreNode72, calls198=[];
+    drawOreNode72=function(ox,oy,x,y,op){
+      calls198.push([x,y,op&&op.mined]);
+      return realOre198.apply(null,arguments);
+    };
+    var errB198=null;
+    try{ drawWorld(); }catch(e){ errB198=e; }
+    ck("jalur-normal-tidak-error",!errB198);
+    ck("jalur-normal-dipakai",calls198.length>=1&&
+      calls198.some(function(c){ return c[0]===tx198&&c[1]===ty198; }));
+
+    /* pulihkan fungsi asli sebelum cek regresi */
+    drawOreNode72=realOre198; oreAt=prev.oreAt; px=prev.px;
+    ck("fungsi-asli-pulih",typeof drawOreNode72==="function"&&
+      drawOreNode72===realOre198);
+
+    /* regresi */
+    ck("regresi-197-simulator-pd",!!window.__p197Proof&&
+      window.__p197Proof.ver===197&&window.__p197Proof.trio===true);
+    ck("regresi-196-beku",!!window.__p196Proof&&
+      window.__p196Proof.ver===196&&
+      window.__p196Proof.panelSliced===true);
+    ck("regresi-195-suite-mati",!!window.__p195Proof&&
+      window.__p195Proof.ver===195&&
+      window.__p195Proof.regresiGateClosed===true);
+    ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"&&
+      typeof SUITE52!=="undefined"&&SUITE52.dbGuard===true);
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    return finish198();
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    return finish198();
   }
 };
 </script>
