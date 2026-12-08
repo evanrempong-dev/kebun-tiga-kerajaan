@@ -107997,5 +107997,614 @@ window.__patch207TestRun=function(){
   }
 };
 </script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 208 — BEDAH: PEMAIN LAIN TIDAK TERLIHAT
+   (keluhan berulang pemain; item antrean 30)
+   Hasil bedah build 207: tulis & baca presence SEHAT dan
+   TIDAK diubah di patch ini. Biangnya cacat GAMBAR:
+   (1) pembungkus drawChar PATCH 201: di mode anggaran
+       (Lite/Ringan ATAU penala kelancaran >=2) pemain lain
+       yang "jauh" (radius 18-2xlevel petak, -4 saat zoom
+       <=0,8, minimum 8 petak) ATAU sesudah pagu karakter
+       penuh per frame (12/8/6, dipakai bersama NPC menurut
+       urutan kedalaman) hanya digambar TITIK emas kecil
+       tanpa nama — di zoom jauh pemain 10 petak jelas di
+       layar tapi cuma titik, dikira tidak ada;
+   (2) PATCH 150 Mode Lite: pemain lain di luar 6 terdekat
+       digambar titik tanpa avatar;
+   (3) nama+gelar pemain lain hanya tampil bila <5 petak.
+   Perbaikan (semua sebagai pembungkus di akhir berkas,
+   blok __REGRESI & bukti patch lama tidak disentuh):
+   pemain lain KEBAL terhadap ketiga penyederhanaan itu —
+   selalu avatar penuh + nama + gelar di semua mode &
+   zoom, dan tidak menghabiskan pagu karakter penuh
+   PATCH 201. NPC & hewan tetap kena aturan 201/150
+   seperti semula. PATCH 205 tidak diubah (interpolasi
+   remote jalan di loop utama, bukan drawWorld).
+   Gameplay/save/ekonomi tidak berubah; suite produksi
+   tetap mati (PATCH 52).
+   Catatan penandaan: remoteUpsert hidup lokal di handler
+   Mulai (tidak terjangkau dari blok akhir), jadi objek
+   remote yang sama di `remotes` — dibuat remoteUpsert &
+   presenceCountHeal — ditandai _rem208 di gerbang gambar
+   (drawWorld/drawChar/markSimpleRemotes150).
+   ============================================================ */
+PATCH_VER=208;
+PATCH_SUBTITLE="Pemain Lain Selalu Terlihat";
+var PATCH_NOTES_LATEST208=[
+  "👥 <b>Pemain lain kini selalu terlihat sebagai avatar lengkap dengan nama, di semua mode & zoom — tidak lagi jadi titik saat jauh atau saat ramai.</b> Gelar mereka juga selalu tampil, termasuk di Mode Lite/Ringan dan saat zoom jauh."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST208; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST208); }catch(e){}
+try{ SYS_GUIDE.push({icon:"👥",title:"Pemain Lain Selalu Terlihat (PATCH 208)",where:"Seluruh dunia — otomatis, tanpa tombol baru.",how:"Pemain lain yang sedang online dan berada di layarmu kini SELALU digambar sebagai avatar lengkap dengan nama dan gelarnya, di semua mode tampilan (termasuk Mode Lite/Ringan) dan semua zoom. Mereka tidak lagi berubah jadi titik kecil tanpa nama saat berada agak jauh, saat desa ramai, atau saat penala kelancaran menurunkan beban gambar — penyederhanaan gambar demi kelancaran kini hanya berlaku untuk NPC dan hewan, bukan untuk pemain lain.",req:"Tidak ada syarat — perbaikan otomatis untuk semua pemain; save dan aturan main tidak berubah.",goto:"warga"}); }catch(e){}
+try{
+  var _label208=labelVersi122;
+  labelVersi122=function(p){
+    var n=(typeof p==="number")?p:PATCH_VER;
+    if(n===208)return "Versi 2 · Patch 208";
+    return _label208(p);
+  };
+  window.__labelVersi122=labelVersi122;
+}catch(e){}
+try{ var bv208=document.getElementById("bootVer122"); if(bv208&&typeof labelVersi122==="function")bv208.textContent=labelVersi122(); }catch(e){}
+
+/* ---------- penanda objek pemain lain ---------- */
+var REM208={tagged:0,fullDraws:0,nameFix:0,simpleCleared:0,markCalls:0};
+function isRemote208(g){
+  try{
+    if(!g||(typeof S!=="undefined"&&g===S))return false;
+    if(g._rem208)return true;
+    if(typeof g._rx!=="number"||typeof g._ry!=="number")return false;
+    if(typeof remotes!=="undefined"&&remotes){
+      for(var pid in remotes){
+        if(remotes[pid]===g){ g._rem208=true; REM208.tagged++; return true; }
+      }
+    }
+  }catch(e){}
+  return false;
+}
+function tagRemotes208(){
+  var n=0;
+  try{
+    if(typeof remotes!=="undefined"&&remotes){
+      for(var pid in remotes){
+        var r=remotes[pid];
+        if(!r)continue;
+        if(!r._rem208){ r._rem208=true; REM208.tagged++; }
+        if(r._simple150){ r._simple150=false; REM208.simpleCleared++; }
+        n++;
+      }
+    }
+  }catch(e){}
+  return n;
+}
+
+/* ---------- (1) kebal downgrade titik/pagu PATCH 201 ----------
+   Selama avatar pemain lain digambar, bendera inWorld
+   PATCH 201 dimatikan sesaat: gerbang titik-jauh & pagu
+   karakter penuh tidak pernah melihatnya, jadi avatar
+   selalu penuh dan PERF201.fullChar TIDAK naik untuk
+   pemain lain. Bendera dipulihkan di finally, sehingga
+   NPC & hewan yang digambar sesudahnya tetap kena aturan
+   201 persis seperti semula. */
+try{
+  var _char208=drawChar;
+  drawChar=function(cx,by,dir,g,o){
+    if(isRemote208(g)){
+      g._simple150=false;
+      var prevIn208=null;
+      try{
+        if(typeof PERF201!=="undefined"&&PERF201){
+          prevIn208=PERF201.inWorld;
+          PERF201.inWorld=false;
+        }
+      }catch(e){}
+      REM208.fullDraws++;
+      try{ return _char208.apply(null,arguments); }
+      finally{
+        try{ if(prevIn208!==null)PERF201.inWorld=prevIn208; }catch(e){}
+      }
+    }
+    return _char208.apply(null,arguments);
+  };
+  try{ for(var k208 in _char208)drawChar[k208]=_char208[k208]; }catch(e){}
+  drawChar.__rem208=true;
+  drawChar.__depth187=true; /* penanda PATCH 187 dipertahankan */
+}catch(e){}
+
+/* ---------- (2) cabut penyederhanaan PATCH 150 untuk pemain lain ----------
+   Di Mode Lite pun SEMUA pemain lain dalam viewport
+   digambar avatar penuh. Daftar yang bukan pemain lain
+   (bila ada) tetap diteruskan ke fungsi aslinya. */
+try{
+  var _mark150_208=markSimpleRemotes150;
+  markSimpleRemotes150=function(list,sx,sy,cap){
+    REM208.markCalls++;
+    if(!list||!list.length)return 0;
+    var others208=[];
+    for(var i=0;i<list.length;i++){
+      if(isRemote208(list[i])){
+        if(list[i]._simple150)REM208.simpleCleared++;
+        list[i]._simple150=false;
+      }else others208.push(list[i]);
+    }
+    if(!others208.length)return 0;
+    return _mark150_208(others208,sx,sy,cap);
+  };
+}catch(e){}
+
+/* ---------- (3) nama + gelar pemain lain selalu tampil ----------
+   Cabang "rem" drawWorld lama mengosongkan nama/gelar
+   bila pemain lain >=5 petak. Di sini panggilan label
+   kosong yang posisinya persis di pemain lain jauh itu
+   diisi kembali nama+gelarnya; gelembung chat & emote
+   tetap seperti semula, pemain sendiri & NPC tidak
+   berubah. */
+try{
+  var _tag208=drawNameTag;
+  drawNameTag=function(cx,topY,name,title,bubble,bubbleAge){
+    try{
+      if(typeof remotes!=="undefined"&&remotes&&
+         typeof lastCam!=="undefined"&&lastCam&&
+         typeof S!=="undefined"&&S){
+        for(var pid in remotes){
+          var r=remotes[pid];
+          if(!r||typeof r._rx!=="number"||typeof r._ry!=="number")continue;
+          if(!name){
+            var far208=Math.abs(r._rx-S.x)>=5*TS||Math.abs(r._ry-S.y)>=5*TS;
+            if(far208&&Math.abs((r._rx-lastCam.x)-cx)<1.5&&
+               Math.abs((r._ry-40-lastCam.y)-topY)<1.5){
+              name=r.name||"Petani";
+              title=r.title||"";
+              REM208.nameFix++;
+              break;
+            }
+          }else if(!title&&name===(r.name||"Petani")&&
+                   Math.abs((r._rx-lastCam.x)-cx)<1.5&&
+                   Math.abs((r._ry-14-lastCam.y)-topY)<1.5){
+            /* sisa jalur titik lama: nama ada, gelar kosong */
+            title=r.title||"";
+            if(title)REM208.nameFix++;
+            break;
+          }
+        }
+      }
+    }catch(e){}
+    return _tag208(cx,topY,name,title,bubble,bubbleAge);
+  };
+}catch(e){}
+
+/* tandai semua pemain lain sebelum frame digambar, agar
+   objek yang baru dibuat remoteUpsert/presenceCountHeal
+   langsung kebal pada frame pertamanya */
+try{
+  var _dw208=drawWorld;
+  drawWorld=function(){
+    tagRemotes208();
+    return _dw208.apply(null,arguments);
+  };
+}catch(e){}
+
+window.__patch208={state:REM208,isRemote:isRemote208,tag:tagRemotes208};
+window.__p208Proof={
+  ver:PATCH_VER,
+  label:typeof labelVersi122==="function"&&labelVersi122()==="Versi 2 · Patch 208",
+  notes:PATCH_NOTES_LATEST208.length,
+  avatarKebal201:typeof drawChar==="function"&&drawChar.__rem208===true&&
+    String(drawChar).indexOf("isRemote208")>=0&&
+    typeof PERF201!=="undefined",
+  litePenuh:typeof markSimpleRemotes150==="function"&&
+    String(markSimpleRemotes150).indexOf("isRemote208")>=0,
+  namaSelalu:typeof drawNameTag==="function"&&
+    String(drawNameTag).indexOf("REM208")>=0,
+  tagGate:typeof drawWorld==="function"&&
+    String(drawWorld).indexOf("tagRemotes208")>=0&&
+    typeof tagRemotes208==="function",
+  regresi207:!!window.__p207Proof&&window.__p207Proof.ver===207,
+  regresi206:!!window.__p206Proof&&window.__p206Proof.ver===206&&
+    window.__p206Proof.rumahSakit===true,
+  regresi205:!!window.__p205Proof&&window.__p205Proof.ver===205,
+  regresi204:window.__p204Proof===true,
+  regresi203:window.__p203Proof===true,
+  regresi202:!!window.__p202Proof&&window.__p202Proof.ver===202,
+  regresi201:!!window.__p201Proof&&window.__p201Proof.ver===201,
+  regresi200:!!window.__p200Proof&&window.__p200Proof.ver===200,
+  guards52:typeof window.__suite52Gate==="function"&&
+    typeof SUITE52!=="undefined"&&
+    (SUITE52.dbGuard===true||typeof db==="undefined"||!db),
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 208 — uji offline (gerbang ganda PATCH 52, db palsu
+   selama uji, fbOk hanya menyala ke db palsu itu, state
+   contoh dipulihkan sesudahnya, tidak pernah menulis ke
+   Firebase asli): (a) dua klien uji offline — klien A
+   menulis presence berkala (interval paksa, svTs terisi,
+   freshness lolos), klien B menerima lewat jalur upsert
+   yang sama gerbang segarnya dengan remoteUpsert handler
+   Mulai, lalu keduanya saling "melihat": avatar penuh +
+   nama + gelar pada jarak 10 petak, zoom jauh (<=0,8),
+   Mode Lite DAN Mode Penuh; (b) Mode Lite dengan 8 pemain
+   lain: semuanya avatar penuh (PATCH 150 tidak lagi
+   menandai pemain lain jadi titik); (c) penala level 4 +
+   12 NPC di sekitar: pemain lain tetap avatar penuh,
+   pagu karakter penuh tidak memakannya, NPC boleh jadi
+   titik; (d) panel terbuka (panelCheap205): posisi remote
+   tetap terinterpolasi di loop utama & remote tetap
+   digambar di frame murah 1-dari-4; (e) regresi marker
+   200-207 + __REGRESI + rantai 56-104 utuh. Suite
+   produksi tetap mati. */
+window.__patch208TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch208Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={}, fakeNpcs208=[];
+  function finish208(){
+    try{
+      var sh=$("sheet"); if(sh)sh.classList.remove("open");
+      for(var i=0;i<fakeNpcs208.length;i++){
+        var ix=NPCS.indexOf(fakeNpcs208[i]);
+        if(ix>=0)NPCS.splice(ix,1);
+      }
+      fakeNpcs208=[];
+      if(prev.ctxFillText&&typeof ctx!=="undefined")ctx.fillText=prev.ctxFillText;
+      if(prev.S!==undefined)S=prev.S;
+      if(prev.fbOk!==undefined)fbOk=prev.fbOk;
+      if(prev.started!==undefined)started=prev.started;
+      if(prev.curSheet!==undefined)curSheet=prev.curSheet;
+      if(prev.toast!==undefined)toast=prev.toast;
+      if(prev.db!==undefined)db=prev.db;
+      if(prev.remotes!==undefined)remotes=prev.remotes;
+      if(prev.EFF88!==undefined)EFF88=prev.EFF88;
+      if(prev.VISQ!==undefined)VISQ=prev.VISQ;
+      if(prev.vis168Mode!==undefined&&typeof VIS168!=="undefined")VIS168.mode=prev.vis168Mode;
+      if(prev.liteMode!==undefined)window.__liteMode=prev.liteMode;
+      if(prev.tunForced!==undefined&&typeof TUN149!=="undefined")TUN149.forced=prev.tunForced;
+      if(prev.ZOOM_MAN!==undefined)ZOOM_MAN=prev.ZOOM_MAN;
+      if(prev.VWv!==undefined)VWv=prev.VWv;
+      if(prev.VHv!==undefined)VHv=prev.VHv;
+      if(prev.camX!==undefined){ CAM.x=prev.camX; CAM.y=prev.camY; }
+      if(prev.lastCamX!==undefined){ lastCam.x=prev.lastCamX; lastCam.y=prev.lastCamY; }
+      if(prev.lastPosSent!==undefined){ lastPosSent=prev.lastPosSent; lastPosTime=prev.lastPosTime; }
+      if(prev.boot161Frames!==undefined&&typeof BOOT161!=="undefined"){
+        BOOT161.frames=prev.boot161Frames;
+        BOOT161.firstFrameAt=prev.boot161FirstFrameAt;
+      }
+      if(prev.boot64Open!==undefined&&typeof BOOT64!=="undefined")BOOT64.open=prev.boot64Open;
+      if(typeof F205!=="undefined"){
+        F205.panelWasOpen=false; F205.panelFrame=0; F205.cheap=false;
+      }
+      if(prev.joyVec!==undefined)joyVec=prev.joyVec;
+      if(prev.lastT!==undefined)lastT=prev.lastT;
+      if(prev.firebase!==undefined)window.firebase=prev.firebase;
+      else{ try{ delete window.firebase; }catch(e){} }
+      try{ _svTsLast=Date.now(); }catch(e){}
+      try{ clearTimeout(saveTimer); }catch(e){}
+    }catch(e){}
+    window.__patch208Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 208 (Pemain Lain Selalu Terlihat): "+
+      (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch208Test;
+  }
+  try{
+    prev.S=S; prev.fbOk=fbOk; prev.started=started; prev.curSheet=curSheet;
+    prev.toast=toast; prev.db=db; prev.remotes=remotes;
+    prev.EFF88=(typeof EFF88!=="undefined")?EFF88:undefined;
+    prev.VISQ=(typeof VISQ!=="undefined")?VISQ:undefined;
+    prev.vis168Mode=(typeof VIS168!=="undefined")?VIS168.mode:undefined;
+    prev.liteMode=window.__liteMode;
+    prev.tunForced=(typeof TUN149!=="undefined")?TUN149.forced:undefined;
+    prev.ZOOM_MAN=ZOOM_MAN; prev.VWv=VWv; prev.VHv=VHv;
+    prev.camX=CAM.x; prev.camY=CAM.y;
+    prev.lastCamX=lastCam.x; prev.lastCamY=lastCam.y;
+    prev.lastPosSent=lastPosSent; prev.lastPosTime=lastPosTime;
+    if(typeof BOOT161!=="undefined"){
+      prev.boot161Frames=BOOT161.frames;
+      prev.boot161FirstFrameAt=BOOT161.firstFrameAt;
+      BOOT161.frames=100;
+      BOOT161.firstFrameAt=Date.now()-10000;
+    }
+    if(typeof BOOT64!=="undefined"){ prev.boot64Open=BOOT64.open; BOOT64.open=false; }
+    prev.joyVec=joyVec; prev.lastT=lastT;
+    prev.firebase=window.firebase;
+    prev.ctxFillText=ctx.fillText;
+
+    /* db palsu: semua tulisan selama uji mendarat di sini */
+    var writes208=[];
+    var fakeDb208={ref:function(path){
+      var r={
+        update:function(v){ writes208.push({path:path,v:v}); },
+        set:function(v){ writes208.push({path:path,v:v}); },
+        push:function(v){ writes208.push({path:path,v:v}); return {key:"uji208"}; },
+        remove:function(){},
+        on:function(){}, off:function(){},
+        once:function(){ return Promise.resolve({val:function(){ return null; }}); },
+        transaction:function(){ return Promise.resolve({committed:false}); },
+        limitToLast:function(){ return r; },
+        orderByChild:function(){ return r; },
+        equalTo:function(){ return r; },
+        onDisconnect:function(){ return {remove:function(){}}; }
+      };
+      return r;
+    }};
+    db=fakeDb208;
+    fbOk=false;
+    toast=function(){};
+    started=true;
+    curSheet="";
+    var sh0=$("sheet"); if(sh0)sh0.classList.remove("open");
+    remotes={};
+    VWv=1600; VHv=1200; ZOOM_MAN=0.64; /* zoom jauh */
+    try{ RS206.lastTickAt=Date.now(); }catch(e){}
+
+    function fixture208(name,title,x,y){
+      var s=defaultState();
+      s.name=name; s.title=title; s.faction="Shu"; s.coins=1000;
+      s.energy=100; s.level=1; s._loaded=true; s.bag={};
+      s.cult={qi:0,realm:0,medTotal:0};
+      s.inHome=false; s.inDun=false; s.inAula=false; s.inScene=null;
+      s.sleeping=false; s.g100={}; s.dir="down";
+      s.x=x; s.y=y;
+      return s;
+    }
+    function mkRemote208(name,title,x,y){
+      return {name:name,title:title,x:x,y:y,_rx:x,_ry:y,dir:"down",
+        shirt:1,faction:"Shu",hat:false,outfit:"petani",hat2:"none",
+        acc:"none",bubble:"",bubbleTs:0,emote:"",emoteTs:0,
+        lastSeen:Date.now()};
+    }
+    /* cermin remoteUpsert handler Mulai (lokal, tak terjangkau
+       dari sini): gerbang segar presenceFreshSrv yang sama,
+       objek remote yang sama di `remotes` */
+    function upsert208(pid,pv){
+      var sn=Date.now()+((typeof _srvOff!=="undefined"&&isFinite(_srvOff))?_srvOff:0);
+      if(!presenceFreshSrv(pv,sn))return false;
+      pv.lastSeen=Date.now();
+      if(!remotes[pid])remotes[pid]={_rx:pv.x,_ry:pv.y,_frame:0};
+      Object.assign(remotes[pid],pv);
+      return true;
+    }
+    var texts208=[];
+    function capture208(fn){
+      texts208.length=0;
+      ctx.fillText=function(t,x,y){
+        texts208.push(String(t));
+        return prev.ctxFillText.apply(ctx,arguments);
+      };
+      try{ fn(); }finally{ ctx.fillText=prev.ctxFillText; }
+      return texts208.slice();
+    }
+    function setLite208(){
+      EFF88="lite"; VISQ=0;
+      if(typeof VIS168!=="undefined")VIS168.mode="ringan";
+      window.__liteMode=function(){ return true; };
+    }
+    function setPenuh208(){
+      EFF88="premium"; VISQ=1;
+      if(typeof VIS168!=="undefined")VIS168.mode="penuh";
+      window.__liteMode=function(){ return false; };
+    }
+    function presenceOf208(name){
+      var upd=null,sv=null;
+      for(var i=0;i<writes208.length;i++){
+        var w=writes208[i];
+        if(w.path==="players/"+PID&&w.v&&w.v.name===name)upd=w.v;
+        if(w.path==="players/"+PID+"/svTs"&&typeof w.v==="number")sv=w.v;
+      }
+      return {upd:upd,sv:sv};
+    }
+    function writePresence208(){
+      window.firebase={database:{ServerValue:{TIMESTAMP:Date.now()}}};
+      _svTsLast=0; lastPosSent=""; lastPosTime=0;
+      fbOk=true;
+      presenceWrite(true);
+      fbOk=false;
+      _svTsLast=Date.now();
+    }
+
+    ck("versi-208",PATCH_VER===208);
+    ck("label-versi-208",labelVersi122()==="Versi 2 · Patch 208");
+    ck("bukti-208",!!window.__p208Proof&&window.__p208Proof.ver===208&&
+      window.__p208Proof.label===true&&
+      window.__p208Proof.avatarKebal201===true&&
+      window.__p208Proof.litePenuh===true&&
+      window.__p208Proof.namaSelalu===true&&
+      window.__p208Proof.tagGate===true);
+    ck("catatan-patch-208",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST208&&
+      PATCH_NOTES_LATEST208.join(" ").indexOf(
+        "Pemain lain kini selalu terlihat sebagai avatar lengkap dengan nama, di semua mode & zoom — tidak lagi jadi titik saat jauh atau saat ramai")>=0);
+
+    /* (a) klien A menulis presence berkala ke db palsu */
+    S=fixture208("KlienA208","GelarA208",SX*TS+20,SY*TS);
+    CAM.x=S.x+5*TS; CAM.y=S.y;
+    writePresence208();
+    var pa1=presenceOf208("KlienA208");
+    ck("tulis-presence-paksa",!!pa1.upd&&pa1.upd.x===Math.round(S.x)&&
+      pa1.upd.y===Math.round(S.y)&&typeof pa1.upd.lastSeen==="number");
+    ck("svts-terisi",typeof pa1.sv==="number"&&pa1.sv>0);
+    var updCount1=writes208.filter(function(w){
+      return w.path==="players/"+PID&&w.v&&w.v.name==="KlienA208";
+    }).length;
+    S.x+=40; /* interval paksa 5 detik berikutnya */
+    writePresence208();
+    var pa2=presenceOf208("KlienA208");
+    var updCount2=writes208.filter(function(w){
+      return w.path==="players/"+PID&&w.v&&w.v.name==="KlienA208";
+    }).length;
+    ck("tulis-presence-berkala",updCount2>updCount1&&!!pa2.upd&&
+      pa2.upd.x===Math.round(S.x));
+    var pvA={}; Object.assign(pvA,pa2.upd); pvA.svTs=pa2.sv;
+    ck("freshness-lolos",presenceFreshSrv(pvA,Date.now())===true);
+
+    /* klien B menerima A, jarak tepat 10 petak, zoom jauh */
+    S=fixture208("KlienB208","Warga208",pvA.x-10*TS,pvA.y);
+    remotes={};
+    ck("b-menerima-a",upsert208("klienA208",Object.assign({},pvA))===true&&
+      !!remotes.klienA208&&remotes.klienA208._rx===pvA.x);
+    CAM.x=S.x+5*TS; CAM.y=S.y;
+    setLite208();
+    TUN149.forced=4;
+    ck("anggaran-201-aktif-jarak10-di-luar-radius",
+      budget201()===true&&drawRadius201()===8&&10>drawRadius201());
+    var full0=REM208.fullDraws;
+    var txLite=capture208(function(){ drawWorld(); });
+    ck("lite-avatar-penuh-jarak10-zoom-jauh",
+      REM208.fullDraws>full0&&remotes.klienA208._rem208===true&&
+      !remotes.klienA208._simple150);
+    ck("lite-nama-gelar-tampil-jarak10",
+      txLite.indexOf("KlienA208")>=0&&txLite.indexOf("GelarA208")>=0);
+    setPenuh208();
+    TUN149.forced=0;
+    full0=REM208.fullDraws;
+    var txPenuh=capture208(function(){ drawWorld(); });
+    ck("penuh-avatar-nama-jarak10-zoom-jauh",
+      REM208.fullDraws>full0&&txPenuh.indexOf("KlienA208")>=0&&
+      txPenuh.indexOf("GelarA208")>=0&&budget201()===false);
+
+    /* arah sebaliknya: B menulis, A menerima — saling melihat */
+    S=fixture208("KlienB208","GelarB208",pvA.x-10*TS,pvA.y);
+    writePresence208();
+    var pb=presenceOf208("KlienB208");
+    var pvB={}; Object.assign(pvB,pb.upd); pvB.svTs=pb.sv;
+    S=fixture208("KlienA208","Warga208",pvB.x+10*TS,pvB.y);
+    remotes={};
+    ck("a-menerima-b",!!pb.upd&&
+      upsert208("klienB208",Object.assign({},pvB))===true&&
+      !!remotes.klienB208);
+    CAM.x=S.x-5*TS; CAM.y=S.y;
+    setLite208();
+    TUN149.forced=4;
+    full0=REM208.fullDraws;
+    var txSaling=capture208(function(){ drawWorld(); });
+    ck("saling-melihat-avatar-nama",
+      REM208.fullDraws>full0&&txSaling.indexOf("KlienB208")>=0&&
+      txSaling.indexOf("GelarB208")>=0);
+
+    /* (b) Mode Lite, 8 pemain lain: semua avatar penuh */
+    remotes={};
+    var list208=[];
+    for(var i8=0;i8<8;i8++){
+      var r8=mkRemote208("Teman208"+i8,"Gelar208",
+        S.x+(6+i8)*TS,S.y+((i8%3)-1)*TS);
+      remotes["teman208_"+i8]=r8;
+      list208.push(r8);
+    }
+    CAM.x=S.x+9*TS; CAM.y=S.y;
+    var marked208=markSimpleRemotes150(list208,S.x,S.y,6);
+    ck("lite150-tidak-menandai-pemain-lain",marked208===0&&
+      list208.every(function(r){ return !r._simple150; }));
+    full0=REM208.fullDraws;
+    var tx8=capture208(function(){ drawWorld(); });
+    ck("lite-8-pemain-semua-avatar-penuh",
+      REM208.fullDraws-full0>=8&&
+      list208.every(function(r){ return !r._simple150; }));
+    ck("lite-8-pemain-semua-nama-tampil",
+      list208.every(function(r){ return tx8.indexOf(r.name)>=0; }));
+
+    /* (c) penala level 4 + 12 NPC di sekitar */
+    var jauh208=mkRemote208("Jauh208","Gelar208",S.x+10*TS,S.y);
+    remotes={jauh208:jauh208};
+    for(var inpc=0;inpc<12;inpc++){
+      var npc208={name:"Warga208_"+inpc,title:"Warga",shirt:inpc%8,
+        x:S.x-60+(inpc%4)*40,y:S.y-70+Math.floor(inpc/4)*35,
+        dir:"down",hx:0,hy:0,tx:0,ty:0,wait:9999,lines:[]};
+      NPCS.push(npc208);
+      fakeNpcs208.push(npc208);
+    }
+    CAM.x=S.x+5*TS; CAM.y=S.y;
+    setLite208();
+    TUN149.forced=4;
+    try{ RS206.lastTickAt=Date.now(); }catch(e){}
+    var simple0=PERF201.simpleChar;
+    full0=REM208.fullDraws;
+    var txCap=capture208(function(){ drawWorld(); });
+    ck("penala4-12npc-pemain-lain-tetap-penuh",
+      REM208.fullDraws>full0&&txCap.indexOf("Jauh208")>=0&&
+      !jauh208._simple150);
+    ck("npc-boleh-jadi-titik",PERF201.simpleChar>simple0);
+    ck("pagu-tidak-dimakan-pemain-lain",
+      PERF201.fullChar<=fullCharCap201());
+    for(var jnpc=0;jnpc<fakeNpcs208.length;jnpc++){
+      var ixNpc=NPCS.indexOf(fakeNpcs208[jnpc]);
+      if(ixNpc>=0)NPCS.splice(ixNpc,1);
+    }
+    fakeNpcs208=[];
+
+    /* pagu persis penuh: pemain lain tetap penuh & tidak
+       menaikkan pagu; NPC jauh pada keadaan sama jadi titik */
+    var opts208={shirt:1,faction:"Shu",hat:false,hair:"#4a2c14",
+      outfit:"petani",hatId:"none",acc:"none",look:null,idleAct:""};
+    PERF201.inWorld=true;
+    PERF201.fullChar=fullCharCap201();
+    simple0=PERF201.simpleChar;
+    full0=REM208.fullDraws;
+    drawChar(120,140,"down",jauh208,opts208);
+    ck("pagu-penuh-pemain-lain-tetap-penuh",
+      REM208.fullDraws===full0+1&&
+      PERF201.fullChar===fullCharCap201()&&
+      PERF201.simpleChar===simple0);
+    var npcJauh208={name:"NpcJauh208",title:"Warga",shirt:0,
+      x:S.x+10*TS,y:S.y,dir:"down"};
+    drawChar(160,140,"down",npcJauh208,opts208);
+    ck("npc-jauh-tetap-titik-201",PERF201.simpleChar===simple0+1);
+    PERF201.inWorld=false;
+
+    /* (d) panel terbuka: interpolasi loop utama tetap jalan,
+       remote digambar di frame murah 1-dari-4 (PATCH 205) */
+    var panel208=mkRemote208("Panel208","Gelar208",S.x+10*TS,S.y);
+    panel208.x=panel208._rx+100;
+    remotes={panel208:panel208};
+    CAM.x=S.x+5*TS; CAM.y=S.y;
+    setPenuh208();
+    TUN149.forced=0;
+    if(sh0)sh0.classList.add("open");
+    curSheet="rank";
+    F205.panelWasOpen=false; F205.panelFrame=0;
+    ck("panel-cheap-205-aktif",panelCheap205()===true);
+    var rx0=panel208._rx;
+    full0=REM208.fullDraws;
+    var pd0=F205.panelDraws, ps0=F205.panelSkips;
+    joyVec={x:0,y:0};
+    lastT=performance.now();
+    _svTsLast=Date.now();
+    for(var ip=0;ip<4;ip++)loop(lastT+16.7*(ip+1));
+    ck("panel-interpolasi-remote-tetap-jalan",
+      panel208._rx>rx0&&panel208._rx<=panel208.x+1);
+    ck("panel-remote-digambar-frame-murah",
+      REM208.fullDraws-full0===1&&
+      F205.panelDraws-pd0===1&&F205.panelSkips-ps0===3);
+    if(sh0)sh0.classList.remove("open");
+    curSheet="";
+
+    /* regresi */
+    ck("regresi-207",!!window.__p207Proof&&window.__p207Proof.ver===207);
+    ck("regresi-206",!!window.__p206Proof&&window.__p206Proof.ver===206&&
+      window.__p206Proof.rumahSakit===true);
+    ck("regresi-205",!!window.__p205Proof&&window.__p205Proof.ver===205);
+    ck("regresi-204",window.__p204Proof===true);
+    ck("regresi-203",window.__p203Proof===true);
+    ck("regresi-202",!!window.__p202Proof&&window.__p202Proof.ver===202);
+    ck("regresi-201",!!window.__p201Proof&&window.__p201Proof.ver===201);
+    ck("regresi-200",!!window.__p200Proof&&window.__p200Proof.ver===200);
+    ck("regresi-blok-utuh",typeof window.__REGRESI==="object"&&
+      !!window.__REGRESI);
+    ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"&&
+      typeof SUITE52!=="undefined"&&
+      (SUITE52.dbGuard===true||typeof db==="undefined"||!db));
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    return finish208();
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    return finish208();
+  }
+};
+</script>
 </body>
 </html>
