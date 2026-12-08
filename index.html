@@ -22128,6 +22128,18 @@ var p35Welcomed=false;
 setInterval(function(){
   try{
     if(typeof started==="undefined"||!started||!S||!S.name)return;
+    /* PATCH 196: panel Misi Harian terbuka -> kerja berat denyut
+       dijarangkan (maks 1x/2 dtk, tanpa hitung ulang progres &
+       tanpa pindai lencana; lencana diperbarui denyut penuh
+       begitu panel ditutup). Sambutan otomatis di bawah tetap
+       jalan saat panel tertutup. */
+    var panel196=(typeof curSheet!=="undefined"&&curSheet==="harian35"&&$("sheet")&&$("sheet").classList.contains("open"));
+    if(panel196&&typeof denyut196Gate==="function"){
+      if(denyut196Gate(Date.now(),true)==="skip")return;
+      if(typeof denyut196Light==="function")denyut196Light();
+      return;
+    }
+    if(typeof denyut196Gate==="function")denyut196Gate(Date.now(),false);
     var p=p35(); if(!p)return;
     p35LoginTouch();
     var dl=p35DailyEnsure();
@@ -100361,6 +100373,12 @@ function rankWatchStop194(){
 function rankWatchStart194(){
   if(RANK194.watchTimer)return;
   RANK194.watchTimer=setInterval(function(){
+    /* PATCH 196: pindai tanda tangan + render pengamat peringkat
+       diantrekan sebagai SATU tugas berat penjadwal 176 (anggaran
+       6ms, maks satu tugas berat per frame, terkoalesensi per
+       nama) supaya tidak jatuh seframe dengan presence/profil/
+       kavling/cuaca/denyut. Di harness uji offline jalan langsung. */
+    var tick194=function(){
     if(!rankPanelOpen194()){ rankWatchStop194(); return; }
     /* data profiles tiba sesudah panel terbuka (listener sosial /
        per-anak / iris muatan awal) → papan terisi sendiri */
@@ -100384,6 +100402,10 @@ function rankWatchStart194(){
        &&Date.now()-RANK194.lastFetchAt>6000){
       loadRank194();
     }
+    };
+    if(typeof queue176==="function"&&!(typeof suite52Allowed==="function"&&suite52Allowed()))
+      queue176("rank194-watch",function(){ tick194(); },true);
+    else tick194();
   },350);
 }
 function loadRank194(){
@@ -100719,6 +100741,441 @@ window.__patch195TestRun=function(){
   }catch(err){
     parts.push("error:"+(err&&err.message)); ok=false;
     return finish195();
+  }
+};
+</script>
+</body>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 196 — BEDAH BEKU GELOMBANG BARU
+   (perintah Matthew 8 Des 08:35 "Perbaiki", dari cek bug 08:33:
+   24 laporan beku watchdog 2,1–5,5 dtk, median 3,5; gugus
+   terbesar 6x saat panel Misi Harian (harian35) terbuka, 3x
+   fase muat awal; subsistem terakhir tersebar tanpa satu
+   biang dominan.)
+   (a) Panel Misi Harian diiris: renderHarian35() lama merangkai
+       seluruh HTML (kalender login 7 hari + misi harian +
+       sambutan pemain baru + mode ringan) lalu innerHTML
+       sekaligus dalam satu frame. Kini panel tampil seketika
+       dengan kerangka + baris "memuat…", lalu tiap bagian
+       diisi bertahap antar-frame lewat penjadwal irisan PATCH
+       176 (anggaran 6ms per giliran, maks satu tugas berat per
+       frame, pola PATCH 176/178). Isi akhir panel identik:
+       pembangun tiap bagian menyalin persis rangkaian HTML
+       lama, dan render lama tetap utuh sebagai jalur sinkron
+       (harness uji offline + cadangan bila penjadwal absen),
+       jadi panggilan ulang sesudah klaim misi/login — termasuk
+       misi baru PATCH 191 — menghasilkan panel yang sama.
+   (b) Denyut PATCH 35 (600ms) dijinakkan saat panel harian35
+       terbuka: kerja beratnya dijarangkan maks 1x per 2 detik
+       dan jalur ringannya TIDAK menghitung ulang progres misi
+       (panel baru saja merendernya sendiri) serta tidak
+       memindai lencana — lencana diperbarui denyut penuh
+       begitu panel ditutup (atau render sesudah klaim).
+       Sambutan otomatis pemain baru (buka panel harian35
+       sekali per sesi) tetap jalan saat panel tertutup.
+   (c) Penyebaran init muat awal dilanjutkan (pola PATCH 178):
+       audit sisa inisialisasi pasca-boot menemukan modal
+       catatan patch (+1,6 dtk) masih dirender sinkron di
+       jendela muat — kini dirutekan ke penjadwal init 178
+       yang sama (anggaran 6ms, jeda minimum 140ms antar tugas
+       berat, tugas pertama menunggu bingkai pertama tampil).
+       Sambutan panel harian35 di jendela muat kini ikut
+       teriris (a). Sisanya sudah terjadwal 178: slice64,
+       defer148, data awal 65, fetch161 (peringkat/chat/radio/
+       serikat/lelang/toko), prarender dekor 164, dekode
+       berurutan 165/113/166, publikasi pertama presence/
+       profil/kavling, dan pemanggangan cache wilayah 146
+       ditahan selama antrean init berjalan.
+   (d) Audit kerja periodik tersebar: presence, profil,
+       kavling, tick tanaman, dan cek cuaca sudah tugas berat
+       penjadwal 176 (maks satu per frame); HUD ter-cache &
+       aksi-HUD diantrekan bila seframe dengan HUD (176);
+       denyut 35 kini digerbang (b); pengamat peringkat 194
+       (pindai tanda tangan + render tiap 350ms) kini satu
+       tugas berat terkoalesensi di penjadwal 176; monitor
+       simpan latar 179 hanya cek murah + dispatch teriris;
+       pil klaim tanah 180 keluar dini di luar mode klaim.
+       Tidak ada lagi dua pekerjaan periodik berat yang jatuh
+       di frame yang sama lewat jalur-jalur itu.
+   Gameplay, aturan misi/hadiah, save, ekonomi, gerbang fitur
+   rumah, dan kualitas visual penuh di zoom normal TIDAK
+   berubah. Blok __REGRESI / gerbang regresi195Allowed PATCH
+   195 tidak disentuh. Suite produksi tetap mati (PATCH 52).
+   ============================================================ */
+PATCH_VER=196;
+PATCH_SUBTITLE="Bedah Beku Gelombang Baru — Panel Harian Diiris";
+var PATCH_NOTES_LATEST196=[
+  "⚡ <b>Panel 📅 Misi Harian kini tampil seketika dan terisi bertahap</b> — kalender login, misi, sambutan, dan mode ringan dimuat bergantian antar-frame, jadi membuka panel tidak lagi membekukan permainan beberapa detik. Isi panel, progres, hadiah, dan cara klaimnya sama persis seperti sebelumnya.",
+  "🚀 <b>Masuk desa dan bermain makin ringan.</b> Denyut latar panel harian, pengamat papan peringkat, dan modal catatan pembaruan kini disebar lewat penjadwal yang sama dengan pekerjaan latar lain — tidak lagi menumpuk di frame yang sama. Gameplay, save, dan tampilan tidak berubah."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST196; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST196); }catch(e){}
+try{ SYS_GUIDE.push({icon:"⚡",title:"Bedah Beku Gelombang Baru (PATCH 196)",where:"Otomatis — panel 📅 Misi Harian, detik-detik pertama masuk dunia, dan selama bermain.",how:"Panel Misi Harian (harian35) kini tampil seketika dengan kerangka, lalu kalender login 7 hari, misi harian, sambutan pemain baru, dan mode ringan diisi bertahap antar-frame lewat penjadwal irisan PATCH 176 (anggaran 6ms, maks satu tugas berat per frame); isi akhir, progres, hadiah, klaim login & klaim misi, lencana, dan streak sama persis, termasuk misi baru PATCH 191. Denyut latar 600ms saat panel itu terbuka dijarangkan maks sekali per 2 detik tanpa menghitung ulang progres misi dan tanpa memindai lencana (lencana diperbarui saat panel ditutup); sambutan otomatis sekali per sesi tetap jalan. Modal catatan pembaruan di jendela muat awal dirutekan ke penjadwal init PATCH 178 (anggaran 6ms, jeda minimum antar tugas berat, menunggu bingkai pertama), dan pengamat papan peringkat menjadi satu tugas berat terkoalesensi di penjadwal 176 bersama presence, profil, kavling, tick tanaman, dan cek cuaca — tidak ada dua pekerjaan periodik berat seframe. Gameplay, aturan misi/hadiah, save, ekonomi, gerbang fitur rumah, dan visual penuh di zoom normal tidak berubah.",req:"Tidak ada syarat — otomatis untuk semua pemain.",goto:"setel"}); }catch(e){}
+try{ var bv196=document.getElementById("bootVer122"); if(bv196&&typeof labelVersi122==="function")bv196.textContent=labelVersi122(); }catch(e){}
+
+var P196={gen:0,lastRenderAt:0,lastHeavyAt:0,panelWasOpen:false,
+  skipped:0,lightPass:0,fullPass:0,progCalls:0,slices:[],
+  sectionsDone:0,forceSlice:false,routed:{}};
+window.__p196=P196;
+function suiteBypass196(){
+  if(P196.forceSlice)return false;
+  try{ return typeof suite52Allowed==="function"&&suite52Allowed(); }catch(e){ return false; }
+}
+
+/* ---------- (a) pembangun bagian panel: rangkaian HTML persis
+   renderHarian35 lama, dipecah per bagian ---------- */
+function harian35SecKalender196(ctx){
+  var p=ctx.p, idx=ctx.idx, claimedToday=ctx.claimedToday;
+  var h="<h3>🎁 Hadiah Login Beruntun — Streak "+(p.login.streak||1)+" hari</h3>";
+  h+='<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px">';
+  for(var i=0;i<7;i++){
+    var rw=LOGIN_RW35[i];
+    var st=i<idx?"✅":(i===idx?(claimedToday?"✅":"🌟"):"🔒");
+    var bg=i===idx?"background:rgba(255,217,77,.25);border-color:#b8860b":"";
+    h+='<div style="flex:1;min-width:64px;text-align:center;border:2px solid rgba(120,90,30,.35);border-radius:10px;padding:6px 2px;'+bg+'"><div style="font-size:15px">'+st+'</div><div style="font-size:11px;font-weight:800">Hari '+(i+1)+'</div><div style="font-size:11px">'+rw.c+' 🪙'+(rw.item?("<br>+🪱×"+(rw.n||1)):"")+'</div></div>';
+  }
+  h+="</div>";
+  if(claimedToday)h+='<p class="mut">✅ Hadiah login hari ini sudah diklaim. Kembali besok — jangan putus streak-nya!</p>';
+  else h+='<button class="btn jade" data-loginclaim35="1" style="width:100%;padding:12px;margin-bottom:6px">🎁 Klaim Hadiah Hari ke-'+(idx+1)+' — '+LOGIN_RW35[idx].c+' 🪙</button>';
+  return h;
+}
+function harian35SecMisi196(ctx){
+  var dl=ctx.dl;
+  var h="<h3>📋 Misi Harian — Hari Game "+(((dl&&dl.day)||0)+1)+"</h3>";
+  if(dl&&dl.list.length){
+    dl.list.forEach(function(m,i){
+      var pr=p35DailyProg(m), done=pr>=m.target;
+      var pct=Math.round(pr/m.target*100);
+      h+='<div class="row"><div class="grow"><div class="t">'+m.icon+" "+esc(m.name)+'</div><div class="d">Progres '+pr+"/"+m.target+" · Hadiah "+m.reward+" 🪙 · "+(m.xp||10)+' EXP</div><div style="height:7px;border-radius:4px;background:rgba(0,0,0,.15);margin-top:4px;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:#57a047"></div></div></div>'
+        +(m.claimed?'<span class="mut">✔ Diklaim</span>':(done?'<button class="btn jade" data-dclaim35="'+i+'">Klaim 🎁</button>':'<span class="mut">Belum tuntas</span>'))+"</div>";
+    });
+  } else h+='<p class="mut">Misi hari ini sedang disiapkan…</p>';
+  return h;
+}
+function harian35SecSambutan196(ctx){
+  var p=ctx.p;
+  var h="<h3>🧭 Langkah Awal (Sambutan Pemain Baru)</h3>";
+  if(p.onb.done)h+='<p class="mut">✅ Rantai sambutan sudah selesai — selamat bertualang! Cerita utama berlanjut di 📜 Misi.</p>';
+  else if(p.onb.started){ var st2=ONB35[p.onb.step]; h+='<p class="mut">Sedang berjalan: langkah '+(p.onb.step+1)+"/"+ONB35.length+(st2?(" — "+st2.icon+" "+st2.t):"")+'. Ikuti kartu 🧭 & panah hijau di dunia.</p>'; }
+  else h+='<p class="mut">Rantai sambutan akan menuntun pemain baru: sapa warga → klaim kavling → tanam → siram → panen → jual pertama.</p>';
+  return h;
+}
+function harian35SecMode196(ctx){
+  var fx=p35FxLevel();
+  return '<h3>🍃 Mode HP Ringan</h3><p class="mut">Tingkat efek dunia saat ini: <b>'+(fx===2?"✨ Penuh":(fx===1?"🍃 Hemat":"🌙 Ringan"))+'</b> · FPS terukur ±'+(window.__patch35Perf.fps||"—")+'. Efek (asap, kilau air, kupu-kupu, daun) dikurangi otomatis bila FPS turun atau Mode Hemat aktif — desa tetap hidup, HP tetap adem.</p>';
+}
+var HARIAN196_SECTIONS=[
+  ["kalender",harian35SecKalender196],
+  ["misi",harian35SecMisi196],
+  ["sambutan",harian35SecSambutan196],
+  ["mode",harian35SecMode196]
+];
+var _renderHarian35Orig196=renderHarian35;
+function renderHarian35Sliced196(){
+  var p=p35(); if(!p)return false;
+  p35LoginTouch();
+  var dl=p35DailyEnsure();
+  curSheet="harian35";
+  var today=p35TodayStr();
+  var ctx={p:p,dl:dl,today:today,idx:p35LoginDayIdx(p),
+    claimedToday:p.login.claimed===today};
+  var gen=++P196.gen;
+  P196.lastRenderAt=Date.now();
+  P196.lastHeavyAt=Date.now(); /* denyut ringan pertama menunggu 2 dtk */
+  P196.slices=[];
+  var h="<h2>📅 Harian — Misi & Hadiah Login</h2>";
+  h+='<p class="mut">Masuk & berkebun tiap hari: misi berganti tiap hari game, streak login naik tiap hari nyata. Semua hadiah hanya bisa diklaim sekali — dijaga server.</p>';
+  for(var i=0;i<HARIAN196_SECTIONS.length;i++)
+    h+='<div data-h196="'+HARIAN196_SECTIONS[i][0]+'"><p class="mut">memuat…</p></div>';
+  $("sheetBody").innerHTML=h;
+  $("sheet").classList.add("open");
+  try{ stopWardPreview(); }catch(e){}
+  HARIAN196_SECTIONS.forEach(function(sec){
+    queue176("harian35-196-"+sec[0],function(){
+      if(gen!==P196.gen)return; /* render lebih baru menang */
+      if(typeof curSheet!=="undefined"&&curSheet!=="harian35")return;
+      var body=$("sheetBody");
+      var el=body?body.querySelector('[data-h196="'+sec[0]+'"]'):null;
+      if(!el)return;
+      var t0=performance.now();
+      el.outerHTML=sec[1](ctx);
+      var dur=performance.now()-t0;
+      P196.slices.push({sec:sec[0],ms:Math.round(dur*100)/100});
+      P196.sectionsDone++;
+      P196.lastRenderAt=Date.now();
+      try{ if(typeof mark176==="function")mark176("panel:harian35-"+sec[0],dur,false); }catch(e){}
+    },true); /* tugas berat: maks satu per frame (176) */
+  });
+  return true;
+}
+renderHarian35=function(){
+  /* harness uji offline + cadangan tanpa penjadwal: render lama
+     sinkron, hasil identik (pola suiteBypass178) */
+  if(suiteBypass196()||typeof queue176!=="function"){
+    P196.gen++;
+    P196.lastRenderAt=Date.now();
+    P196.lastHeavyAt=Date.now();
+    return _renderHarian35Orig196();
+  }
+  return renderHarian35Sliced196();
+};
+P196.routed.welcomePanel=true;
+
+/* ---------- (b) gerbang denyut 35 saat panel terbuka ---------- */
+function denyut196Gate(now,panelOpen){
+  if(!panelOpen){
+    P196.panelWasOpen=false; /* denyut penuh di bawah memperbarui lencana */
+    P196.fullPass++;
+    return "penuh";
+  }
+  P196.panelWasOpen=true;
+  if(now-P196.lastHeavyAt<2000){ P196.skipped++; return "skip"; }
+  P196.lastHeavyAt=now;
+  P196.lightPass++;
+  return "ringan";
+}
+/* jalur ringan: sentuh login + pastikan misi hari ini + sambutan
+   langkah awal; TANPA hitung ulang progres misi & tanpa pindai
+   lencana (panel sudah merender progresnya sendiri) */
+function denyut196Light(){
+  var p=p35(); if(!p)return;
+  p35LoginTouch();
+  p35DailyEnsure();
+  onb35Tick(p);
+  p35GreetTick();
+}
+/* penghitung panggilan progres (bukti uji: jalur ringan = 0) */
+try{
+  var _p35DailyProg196=p35DailyProg;
+  p35DailyProg=function(m){ P196.progCalls++; return _p35DailyProg196(m); };
+}catch(e){}
+
+/* ---------- (c) modal catatan patch di jendela muat -> init 178 ---------- */
+try{
+  var _maybeShowPatchNotes196=maybeShowPatchNotes;
+  maybeShowPatchNotes=function(){
+    if(!suiteBypass196()&&typeof queue178==="function"
+      &&typeof bootWindow178==="function"&&bootWindow178()){
+      P196.routed.patchNotes=true;
+      return queue178("init:catatan-patch196",function(){
+        _maybeShowPatchNotes196();
+      });
+    }
+    return _maybeShowPatchNotes196();
+  };
+  P196.routed.patchNotesWrap=true;
+}catch(e){}
+
+window.__patch196={state:P196,renderSliced:renderHarian35Sliced196,
+  renderOrig:_renderHarian35Orig196,gate:denyut196Gate,
+  light:denyut196Light,sections:HARIAN196_SECTIONS};
+window.__p196Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST196.length,
+  panelSliced:typeof renderHarian35Sliced196==="function"
+    &&renderHarian35!==_renderHarian35Orig196
+    &&HARIAN196_SECTIONS.length===4,
+  budget6:typeof SCH176!=="undefined"&&SCH176.budget===6
+    &&typeof queue176==="function"&&typeof pump176==="function",
+  denyutGate:typeof denyut196Gate==="function"
+    &&typeof denyut196Light==="function",
+  denyutGapMs:2000,
+  initRouted:!!(P196.routed.patchNotesWrap&&P196.routed.welcomePanel
+    &&typeof queue178==="function"
+    &&typeof BOOT178!=="undefined"&&BOOT178.budgetMs===6
+    &&BOOT178.gapMs===140
+    &&window.__p178Proof&&window.__p178Proof.ver===178
+    &&window.__p178Proof.scheduler===true
+    &&window.__p178Proof.routed===true),
+  periodicStagger:(function(){ try{
+    return String(rankWatchStart194).indexOf("queue176")>=0;
+  }catch(e){ return false; } })(),
+  regresi195:!!window.__p195Proof&&window.__p195Proof.ver===195,
+  guards52:typeof window.__suite52Gate==="function"
+    &&typeof SUITE52!=="undefined"&&SUITE52.dbGuard===true,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 196 — uji offline (gerbang ganda PATCH 52, Firebase
+   produksi tidak disentuh): panel harian35 tampil seketika
+   (kerangka + "memuat…") lalu terisi bertahap satu bagian per
+   pompa penjadwal 176, tiap irisan di bawah anggaran 6ms, isi
+   akhir identik dengan render lama; klaim misi baru PATCH 191
+   + render ulang sesudah klaim tetap bekerja; denyut 600ms
+   saat panel terbuka dijarangkan maks 1x/2dtk dan jalur
+   ringannya tidak menghitung ulang progres; init pasca-boot
+   tetap lewat penjadwal 178; tugas berat periodik tidak
+   menumpuk seframe. Suite produksi tetap mati. */
+window.__patch196TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch196Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var savedQ=(typeof SCH176!=="undefined")?SCH176.q:null;
+  var savedBy=(typeof SCH176!=="undefined")?SCH176.byName:null;
+  var savedBody=null,savedSheet=null,savedCoins=null,savedDaily=null,
+      savedLogin=null,savedOnb=null,savedTower=null,savedMissions=null;
+  function finish196(){
+    try{
+      if(savedQ){ SCH176.q=savedQ; SCH176.byName=savedBy; }
+      P196.forceSlice=false;
+      if(savedBody!==null)$("sheetBody").innerHTML=savedBody;
+      if(savedSheet!==null)curSheet=savedSheet;
+      if(savedCoins!==null&&typeof S!=="undefined"&&S)S.coins=savedCoins;
+      if(typeof S!=="undefined"&&S&&S.stats){
+        if(savedTower!==null)S.stats.towerFloors=savedTower;
+        if(savedMissions!==null)S.stats.missionsDone=savedMissions;
+      }
+      var p=p35();
+      if(p){
+        if(savedDaily)p.daily=savedDaily;
+        if(savedLogin)p.login=savedLogin;
+        if(savedOnb)p.onb=savedOnb;
+      }
+    }catch(e){}
+    window.__patch196Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 196 (Bedah Beku Gelombang Baru): "+
+      (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch196Test;
+  }
+  try{
+    ck("versi-196",PATCH_VER===196);
+    ck("label-versi-196",typeof labelVersi122!=="function"||
+      labelVersi122()==="Versi 2 · Patch 196");
+    ck("catatan-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST196&&
+      PATCH_NOTES_LATEST196.length===2);
+    ck("bukti-196",!!window.__p196Proof&&window.__p196Proof.ver===196&&
+      window.__p196Proof.panelSliced===true&&
+      window.__p196Proof.budget6===true&&
+      window.__p196Proof.denyutGate===true&&
+      window.__p196Proof.denyutGapMs===2000&&
+      window.__p196Proof.initRouted===true&&
+      window.__p196Proof.periodicStagger===true&&
+      window.__p196Proof.regresi195===true);
+
+    /* siapkan misi baru PATCH 191 (tower) yang belum tuntas */
+    var p196=p35();
+    savedBody=$("sheetBody").innerHTML; savedSheet=curSheet;
+    savedCoins=S.coins; savedTower=S.stats.towerFloors||0;
+    savedMissions=S.stats.missionsDone||0;
+    savedDaily=JSON.parse(JSON.stringify(p196.daily||{}));
+    savedLogin=JSON.parse(JSON.stringify(p196.login||{}));
+    savedOnb=JSON.parse(JSON.stringify(p196.onb||{}));
+    p196.daily={day:gameDayNum(),list:[{kind:"tower191",
+      stat:"towerFloors",icon:"🗼",
+      name:"Selesaikan 1 lantai Tower Langit",target:1,reward:50,
+      xp:14,base:S.stats.towerFloors||0,claimed:0}]};
+
+    /* (a) panel tampil seketika: kerangka + memuat, misi belum ada */
+    SCH176.q=[]; SCH176.byName={};
+    P196.forceSlice=true;
+    renderHarian35();
+    var htmlAwal=$("sheetBody").innerHTML;
+    ck("panel-seketika-kerangka",htmlAwal.indexOf("Harian — Misi")>=0&&
+      htmlAwal.indexOf("memuat…")>=0&&
+      htmlAwal.indexOf("Selesaikan 1 lantai Tower Langit")<0&&
+      $("sheet").classList.contains("open"));
+    ck("empat-bagian-antre",SCH176.q.length===4);
+    /* satu pompa = maks satu bagian berat terisi */
+    pump176(6);
+    var sisa1=$("sheetBody").querySelectorAll("[data-h196]").length;
+    ck("satu-bagian-per-frame",sisa1===3&&SCH176.q.length===3);
+    var pompa=0;
+    while(SCH176.q.length&&pompa<12){ pump176(6); pompa++; }
+    var htmlAkhir=$("sheetBody").innerHTML;
+    ck("panel-terisi-penuh",
+      $("sheetBody").querySelectorAll("[data-h196]").length===0&&
+      htmlAkhir.indexOf("Hadiah Login Beruntun")>=0&&
+      htmlAkhir.indexOf("Selesaikan 1 lantai Tower Langit")>=0&&
+      htmlAkhir.indexOf("Langkah Awal (Sambutan Pemain Baru)")>=0&&
+      htmlAkhir.indexOf("Mode HP Ringan")>=0);
+    ck("irisan-di-bawah-anggaran",P196.slices.length===4&&
+      P196.slices.every(function(x){ return x.ms<=6; }));
+    /* isi akhir identik dengan render lama (FPS dinormalkan) */
+    function norm196(h){ return h.replace(/FPS terukur ±[^<]*/,"FPS"); }
+    _renderHarian35Orig196();
+    ck("isi-akhir-identik-render-lama",
+      norm196($("sheetBody").innerHTML)===norm196(htmlAkhir));
+
+    /* klaim misi baru 191 + render ulang sesudah klaim */
+    S.stats.towerFloors=(S.stats.towerFloors||0)+1;
+    var koin196=S.coins;
+    SCH176.q=[]; SCH176.byName={};
+    p35ClaimDaily(0);
+    ck("klaim-misi-191-masuk",S.coins===koin196+50&&
+      p196.daily.list[0].claimed===1);
+    pompa=0;
+    while(SCH176.q.length&&pompa<12){ pump176(6); pompa++; }
+    ck("render-ulang-sesudah-klaim",
+      $("sheetBody").innerHTML.indexOf("✔ Diklaim")>=0&&
+      $("sheetBody").querySelectorAll("[data-h196]").length===0);
+    P196.forceSlice=false;
+
+    /* (b) denyut saat panel terbuka: maks 1x/2dtk, tanpa progres */
+    P196.lastHeavyAt=100000; P196.panelWasOpen=false;
+    ck("denyut-skip-di-bawah-2dtk",
+      denyut196Gate(100000,true)==="skip"&&
+      denyut196Gate(101999,true)==="skip");
+    ck("denyut-ringan-sesudah-2dtk",
+      denyut196Gate(102000,true)==="ringan"&&
+      denyut196Gate(102600,true)==="skip"&&
+      denyut196Gate(103200,true)==="skip");
+    ck("denyut-penuh-saat-panel-tutup",
+      denyut196Gate(103800,false)==="penuh"&&P196.panelWasOpen===false);
+    P196.progCalls=0;
+    denyut196Light();
+    ck("jalur-ringan-tanpa-hitung-progres",P196.progCalls===0);
+
+    /* (c) init pasca-boot tetap lewat penjadwal 178 */
+    ck("init-lewat-penjadwal-178",
+      typeof queue178==="function"&&BOOT178.budgetMs===6&&
+      BOOT178.gapMs===140&&
+      !!window.__p178Proof&&window.__p178Proof.scheduler===true&&
+      window.__p178Proof.routed===true&&
+      P196.routed.patchNotesWrap===true&&
+      String(maybeShowPatchNotes).indexOf("queue178")>=0);
+
+    /* (d) dua tugas berat periodik tidak seframe */
+    SCH176.q=[]; SCH176.byName={};
+    var jalan196=[];
+    queue176("sim196-presence",function(){ jalan196.push("presence"); },true);
+    queue176("sim196-rank",function(){ jalan196.push("rank"); },true);
+    pump176(6);
+    ck("tugas-berat-tidak-seframe",jalan196.length===1&&SCH176.q.length===1);
+    pump176(6);
+    ck("tugas-berat-frame-berikutnya",jalan196.length===2);
+    ck("pengamat-peringkat-terjadwal",
+      String(rankWatchStart194).indexOf("queue176")>=0);
+
+    ck("regresi-195-suite-mati",!!window.__p195Proof&&
+      window.__p195Proof.ver===195&&
+      window.__p195Proof.regresiGateClosed===true);
+    ck("regresi-194-peringkat-instan",!!window.__p194Proof&&
+      window.__p194Proof.ver===194);
+    ck("regresi-191-misi-harian",!!window.__p191Proof&&
+      window.__p191Proof.ver===191&&window.__p191Proof.pool===true);
+    ck("regresi-178-init",!!window.__p178Proof&&
+      window.__p178Proof.ver===178&&
+      window.__p178Proof.scheduler===true);
+    ck("regresi-176-irisan",!!window.__p176Proof&&
+      window.__p176Proof.ver===176&&
+      window.__p176Proof.scheduler===true);
+    ck("regresi-167-anti-jebakan",!!window.__p167Proof&&
+      window.__p167Proof.ver===167&&
+      window.__p167Proof.imgTimeout===true);
+    ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"&&
+      typeof SUITE52!=="undefined"&&SUITE52.dbGuard===true);
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    return finish196();
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    return finish196();
   }
 };
 </script>
