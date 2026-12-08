@@ -100231,5 +100231,406 @@ window.__patch193TestRun=function(){
   }
 };
 </script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 194 — PAPAN PERINGKAT MUAT INSTAN
+   Keluhan Matthew 8 Des 07:45: panel 🏆 Peringkat tampil
+   kosong di HP-nya padahal data server lengkap (203 profil).
+   Akar dugaan: muatan profil ketahan gerbang tunda muat
+   (pembungkus loadRank PATCH 148/150/161, antrean iris
+   SOC65 profil-awal-per-anak) / fbOk belum siap saat panel
+   dibuka, dan render lama (PATCH 32) hanya menggambar bila
+   cache sudah berisi >1 baris — selain itu papan tinggal
+   pesan "mengambil data" tanpa baris pemain sendiri, dan
+   tidak ada yang menggambar ulang saat data profil tiba
+   sesudah panel terbuka. Render PATCH 58 juga direm 2 dtk.
+   Perbaikan, tanpa mengubah urutan/skor (level lalu koin,
+   50 teratas + baris pemain sendiri, rankRowsFrom32 tetap)
+   dan tanpa mengubah data pemain:
+   (1) loadRank diganti TERLUAR di sini — sesudah semua
+       pembungkus tunda 148/150/161 — jadi panggilan panel
+       tidak pernah masuk antrean tunda mana pun; panel
+       digambar LANGSUNG dari profilesCache saat itu juga,
+       cache kosong pun tetap menampilkan baris pemain
+       sendiri + "memuat…" + jumlah petani terdaftar.
+   (2) Fetch profiles sekali jalan langsung begitu panel
+       dibuka, memakai db asli (melewati proksi iris SOC65
+       bila sedang terpasang), bukan lewat gerbang tunda.
+   (3) Selama panel terbuka, pengamat ringan (350ms)
+       memeriksa tanda tangan profilesCache: data yang tiba
+       belakangan (listener profiles di attachSocial,
+       child_added/changed, hasil once) menggambar ulang
+       papan otomatis tanpa tutup-buka panel; bila fbOk
+       baru siap sesudah panel dibuka, fetch dijalankan
+       saat itu juga. Pengamat berhenti saat panel tutup.
+   Gameplay, save, dan fitur lain tidak berubah; suite
+   produksi tetap mati (PATCH 52).
+   ============================================================ */
+PATCH_VER=194;
+PATCH_SUBTITLE="Papan Peringkat Muat Instan";
+var PATCH_NOTES_LATEST194=[
+  "🏆 <b>Papan Peringkat kini langsung terisi!</b> Membuka panel Peringkat langsung menampilkan petani dari data yang sudah ada di HP-mu sambil data terbaru diambil — tidak ada lagi papan kosong menunggu.",
+  "👥 <b>Jumlah petani terdaftar kini tampil di panel Peringkat</b>, dan papan terisi sendiri begitu data pemain tiba, tanpa perlu menutup lalu membuka panel lagi."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST194; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST194); }catch(e){}
+try{ var bv194=document.getElementById("bootVer122"); if(bv194&&typeof labelVersi122==="function")bv194.textContent=labelVersi122(); }catch(e){}
+
+var RANK194={fetching:false,lastFetchAt:0,lastFetchOk:false,lastFetchSig:"",
+  fetchCount:0,renders:0,watchTimer:null,lastSig:"",lastCount:0,lastRenderAt:0};
+window.__rank194=RANK194;
+
+function rankCount194(){
+  try{ return Object.keys(profilesCache||{}).length; }catch(e){ return 0; }
+}
+function rankSig194(){
+  var c=(typeof profilesCache!=="undefined"&&profilesCache)||{}, n=0, s=0;
+  for(var k in c){
+    n++; var p=c[k]||{};
+    s+=(p.level||0)*1000003+(p.coins||0);
+    var nm=p.name||"";
+    for(var i=0;i<nm.length;i++)s+=nm.charCodeAt(i)*(i+1);
+  }
+  return n+":"+s;
+}
+/* db asli, melewati proksi iris muatan awal bila sedang terpasang */
+function rankDb194(){
+  try{
+    if(typeof DB65!=="undefined"&&DB65.real&&typeof db!=="undefined"&&db&&db.__isProxy65)
+      return DB65.real;
+  }catch(e){}
+  return (typeof db!=="undefined")?db:null;
+}
+function rankPanelOpen194(){
+  if(!$("rankBody"))return false;
+  if(typeof curSheet!=="undefined"&&curSheet&&curSheet!=="rank")return false;
+  var sh=$("sheet");
+  if(sh&&!sh.classList.contains("open"))return false;
+  return true;
+}
+/* gambar papan dari profilesCache APA ADANYA saat ini juga:
+   urutan level→koin & 50 teratas + baris sendiri sama persis
+   seperti sebelumnya (rankRowsFrom32), ditambah jumlah petani. */
+function rankRender194(note,showRetry){
+  var el=$("rankBody"); if(!el)return false;
+  if(typeof curSheet!=="undefined"&&curSheet&&curSheet!=="rank")return false;
+  var rows=rankRowsFrom32((typeof profilesCache!=="undefined"&&profilesCache)||{});
+  var count=rankCount194();
+  RANK194.lastCount=count;
+  RANK194.lastSig=rankSig194();
+  var h="<p class='mut' id='rankCount194'>👥 "+count+" petani terdaftar"
+    +(note?" · "+note:"")+"</p>";
+  if(rows.length){
+    h+="<table class='rank'><tr><th>#</th><th>Petani</th><th>Julukan</th><th>Lv</th><th>🪙</th></tr>";
+    var disp=rows.slice(0,50), meIdx=-1;
+    for(var mi=0;mi<rows.length;mi++)if(rows[mi].me){ meIdx=mi; break; }
+    if(meIdx>=50)disp.push(rows[meIdx]);
+    disp.forEach(function(r,i){
+      var nm=r.me?("<b>"+esc(r.name)+"</b>")
+        :('<button class="linkName" data-warga="'+r.id+'">'+esc(r.name)+"</button>");
+      h+="<tr><td>"+((r.me&&meIdx>=50)?(meIdx+1):(i+1))+"</td><td>"+nm
+        +"</td><td>"+esc(r.title||"")+"</td><td>"+r.level+"</td><td>"+r.coins+"</td></tr>";
+    });
+    h+="</table><p class='mut'>Ketuk nama petani lain untuk membuka 🪪 Kartu Warga-nya.</p>";
+  }else{
+    h+="<p class='mut'>Belum ada data petani di server.</p>";
+  }
+  if(showRetry)h+="<button class='btn jade' data-rankretry32='1'>🔄 Coba Lagi</button>";
+  if(typeof tourPanelHtml==="function")h+=tourPanelHtml();
+  if(typeof bossPanelHtml==="function")h+=bossPanelHtml();
+  el.innerHTML=h;
+  RANK194.renders++;
+  RANK194.lastRenderAt=Date.now();
+  try{ if(typeof trace58==="function")trace58("rank194: render "+rows.length+" baris, "+count+" terdaftar"); }catch(e){}
+  if(typeof tourLoad==="function")tourLoad();
+  return true;
+}
+function rankRefresh194(){
+  return rankRender194(RANK194.fetching?"⏳ memuat…":"",false);
+}
+function rankWatchStop194(){
+  if(RANK194.watchTimer){ clearInterval(RANK194.watchTimer); RANK194.watchTimer=null; }
+}
+function rankWatchStart194(){
+  if(RANK194.watchTimer)return;
+  RANK194.watchTimer=setInterval(function(){
+    if(!rankPanelOpen194()){ rankWatchStop194(); return; }
+    /* data profiles tiba sesudah panel terbuka (listener sosial /
+       per-anak / iris muatan awal) → papan terisi sendiri */
+    if(rankSig194()!==RANK194.lastSig){
+      /* pengisian pertama seketika; perubahan berikutnya maks 1x/2dtk
+         (rem anti-beku PATCH 58) — tanda tangan tetap berbeda sampai
+         render berikutnya, jadi tidak ada data yang hilang */
+      if(RANK194.lastCount>1&&Date.now()-RANK194.lastRenderAt<2000)return;
+      rankRender194(RANK194.fetching?"⏳ memuat…":"",false);
+      return;
+    }
+    /* papan tertimpa render lama tanpa jumlah petani → pulihkan */
+    var el=$("rankBody");
+    if(el&&!document.getElementById("rankCount194")){
+      rankRender194(RANK194.fetching?"⏳ memuat…":"",false);
+      return;
+    }
+    /* fbOk baru siap / fetch gagal: coba langsung, tanpa gerbang tunda */
+    if(!RANK194.fetching&&!RANK194.lastFetchOk
+       &&typeof fbOk!=="undefined"&&fbOk&&rankDb194()
+       &&Date.now()-RANK194.lastFetchAt>6000){
+      loadRank194();
+    }
+  },350);
+}
+function loadRank194(){
+  var el=$("rankBody"); if(!el)return;
+  rankWatchStart194();
+  if(RANK194.fetching){ rankRender194("⏳ memuat…",false); return; }
+  var dbNow=rankDb194();
+  if(typeof fbOk==="undefined"||!fbOk||!dbNow){
+    /* belum siap/luring: tetap gambar cache + baris sendiri;
+       pengamat menjalankan fetch begitu fbOk siap */
+    if(rankCount194()>1)rankRender194("⚠️ sedang luring — menampilkan data terakhir",true);
+    else rankRender194("⏳ memuat… · ⚠️ sedang luring",true);
+    return;
+  }
+  /* panggilan ganda sesaat (panel + timer lama 50ms) tidak fetch dua kali */
+  if(RANK194.lastFetchOk&&Date.now()-RANK194.lastFetchAt<1500
+     &&rankSig194()===RANK194.lastFetchSig){
+    rankRender194("",false);
+    return;
+  }
+  RANK194.fetching=true;
+  RANK194.lastFetchAt=Date.now();
+  RANK194.fetchCount++;
+  rankRender194("⏳ memuat…",false);
+  var gagal194=function(){
+    RANK194.fetching=false;
+    RANK194.lastFetchOk=false;
+    if(rankCount194()>1)rankRender194("⚠️ data terbaru belum bisa dimuat — menampilkan data terakhir",true);
+    else rankRender194("⏳ memuat… · ⚠️ belum bisa dimuat",true);
+  };
+  try{
+    dbNow.ref("profiles").once("value").then(function(snap){
+      RANK194.fetching=false;
+      RANK194.lastFetchOk=true;
+      try{ profilesCache=snap.val()||{}; }catch(e){}
+      RANK194.lastFetchSig=rankSig194();
+      rankRender194("",false);
+    }).catch(gagal194);
+  }catch(e){ gagal194(); }
+}
+/* terluar: menggantikan semua pembungkus tunda loadRank sebelumnya */
+loadRank=loadRank194;
+/* panel dibuka = gambar cache + fetch seketika, tanpa menunggu timer */
+try{
+  var _openSheet194=openSheet;
+  openSheet=function(kind){
+    var r=_openSheet194.apply(null,arguments);
+    if(kind==="rank"){ try{ loadRank194(); }catch(e){} }
+    return r;
+  };
+}catch(e){}
+
+window.__patch194={load:loadRank194,render:rankRender194,refresh:rankRefresh194,
+  count:rankCount194,sig:rankSig194,db:rankDb194,stop:rankWatchStop194,state:RANK194};
+window.__p194Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST194.length,
+  directLoadRank:loadRank===loadRank194,
+  noDefer:(function(){ var s=String(loadRank194);
+    return s.indexOf("enqueue150")<0&&s.indexOf("deferWrap161")<0
+      &&s.indexOf("bootDefer148")<0&&s.indexOf("__defer161")<0
+      &&s.indexOf("bootDefer64")<0; })(),
+  fetchProfiles:(function(){ var s=String(loadRank194);
+    return s.indexOf('ref("profiles")')>=0&&s.indexOf('once("value")')>=0; })(),
+  bypassSoc65:String(rankDb194).indexOf("__isProxy65")>=0
+    &&String(rankDb194).indexOf("DB65.real")>=0,
+  renderCache:typeof rankRender194==="function"
+    &&String(rankRender194).indexOf("rankRowsFrom32")>=0
+    &&String(rankRender194).indexOf("petani terdaftar")>=0,
+  watcher:typeof rankWatchStart194==="function"
+    &&String(rankWatchStart194).indexOf("rankSig194")>=0,
+  regresi193:!!window.__p193Proof&&window.__p193Proof.ver===193,
+  guards167:typeof IMG167_MS!=="undefined"&&IMG167_MS===6000
+    &&typeof RESCUE167_MS!=="undefined"&&RESCUE167_MS===20000
+    &&typeof DEFER166!=="undefined",
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 194 — uji offline (gerbang ganda PATCH 52, Firebase
+   produksi tidak disentuh: fbOk dimatikan / db diganti mock
+   baca-saja): peringkat ter-render LANGSUNG dari profilesCache
+   contoh tanpa Firebase (urutan level→koin + jumlah petani),
+   cache kosong tetap menampilkan baris sendiri + "memuat…" +
+   0 petani, panel terisi ulang sendiri saat data profiles
+   tiba sesudah panel terbuka, fetch once langsung ke mock
+   (tanpa gerbang tunda, tanpa fetch ganda), dan fetch
+   melewati proksi iris SOC65. Suite produksi tetap mati. */
+window.__patch194TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch194Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  function wait194(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+  var prev={};
+  try{
+    prev.S=S; prev.fbOk=fbOk; prev.db=db; prev.started=started;
+    prev.profiles=profilesCache; prev.curSheet=curSheet; prev.PID=PID;
+    prev.sheetHtml=$("sheetBody")?$("sheetBody").innerHTML:"";
+    prev.sheetOpen=$("sheet")?$("sheet").classList.contains("open"):false;
+    prev.db65real=(typeof DB65!=="undefined")?DB65.real:null;
+    prev.db65proxy=(typeof DB65!=="undefined")?DB65.proxy:null;
+    prev.db65depth=(typeof DB65!=="undefined")?DB65.depth:0;
+  }catch(e){}
+  function finish194(){
+    try{ window.__patch194.stop(); }catch(e){}
+    try{
+      S=prev.S; fbOk=prev.fbOk; db=prev.db; started=prev.started;
+      profilesCache=prev.profiles; curSheet=prev.curSheet; PID=prev.PID;
+      if($("sheetBody"))$("sheetBody").innerHTML=prev.sheetHtml;
+      if($("sheet"))$("sheet").classList.toggle("open",prev.sheetOpen);
+      if(typeof DB65!=="undefined"){
+        DB65.real=prev.db65real; DB65.proxy=prev.db65proxy; DB65.depth=prev.db65depth;
+      }
+      RANK194.fetching=false; RANK194.lastFetchOk=false; RANK194.lastFetchAt=0;
+    }catch(e){}
+    window.__patch194Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 194 (Papan Peringkat Muat Instan): "+
+      (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch194Test;
+  }
+  return (async function(){
+    try{
+      ck("versi-194",PATCH_VER===194);
+      ck("label-versi-194",typeof labelVersi122!=="function"||
+        labelVersi122()==="Versi 2 · Patch 194");
+      ck("catatan-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST194&&
+        PATCH_NOTES_LATEST194.length===2);
+      ck("bukti-194",!!window.__p194Proof&&window.__p194Proof.ver===194&&
+        window.__p194Proof.directLoadRank===true&&
+        window.__p194Proof.noDefer===true&&
+        window.__p194Proof.fetchProfiles===true&&
+        window.__p194Proof.bypassSoc65===true&&
+        window.__p194Proof.renderCache===true&&
+        window.__p194Proof.watcher===true&&
+        window.__p194Proof.regresi193===true&&
+        window.__p194Proof.guards167===true);
+
+      /* panggung panel peringkat terbuka, tanpa Firebase */
+      started=false;
+      PID="uji194_saya";
+      S=defaultState(); S.name="Petani Uji194"; S.faction="Shu";
+      S.level=5; S.coins=111; S._loaded=true; S.tutStep=-1;
+      curSheet="rank";
+      $("sheetBody").innerHTML="<h2>🏆 Peringkat Petani</h2><div id='rankBody'></div>";
+      $("sheet").classList.add("open");
+      fbOk=false; db=null;
+      RANK194.fetching=false; RANK194.lastFetchOk=false; RANK194.lastFetchAt=0;
+
+      /* (1) render langsung dari profilesCache contoh */
+      profilesCache={
+        alpha194:{name:"Alpha194",level:10,coins:500,title:""},
+        beta194:{name:"Beta194",level:12,coins:100,title:""},
+        uji194_saya:{name:"Petani Uji194",level:5,coins:111,title:""}
+      };
+      loadRank();
+      var h1=$("rankBody").innerHTML;
+      ck("cache-render-langsung",h1.indexOf("Beta194")>=0&&h1.indexOf("Alpha194")>=0);
+      ck("urutan-level-dulu",h1.indexOf("Beta194")<h1.indexOf("Alpha194")
+        &&h1.indexOf("Alpha194")<h1.indexOf("Petani Uji194"));
+      ck("jumlah-petani-cache",h1.indexOf("3 petani terdaftar")>=0);
+      ck("baris-sendiri-cache",h1.indexOf("Petani Uji194 (kamu)")>=0);
+
+      /* (2) cache kosong: baris sendiri + memuat + 0 petani, bukan kosong */
+      profilesCache={};
+      loadRank();
+      var h2=$("rankBody").innerHTML;
+      ck("cache-kosong-baris-sendiri",h2.indexOf("Petani Uji194 (kamu)")>=0);
+      ck("cache-kosong-memuat",h2.indexOf("memuat…")>=0);
+      ck("cache-kosong-jumlah",h2.indexOf("0 petani terdaftar")>=0);
+
+      /* (3) data profiles tiba sesudah panel terbuka → terisi sendiri */
+      profilesCache={
+        gamma194:{name:"Gamma194",level:20,coins:9,title:""},
+        delta194:{name:"Delta194",level:8,coins:700,title:""}
+      };
+      await wait194(700);
+      var h3=$("rankBody").innerHTML;
+      ck("data-tiba-terisi-sendiri",h3.indexOf("Gamma194")>=0
+        &&h3.indexOf("Gamma194")<h3.indexOf("Delta194"));
+      ck("data-tiba-jumlah",h3.indexOf("2 petani terdaftar")>=0);
+
+      /* (4) fetch once langsung (mock baca-saja), tanpa fetch ganda */
+      var calls194=0;
+      var mock194={ref:function(p){
+        return {once:function(ev){
+          calls194++;
+          if(p!=="profiles"||ev!=="value")return Promise.reject(new Error("jalur salah"));
+          return Promise.resolve({val:function(){ return {
+            epsilon194:{name:"Epsilon194",level:15,coins:42,title:""},
+            zeta194:{name:"Zeta194",level:6,coins:900,title:""}
+          }; }});
+        }};
+      }};
+      profilesCache={};
+      fbOk=true; db=mock194;
+      RANK194.fetching=false; RANK194.lastFetchOk=false; RANK194.lastFetchAt=0;
+      loadRank();
+      var h4a=$("rankBody").innerHTML;
+      ck("fetch-mulai-langsung-memuat",calls194===1
+        &&h4a.indexOf("memuat…")>=0&&h4a.indexOf("0 petani terdaftar")>=0
+        &&h4a.indexOf("Petani Uji194 (kamu)")>=0);
+      await wait194(120);
+      var h4=$("rankBody").innerHTML;
+      ck("fetch-terisi",h4.indexOf("Epsilon194")>=0
+        &&h4.indexOf("2 petani terdaftar")>=0);
+      loadRank();
+      ck("fetch-tidak-ganda",calls194===1);
+
+      /* (5) fetch melewati proksi iris SOC65 ke db asli */
+      var calls65=0;
+      var mockReal194={ref:function(p){
+        return {once:function(){
+          calls65++;
+          return Promise.resolve({val:function(){ return {
+            eta194:{name:"Eta194",level:9,coins:10,title:""}
+          }; }});
+        }};
+      }};
+      if(typeof DB65!=="undefined"){
+        DB65.real=mockReal194;
+        DB65.proxy={__isProxy65:true,ref:function(){ throw new Error("proksi tidak boleh dipakai"); }};
+        db=DB65.proxy;
+        profilesCache={};
+        RANK194.fetching=false; RANK194.lastFetchOk=false; RANK194.lastFetchAt=0;
+        loadRank();
+        await wait194(120);
+        ck("fetch-lewat-proksi-soc65",calls65===1
+          &&$("rankBody").innerHTML.indexOf("Eta194")>=0);
+      }else{
+        ck("fetch-lewat-proksi-soc65",false);
+      }
+
+      ck("regresi-193-hotfix",!!window.__p193Proof&&
+        window.__p193Proof.ver===193&&window.__p193Proof.chopGuard===true);
+      ck("regresi-192-daftar-wa",!!window.__p192Proof&&
+        window.__p192Proof.ver===192&&window.__p192Proof.servisDiDaftar===true);
+      ck("regresi-167-anti-jebakan",!!window.__p167Proof&&
+        window.__p167Proof.ver===167&&window.__p167Proof.imgTimeout===true);
+      ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"&&
+        typeof SUITE52!=="undefined"&&SUITE52.dbGuard===true);
+      if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+
+      return finish194();
+    }catch(err){
+      parts.push("error:"+(err&&err.message)); ok=false;
+      return finish194();
+    }
+  })();
+};
+</script>
 </body>
 </html>
