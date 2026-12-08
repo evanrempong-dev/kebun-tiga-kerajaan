@@ -2476,6 +2476,13 @@ function drawChar(cx,by,dir,g,o){
       var hx75=cx+fdx*10, hy75=by-25, tipX=hx75+fdx*15, tipY=hy75-9+fdy*4;
       var dist75=fishMode75===1?(10+((typeof easeOut130==="function")?easeOut130(fishPr75):fishPr75)*17):(26-((typeof easeOut130==="function")?easeOut130(fishPr75):fishPr75)*13); /* PATCH 130: lempar & tarik joran melambat alami di ujung */
       var wx75=cx+fdx*dist75+(fdx===0?10:0), wy75=by-6+fdy*dist75*0.4;
+      /* PATCH 201: pelampung pemain jatuh & mengambang di ubin air
+         tervalidasi (FISH201.bobber), bukan sekadar searah hadap */
+      if(g===S&&typeof FISH201!=="undefined"&&FISH201.bobber){
+        var _bp201=FISH201.bobber, _pr201=fishMode75===1?((typeof easeOut130==="function")?easeOut130(fishPr75):fishPr75):1;
+        var _tx201=(_bp201.x*TS+20-S.x)/1.16, _ty201=(_bp201.y*TS+20-(S.y+14))/1.16;
+        wx75=cx+(_tx201-cx)*_pr201; wy75=(by-6)+(_ty201-(by-6))*_pr201;
+      }
       ctx.strokeStyle="#8a5a2b"; ctx.lineWidth=1.8; ctx.beginPath(); ctx.moveTo(hx75,hy75); ctx.lineTo(tipX,tipY); ctx.stroke();
       ctx.strokeStyle="rgba(255,255,255,.75)"; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(tipX,tipY);
       if(fishMode75===1)ctx.quadraticCurveTo((tipX+wx75)/2,Math.min(tipY,wy75)+7+fishPr75*3,wx75,wy75); /* senar melengkung mengendur saat lempar */
@@ -14578,6 +14585,7 @@ function drawAtlasDecor(camX,camY,t){
   atlasInit(); if(!floraSh)return;
   var x0=Math.floor(camX/TS)-1, x1=Math.floor((camX+VWv)/TS)+1, y0=Math.floor(camY/TS)-1, y1=Math.floor((camY+VHv)/TS)+1;
   for(var gy=y0;gy<=y1;gy++)for(var gx=x0;gx<=x1;gx++){
+    if(typeof decorForbidden127==="function"&&decorForbidden127(gx,gy))continue; /* PATCH 201: rumput liar tidak digambar di tapak rumah/bangunan */
     var k=tileKind(gx,gy); if(k!=="grass"&&k!=="forest"&&k!=="bank")continue;
     var sx=gx*TS-camX, sy=gy*TS-camY, h1=hash2(gx*3+11,gy*5+7);
     if(k==="bank"){ if(h1<0.05)atlasDraw(floraSh,Math.floor(hash2(gx*13+3,gy*17+9)*FLORA2.length),sx+8,sy+16,20,20); continue; }
@@ -97528,6 +97536,7 @@ function drawAtlasDecor186(camX,camY,t){
     var x0=Math.floor(camX/TS)-1, x1=Math.floor((camX+VWv)/TS)+1,
         y0=Math.floor(camY/TS)-1, y1=Math.floor((camY+VHv)/TS)+1;
     for(var gy=y0;gy<=y1;gy++)for(var gx=x0;gx<=x1;gx++){
+      if(typeof decorForbidden127==="function"&&decorForbidden127(gx,gy))continue; /* PATCH 201: tapak rumah/bangunan bebas rumput liar */
       var k=tileKind(gx,gy);
       if(k!=="grass"&&k!=="forest"&&k!=="bank")continue;
       var sx=gx*TS-camX, sy=gy*TS-camY, h1=hash2(gx*3+11,gy*5+7);
@@ -102963,7 +102972,7 @@ window.__patch200TestRun=function(){
   try{
     ck("versi-200",PATCH_VER===200);
     ck("label-versi-200",typeof labelVersi122!=="function"||
-      labelVersi122()==="Versi 2 · Patch 200");
+      labelVersi122(200)==="Versi 2 · Patch 200");
     ck("catatan-terbaru-200",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST200&&
       PATCH_NOTES_LATEST200.length>=1&&PATCH_NOTES_LATEST200.length<=3);
     ck("bukti-200",!!window.__p200Proof&&window.__p200Proof.ver===200&&
@@ -103071,6 +103080,942 @@ window.__patch200TestRun=function(){
   }catch(err){
     parts.push("error:"+(err&&err.message)); ok=false;
     return finish200();
+  }
+};
+</script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 201 — PAKET KILAT PEMAIN (perintah Matthew 8 Des 14:00)
+   A. Gerak berat HP lemah: anggaran gambar per frame di mode
+      Lite/Ringan (jarak gambar entitas & dekor dibatasi, bayangan
+      2.5D + partikel dilewati di Lite, pagu pemain lain/NPC yang
+      digambar penuh), Penala Kelancaran lebih berani naik tingkat
+      (resolusi kanvas turun bertahap lebih awal + jarak gambar
+      menyusut), dekor/ubin LOD ringan lebih awal HANYA di
+      Lite/Ringan saat zoom menengah-jauh. Visual Premium HP kuat
+      & zoom normal tidak diturunkan (pelajaran PATCH 186).
+      Jalur analog→gerak tetap diproses duluan di loop (sub-langkah
+      PATCH 149); kerja periodik patch ini diiris satu tugas per
+      giliran sesudahnya, tidak pernah di depan gerak.
+   B. Mancing: "tepi air" hanya bila pemain benar-benar bersebelahan
+      ubin air; pelampung hanya jatuh di ubin air tervalidasi di
+      arah hadap; tanpa air dalam jangkauan mancing tidak mulai.
+   C. Rumah kecil di luar (tapak maks 5/14 ≈ 36% lebar kavling,
+      proporsional per tahap), interior tetap luas (adegan
+      terpisah, ukuran tidak dikecilkan).
+   D. Slot lemari = grid slot ransel PATCH 181 (gaya sama persis).
+   E. Tapak rumah/bangunan pemain bebas dekor liar (termasuk
+      lapisan flora atlas yang dulu lolos penjaga PATCH 127).
+   F. Cangkul/tanam boleh di semua ubin bebas kavling sendiri di
+      dalam pagar kecuali tapak rumah persis; petak lama yang
+      tertutup tapak/pagar dipindah utuh ke ubin bebas terdekat.
+   G. Seluruh tapak bangunan publik padat kecuali petak pintu
+      persis (tidak lagi bergantung cache ubin chunk); pemain yang
+      terlanjur di dalam tapak didorong ke petak bebas terdekat.
+   Suite uji produksi tetap mati (PATCH 52); blok __REGRESI tidak
+   disentuh. Gameplay/save di luar poin di atas tidak berubah.
+   ============================================================ */
+PATCH_VER=201;
+PATCH_SUBTITLE="Paket Kilat Pemain — Lancar, Mancing Tepat, Rumah Ramping";
+var PATCH_NOTES_LATEST201=[
+  "⚡ <b>Gerak di HP lemah jauh lebih ringan, terutama saat zoom out!</b> Di Mode Lite/Ringan, jarak gambar dekor & entitas kini dibatasi, bayangan 2.5D dan partikel dilewati, jumlah pemain lain/NPC yang digambar penuh diberi pagu, dan Penala Kelancaran lebih berani menurunkan beban (ketajaman layar turun bertahap + jarak gambar menyusut) bila FPS rendah berkelanjutan. Mode Premium di HP kuat dan zoom normal tampilannya tidak berubah.",
+  "🎣 <b>Mancing kini tepat di air!</b> Tombol Mancing hanya muncul bila kamu benar-benar bersebelahan dengan air, dan pelampung selalu jatuh & mengambang di ubin air di arah hadapmu — tidak lagi nyangkut di pasir atau muncul dari jalan batu yang jauh dari kolam. 🏠 Rumahmu juga kini <b>kecil di luar, besar di dalam</b>: tapak luar maks ±36% lebar kavling (sisa petak bebas buat kebun/kandang/dekor), interiornya tetap luas seperti semula.",
+  "🗄️ <b>Lemari penyimpanan kini grid slot seperti ransel</b> (ikon besar + lencana ×N, ketuk slot untuk Simpan/Ambil). 🌿 Rumput liar tidak lagi tumbuh di tapak rumah, ⛏️ kamu bisa mencangkul & menanam di semua tanah bebas di dalam pagarmu sendiri (petak lama yang tertutup rumah/pagar dipindah utuh, tanaman tidak hilang), dan 🏛️ bangunan publik tidak bisa lagi ditembus — seluruh tapaknya padat kecuali petak pintunya."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST201; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST201); }catch(e){}
+try{ SYS_GUIDE.push({icon:"⚡",title:"Paket Kilat Pemain (PATCH 201)",where:"Seluruh dunia — otomatis, tanpa tombol baru.",how:"HP LEMAH: di Mode Lite/Ringan jarak gambar dekor/entitas dibatasi, bayangan 2.5D & partikel dilewati, pemain lain/NPC yang digambar penuh diberi pagu, dan Penala Kelancaran lebih cepat naik tingkat (ketajaman layar turun bertahap + jarak gambar menyusut) saat FPS rendah berkelanjutan; Premium & zoom normal tidak diturunkan. MANCING: tombol hanya muncul bersebelahan air dan pelampung selalu jatuh di ubin air arah hadap. RUMAH: tapak luar maks ±36% lebar kavling per tahap, interior tetap luas. LEMARI: grid slot sama seperti ransel. KAVLING: rumput liar tidak tumbuh di tapak rumah; cangkul/tanam boleh di semua ubin bebas dalam pagar sendiri kecuali tapak rumah (hadapkan ke rumah/pagar untuk panel Bangun); petak lama tertutup tapak/pagar dipindah utuh. BANGUNAN: seluruh tapak bangunan publik padat kecuali petak pintu.",req:"Tidak ada syarat — perbaikan otomatis untuk semua pemain; save, isi lemari, mebel, dan tanamanmu tidak diubah.",goto:"setel"}); }catch(e){}
+/* label sesuai perintah rilis patch ini */
+try{
+  var _label201=labelVersi122;
+  labelVersi122=function(p){
+    var n=(typeof p==="number")?p:PATCH_VER;
+    if(n===201)return "Versi 2 · Patch 201";
+    return _label201(p);
+  };
+  window.__labelVersi122=labelVersi122;
+}catch(e){}
+try{ var bv201=document.getElementById("bootVer122"); if(bv201&&typeof labelVersi122==="function")bv201.textContent=labelVersi122(); }catch(e){}
+
+/* ================= A. ANGGARAN GAMBAR HP LEMAH ================= */
+var PERF201={frames:0,simpleChar:0,simpleTree:0,skipParts:0,skipCast:0,lodTiles:0,lodDecor:0,inWorld:false,fullChar:0};
+function lite201(){
+  try{ if(typeof EFF88!=="undefined"&&EFF88==="lite")return true; }catch(e){}
+  try{ if(typeof LITE!=="undefined"&&LITE)return true; }catch(e){}
+  return false;
+}
+function ringan201(){
+  if(lite201())return true;
+  try{ if(typeof VISQ!=="undefined"&&VISQ===0)return true; }catch(e){}
+  try{ if(typeof VIS168!=="undefined"&&VIS168.mode==="ringan")return true; }catch(e){}
+  try{ if(window.__liteMode&&window.__liteMode())return true; }catch(e){}
+  return false;
+}
+function tunerLv201(){ try{ return (typeof level149==="function")?level149():0; }catch(e){ return 0; } }
+function budget201(){ return ringan201()||tunerLv201()>=2; }
+function zoomMan201(){ try{ return (typeof ZOOM_MAN!=="undefined"&&ZOOM_MAN>0)?ZOOM_MAN:1; }catch(e){ return 1; } }
+/* jarak gambar entitas/dekor (petak): menyusut saat penala naik & zoom jauh */
+function drawRadius201(){
+  var r=18-tunerLv201()*2;
+  if(zoomMan201()<=0.8)r-=4; else if(zoomMan201()<=0.64)r-=2;
+  return Math.max(8,Math.min(18,r));
+}
+function fullCharCap201(){ var lv=tunerLv201(); return lv>=3?6:(lv>=2?8:12); }
+
+/* Penala lebih berani: ambang & jeda turun dipangkas; pemulihan
+   tetap hati-hati (anti-osilasi). Urutan tingkat 1→2→3→4 sama. */
+try{
+  tun149Step=function(st,dtMs,now,enabled){
+    if(!(dtMs>0)||dtMs>250)return st.level;
+    st.emaDt=st.emaDt?st.emaDt+(dtMs-st.emaDt)*0.08:dtMs;
+    st.fps=1000/st.emaDt;
+    if(!enabled){
+      if(st.level>0){ st.level=0; st.lastChange=now; st.stepsUp++; }
+      st.lowAcc=0; st.highAcc=0;
+      return st.level;
+    }
+    if(st.fps<40){ st.lowAcc+=dtMs; st.highAcc=0; }
+    else if(st.fps>55){ st.highAcc+=dtMs; st.lowAcc=0; }
+    else { st.lowAcc=0; st.highAcc=0; }
+    var need201=st.fps<28?800:1400; /* PATCH 201: escalasi lebih cepat */
+    if(st.level<4&&st.lowAcc>=need201&&now-st.lastChange>=1800){
+      st.level++; st.lowAcc=0; st.lastChange=now; st.stepsDown++;
+    }else if(st.level>0&&st.highAcc>=6000&&now-st.lastChange>=8000){
+      st.level--; st.highAcc=0; st.lastChange=now; st.stepsUp++;
+    }
+    return st.level;
+  };
+}catch(e){}
+/* resolusi kanvas turun bertahap lebih awal di Lite/Ringan saja;
+   Premium (HP kuat / pilihan sendiri) tangga lamanya utuh */
+try{
+  var _cap149_201=cap149;
+  cap149=function(){
+    try{
+      var kind=(typeof kind149==="function")?kind149():"premium";
+      if(kind==="lite"||kind==="hemat"){
+        var lv=tunerLv201();
+        return lv>=4?0.85:(lv>=3?1:(lv>=2?1.25:1.5));
+      }
+    }catch(e){}
+    return _cap149_201();
+  };
+}catch(e){}
+
+/* bayangan jatuh 2.5D dilewati sepenuhnya di Lite/Ringan
+   (lite187 lama tidak mengenal Mode Lite PATCH 88) */
+try{
+  if(typeof cast187==="function"){
+    var _cast201=cast187;
+    cast187=function(cx,cy,rx,ry,alpha){
+      if(ringan201()){ PERF201.skipCast++; return false; }
+      return _cast201(cx,cy,rx,ry,alpha);
+    };
+  }
+}catch(e){}
+/* partikel dilewati di Lite; di Ringan/zoom jauh gambarnya dilewati */
+try{
+  var _burst201=burst;
+  burst=function(x,y,n,col,grav){
+    if(lite201()){ PERF201.skipParts++; return; }
+    return _burst201(x,y,n,col,grav);
+  };
+}catch(e){}
+try{
+  var _dust201=stepDust;
+  stepDust=function(x,y,n){
+    if(lite201())return;
+    return _dust201(x,y,n);
+  };
+}catch(e){}
+try{
+  var _parts201=drawParts;
+  drawParts=function(camX,camY){
+    if(lite201()||(ringan201()&&zoomMan201()<=0.8)||tunerLv201()>=3){
+      PERF201.skipParts++;
+      try{ if(typeof parts!=="undefined"&&parts.length>240)parts.splice(0,parts.length-240); }catch(e){}
+      return;
+    }
+    return _parts201(camX,camY);
+  };
+}catch(e){}
+/* ubin & dekor LOD ringan lebih awal HANYA Lite/Ringan zoom
+   menengah-jauh; zoom normal & Premium jalur penuh seperti semula */
+try{
+  var _drawTile201=drawTile;
+  drawTile=function(x,y,sx,sy,t){
+    if(ringan201()&&zoomMan201()<=0.65&&typeof drawTile186==="function"){
+      PERF201.lodTiles++;
+      return drawTile186(x,y,sx,sy,t);
+    }
+    return _drawTile201.apply(null,arguments);
+  };
+}catch(e){}
+try{
+  var _ground201=drawGroundExtra;
+  drawGroundExtra=function(camX,camY,x0,x1,y0,y1,t){
+    if(ringan201()&&zoomMan201()<=0.8&&typeof drawGroundExtra186==="function"){
+      PERF201.lodDecor++;
+      return drawGroundExtra186(camX,camY,x0,x1,y0,y1,t);
+    }
+    return _ground201.apply(null,arguments);
+  };
+}catch(e){}
+try{
+  var _atlasDecor201=drawAtlasDecor;
+  drawAtlasDecor=function(camX,camY,t){
+    if(ringan201()&&zoomMan201()<=0.85&&typeof drawAtlasDecor186==="function"){
+      PERF201.lodDecor++;
+      try{ if(typeof atlasInit==="function")atlasInit(); }catch(e){}
+      return drawAtlasDecor186(camX,camY,t);
+    }
+    return _atlasDecor201.apply(null,arguments);
+  };
+}catch(e){}
+/* pohon jauh di Lite/Ringan: siluet sederhana, bukan gambar penuh */
+try{
+  var _tree201=drawTree;
+  drawTree=function(wx,wy,tr,near){
+    try{
+      if(budget201()&&tr&&!tr.felled&&typeof S!=="undefined"&&S){
+        var dxT=(tr.x+0.5)*TS-S.x, dyT=(tr.y+0.5)*TS-S.y;
+        var rr=drawRadius201()*TS;
+        if(dxT*dxT+dyT*dyT>rr*rr){
+          PERF201.simpleTree++;
+          px(wx+18,wy+24,4,13,"#6e4423");
+          ctx.fillStyle="#3e7d33";
+          ctx.beginPath(); ctx.ellipse(wx+20,wy+16,17,14,0,0,7); ctx.fill();
+          ctx.fillStyle="rgba(255,255,255,.14)";
+          ctx.beginPath(); ctx.ellipse(wx+14,wy+11,8,5,0,0,7); ctx.fill();
+          return;
+        }
+      }
+    }catch(e){}
+    return _tree201.apply(null,arguments);
+  };
+}catch(e){}
+/* pagu karakter penuh per frame (NPC + pemain lain) di anggaran
+   ringan; pemain sendiri selalu penuh. Di luar drawWorld (panel/
+   pratinjau) tidak dibatasi. */
+try{
+  var _drawWorld201=drawWorld;
+  drawWorld=function(){
+    PERF201.frames++; PERF201.fullChar=0; PERF201.inWorld=true;
+    try{ return _drawWorld201.apply(null,arguments); }
+    finally{ PERF201.inWorld=false; }
+  };
+}catch(e){}
+try{
+  var _char201=drawChar;
+  drawChar=function(cx,by,dir,g,o){
+    try{
+      if(PERF201.inWorld&&budget201()&&typeof S!=="undefined"&&S&&g&&g!==S){
+        var gx=(typeof g._rx==="number")?g._rx:g.x, gy=(typeof g._ry==="number")?g._ry:g.y;
+        var far=false;
+        if(typeof gx==="number"&&typeof gy==="number"){
+          var dxC=gx-S.x, dyC=gy-S.y, rrC=drawRadius201()*TS;
+          far=(dxC*dxC+dyC*dyC>rrC*rrC);
+        }
+        if(far||PERF201.fullChar>=fullCharCap201()){
+          PERF201.simpleChar++;
+          ctx.fillStyle="rgba(20,12,4,.35)";
+          ctx.beginPath(); ctx.ellipse(cx,by+12,9,3,0,0,7); ctx.fill();
+          ctx.fillStyle="#e9b949"; ctx.strokeStyle="rgba(90,60,10,.85)"; ctx.lineWidth=1.4;
+          ctx.beginPath(); ctx.arc(cx,by+2,5,0,7); ctx.fill(); ctx.stroke();
+          return;
+        }
+        PERF201.fullChar++;
+      }
+    }catch(e){}
+    return _char201.apply(null,arguments);
+  };
+  drawChar.__depth187=true; /* penanda PATCH 187 dipertahankan */
+}catch(e){}
+
+/* ================= B. MANCING TEPAT DI AIR ================= */
+var FISH201={bobber:null,casts:0,blocked:0,memoKey:"",memoAt:0,memoSpot:null};
+function waterTile201(x,y){
+  try{
+    var k=tileKind(x,y);
+    if(k==="water"||k==="sea")return true;
+    if(typeof fallPool==="function"&&fallPool(x,y))return true;
+    if(typeof isWater==="function"&&isWater(x,y))return true;
+  }catch(e){}
+  return false;
+}
+function tileNearWater201(x,y){
+  for(var dy=-1;dy<=1;dy++)for(var dx=-1;dx<=1;dx++){
+    if(!dx&&!dy)continue;
+    if(waterTile201(x+dx,y+dy))return true;
+  }
+  return false;
+}
+/* titik mancing sah: pemain bersebelahan ubin air (8 arah) DAN ada
+   ubin air dalam kerucut arah hadap (1–3 petak ke depan, ±1 samping)
+   untuk pelampung. Mengembalikan ubin pelampung atau null. */
+function fishSpot201(px,py,dir){
+  if(typeof px!=="number"){
+    if(typeof S==="undefined"||!S)return null;
+    px=Math.floor(S.x/TS); py=Math.floor((S.y+6)/TS); dir=S.dir;
+  }
+  if(!tileNearWater201(px,py)&&!waterTile201(px,py))return null;
+  var fx=dir==="left"?-1:(dir==="right"?1:0), fy=dir==="up"?-1:(dir==="down"?1:0);
+  if(!fx&&!fy)fy=1;
+  var best=null,bestScore=1e9;
+  for(var a=1;a<=3;a++)for(var b=-1;b<=1;b++){
+    var tx=px+fx*a+(fy?b:0), ty=py+fy*a+(fx?b:0);
+    if(!waterTile201(tx,ty))continue;
+    var score=a+Math.abs(b)*0.5;
+    if(score<bestScore){ bestScore=score; best={x:tx,y:ty}; }
+  }
+  return best;
+}
+function fishSpotMemo201(){
+  try{
+    if(typeof S==="undefined"||!S)return null;
+    var px=Math.floor(S.x/TS), py=Math.floor((S.y+6)/TS);
+    var key=px+","+py+"|"+S.dir, now=Date.now();
+    if(FISH201.memoKey===key&&now-FISH201.memoAt<150)return FISH201.memoSpot;
+    FISH201.memoKey=key; FISH201.memoAt=now;
+    FISH201.memoSpot=fishSpot201(px,py,S.dir);
+    return FISH201.memoSpot;
+  }catch(e){ return null; }
+}
+/* petak hadapan/radius: "bank" hanya berarti tepi air bila petak
+   itu sendiri benar-benar bersebelahan ubin air */
+try{
+  var _faced201=facedTile;
+  facedTile=function(){
+    var r=_faced201.apply(null,arguments);
+    try{ if(r&&r.fish&&!tileNearWater201(r.x,r.y))r.fish=false; }catch(e){}
+    return r;
+  };
+}catch(e){}
+try{
+  if(typeof tgt66TileInfo==="function"){
+    var _tgtInfo201=tgt66TileInfo;
+    tgt66TileInfo=function(tx,ty){
+      var info=_tgtInfo201(tx,ty);
+      try{ if(info&&info.fish&&!tileNearWater201(tx,ty))info.fish=false; }catch(e){}
+      return info;
+    };
+  }
+}catch(e){}
+
+/* ================= F. LADANG DI DALAM PAGAR ================= */
+var _gardenMemo201={key:"",act:null};
+function gardenAct201(){
+  try{
+    if(typeof S==="undefined"||!S||!myPlot)return null;
+    var _gk=Math.floor(S.x/TS)+","+Math.floor((S.y+6)/TS)+"|"+S.dir+"|"+myPlot.stage+"|"+(S.selSeed||"");
+    var f=facedTile();
+    if(f&&f.plot)_gk+="|"+(f.plot.crop||"")+"|"+(f.plot.tilled?1:0)+"|"+(f.plot.wilted?1:0)+"|"+(f.plot.crop&&cropReady(f.plot)?1:0);
+    if(_gardenMemo201.key===_gk)return _gardenMemo201.act;
+    var _ga=gardenActInner201(f);
+    _gardenMemo201.key=_gk; _gardenMemo201.act=_ga;
+    return _ga;
+  }catch(e){ return null; }
+}
+function gardenActInner201(f){
+  try{
+    if(!f||!f.myGarden||!f.plot)return null;
+    var p=f.plot;
+    if(p.crop&&p.wilted)return {id:"clearwilt",label:"🥀 Bersihkan",hint:CROPS[p.crop].name+" LAYU kena cuaca buruk — bersihkan petaknya",fn:(function(p2){ return function(){ doClearWilt(p2); }; })(p)};
+    if(p.crop&&cropReady(p))return {id:"harvest",label:"🌾 Panen",hint:CROPS[p.crop].name+" siap panen! (kebun pribadimu)",fn:(function(p2){ return function(){ doHarvest(p2); }; })(p)};
+    if(p.crop)return {id:"water",label:"💧 Siram",hint:CROPS[p.crop].name+" tumbuh "+Math.floor(cropProgress(p)*100)+"% — siram biar lanjut tumbuh",fn:(function(p2){ return function(){ doWater(p2); }; })(p)};
+    if(p.tilled)return {id:"plant",label:"🌱 Tanam",hint:"Tanam "+(CROPS[S.selSeed]?CROPS[S.selSeed].name:"")+" · ganti benih di Tas",fn:(function(p2){ return function(){ doPlant(p2); }; })(p)};
+    return {id:"hoe",label:"⛏️ Cangkul",hint:"Cangkul petak ini — tanah bebas di dalam kavlingmu (hadapkan ke rumah/pagar untuk panel Bangun)",fn:(function(p2){ return function(){ doHoe(p2); }; })(p)};
+  }catch(e){ return null; }
+}
+try{
+  if(typeof tgt66TileAction==="function"){
+    var _tgtAct201=tgt66TileAction;
+    tgt66TileAction=function(info){
+      var a=_tgtAct201(info);
+      try{
+        if(!a&&info&&info.myGarden&&info.plot&&!info.plot.crop&&!info.plot.tilled){
+          var p2=info.plot;
+          return {id:"hoe",label:"⛏️ Cangkul",hint:"Cangkul petak ini — tanah bebas di dalam kavlingmu",fn:function(){ doHoe(p2); }};
+        }
+      }catch(e){}
+      return a;
+    };
+  }
+}catch(e){}
+/* petak lama tertutup tapak rumah/pagar: pindah UTUH (tanaman &
+   progresnya ikut) ke ubin bebas terdekat di dalam kavling */
+function relocatePlots201(){
+  var moved=0;
+  try{
+    if(typeof S==="undefined"||!S||!S.plots||!myPlot)return 0;
+    var p=myPlot, hr=plotHouseRect(p);
+    var fenced=(p.stage>=5||p.fenced);
+    function blocked201(x,y){
+      if(p.stage>=1&&x>=hr.x&&x<hr.x+hr.w&&y>=hr.y&&y<hr.y+hr.h)return true;
+      if(fenced&&(x===p.x||x===p.x+p.w-1||y===p.y||y===p.y+p.h-1))return true;
+      return false;
+    }
+    var keys=Object.keys(S.plots);
+    for(var i=0;i<keys.length;i++){
+      var pr=keys[i].split(","), x=+pr[0], y=+pr[1];
+      if(!(x>=p.x&&x<p.x+p.w&&y>=p.y&&y<p.y+p.h))continue;
+      var plot=S.plots[keys[i]];
+      if(!plot||(!plot.tilled&&!plot.crop))continue;
+      if(!blocked201(x,y))continue;
+      var best=null,bestD=1e9;
+      for(var gy=p.y;gy<p.y+p.h;gy++)for(var gx=p.x;gx<p.x+p.w;gx++){
+        if(blocked201(gx,gy))continue;
+        if(S.plots[gx+","+gy])continue;
+        var d=Math.abs(gx-x)+Math.abs(gy-y);
+        if(d<bestD){ bestD=d; best={x:gx,y:gy}; }
+      }
+      if(!best)continue; /* tidak ada ubin bebas: jangan hilangkan tanaman */
+      S.plots[best.x+","+best.y]=plot;
+      delete S.plots[keys[i]];
+      moved++;
+    }
+    if(moved>0){
+      try{ queueSave(); }catch(e){}
+      try{ toast("🌱 "+moved+" petak ladangmu yang tertutup rumah/pagar dipindah utuh ke tanah bebas terdekat di kavlingmu — tanamanmu tidak hilang.",4200); }catch(e){}
+    }
+  }catch(e){}
+  return moved;
+}
+try{
+  var _buildNext201=buildNext;
+  buildNext=function(){
+    var r=_buildNext201.apply(null,arguments);
+    try{ relocatePlots201(); }catch(e){}
+    return r;
+  };
+}catch(e){}
+try{
+  if(typeof fencePlot==="function"){
+    var _fence201=fencePlot;
+    fencePlot=function(){
+      var r=_fence201.apply(null,arguments);
+      try{ relocatePlots201(); }catch(e){}
+      return r;
+    };
+  }
+}catch(e){}
+
+/* gerbang aksi: mancing hanya di tepi air sungguhan; tanah bebas
+   kavling sendiri memberi aksi ladang, bukan selalu panel Bangun */
+try{
+  var _curAct201=currentAction;
+  currentAction=function(){
+    var a=_curAct201.apply(null,arguments);
+    try{
+      if(a&&a.id==="fish"){
+        var spot=fishSpotMemo201();
+        if(spot){ FISH201.bobber=spot; return a; }
+        FISH201.bobber=null;
+        /* cari kandidat lain terdekat agar tombol tidak kosong sia-sia */
+        if(typeof tgt66Scan==="function"){
+          var cands=tgt66Scan();
+          for(var i=0;i<cands.length;i++){
+            if(cands[i].act.id!=="fish"){
+              try{ PROX_MARK={x:cands[i].tx,y:cands[i].ty}; }catch(e){}
+              return cands[i].act;
+            }
+          }
+        }
+        return null;
+      }
+      if(!a||a.id==="build"||a.id==="plotinfo"){
+        var ga=gardenAct201();
+        if(ga)return ga;
+      }
+    }catch(e){}
+    return a;
+  };
+}catch(e){}
+/* mancing hanya mulai bila pelampung benar jatuh di air
+   (perahu laut PATCH 128 dikecualikan — aturannya sendiri) */
+try{
+  var _doFish201=doFish;
+  doFish=function(){
+    try{
+      var sailing=false;
+      try{ sailing=(typeof sailing128==="function"&&sailing128()); }catch(e){}
+      if(!sailing&&typeof S!=="undefined"&&S&&!S.inDun&&!S.inHome&&!S.inAula&&!S.inScene&&!S.sleeping){
+        var spot=fishSpot201();
+        if(!spot){
+          FISH201.blocked++; FISH201.bobber=null;
+          toast("🎣 Tidak ada air di dekat sini — dekati tepi sungai, danau, atau kolam dulu, lalu hadapkan badan ke airnya.",3600);
+          try{ sfx("error"); }catch(e){}
+          return;
+        }
+        FISH201.bobber=spot; FISH201.casts++;
+      }
+    }catch(e){}
+    return _doFish201.apply(null,arguments);
+  };
+}catch(e){}
+
+/* ================= C. RUMAH KECIL DI LUAR, BESAR DI DALAM ================= */
+/* tapak eksterior maks 5 petak dari kavling 14 (±36% lebar),
+   proporsional per tahap; pintu & tabrakan mengikuti tapak baru
+   karena semua sistem membaca plotHouseRect(). Interior
+   HOME_SIZES tidak disentuh (tetap luas, adegan terpisah). */
+function houseRect201(p){
+  var st=(p&&p.stage)||0;
+  if(st>=6)return {x:p.x+4,y:p.y+2,w:5,h:5};
+  if(st>=4)return {x:p.x+4,y:p.y+2,w:5,h:4};
+  if(st===3)return {x:p.x+5,y:p.y+2,w:4,h:4};
+  if(st===2)return {x:p.x+5,y:p.y+2,w:4,h:3};
+  return {x:p.x+5,y:p.y+2,w:3,h:3}; /* tahap 0–1: pondasi kecil */
+}
+try{ plotHouseRect=houseRect201; }catch(e){}
+
+/* ================= E. TAPAK BEBAS DEKOR LIAR ================= */
+try{
+  if(typeof decorForbidden127==="function"){
+    var _decor201=decorForbidden127;
+    decorForbidden127=function(x,y){
+      if(_decor201(x,y))return true;
+      try{
+        var ps=(typeof allPlots==="function")?allPlots():[];
+        for(var i=0;i<ps.length;i++){
+          var p=ps[i];
+          if(!p||!(x>=p.x&&x<p.x+p.w&&y>=p.y&&y<p.y+p.h))continue;
+          if(p.stage>=1){
+            var hr=plotHouseRect(p);
+            if(x>=hr.x&&x<hr.x+hr.w&&y>=hr.y&&y<hr.y+hr.h)return true;
+          }
+          if((p.stage>=5||p.fenced)&&(x===p.x||x===p.x+p.w-1||y===p.y||y===p.y+p.h-1))return true;
+        }
+      }catch(e){}
+      return false;
+    };
+    if(window.__decor127)window.__decor127.forbidden=decorForbidden127;
+  }
+}catch(e){}
+
+/* ================= G. TAPAK BANGUNAN PADAT ================= */
+/* Himpunan tapak dibangun dari BUILDINGS langsung (bukan cache
+   ubin chunk yang bisa basi sesudah bangunan lahir/pindah).
+   Petak pintu persis dikecualikan. */
+var BLD201={set:{},sig:"",pushed:0};
+function buildFoot201(){
+  var sig="";
+  try{ sig=BUILDINGS.length+":"+(BUILDINGS[0]?BUILDINGS[0].x+","+BUILDINGS[0].y:""); }catch(e){}
+  if(BLD201.sig===sig&&Object.keys(BLD201.set).length)return BLD201.set;
+  var set={};
+  try{
+    BUILDINGS.forEach(function(b){
+      if(!b||typeof b.x!=="number")return;
+      for(var x=b.x;x<b.x+b.w;x++)for(var y=b.y;y<b.y+b.h;y++){
+        if(b.door&&b.door.x===x&&b.door.y===y)continue; /* petak pintu persis bebas */
+        set[x+","+y]=b.label||b.kind||"bangunan";
+      }
+    });
+  }catch(e){}
+  BLD201.set=set; BLD201.sig=sig;
+  return set;
+}
+function buildingSolid201(x,y){ return !!buildFoot201()[x+","+y]; }
+try{
+  var _isSolid201=isSolid;
+  isSolid=function(x,y){
+    if(buildingSolid201(x,y))return true;
+    return _isSolid201(x,y);
+  };
+}catch(e){}
+try{
+  if(typeof isSolidFly==="function"){
+    var _isSolidFly201=isSolidFly;
+    isSolidFly=function(x,y){
+      if(buildingSolid201(x,y))return true;
+      return _isSolidFly201(x,y);
+    };
+  }
+}catch(e){}
+/* pemain terlanjur di dalam tapak: dorong ke petak bebas terdekat
+   (sekali saat masuk; tidak menggeser save lain) */
+function pushOut201(){
+  try{
+    if(typeof S==="undefined"||!S||!S.name)return false;
+    if(S.inDun||S.inHome||S.inAula||S.inScene||S.sleeping||S.flying)return false;
+    try{ if(typeof sailing128==="function"&&sailing128())return false; }catch(e){}
+    var tx=Math.floor(S.x/TS), ty=Math.floor((S.y+6)/TS);
+    if(!buildingSolid201(tx,ty))return false;
+    for(var r=1;r<=8;r++){
+      for(var dy=-r;dy<=r;dy++)for(var dx=-r;dx<=r;dx++){
+        if(Math.max(Math.abs(dx),Math.abs(dy))!==r)continue;
+        var nx=tx+dx, ny=ty+dy;
+        if(buildingSolid201(nx,ny))continue;
+        if(typeof isSolidPlayer==="function"&&isSolidPlayer(nx,ny))continue;
+        var k=tileKind(nx,ny);
+        if(k==="water"||k==="sea"||k==="building"||k==="wall"||k==="block")continue;
+        S.x=nx*TS+20; S.y=ny*TS+14; S._vx=0; S._vy=0;
+        try{ CAM.x=S.x; CAM.y=S.y; }catch(e){}
+        BLD201.pushed++;
+        try{ presenceWrite(true); queueSave(); }catch(e){}
+        return true;
+      }
+    }
+  }catch(e){}
+  return false;
+}
+
+/* kerja periodik patch ini diiris: satu tugas kecil per giliran,
+   sesudah gerak (pola PATCH 176) — tidak menahan analog */
+var _tasks201=0;
+try{
+  var _iv201=setInterval(function(){
+    _tasks201++;
+    try{
+      if(_tasks201%3===1){ if(typeof decorClean127==="function")decorClean127(false); }
+      else if(_tasks201%3===2){ relocatePlots201(); }
+      else { pushOut201(); }
+    }catch(e){}
+    if(_tasks201>=30)clearInterval(_iv201);
+  },2500);
+}catch(e){}
+
+/* ================= D. SLOT LEMARI = SLOT RANSEL ================= */
+var LEM201={selBag:null,selStore:null,renders:0};
+try{
+  var st201=document.createElement("style");
+  st201.id="lemari201Style";
+  st201.textContent=
+    ".lemariGrid201{display:grid;grid-template-columns:repeat(auto-fill,minmax(66px,1fr));gap:8px;margin:6px 0 8px}"+
+    ".lemariDetail201{align-items:center}"+
+    ".lemariDetail201 .lemariAct201{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}";
+  document.head.appendChild(st201);
+}catch(e){}
+function lemariSplit201(id){
+  if(typeof tas181Split==="function")return tas181Split(id);
+  var nm=""; try{ nm=itemName(id); }catch(e){ nm=String(id); }
+  return {icon:"🎒",name:String(nm)};
+}
+function lemariPaint201(){
+  var gBag=document.getElementById("lemariGridBag201"),
+      gStore=document.getElementById("lemariGridStore201"),
+      dBag=document.getElementById("lemariDetailBag201"),
+      dStore=document.getElementById("lemariDetailStore201");
+  if(!gBag||!gStore||typeof S==="undefined"||!S)return false;
+  try{ ensureHome(); }catch(e){}
+  var bagIds=Object.keys(S.bag||{}).filter(function(id){ return S.bag[id]>0; });
+  var storeIds=Object.keys((S.home&&S.home.storage)||{}).filter(function(id){ return S.home.storage[id]>0; });
+  function slot201(id,qty,sel,attr){
+    var sp=lemariSplit201(id);
+    return '<button class="slot181'+(id===sel?" sel":"")+'" '+attr+'="'+esc(id)+'"'+
+      ' aria-label="'+esc(sp.name)+" ×"+qty+'" title="'+esc(sp.name)+'">'+
+      '<span class="slotIco181">'+esc(sp.icon)+'</span>'+
+      '<span class="slotQty181">×'+qty+'</span></button>';
+  }
+  if(!LEM201.selBag||bagIds.indexOf(LEM201.selBag)<0)LEM201.selBag=bagIds[0]||null;
+  if(!LEM201.selStore||storeIds.indexOf(LEM201.selStore)<0)LEM201.selStore=storeIds[0]||null;
+  gBag.innerHTML=bagIds.map(function(id){ return slot201(id,S.bag[id],LEM201.selBag,"data-lembag201"); }).join("");
+  gStore.innerHTML=storeIds.map(function(id){ return slot201(id,S.home.storage[id],LEM201.selStore,"data-lemstore201"); }).join("");
+  if(dBag){
+    if(LEM201.selBag){
+      var spB=lemariSplit201(LEM201.selBag);
+      dBag.innerHTML='<div class="grow"><div class="t">'+esc(spB.icon)+" "+esc(spB.name)+
+        ' <span class="mut">di tas ×'+S.bag[LEM201.selBag]+" · di lemari ×"+((S.home.storage||{})[LEM201.selBag]||0)+"</span></div>"+
+        '<div class="d">Simpan ke lemari penyimpanan rumahmu.</div></div>'+
+        '<div class="lemariAct201"><button class="btn" data-store="'+esc(LEM201.selBag)+'">Simpan 1</button>'+
+        '<button class="btn" data-store5="'+esc(LEM201.selBag)+'">×5</button></div>';
+    }else dBag.innerHTML='<div class="grow"><div class="d">Tasmu kosong.</div></div>';
+  }
+  if(dStore){
+    if(LEM201.selStore){
+      var spS=lemariSplit201(LEM201.selStore);
+      dStore.innerHTML='<div class="grow"><div class="t">'+esc(spS.icon)+" "+esc(spS.name)+
+        ' <span class="mut">di lemari ×'+S.home.storage[LEM201.selStore]+" · di tas ×"+((S.bag||{})[LEM201.selStore]||0)+"</span></div>"+
+        '<div class="d">Ambil kembali ke tasmu.</div></div>'+
+        '<div class="lemariAct201"><button class="btn jade" data-take="'+esc(LEM201.selStore)+'">Ambil 1</button>'+
+        '<button class="btn jade" data-take5="'+esc(LEM201.selStore)+'">×5</button></div>';
+    }else dStore.innerHTML='<div class="grow"><div class="d">Lemari masih kosong — simpan hasil panen &amp; bahan berhargamu di sini agar tas 12 slotmu lega.</div></div>';
+  }
+  return true;
+}
+function lemariDecorate201(){
+  var B=$("sheetBody");
+  if(!B||typeof S==="undefined"||!S)return false;
+  if(B.querySelector("#lemariGridBag201"))return lemariPaint201();
+  var hBag=null,hStore=null;
+  B.querySelectorAll("h3").forEach(function(h){
+    if(!hBag&&h.textContent.indexOf("Dari Tas")>=0)hBag=h;
+    if(!hStore&&h.textContent.indexOf("Isi Lemari")>=0)hStore=h;
+  });
+  if(!hBag||!hStore)return false;
+  /* buang baris lama simpan/ambil saja — seksi lain (gudang bawah
+     tanah, akuarium) tidak disentuh */
+  Array.prototype.slice.call(B.children).forEach(function(el){
+    if(el.querySelector&&el.querySelector("[data-store],[data-store5],[data-take],[data-take5]"))el.remove();
+  });
+  var boxBag=document.createElement("div");
+  boxBag.innerHTML='<div id="lemariGridBag201" class="lemariGrid201"></div><div id="lemariDetailBag201" class="row lemariDetail201"></div>';
+  hBag.insertAdjacentElement("afterend",boxBag);
+  var boxStore=document.createElement("div");
+  boxStore.innerHTML='<div id="lemariGridStore201" class="lemariGrid201"></div><div id="lemariDetailStore201" class="row lemariDetail201"></div>';
+  hStore.insertAdjacentElement("afterend",boxStore);
+  LEM201.renders++;
+  return lemariPaint201();
+}
+try{
+  var _os201=openSheet;
+  openSheet=function(kind){
+    var r=_os201.apply(null,arguments);
+    try{
+      if(kind==="gudang"&&!lemariDecorate201()){
+        var tries201=0;
+        var retry201=function(){
+          tries201++;
+          try{
+            if(typeof curSheet!=="undefined"&&curSheet!=="gudang")return;
+            if(lemariDecorate201())return;
+          }catch(e){}
+          if(tries201<12&&typeof requestAnimationFrame==="function")requestAnimationFrame(retry201);
+        };
+        if(typeof requestAnimationFrame==="function")requestAnimationFrame(retry201);
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+try{
+  if(typeof sheet124RunJob==="function"){
+    var _run124_201=sheet124RunJob;
+    sheet124RunJob=function(job){
+      var r=_run124_201.apply(null,arguments);
+      try{ if(job&&job.kind==="gudang")lemariDecorate201(); }catch(e){}
+      return r;
+    };
+    window.__sheet124RunJob=sheet124RunJob;
+  }
+}catch(e){}
+try{
+  $("sheetBody").addEventListener("click",function(e){
+    var b=(e.target&&e.target.closest)?e.target.closest("[data-lembag201],[data-lemstore201]"):null;
+    if(!b)return;
+    if(b.getAttribute("data-lembag201"))LEM201.selBag=b.getAttribute("data-lembag201");
+    if(b.getAttribute("data-lemstore201"))LEM201.selStore=b.getAttribute("data-lemstore201");
+    try{ sfx("click"); }catch(x){}
+    lemariPaint201();
+  });
+}catch(e){}
+
+window.__patch201={perf:PERF201,fish:FISH201,lemari:LEM201,bld:BLD201,
+  ringan:ringan201,lite:lite201,radius:drawRadius201,cap:fullCharCap201,
+  fishSpot:fishSpot201,waterTile:waterTile201,houseRect:houseRect201,
+  gardenAct:gardenAct201,relocate:relocatePlots201,
+  buildingSolid:buildingSolid201,pushOut:pushOut201,
+  lemariDecorate:lemariDecorate201,lemariPaint:lemariPaint201};
+window.__p201Proof={
+  ver:PATCH_VER,
+  label:typeof labelVersi122==="function"&&labelVersi122()==="Versi 2 · Patch 201",
+  notes:PATCH_NOTES_LATEST201.length,
+  budget:typeof drawRadius201==="function"&&drawRadius201()>=8&&drawRadius201()<=18&&fullCharCap201()<=12,
+  tunerFast:String(tun149Step).indexOf("need201")>=0&&String(cap149).indexOf("0.85")>=0,
+  fishGate:typeof fishSpot201==="function"&&typeof waterTile201==="function"&&
+    String(doFish).indexOf("Tidak ada air di dekat sini")>=0,
+  houseSmall:(function(){ var r=houseRect201({x:0,y:0,w:14,h:14,stage:6});
+    return r.w===5&&r.w/14<=0.4&&typeof HOME_SIZES!=="undefined"&&HOME_SIZES[6][0]===18; })(),
+  lemariGrid:typeof lemariDecorate201==="function"&&typeof lemariPaint201==="function"&&
+    !!document.getElementById("lemari201Style"),
+  decorGuard:String(drawAtlasDecor).indexOf("decorForbidden127")>=0&&
+    String(drawAtlasDecor186).indexOf("decorForbidden127")>=0,
+  garden:typeof gardenAct201==="function"&&typeof relocatePlots201==="function",
+  buildingSolid:Object.keys(buildFoot201()).length>50&&
+    String(isSolid).indexOf("buildingSolid201")>=0,
+  regresi200:!!window.__p200Proof&&window.__p200Proof.ver===200,
+  guards52:typeof window.__suite52Gate==="function"
+    &&typeof SUITE52!=="undefined"
+    &&(SUITE52.dbGuard===true||typeof db==="undefined"||!db),
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 201 — uji offline (gerbang ganda PATCH 52, fbOk dipaksa
+   mati, state contoh dipulihkan sesudahnya, tidak pernah menulis
+   ke Firebase): penala lebih cepat naik & cap DPR Lite bertahap;
+   mancing hanya bersebelahan air + pelampung di ubin air; tapak
+   rumah maks 5/14 & interior tetap 18×13; grid lemari slot sama
+   seperti ransel + simpan/ambil jalan; dekor liar terlarang di
+   tapak; cangkul di dalam pagar + petak tertutup dipindah utuh;
+   tapak Balai padat kecuali pintu + dorong keluar; regresi
+   200/195 & gerbang 52 utuh. Suite produksi tetap mati. */
+window.__patch201TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch201Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={};
+  function finish201(){
+    try{
+      if(prev.S!==undefined)S=prev.S;
+      if(prev.myPlot!==undefined)myPlot=prev.myPlot;
+      if(prev.myPlotId!==undefined)myPlotId=prev.myPlotId;
+      if(prev.plotsNear!==undefined)plotsNear=prev.plotsNear;
+      if(prev.fbOk!==undefined)fbOk=prev.fbOk;
+      if(prev.started!==undefined)started=prev.started;
+      if(prev.zoomMan!==undefined)ZOOM_MAN=prev.zoomMan;
+      if(prev.forced!==undefined&&typeof TUN149!=="undefined")TUN149.forced=prev.forced;
+      var sh=$("sheet"); if(sh)sh.classList.remove("open");
+    }catch(e){}
+    window.__patch201Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 201 (Paket Kilat Pemain): "+
+      (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch201Test;
+  }
+  try{
+    prev.S=S; prev.myPlot=myPlot; prev.myPlotId=myPlotId; prev.plotsNear=plotsNear;
+    prev.fbOk=fbOk; prev.started=started; prev.zoomMan=ZOOM_MAN;
+    prev.forced=(typeof TUN149!=="undefined")?TUN149.forced:-1;
+    fbOk=false;
+
+    ck("versi-201",PATCH_VER===201);
+    ck("label-versi-201",labelVersi122()==="Versi 2 · Patch 201");
+    ck("catatan-3-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST201&&PATCH_NOTES_LATEST201.length===3);
+    ck("bukti-201",!!window.__p201Proof&&window.__p201Proof.ver===201&&
+      window.__p201Proof.label===true&&window.__p201Proof.budget===true&&
+      window.__p201Proof.tunerFast===true&&window.__p201Proof.fishGate===true&&
+      window.__p201Proof.houseSmall===true&&window.__p201Proof.lemariGrid===true&&
+      window.__p201Proof.decorGuard===true&&window.__p201Proof.garden===true&&
+      window.__p201Proof.buildingSolid===true);
+
+    /* A: penala naik lebih cepat dari tangga lama (2,5 dtk/3,5 dtk) */
+    var st={level:0,emaDt:16.7,fps:60,lowAcc:0,highAcc:0,lastChange:0,stepsDown:0,stepsUp:0};
+    var now=1000000,i;
+    for(i=0;i<80&&st.level<1;i++){ now+=40; tun149Step(st,40,now,true); }
+    ck("penala-naik-cepat",st.level===1&&i*40<=2000);
+    var seq=[]; var st2={level:0,emaDt:16.7,fps:60,lowAcc:0,highAcc:0,lastChange:0,stepsDown:0,stepsUp:0};
+    now=2000000;
+    for(i=0;i<600;i++){ now+=40; var b=st2.level; tun149Step(st2,40,now,true); if(st2.level!==b)seq.push(st2.level); }
+    ck("penala-urutan-1-2-3-4",seq.join(",")==="1,2,3,4"&&st2.level===4);
+    if(typeof TUN149!=="undefined"&&typeof kind149==="function"){
+      var capOk=true;
+      /* cap Lite bertahap dibaca lewat cap149 saat kind lite; bila
+         sesi uji premium, cukup periksa tangga di bukti/string */
+      if(kind149()==="lite"||kind149()==="hemat"){
+        TUN149.forced=2; capOk=capOk&&cap149()===1.25;
+        TUN149.forced=3; capOk=capOk&&cap149()===1;
+        TUN149.forced=4; capOk=capOk&&cap149()===0.85;
+        TUN149.forced=prev.forced;
+      }
+      ck("cap-lite-bertahap",capOk&&String(cap149).indexOf("1.25")>=0);
+    }
+    ck("radius-gambar-menyusut",typeof drawRadius201==="function"&&
+      drawRadius201()>=8&&drawRadius201()<=18&&fullCharCap201()<=12);
+    ck("bayangan-partikel-lite-dilewati",
+      String(cast187).indexOf("ringan201")>=0&&String(burst).indexOf("lite201")>=0&&
+      String(drawParts).indexOf("lite201")>=0);
+
+    /* B: kolam air terjun FALL — ring di selatan kolam */
+    var ring={x:FALL.ring.x,y:FALL.ring.y};
+    var spotUp=fishSpot201(ring.x,ring.y,"up");
+    ck("mancing-di-tepi-air-sah",!!spotUp&&waterTile201(spotUp.x,spotUp.y));
+    ck("mancing-jauh-dari-air-ditolak",fishSpot201(ring.x,ring.y+6,"up")===null);
+    ck("mancing-hadap-menjauhi-air-ditolak",fishSpot201(ring.x,ring.y,"down")===null);
+    ck("pelampung-selalu-di-air",!!spotUp&&waterTile201(spotUp.x,spotUp.y)&&
+      String(doFish).indexOf("Tidak ada air di dekat sini")>=0);
+
+    /* C: tapak rumah kecil, interior besar */
+    var r6=houseRect201({x:100,y:100,w:14,h:14,stage:6});
+    var r2=houseRect201({x:100,y:100,w:14,h:14,stage:2});
+    ck("tapak-tahap6-maks-40-persen",r6.w===5&&r6.w/14<=0.4&&r6.h===5);
+    ck("tapak-proporsional-tahap",r2.w<r6.w&&r2.w===4);
+    ck("interior-tetap-luas",HOME_SIZES[6][0]===18&&HOME_SIZES[6][1]===13&&
+      HOME_SIZES[2][0]===10);
+    ck("pintu-di-tapak-baru",r6.x+Math.floor(r6.w/2)===106&&r6.y+r6.h===107);
+
+    /* kavling contoh untuk D/E/F */
+    S=defaultState(); S.name="Uji201"; S.x=1007*TS+20; S.y=1010*TS+20; S.dir="down";
+    S.bag={kayu:7,batu:3}; S.home={furn:[],owned:{},storage:{kayu:5,ikan0:2}};
+    myPlot={ownerId:PID,ownerName:"Uji201",x:1000,y:1000,w:14,h:14,stage:6,fenced:true};
+    myPlotId="p_"+PID; plotsNear={}; plotsNear[myPlotId]=myPlot;
+    started=true;
+
+    /* E: dekor liar terlarang di tapak & pagar, boleh di halaman */
+    var hr=plotHouseRect(myPlot);
+    ck("dekor-di-tapak-terlarang",decorForbidden127(hr.x+1,hr.y+1)===true);
+    ck("dekor-di-pagar-terlarang",decorForbidden127(myPlot.x,myPlot.y+7)===true);
+    ck("dekor-di-halaman-boleh",decorForbidden127(myPlot.x+1,myPlot.y+12)===false);
+    ck("flora-atlas-berpenjaga",String(drawAtlasDecor).indexOf("decorForbidden127")>=0&&
+      String(drawAtlasDecor186).indexOf("decorForbidden127")>=0);
+
+    /* F: cangkul di tanah bebas dalam pagar (hadap selatan ke ubin bebas) */
+    S.x=(myPlot.x+2)*TS+20; S.y=(myPlot.y+11)*TS+14; S.dir="down";
+    var ga=gardenAct201();
+    ck("cangkul-di-dalam-pagar",!!ga&&ga.id==="hoe");
+    var ca=currentAction();
+    ck("aksi-tombol-cangkul-bukan-bangun",!!ca&&ca.id==="hoe");
+    /* petak lama tertutup tapak dipindah utuh */
+    S.plots={};
+    S.plots[(hr.x+1)+","+(hr.y+1)]={tilled:true,crop:"lobak",growAccum:12345,wetUntil:0,lastTick:0,wilted:false};
+    var moved=relocatePlots201();
+    var foundCrop=null;
+    Object.keys(S.plots).forEach(function(k){ if(S.plots[k].crop==="lobak")foundCrop={k:k,p:S.plots[k]}; });
+    ck("petak-tertutup-dipindah-utuh",moved===1&&!!foundCrop&&
+      foundCrop.p.growAccum===12345&&foundCrop.k!==((hr.x+1)+","+(hr.y+1)));
+    var fp=foundCrop.k.split(",");
+    ck("petak-pindahan-di-tanah-bebas",!decorForbidden127(+fp[0],+fp[1])||
+      (+fp[0]>myPlot.x&&+fp[0]<myPlot.x+13&&+fp[1]>myPlot.y&&+fp[1]<myPlot.y+13));
+
+    /* D: grid lemari slot seperti ransel + simpan/ambil jalan */
+    openSheet("gudang");
+    var gridBag=document.getElementById("lemariGridBag201");
+    var gridStore=document.getElementById("lemariGridStore201");
+    ck("lemari-grid-slot",!!gridBag&&!!gridStore&&
+      gridBag.querySelectorAll(".slot181").length===2&&
+      gridStore.querySelectorAll(".slot181").length===2&&
+      !!gridBag.querySelector(".slotIco181")&&!!gridBag.querySelector(".slotQty181"));
+    var detBag=document.getElementById("lemariDetailBag201");
+    ck("lemari-detail-simpan-ambil",!!detBag&&!!detBag.querySelector("[data-store]")&&
+      !!document.querySelector("#lemariDetailStore201 [data-take]"));
+    var kayuBefore=S.bag.kayu, storeBefore=S.home.storage.kayu;
+    detBag.querySelector("[data-store]").click();
+    ck("lemari-simpan-jalan",S.bag.kayu===kayuBefore-1&&S.home.storage.kayu===storeBefore+1);
+    var detStore=document.getElementById("lemariDetailStore201");
+    if(detStore&&detStore.querySelector("[data-take]"))detStore.querySelector("[data-take]").click();
+    ck("lemari-ambil-jalan",S.bag.kayu===kayuBefore&&S.home.storage.kayu===storeBefore);
+
+    /* G: tapak Balai Desa padat kecuali pintu; dorong keluar */
+    var balai=null;
+    BUILDINGS.forEach(function(b){ if(!balai&&b.kind==="balai"&&b.label==="Balai Desa")balai=b; });
+    ck("balai-ada",!!balai);
+    if(balai){
+      ck("tapak-balai-padat",isSolid(balai.x,balai.y)===true&&
+        isSolid(balai.x+balai.w-1,balai.y+balai.h-1)===true&&
+        buildingSolid201(balai.x+1,balai.y+balai.h-1)===true);
+      ck("pintu-balai-bebas",buildingSolid201(balai.door.x,balai.door.y)===false);
+      S.x=(balai.x+1)*TS+20; S.y=(balai.y+balai.h-1)*TS+14;
+      S.inDun=false; S.inHome=false; S.inAula=false; S.inScene=null; S.flying=false;
+      var pushed=pushOut201();
+      var ptx=Math.floor(S.x/TS), pty=Math.floor((S.y+6)/TS);
+      ck("pemain-didorong-keluar-tapak",pushed===true&&!buildingSolid201(ptx,pty));
+    }
+    /* semua bangunan publik: tiap ubin tapak (selain pintu) padat */
+    var badB=0,totalB=0;
+    BUILDINGS.forEach(function(b){
+      for(var bx=b.x;bx<b.x+b.w;bx++)for(var by=b.y;by<b.y+b.h;by++){
+        if(b.door&&b.door.x===bx&&b.door.y===by)continue;
+        totalB++; if(!buildingSolid201(bx,by))badB++;
+      }
+    });
+    ck("semua-tapak-bangunan-padat",totalB>100&&badB===0);
+
+    /* regresi */
+    ck("regresi-200",!!window.__p200Proof&&window.__p200Proof.ver===200);
+    ck("regresi-195-suite-mati",!!window.__p195Proof&&
+      window.__p195Proof.ver===195&&window.__p195Proof.regresiGateClosed===true);
+    ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"&&
+      typeof SUITE52!=="undefined"&&
+      (SUITE52.dbGuard===true||typeof db==="undefined"||!db));
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    return finish201();
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    return finish201();
   }
 };
 </script>
