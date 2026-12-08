@@ -39093,7 +39093,8 @@ function drawLookPrev74(c,lookObj,baseOpts){
 var ED74=null;
 function chip74(field,val,label,cur,swatch){
   var sel=String(cur)===String(val);
-  return '<button class="chip'+(sel?" sel":"")+'" data-look74="'+field+":"+val+'">'+(swatch?'<span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:'+swatch+';border:1px solid rgba(0,0,0,.25);vertical-align:-2px"></span> ':"")+label+'</button>';
+  /* PATCH 200: chip terpilih berawalan ✔ (selain latar emas .sel) */
+  return '<button class="chip'+(sel?" sel":"")+'" data-look74="'+field+":"+val+'">'+(sel?"✔ ":"")+(swatch?'<span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:'+swatch+';border:1px solid rgba(0,0,0,.25);vertical-align:-2px"></span> ':"")+label+'</button>';
 }
 function lookSection74Html(){
   if(!ED74)ED74=look74();
@@ -39150,7 +39151,8 @@ function startLookPreview74(){
 var SEL74={gender:"cowok",hair:0,skin:0,hairCol:0};
 function chipNew74(field,val,label,cur,swatch){
   var sel=String(cur)===String(val);
-  return '<button class="chip'+(sel?" sel":"")+'" data-looknew74="'+field+":"+val+'">'+(swatch?'<span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:'+swatch+';border:1px solid rgba(0,0,0,.25);vertical-align:-2px"></span> ':"")+label+'</button>';
+  /* PATCH 200: chip terpilih berawalan ✔ (selain latar emas .sel) */
+  return '<button class="chip'+(sel?" sel":"")+'" data-looknew74="'+field+":"+val+'">'+(sel?"✔ ":"")+(swatch?'<span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:'+swatch+';border:1px solid rgba(0,0,0,.25);vertical-align:-2px"></span> ':"")+label+'</button>';
 }
 function renderLookPick74(){
   var body=$("lookPickBody74"); if(!body)return;
@@ -56586,6 +56588,21 @@ try{
 
 var SEL112={genderChosen:false,cls:null};
 window.__sel112=SEL112;
+/* PATCH 200: cap ketukan pointerdown terakhir pada kartu kelas/gender.
+   Listener pointerdown (blok PATCH 200) mencatat pilihan langsung saat
+   disentuh; klik sintetis sesudahnya untuk kartu yang sama dalam 600 ms
+   diabaikan penjaga di listener click di bawah supaya toggle tidak
+   berulang. Klik .click() langsung (harness/keyboard) tanpa pointerdown
+   sebelumnya tetap jalan seperti semula. */
+var TAP200={key:"",at:0};
+window.__tap200=TAP200;
+function tap200Consume(key){
+  if(TAP200.key===key&&(Date.now()-TAP200.at)<=600){
+    TAP200.key=""; TAP200.at=0; /* guard terkonsumsi klik sintetis itu */
+    return true;
+  }
+  return false;
+}
 function gender112Choose(g){
   g=(g==="cewek")?"cewek":"cowok";
   SEL112.genderChosen=true;
@@ -56634,9 +56651,24 @@ function class112Render(){
   if(!wrap)return;
   wrap.querySelectorAll("[data-cls112]").forEach(function(b){
     var on=SEL112.cls===b.getAttribute("data-cls112");
-    b.style.background=on?"#dff0d8":"#fffdf4";
-    b.style.borderColor=on?"#2e7d6b":"var(--wood)";
+    /* PATCH 200: penanda terpilih yang tidak mungkin terlewat —
+       lencana ✔ TERPILIH di pojok kanan atas + latar hijau pekat +
+       border tebal + bayangan halus. */
+    b.style.background=on?"#c8e6c9":"#fffdf4";
+    b.style.border=on?"4px solid #2e7d6b":"3px solid var(--wood)";
+    b.style.boxShadow=on?"0 3px 10px rgba(46,125,107,.35)":"none";
+    b.setAttribute("aria-pressed",on?"true":"false");
+    var ck=b.querySelector(".c200ck");
+    if(ck){ ck.textContent=on?"✔ TERPILIH":""; ck.style.display=on?"":"none"; }
   });
+  var st=document.getElementById("clsStatus200");
+  if(st){
+    var C=(SEL112.cls&&typeof CLASSES77!=="undefined")?CLASSES77[SEL112.cls]:null;
+    st.textContent=C?("Kelas terpilih: "+C.name+" — "+C.desc)
+      :"Belum ada kelas dipilih (boleh nanti di Profil)";
+    st.style.background=C?"#c8e6c9":"#fffdf4";
+    st.style.borderColor=C?"#2e7d6b":"var(--wood)";
+  }
 }
 function mountClass112(){
   if(document.getElementById("classPick112"))return true;
@@ -56645,12 +56677,13 @@ function mountClass112(){
   var d=document.createElement("div");
   d.id="classPick112";
   var btns=CLSORDER77.map(function(id){ var C=CLASSES77[id];
-    return '<button type="button" data-cls112="'+id+'" style="flex:1 1 30%;padding:10px 6px;border-radius:12px;border:3px solid var(--wood);background:#fffdf4;color:var(--ink);text-align:left"><div style="font-weight:900;font-size:14.5px">'+C.icon+" "+C.name+'</div><div style="font-size:11.5px;line-height:1.35;opacity:.85">'+C.desc+"</div></button>";
+    return '<button type="button" data-cls112="'+id+'" aria-pressed="false" style="position:relative;flex:1 1 30%;padding:30px 8px 10px;border-radius:12px;border:3px solid var(--wood);background:#fffdf4;color:var(--ink);text-align:left"><span class="c200ck" style="display:none;position:absolute;top:6px;right:6px;background:#2e7d6b;color:#fff;font-weight:900;font-size:10.5px;line-height:1;padding:4px 7px;border-radius:999px"></span><div style="font-weight:900;font-size:14.5px">'+C.icon+" "+C.name+'</div><div style="font-size:11.5px;line-height:1.35;opacity:.85">'+C.desc+"</div></button>";
   }).join("");
-  d.innerHTML='<label style="margin-top:10px">Pilih kelas karakter (boleh nanti)</label><div style="display:flex;gap:8px;flex-wrap:wrap">'+btns+'</div><p class="mut" style="margin:5px 0 0">Kelas memberi bonus tetap (jual, serang, kultivasi). Pilihan pertama GRATIS — kosongkan saja bila mau memilih nanti lewat panel Profil.</p>';
+  d.innerHTML='<label style="margin-top:10px">Pilih kelas karakter (boleh nanti)</label><div style="display:flex;gap:8px;flex-wrap:wrap">'+btns+'</div><div id="clsStatus200" role="status" aria-live="polite" style="margin:7px 0 0;padding:8px 10px;border-radius:10px;background:#fffdf4;border:2px solid var(--wood);font-weight:800;font-size:13px;line-height:1.35">Belum ada kelas dipilih (boleh nanti di Profil)</div><p class="mut" style="margin:5px 0 0">Kelas memberi bonus tetap (jual, serang, kultivasi). Pilihan pertama GRATIS — kosongkan saja bila mau memilih nanti lewat panel Profil.</p>';
   var anchor79=document.getElementById("lookPick79");
   if(anchor79&&anchor79.nextSibling)card.insertBefore(d,anchor79.nextSibling);
   else btn.parentNode.insertBefore(d,btn);
+  class112Render(); /* PATCH 200: lencana & status langsung sesuai pilihan */
   return true;
 }
 try{ mountGender112(); mountClass112(); }catch(e){}
@@ -56670,8 +56703,8 @@ try{
   document.addEventListener("click",function(e){
     var t=e.target&&e.target.closest?e.target:null; if(!t)return;
     var b;
-    if((b=t.closest("[data-gender112]"))){ gender112Choose(b.getAttribute("data-gender112")); return; }
-    if((b=t.closest("[data-cls112]"))){ class112Choose(b.getAttribute("data-cls112")); return; }
+    if((b=t.closest("[data-gender112]"))){ if(tap200Consume("gender:"+b.getAttribute("data-gender112")))return; gender112Choose(b.getAttribute("data-gender112")); return; }
+    if((b=t.closest("[data-cls112]"))){ if(tap200Consume("cls:"+b.getAttribute("data-cls112")))return; class112Choose(b.getAttribute("data-cls112")); return; }
     if((b=t.closest("[data-looknew74]"))){ var pr=b.getAttribute("data-looknew74").split(":"); if(pr[0]==="gender"){ SEL112.genderChosen=true; try{ SEL79.gender=SEL74.gender; }catch(e2){} gender112Render(); } return; }
   });
 }catch(e){}
@@ -102788,6 +102821,256 @@ window.__patch199TestRun=function(){
   }catch(err){
     parts.push("error:"+(err&&err.message)); ok=false;
     return finish199();
+  }
+};
+</script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 200 — PENANDA PILIHAN KELAS BUAT KARAKTER JELAS
+   (laporan pemain via WA 8 Des 13:46: pemain baru mengetuk
+   kartu kelas Petani/Mercenary/Pendekar di layar Buat
+   Karakter tapi tidak ada tanda terpilih yang terlihat,
+   jadi tidak tahu pilihannya masuk atau tidak)
+   (1) Kartu kelas terpilih kini menampilkan lencana
+       "✔ TERPILIH" di pojok kanan atas (span.c200ck yang
+       dibangun mountClass112, diisi class112Render), latar
+       #c8e6c9, border 4px solid #2e7d6b + bayangan halus;
+       kartu tak terpilih kembali ke border 3px
+       var(--wood) + latar #fffdf4.
+   (2) Baris status #clsStatus200 tepat di bawah deretan
+       kartu kelas menyebut "Kelas terpilih: <nama> —
+       <bonus>" atau "Belum ada kelas dipilih (boleh nanti
+       di Profil)".
+   (3) Ketukan layar sentuh: delegated listener pointerdown
+       untuk [data-cls112] & [data-gender112] langsung
+       mencatat pilihan saat disentuh + preventDefault;
+       penjaga tap200Consume di listener click PATCH 112
+       mengabaikan klik sintetis kartu yang sama dalam
+       600 ms supaya toggle tidak berulang (.click()
+       langsung tanpa pointerdown tetap jalan).
+   (4) Chip penampilan PATCH 74 (chip74 di lemari &
+       chipNew74 di layar buat karakter lewat
+       renderLookPick74) yang terpilih berawalan "✔ ".
+       Pemilih gender & stepper PATCH 79 tidak diubah
+       tampilannya.
+   Bonus tiap kelas di CLASSES77, aturan pilihan kelas
+   pertama gratis, gender112ApplyNew, gameplay, dan save
+   TIDAK berubah. Ketuk ulang kartu yang sama tetap
+   membatalkan pilihan. Blok __REGRESI & gerbang
+   regresi195Allowed() tidak disentuh; suite produksi
+   tetap mati (PATCH 52).
+   ============================================================ */
+PATCH_VER=200;
+PATCH_SUBTITLE="Penanda Pilihan Kelas Buat Karakter Jelas (✔ TERPILIH)";
+var PATCH_NOTES_LATEST200=[
+  "✔ <b>Pilihan kelas kini ditandai jelas!</b> Di layar Buat Karakter, kartu kelas yang kamu ketuk langsung menampilkan lencana <b>✔ TERPILIH</b>, latar hijau, dan baris status “Kelas terpilih: …” di bawahnya — tidak ada lagi ragu pilihanmu masuk atau tidak. Ketuk kartu yang sama untuk membatalkan, atau kosongkan untuk memilih nanti di Profil (pilihan pertama tetap gratis).",
+  "👆 Ketukan di layar sentuh HP pada kartu kelas & tombol Cowok/Cewek kini langsung tercatat saat disentuh, dan chip penampilan yang terpilih ikut diberi tanda ✔."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST200; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST200); }catch(e){}
+try{ SYS_GUIDE.push({icon:"✔",title:"Penanda Pilihan Kelas (PATCH 200)",where:"Layar Buat Karakter pemain baru — blok Pilih kelas karakter.",how:"Ketuk kartu Petani/Mercenary/Pendekar: kartu terpilih langsung berlencana ✔ TERPILIH di pojok kanan atas, berlatar hijau dengan garis tepi tebal, dan baris status di bawah deretan kartu menyebut kelas + bonusnya. Ketuk kartu lain untuk memindahkan pilihan; ketuk kartu yang sama untuk membatalkan (boleh memilih nanti di Profil, pilihan pertama tetap gratis). Chip penampilan yang terpilih juga berawalan ✔. Ketukan layar sentuh tercatat langsung saat disentuh.",req:"Hanya tampilan pemilih — bonus kelas, aturan gratis pertama, dan save tidak berubah.",goto:"setel"}); }catch(e){}
+try{ var bv200=document.getElementById("bootVer122"); if(bv200&&typeof labelVersi122==="function")bv200.textContent=labelVersi122(); }catch(e){}
+
+/* ---------- ketukan sentuh langsung tercatat (pointerdown) ---------- */
+try{
+  document.addEventListener("pointerdown",function(e){
+    try{
+      var t=e.target&&e.target.closest?e.target:null; if(!t)return;
+      var b;
+      if((b=t.closest("[data-cls112]"))){
+        e.preventDefault();
+        TAP200.key="cls:"+b.getAttribute("data-cls112"); TAP200.at=Date.now();
+        class112Choose(b.getAttribute("data-cls112"));
+        return;
+      }
+      if((b=t.closest("[data-gender112]"))){
+        e.preventDefault();
+        TAP200.key="gender:"+b.getAttribute("data-gender112"); TAP200.at=Date.now();
+        gender112Choose(b.getAttribute("data-gender112"));
+        return;
+      }
+    }catch(err){}
+  },false);
+}catch(e){}
+/* sinkronkan lencana & baris status dengan pilihan saat ini */
+try{ mountClass112(); class112Render(); }catch(e){}
+
+window.__patch200={tap:TAP200,render:class112Render,choose:class112Choose,
+  consume:tap200Consume};
+window.__p200Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST200.length,
+  badge:String(mountClass112).indexOf("c200ck")>=0,
+  status:String(mountClass112).indexOf("clsStatus200")>=0,
+  renderBadge:String(class112Render).indexOf("✔ TERPILIH")>=0
+    &&String(class112Render).indexOf("#c8e6c9")>=0
+    &&String(class112Render).indexOf("4px solid #2e7d6b")>=0,
+  statusText:String(class112Render).indexOf("Kelas terpilih:")>=0
+    &&String(class112Render).indexOf("Belum ada kelas dipilih")>=0,
+  chipCheck:String(chip74).indexOf("✔ ")>=0
+    &&String(chipNew74).indexOf("✔ ")>=0,
+  tapGuard:typeof tap200Consume==="function"&&!!window.__tap200,
+  regresi199:!!window.__p199Proof&&window.__p199Proof.ver===199,
+  guards52:typeof window.__suite52Gate==="function"
+    &&typeof SUITE52!=="undefined"
+    &&(SUITE52.dbGuard===true||typeof db==="undefined"||!db),
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 200 — uji offline (gerbang ganda PATCH 52, fbOk
+   dipaksa mati, hanya menyentuh DOM pemilih + SEL112/SEL74
+   yang dipulihkan sesudahnya, tidak pernah menulis ke
+   Firebase): versi & catatan; lencana ✔ TERPILIH + baris
+   status menyebut nama kelas yang benar; ketuk kartu lain
+   memindahkan tanda & SEL112.cls; ketuk kartu yang sama
+   membatalkan tanda & SEL112.cls menjadi null; .click()
+   langsung tetap mencatat pilihan; pointerdown + klik
+   berikutnya tidak men-toggle dua kali; chip74/chipNew74
+   terpilih berawalan ✔; bonus kelas utuh; regresi
+   199/195 & gerbang 52 utuh. Suite produksi tetap mati. */
+window.__patch200TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch200Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={};
+  function card200(id){ return document.querySelector('[data-cls112="'+id+'"]'); }
+  function badge200(id){ var b=card200(id),s=b?b.querySelector(".c200ck"):null;
+    return s?s.textContent:"<tidak ada>"; }
+  function status200(){ var st=document.getElementById("clsStatus200");
+    return st?st.textContent:"<tidak ada>"; }
+  function finish200(){
+    try{
+      SEL112.cls=prev.cls; SEL112.genderChosen=prev.genderChosen;
+      if(prev.sel74){ SEL74.gender=prev.sel74.gender; SEL74.hair=prev.sel74.hair;
+        SEL74.skin=prev.sel74.skin; SEL74.hairCol=prev.sel74.hairCol; }
+      try{ SEL79.gender=prev.sel79gender; }catch(e){}
+      TAP200.key=""; TAP200.at=0;
+      fbOk=prev.fbOk;
+      class112Render(); gender112Render();
+      try{ renderLookPick74(); }catch(e){}
+    }catch(e){}
+    window.__patch200Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 200 (Penanda Pilihan Kelas): "+
+      (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch200Test;
+  }
+  try{
+    ck("versi-200",PATCH_VER===200);
+    ck("label-versi-200",typeof labelVersi122!=="function"||
+      labelVersi122()==="Versi 2 · Patch 200");
+    ck("catatan-terbaru-200",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST200&&
+      PATCH_NOTES_LATEST200.length>=1&&PATCH_NOTES_LATEST200.length<=3);
+    ck("bukti-200",!!window.__p200Proof&&window.__p200Proof.ver===200&&
+      window.__p200Proof.badge===true&&
+      window.__p200Proof.status===true&&
+      window.__p200Proof.renderBadge===true&&
+      window.__p200Proof.statusText===true&&
+      window.__p200Proof.chipCheck===true&&
+      window.__p200Proof.tapGuard===true);
+    ck("blok-kelas-3-kartu-lencana-status",
+      mountClass112()===true&&
+      document.querySelectorAll("[data-cls112]").length===3&&
+      document.querySelectorAll("[data-cls112] .c200ck").length===3&&
+      !!document.getElementById("clsStatus200"));
+
+    prev.cls=SEL112.cls; prev.genderChosen=SEL112.genderChosen;
+    prev.sel74={gender:SEL74.gender,hair:SEL74.hair,skin:SEL74.skin,
+      hairCol:SEL74.hairCol};
+    try{ prev.sel79gender=SEL79.gender; }catch(e){}
+    prev.fbOk=fbOk; fbOk=false;
+    SEL112.cls=null; TAP200.key=""; TAP200.at=0; class112Render();
+    ck("status-belum-pilih",
+      status200()==="Belum ada kelas dipilih (boleh nanti di Profil)"&&
+      badge200("petani")===""&&badge200("mercenary")===""&&
+      badge200("pendekar")==="");
+
+    /* .click() langsung (tanpa pointerdown) tetap mencatat pilihan */
+    card200("petani").click();
+    ck("klik-langsung-tercatat",SEL112.cls==="petani");
+    ck("lencana-terpilih-tampil",badge200("petani")==="✔ TERPILIH"&&
+      badge200("mercenary")===""&&badge200("pendekar")==="");
+    ck("status-nama-kelas-benar",
+      status200().indexOf("Kelas terpilih: Petani")===0&&
+      status200().indexOf("+10%")>=0);
+    ck("gaya-kartu-terpilih-tegas",
+      card200("petani").style.border.indexOf("4px")>=0&&
+      card200("petani").getAttribute("aria-pressed")==="true"&&
+      card200("mercenary").style.border.indexOf("3px")>=0);
+
+    /* ketuk kartu lain: tanda & SEL112.cls berpindah */
+    card200("mercenary").click();
+    ck("pindah-kartu-tanda-pindah",SEL112.cls==="mercenary"&&
+      badge200("mercenary")==="✔ TERPILIH"&&badge200("petani")===""&&
+      status200().indexOf("Kelas terpilih: Mercenary")===0);
+
+    /* ketuk kartu yang sama: pilihan batal, tanda hilang */
+    card200("mercenary").click();
+    ck("ketuk-sama-batal",SEL112.cls===null&&
+      badge200("mercenary")===""&&
+      status200()==="Belum ada kelas dipilih (boleh nanti di Profil)");
+
+    /* pointerdown sentuh langsung mencatat; klik sintetis
+       sesudahnya tidak men-toggle untuk kedua kalinya */
+    var pdCard=card200("pendekar");
+    var pdEv;
+    try{ pdEv=new PointerEvent("pointerdown",{bubbles:true,cancelable:true}); }
+    catch(e){ pdEv=new Event("pointerdown",{bubbles:true,cancelable:true}); }
+    pdCard.dispatchEvent(pdEv);
+    ck("pointerdown-tercatat",SEL112.cls==="pendekar"&&
+      badge200("pendekar")==="✔ TERPILIH"&&
+      status200().indexOf("Kelas terpilih: Pendekar")===0);
+    pdCard.click();
+    ck("klik-sintetis-tidak-toggle-dua-kali",SEL112.cls==="pendekar"&&
+      badge200("pendekar")==="✔ TERPILIH");
+    /* guard sudah terkonsumsi: .click() berikutnya jalan lagi */
+    pdCard.click();
+    ck("klik-sesudah-guard-tetap-jalan",SEL112.cls===null&&
+      badge200("pendekar")==="");
+
+    /* gender ikut handler pointerdown (tampilan tidak diubah) */
+    var gBtn=document.querySelector('[data-gender112="cewek"]');
+    var gEv;
+    try{ gEv=new PointerEvent("pointerdown",{bubbles:true,cancelable:true}); }
+    catch(e){ gEv=new Event("pointerdown",{bubbles:true,cancelable:true}); }
+    if(gBtn)gBtn.dispatchEvent(gEv);
+    ck("pointerdown-gender-tercatat",SEL112.genderChosen===true&&
+      SEL74.gender==="cewek");
+
+    /* chip penampilan terpilih berawalan ✔, yang lain tidak */
+    var chipSel=chip74("gender","cowok","👦 Cowok","cowok");
+    var chipNo=chip74("gender","cewek","👧 Cewek","cowok");
+    ck("chip74-terpilih-centang",chipSel.indexOf("✔ ")>=0&&
+      chipSel.indexOf('class="chip sel"')>=0&&chipNo.indexOf("✔")<0);
+    var chipNewSel=chipNew74("hair",1,"Rambut B",1);
+    ck("chip-buat-karakter-centang",chipNewSel.indexOf("✔ ")>=0&&
+      chipNewSel.indexOf('class="chip sel"')>=0);
+
+    /* bonus kelas & urutan kelas tidak berubah */
+    ck("bonus-kelas-utuh",CLSORDER77.length===3&&
+      CLASSES77.petani.desc.indexOf("+10%")>=0&&
+      CLASSES77.mercenary.desc.indexOf("+20%")>=0&&
+      CLASSES77.pendekar.desc.indexOf("+25%")>=0);
+
+    /* regresi */
+    ck("regresi-199-bogem",!!window.__p199Proof&&
+      window.__p199Proof.ver===199);
+    ck("regresi-195-suite-mati",!!window.__p195Proof&&
+      window.__p195Proof.ver===195&&
+      window.__p195Proof.regresiGateClosed===true);
+    ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"&&
+      typeof SUITE52!=="undefined"&&
+      (SUITE52.dbGuard===true||typeof db==="undefined"||!db));
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    return finish200();
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    return finish200();
   }
 };
 </script>
