@@ -105869,5 +105869,663 @@ window.__patch204TestRun=function(){
   }
 };
 </script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 205 — BEDAH PATAH-PATAH 2
+   (laporan Matthew 8 Des 15:08: gerak masih tersendat di HP-nya
+   sendiri sesudah PATCH 201; telemetri node bugs 15:09 WIB:
+   5 beku watchdog di build 204, 0 error runtime nyata.
+   3 beku fase muat/awal ditoleransi. 2 beku SAAT MAIN di HP
+   Fan Fan: panel gua 2020ms (subsistem terakhir: simpan) dan
+   panel rank 2291ms (subsistem terakhir: aksi-hud), keduanya
+   saat gambar-dunia berjalan 190–500ms PER FRAME beruntun di
+   belakang panel yang terbuka — panel gua ±190–260ms/frame
+   selama ±7 detik saat dekode atlas-props berjalan, panel
+   rank 450–495ms/frame, dan di sesi yang sama 2 beku
+   5459ms & 10497ms di panel kasus139. Irisan dekode atlas
+   tercatat sebagai tugas panjang tunggal: "decode 2691ms"
+   dan "decode 7024ms".)
+   Akar masalah: dunia tetap digambar PENUH di belakang panel
+   yang terbuka, pompa kerja periodik PATCH 176 berjalan di
+   rAF terpisah yang bisa mendahului gerak, dan irisan dekode
+   fallback masih bisa dipaksa jalan di frame gambar berat.
+   Obat patch ini (gameplay/save TIDAK berubah, visual mode
+   Penuh tanpa panel TIDAK diturunkan, suite produksi tetap
+   mati PATCH 52, blok __REGRESI tidak disentuh):
+   A. URUTAN FRAME — input analog + gerak pemain tetap paling
+      dulu di loop (sub-langkah PATCH 149); pompa periodik
+      176 tidak lagi jalan dari rAF-nya sendiri selama main,
+      melainkan hanya sesudah gerak+gambar frame itu, dalam
+      satu anggaran ±8ms bersama antrean 205 (kehadiran/
+      profil/kavling/cuaca/aksi-hud/tick tanaman lewat 176;
+      simpan berkala, spawn hewan/NPC & cek acara
+      updateLife/updateSecrets/festTick/petWildTick, isi
+      ulang panel latar, dan irisan dekode lewat 205).
+      Tidak ada kerja periodik yang menahan frame gerak.
+   B. PANEL TERBUKA = DUNIA MURAH — panel apa pun terbuka
+      (gua, rank, kasus139, tavernmenu, chat, dan panel
+      lain): dunia digambar paling banyak 1 dari 4 frame
+      (frame lain memakai frame statis terakhir di kanvas),
+      dan frame yang digambar melewati bayangan 2.5D &
+      partikel sepenuhnya serta memakai LOD dekor paling
+      ringan (jalur 186). Panel tetap berfungsi penuh.
+   C. DEKODE ATLAS DIIRIS LEBIH KECIL — pemanasan fallback
+      per ubin 128×128 dalam irisan beranggaran ±8ms yang
+      antre di 205 (bukan idle yang dipaksa timeout), dan
+      dekode atlas baru tidak dimulai pada frame gambar
+      dunia berat (ditunda maks 4 detik, atau jalan saat
+      panel terbuka/dunia ringan) — antrean tetap tuntas,
+      tidak ada atlas yang tertinggal prosedural selamanya.
+   ============================================================ */
+PATCH_VER=205;
+PATCH_SUBTITLE="Bedah Patah-Patah 2 — Panel Ringan, Kerja Latar Diiris";
+var PATCH_NOTES_LATEST205=[
+  "⚡ <b>Perbaikan kelancaran gerak: kerja latar diiris & panel terbuka menggambar dunia lebih ringan.</b> Saat panel apa pun terbuka, dunia di belakangnya kini digambar paling banyak 1 dari 4 frame tanpa bayangan 2.5D/partikel dan dengan dekor paling ringan; pekerjaan berkala (kehadiran, simpan, spawn, cek acara, dekode atlas) berjalan sesudah gerak & gambar dengan anggaran ±8ms per frame. Tampilan mode Penuh tanpa panel tidak berubah."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST205; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST205); }catch(e){}
+try{ SYS_GUIDE.push({icon:"⚡",title:"Kelancaran Gerak (PATCH 205)",where:"Otomatis — selama bermain & saat panel terbuka.",how:"Input analog dan gerakmu diproses paling dulu tiap frame; kerja latar (kehadiran, simpan berkala, spawn hewan/NPC, cek acara, isi ulang panel, dekode atlas) diiris sesudahnya dengan anggaran ±8ms per frame dan disebar antar-frame. Saat panel apa pun terbuka (gua, peringkat, kasus, kedai, chat, dan lainnya), dunia di belakang panel digambar paling banyak 1 dari 4 frame tanpa bayangan 2.5D/partikel dan dengan dekor paling ringan — panelnya sendiri tetap berfungsi penuh. Dekode atlas diiris per ubin kecil dan tidak dimulai pada frame gambar berat, tetapi antreannya tetap berjalan sampai tuntas. Mode Penuh tanpa panel tampil persis seperti sebelumnya; gameplay dan save tidak berubah.",req:"Tidak ada syarat — otomatis untuk semua pemain.",goto:"setel"}); }catch(e){}
+try{
+  var _label205=labelVersi122;
+  labelVersi122=function(p){
+    var n=(typeof p==="number")?p:PATCH_VER;
+    if(n===205)return "Versi 2 · Patch 205";
+    return _label205(p);
+  };
+  window.__labelVersi122=labelVersi122;
+}catch(e){}
+try{ var bv205=document.getElementById("bootVer122"); if(bv205&&typeof labelVersi122==="function")bv205.textContent=labelVersi122(); }catch(e){}
+
+/* ---------- keadaan & antrean irisan 205 ---------- */
+var F205={budget:8,drawEvery:4,frames:0,fullDraws:0,
+  panelFrames:0,panelDraws:0,panelSkips:0,panelWasOpen:false,panelFrame:0,
+  cheap:false,inDraw:false,lastDrawMs:0,lastDrawAt:0,
+  cheapCastSkips:0,cheapPartsSkips:0,cheapFxSkips:0,
+  cheapLodTiles:0,cheapLodGround:0,cheapLodDecor:0,
+  q:[],byName:{},pumps:0,run:0,coalesced:0,maxSliceMs:0,lastPumpAt:0,
+  inPump:false,watchdog:null,pump176Deferred:0,
+  decodeDeferred:0,decodeSlices:0,maxDecodeSliceMs:0,decodeSeq:0,decodeRetry205:null,
+  panelDeferred:0,lastGestureAt:0,panelRenderAt:{},saveQueued:0,lifeDeferred:0};
+window.__f205=F205;
+function now205(){
+  return (typeof performance!=="undefined"&&performance.now)?performance.now():Date.now();
+}
+function armWatchdog205(){
+  if(F205.watchdog)return;
+  try{
+    F205.watchdog=setTimeout(function(){
+      F205.watchdog=null;
+      /* loop berhenti (tab tersembunyi/rAF mati): antrean tetap
+         tuntas, tidak ada simpan/dekode yang menggantung */
+      if(F205.q.length&&Date.now()-F205.lastPumpAt>2000)pump205(F205.budget);
+      if(F205.q.length)armWatchdog205();
+    },2500);
+  }catch(e){}
+}
+function queue205(name,fn){
+  var ex=F205.byName[name];
+  if(ex){ ex.fn=fn; F205.coalesced++; return false; } /* koalesensi per nama */
+  var t={name:name,fn:fn};
+  F205.byName[name]=t; F205.q.push(t);
+  armWatchdog205();
+  return true;
+}
+/* pompa irisan: jalan HANYA sesudah gerak+gambar frame itu
+   (dipanggil pembungkus drawWorld di bawah), anggaran ±8ms,
+   tugas yang mengembalikan true diantre lagi di belakang. */
+function pump205(budgetMs,nowFn){
+  if(F205.inPump)return {ran:0,left:F205.q.length};
+  nowFn=nowFn||now205;
+  var t0=nowFn(),deadline=t0+(budgetMs==null?F205.budget:budgetMs),ran=0;
+  F205.inPump=true;
+  try{
+    /* antrean periodik 176 (presence/profil/kavling/cuaca/
+       aksi-hud/tick tanaman/boot178) ikut anggaran yang sama */
+    try{
+      if(typeof SCH176!=="undefined"&&SCH176.q.length)
+        queue205("sch176",function(dl,nf){
+          var remain=dl-nf();
+          if(remain>0&&typeof _pump176orig205==="function")
+            _pump176orig205(remain);
+          return false; /* sisa antrean 176 dilanjut frame berikut */
+        });
+    }catch(e){}
+    while(F205.q.length){
+      if(ran>0&&nowFn()>=deadline)break;
+      var task=F205.q.shift(); delete F205.byName[task.name];
+      var more=false;
+      try{ more=task.fn(deadline,nowFn)===true; }catch(e){}
+      ran++; F205.run++;
+      if(more){ F205.q.push(task); F205.byName[task.name]=task; }
+    }
+  }finally{ F205.inPump=false; }
+  var slice=nowFn()-t0;
+  if(slice>F205.maxSliceMs)F205.maxSliceMs=Math.round(slice*10)/10;
+  F205.pumps++; F205.lastPumpAt=Date.now();
+  return {ran:ran,sliceMs:slice,left:F205.q.length};
+}
+/* A: pompa 176 tidak boleh mendahului gerak — selama main ia
+   hanya jalan dari pump205 sesudah gambar; sebelum masuk
+   dunia (muat awal) jalur lamanya utuh. */
+var _pump176orig205=null;
+try{
+  _pump176orig205=pump176;
+  pump176=function(budgetMs,nowFn){
+    if(typeof started!=="undefined"&&started&&
+       typeof S!=="undefined"&&S&&!F205.inPump){
+      F205.pump176Deferred++;
+      return {ran:0,sliceMs:0,
+        left:(typeof SCH176!=="undefined"?SCH176.q.length:0),
+        deferred205:true};
+    }
+    return _pump176orig205(budgetMs,nowFn);
+  };
+}catch(e){}
+
+/* ---------- B: panel terbuka = dunia murah ---------- */
+var _sheet205=null,_chat205=null,_patchOv205=null,_storyOv205=null,_sleepOv205=null;
+function panelOpen205(){
+  try{
+    if(!_sheet205)_sheet205=document.getElementById("sheet");
+    if(_sheet205&&_sheet205.classList.contains("open"))return true;
+    if(!_chat205)_chat205=document.getElementById("chatBox");
+    if(_chat205&&_chat205.classList.contains("open"))return true;
+    if(!_patchOv205)_patchOv205=document.getElementById("patchOv");
+    if(_patchOv205&&_patchOv205.classList.contains("open"))return true;
+    if(!_storyOv205)_storyOv205=document.getElementById("storyOv");
+    if(_storyOv205&&_storyOv205.style.display==="flex")return true;
+    if(!_sleepOv205)_sleepOv205=document.getElementById("sleepOv");
+    if(_sleepOv205&&_sleepOv205.classList.contains("open"))return true;
+  }catch(e){}
+  return false;
+}
+function panelCheap205(){
+  if(!panelOpen205())return false;
+  try{
+    if(typeof started==="undefined"||!started||
+       typeof S==="undefined"||!S)return false;
+    if(document.body&&document.body.classList.contains("photo36"))return false;
+    /* render bertahap muat awal (PATCH 161) tidak diganggu */
+    if(typeof BOOT161!=="undefined"&&BOOT161&&
+       (!BOOT161.firstFrameAt||BOOT161.frames<=24))return false;
+  }catch(e){}
+  return true;
+}
+/* frame panel yang digambar: tanpa bayangan 2.5D & partikel,
+   LOD dekor paling ringan (jalur 186). Di luar frame murah
+   semua jalur penuh lama persis seperti semula. */
+try{
+  if(typeof cast187==="function"){
+    var _cast205=cast187;
+    cast187=function(cx,cy,rx,ry,alpha){
+      if(F205.cheap){ F205.cheapCastSkips++; return false; }
+      return _cast205.apply(null,arguments);
+    };
+  }
+}catch(e){}
+try{
+  var _parts205=drawParts;
+  drawParts=function(camX,camY){
+    if(F205.cheap){ F205.cheapPartsSkips++; return; }
+    return _parts205.apply(null,arguments);
+  };
+}catch(e){}
+try{
+  var _fx205=drawFx;
+  drawFx=function(camX,camY,t){
+    if(F205.cheap){ F205.cheapFxSkips++; return; }
+    return _fx205.apply(null,arguments);
+  };
+}catch(e){}
+try{
+  var _tile205=drawTile;
+  drawTile=function(x,y,sx,sy,t){
+    if(F205.cheap&&typeof drawTile186==="function"){
+      F205.cheapLodTiles++;
+      return drawTile186(x,y,sx,sy,t);
+    }
+    return _tile205.apply(null,arguments);
+  };
+}catch(e){}
+try{
+  var _ground205=drawGroundExtra;
+  drawGroundExtra=function(camX,camY,x0,x1,y0,y1,t){
+    if(F205.cheap&&typeof drawGroundExtra186==="function"){
+      F205.cheapLodGround++;
+      return drawGroundExtra186(camX,camY,x0,x1,y0,y1,t);
+    }
+    return _ground205.apply(null,arguments);
+  };
+}catch(e){}
+try{
+  var _decor205=drawAtlasDecor;
+  drawAtlasDecor=function(camX,camY,t){
+    if(F205.cheap&&typeof drawAtlasDecor186==="function"){
+      F205.cheapLodDecor++;
+      try{ if(typeof atlasInit==="function")atlasInit(); }catch(e){}
+      return drawAtlasDecor186(camX,camY,t);
+    }
+    return _decor205.apply(null,arguments);
+  };
+}catch(e){}
+/* pembungkus gambar terluar: panel terbuka -> gambar dunia
+   paling banyak 1 dari 4 frame; sesudah gambar (atau frame
+   yang dilewati, geraknya sudah diproses loop) pompa irisan
+   berjalan dengan anggaran ±8ms. */
+try{
+  var _drawWorld205=drawWorld;
+  drawWorld=function(){
+    if(F205.inDraw)return _drawWorld205.apply(null,arguments);
+    F205.frames++;
+    var cheapPanel=panelCheap205();
+    if(cheapPanel){
+      if(!F205.panelWasOpen){ F205.panelWasOpen=true; F205.panelFrame=0; }
+      F205.panelFrames++; F205.panelFrame++;
+      if(F205.panelFrame%F205.drawEvery!==1){
+        F205.panelSkips++; /* kanvas memegang frame statis terakhir */
+        pump205(F205.budget);
+        return;
+      }
+      F205.panelDraws++;
+    }else{
+      F205.panelWasOpen=false; F205.panelFrame=0; F205.fullDraws++;
+    }
+    var t0=now205(),r;
+    F205.inDraw=true; F205.cheap=cheapPanel;
+    try{ r=_drawWorld205.apply(null,arguments); }
+    finally{
+      F205.cheap=false; F205.inDraw=false;
+      F205.lastDrawMs=Math.round((now205()-t0)*10)/10;
+      F205.lastDrawAt=Date.now();
+    }
+    pump205(F205.budget);
+    return r;
+  };
+}catch(e){}
+
+/* ---------- A: kerja periodik lain masuk antrean 205 ---------- */
+/* spawn hewan/NPC & cek acara: dt diakumulasi, jalan sesudah
+   gambar; hasil sistem sama, hanya urutan frame yang berubah */
+function deferLife205(name,orig){
+  return function(dt,t){
+    var acc=F205["acc_"+name]||(F205["acc_"+name]={dt:0,t:t});
+    acc.dt=Math.min(250,(acc.dt||0)+(dt||0)); acc.t=t;
+    F205.lifeDeferred++;
+    queue205(name,function(){
+      var a=F205["acc_"+name];
+      var d=a?a.dt:dt,tt=a?a.t:t;
+      if(a)a.dt=0;
+      orig(d,tt);
+    });
+  };
+}
+try{ updateLife=deferLife205("hidup205",updateLife); }catch(e){}
+try{ updateSecrets=deferLife205("rahasia205",updateSecrets); }catch(e){}
+try{ if(typeof festTick==="function")festTick=deferLife205("festival205",festTick); }catch(e){}
+try{ if(typeof petWildTick==="function")petWildTick=deferLife205("hewan205",petWildTick); }catch(e){}
+/* simpan berkala: timer queueSave mengantre ke irisan 205;
+   saveNow langsung (aksi pemain/pagehide) tetap seketika */
+try{
+  var _queueSave205=queueSave;
+  queueSave=function(){
+    if(typeof started==="undefined"||!started)return;
+    try{ clearTimeout(saveTimer); }catch(e){}
+    saveTimer=setTimeout(function(){
+      F205.saveQueued++;
+      queue205("simpan205",function(){
+        try{ saveNow(); }catch(e){}
+      });
+    },1200);
+  };
+}catch(e){}
+/* isi ulang panel latar: render ulang panel yang sama dari
+   pendengar data (bukan ketukan pemain) dikoalesensi ke
+   irisan 205; ketukan pemain selalu render seketika */
+try{
+  document.addEventListener("pointerdown",function(){
+    F205.lastGestureAt=Date.now();
+  },true);
+  document.addEventListener("click",function(){
+    F205.lastGestureAt=Date.now();
+  },true);
+}catch(e){}
+var PANEL_BG205={rank:1,pasar:1,teman:1,lelang:1,serikat:1,bosdunia:1};
+try{
+  var _openSheet205=openSheet;
+  openSheet=function(kind){
+    var now=Date.now();
+    try{
+      if(PANEL_BG205[kind]&&typeof curSheet!=="undefined"&&
+         curSheet===kind&&panelOpen205()&&
+         now-(F205.panelRenderAt[kind]||0)<1000&&
+         now-F205.lastGestureAt>350){
+        F205.panelDeferred++;
+        queue205("panel205:"+kind,function(){
+          if(typeof curSheet!=="undefined"&&curSheet===kind&&panelOpen205()){
+            F205.panelRenderAt[kind]=Date.now();
+            _openSheet205(kind);
+          }
+        });
+        return "deferred205";
+      }
+    }catch(e){}
+    F205.panelRenderAt[kind]=now;
+    return _openSheet205.apply(null,arguments);
+  };
+}catch(e){}
+
+/* ---------- C: dekode atlas diiris lebih kecil ---------- */
+/* pemanasan fallback per ubin 128×128, satu irisan
+   beranggaran ±8ms per giliran antrean 205 (menggantikan
+   warm183: ubin 256 per idle yang bisa dipaksa timeout) */
+function warm205(img,done,nowFn){
+  nowFn=nowFn||now205;
+  var W=0,H=0;
+  try{ W=img.naturalWidth||img.width||0; H=img.naturalHeight||img.height||0; }catch(e){}
+  var st={slices:0,maxSliceMs:0,tiles:0,done:false};
+  if(!W||!H){ st.done=true; if(done)done(); return st; }
+  var tile=128,cols=Math.ceil(W/tile),rows=Math.ceil(H/tile),
+      total=cols*rows,i=0,cv=null,g=null;
+  try{
+    cv=document.createElement("canvas"); cv.width=32; cv.height=32;
+    g=cv.getContext("2d");
+  }catch(e){}
+  if(!g){ st.done=true; if(done)done(); return st; }
+  var seq=++F205.decodeSeq;
+  function slice(pumpDeadline,pumpNowFn){
+    var start=nowFn(),budgetSlice=8;
+    if(pumpDeadline&&pumpNowFn===nowFn){
+      budgetSlice=Math.min(8,pumpDeadline-start);
+      if(budgetSlice<1)return true; /* anggaran frame habis: frame berikut */
+    }
+    var sliceDeadline=start+budgetSlice,last=start,first=i;
+    while(i<total){
+      if(i>first){ last=nowFn(); if(last>=sliceDeadline)break; }
+      try{
+        var tx=(i%cols)*tile,ty=Math.floor(i/cols)*tile;
+        g.drawImage(img,tx,ty,Math.min(tile,W-tx),Math.min(tile,H-ty),0,0,32,32);
+      }catch(e){}
+      i++; st.tiles++;
+    }
+    var dur=Math.max(0,last-start);
+    st.slices++;
+    if(dur>st.maxSliceMs)st.maxSliceMs=Math.round(dur*10)/10;
+    F205.decodeSlices++;
+    if(dur>F205.maxDecodeSliceMs)
+      F205.maxDecodeSliceMs=Math.round(dur*10)/10;
+    try{
+      if(typeof DEC183!=="undefined"){
+        DEC183.slices++;
+        if(dur>DEC183.maxSliceMs)DEC183.maxSliceMs=Math.round(dur*10)/10;
+      }
+    }catch(e){}
+    try{ if(typeof BOOT161!=="undefined")BOOT161.decodeSlices++; }catch(e){}
+    if(i<total)return true; /* irisan berikutnya antre lagi di belakang */
+    st.done=true; if(done)done();
+    return false;
+  }
+  queue205("decode205#"+seq,slice);
+  return st;
+}
+try{ warm183=warm205; }catch(e){}
+try{
+  idle183=function(fn){
+    queue205("idle205#"+(++F205.decodeSeq),function(){ fn(); });
+  };
+}catch(e){}
+/* dekode atlas baru tidak dimulai pada frame gambar dunia
+   berat; ditunda maks 4 detik lalu tetap jalan (antrean
+   tuntas), dan panel terbuka = dunia murah = boleh jalan */
+try{
+  var _pumpDecode205=pumpDecode161;
+  pumpDecode161=function(){
+    try{
+      var bypass=(typeof suiteBypass161==="function"&&suiteBypass161());
+      if(!bypass&&typeof BOOT161!=="undefined"&&BOOT161&&
+         !BOOT161.decoding&&BOOT161.decodeQ.length&&
+         !panelOpen205()&&F205.lastDrawMs>50&&
+         Date.now()-F205.lastDrawAt<1000){
+        var job=BOOT161.decodeQ[0];
+        if(job&&!job._wait205)job._wait205=Date.now();
+        if(job&&Date.now()-job._wait205<4000){
+          F205.decodeDeferred++;
+          if(!F205.decodeRetry205)
+            F205.decodeRetry205=setTimeout(function(){
+              F205.decodeRetry205=null; pumpDecode161();
+            },300);
+          return;
+        }
+      }
+      if(typeof BOOT161!=="undefined"&&BOOT161&&
+         BOOT161.decodeQ.length&&BOOT161.decodeQ[0])
+        delete BOOT161.decodeQ[0]._wait205;
+    }catch(e){}
+    return _pumpDecode205.apply(null,arguments);
+  };
+}catch(e){}
+
+window.__patch205={state:F205,queue:queue205,pump:pump205,
+  panelOpen:panelOpen205,panelCheap:panelCheap205,warm:warm205};
+window.__p205Proof={
+  ver:PATCH_VER,
+  label:typeof labelVersi122==="function"&&labelVersi122()==="Versi 2 · Patch 205",
+  notes:PATCH_NOTES_LATEST205.length,
+  frameOrder:typeof queue205==="function"&&typeof pump205==="function"&&
+    F205.budget===8&&String(pump176).indexOf("205")>=0&&
+    String(drawWorld).indexOf("pump205")>=0,
+  panelCheap:typeof panelOpen205==="function"&&
+    typeof panelCheap205==="function"&&F205.drawEvery===4&&
+    String(drawWorld).indexOf("panelCheap205")>=0,
+  decodeSlice:typeof warm205==="function"&&
+    String(warm183).indexOf("205")>=0&&
+    String(pumpDecode161).indexOf("205")>=0,
+  regresi204:window.__p204Proof===true,
+  regresi203:window.__p203Proof===true,
+  regresi202:!!window.__p202Proof&&window.__p202Proof.ver===202,
+  regresi201:!!window.__p201Proof&&window.__p201Proof.ver===201,
+  regresi200:!!window.__p200Proof&&window.__p200Proof.ver===200,
+  regresi180:!!window.__p180Proof&&window.__p180Proof.ver===180&&
+    window.__p180Proof.validator===true,
+  guards52:typeof window.__suite52Gate==="function"&&
+    typeof SUITE52!=="undefined"&&
+    (SUITE52.dbGuard===true||typeof db==="undefined"||!db),
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 205 — uji offline (gerbang ganda PATCH 52, fbOk dipaksa
+   mati, state contoh dipulihkan sesudahnya, tidak pernah menulis
+   ke Firebase): (1) gerak + input analog tetap responsif saat
+   kerja periodik antre menumpuk (anggaran irisan ±8ms, tugas
+   periodik jalan sesudah gambar, pompa 176 tidak mendahului
+   gerak); (2) panel terbuka = gambar dunia terpangkas 1 dari
+   4 frame + LOD murah; (3) dekode atlas tuntas beriris tanpa
+   irisan >~8ms; (4) mode Penuh tanpa panel tetap menggambar
+   penuh tiap frame. Suite produksi tetap mati. */
+window.__patch205TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch205Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={};
+  function clearQueues205(){
+    F205.q=[]; F205.byName={};
+    try{ SCH176.q=[]; SCH176.byName={}; }catch(e){}
+  }
+  function finish205(){
+    try{
+      var sh=$("sheet"); if(sh)sh.classList.remove("open");
+      if(prev.S!==undefined)S=prev.S;
+      if(prev.fbOk!==undefined)fbOk=prev.fbOk;
+      if(prev.started!==undefined)started=prev.started;
+      if(prev.curSheet!==undefined)curSheet=prev.curSheet;
+      if(prev.toast!==undefined)toast=prev.toast;
+      if(prev.joyVec!==undefined)joyVec=prev.joyVec;
+      if(prev.lastT!==undefined)lastT=prev.lastT;
+      if(prev.bootFrames!==undefined&&typeof BOOT161!=="undefined"){
+        BOOT161.frames=prev.bootFrames;
+        BOOT161.firstFrameAt=prev.bootFirstFrameAt;
+      }
+      F205.q=prev.q205||[]; F205.byName=prev.by205||{};
+      try{ SCH176.q=prev.q176||[]; SCH176.byName=prev.by176||{}; }catch(e){}
+      F205.panelWasOpen=false; F205.panelFrame=0; F205.cheap=false;
+      if(F205.watchdog){ clearTimeout(F205.watchdog); F205.watchdog=null; }
+      try{ clearTimeout(saveTimer); }catch(e){}
+    }catch(e){}
+    window.__patch205Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 205 (Bedah Patah-Patah 2): "+
+      (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch205Test;
+  }
+  try{
+    prev.S=S; prev.fbOk=fbOk; prev.started=started; prev.curSheet=curSheet;
+    prev.toast=toast; prev.joyVec=joyVec; prev.lastT=lastT;
+    prev.q205=F205.q; prev.by205=F205.byName;
+    try{ prev.q176=SCH176.q; prev.by176=SCH176.byName; }catch(e){}
+    if(typeof BOOT161!=="undefined"){
+      prev.bootFrames=BOOT161.frames;
+      prev.bootFirstFrameAt=BOOT161.firstFrameAt;
+      BOOT161.frames=100; /* render bertahap muat awal sudah lewat */
+      BOOT161.firstFrameAt=Date.now()-10000;
+    }
+    fbOk=false;
+    toast=function(){};
+    started=true;
+    S=defaultState(); S.name="Uji205"; S.faction="Shu"; S.coins=1000;
+    S.energy=100; S.level=1; S._loaded=true; S.bag={};
+    S.cult={qi:0,realm:0,medTotal:0};
+    S.inHome=false; S.inDun=false; S.inAula=false; S.inScene=null;
+    S.sleeping=false; S.g100={};
+    curSheet="";
+    var sh0=$("sheet"); if(sh0)sh0.classList.remove("open");
+    clearQueues205();
+
+    ck("versi-205",PATCH_VER===205);
+    ck("label-versi-205",labelVersi122()==="Versi 2 · Patch 205");
+    ck("bukti-205",!!window.__p205Proof&&window.__p205Proof.ver===205&&
+      window.__p205Proof.label===true&&
+      window.__p205Proof.frameOrder===true&&
+      window.__p205Proof.panelCheap===true&&
+      window.__p205Proof.decodeSlice===true);
+    ck("catatan-patch-205",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST205&&
+      PATCH_NOTES_LATEST205.join(" ").indexOf(
+        "Perbaikan kelancaran gerak: kerja latar diiris & panel terbuka menggambar dunia lebih ringan")>=0);
+
+    /* (1a) anggaran irisan: tugas periodik menumpuk tidak
+       menahan satu frame — pompa berhenti di ±8ms */
+    var fakeT205=0,ranFake205=0;
+    function fakeNow205(){ return fakeT205; }
+    for(var fi=0;fi<20;fi++)
+      queue205("uji205-"+fi,function(){ fakeT205+=3; ranFake205++; });
+    var pumpRes205=pump205(8,fakeNow205);
+    ck("irisan-anggaran-8ms",pumpRes205.ran>=1&&pumpRes205.ran<=3&&
+      ranFake205===pumpRes205.ran&&pumpRes205.left>0);
+    clearQueues205();
+
+    /* (2) panel terbuka: dunia digambar 1 dari 4 frame, murah */
+    curSheet="rank";
+    if(sh0)sh0.classList.add("open");
+    var pd0=F205.panelDraws,ps0=F205.panelSkips,lt0=F205.cheapLodTiles;
+    for(var pi=0;pi<40;pi++)drawWorld();
+    ck("panel-gambar-1-dari-4",F205.panelDraws-pd0===10&&
+      F205.panelSkips-ps0===30);
+    ck("panel-lod-murah",F205.cheapLodTiles>lt0&&F205.cheap===false);
+    /* isi ulang panel latar dikoalesensi ke irisan 205 */
+    F205.panelRenderAt.rank=Date.now(); F205.lastGestureAt=0;
+    var def0=F205.panelDeferred;
+    var defRes205=openSheet("rank");
+    ck("panel-latar-diiris",defRes205==="deferred205"&&
+      F205.panelDeferred===def0+1&&!!F205.byName["panel205:rank"]);
+    clearQueues205();
+    if(sh0)sh0.classList.remove("open");
+    curSheet="";
+
+    /* (4) tanpa panel: gambar penuh tiap frame seperti semula */
+    var fd0=F205.fullDraws,ps1=F205.panelSkips,cc0=F205.cheapCastSkips;
+    for(var di=0;di<8;di++)drawWorld();
+    ck("penuh-tanpa-panel-gambar-penuh",F205.fullDraws-fd0===8&&
+      F205.panelSkips===ps1&&F205.cheapCastSkips===cc0&&
+      F205.cheap===false);
+    clearQueues205();
+
+    /* (1b) pompa 176 tidak mendahului gerak: ditunda sampai
+       sesudah gambar frame itu */
+    var ran176205=false;
+    queue176("uji205",function(){ ran176205=true; },true);
+    var gateRes205=pump176(6);
+    ck("pompa176-tidak-mendahului-gerak",
+      gateRes205.deferred205===true&&ran176205===false);
+    drawWorld();
+    ck("pompa176-jalan-sesudah-gambar",ran176205===true);
+    clearQueues205();
+
+    /* (1c) gerak analog responsif saat antrean periodik penuh:
+       40 tugas ±1ms tidak jalan sekaligus di frame gerak */
+    var free205=null;
+    for(var gy205=Math.floor(S.y/TS)-6;gy205<Math.floor(S.y/TS)+6&&!free205;gy205++)
+      for(var gx205=Math.floor(S.x/TS)-6;gx205<Math.floor(S.x/TS)+6;gx205++){
+        var rowFree205=true;
+        for(var fx205=0;fx205<4;fx205++)
+          if(isSolid(gx205+fx205,gy205)){ rowFree205=false; break; }
+        if(rowFree205){ free205={x:gx205,y:gy205}; break; }
+      }
+    if(free205){ S.x=free205.x*TS+20; S.y=free205.y*TS+14; }
+    S._vx=0; S._vy=0; if(S._d130){ S._d130.vx=0; S._d130.vy=0; }
+    var x0_205=S.x,fd1=F205.fullDraws,ranBusy205=0,drawAtTask205=-1;
+    for(var bi=0;bi<40;bi++)
+      queue205("sibuk205-"+bi,function(){
+        if(drawAtTask205<0)drawAtTask205=F205.fullDraws;
+        var until205=performance.now()+1;
+        while(performance.now()<until205){}
+        ranBusy205++;
+      });
+    joyVec={x:1,y:0};
+    lastT=performance.now();
+    loop(lastT+16.7);
+    var ranFirst205=ranBusy205;
+    ck("gerak-tidak-ditahan-antrean",ranFirst205>=1&&ranFirst205<40&&
+      drawAtTask205>fd1);
+    for(var li=0;li<30&&ranBusy205<40;li++)loop(lastT+16.7);
+    joyVec={x:0,y:0};
+    ck("antrean-periodik-tuntas",ranBusy205===40);
+    ck("analog-bergerak",S.x>x0_205+2);
+    clearQueues205();
+
+    /* (3) dekode atlas tuntas beriris, irisan ≤~8ms */
+    var fakeImg205={naturalWidth:1024,naturalHeight:1024,width:1024,height:1024};
+    var fakeClock205=0,doneWarm205=false;
+    var warmSt205=warm205(fakeImg205,function(){ doneWarm205=true; },
+      function(){ fakeClock205+=4; return fakeClock205; });
+    for(var wi=0;wi<50&&!doneWarm205;wi++)pump205(8);
+    ck("dekode-tuntas-beriris",doneWarm205===true&&
+      warmSt205.tiles===64&&warmSt205.slices>=8&&
+      warmSt205.maxSliceMs<=8.5);
+    clearQueues205();
+
+    /* regresi */
+    ck("regresi-204",window.__p204Proof===true);
+    ck("regresi-203",window.__p203Proof===true);
+    ck("regresi-202",!!window.__p202Proof&&window.__p202Proof.ver===202);
+    ck("regresi-201",!!window.__p201Proof&&window.__p201Proof.ver===201);
+    ck("regresi-200",!!window.__p200Proof&&window.__p200Proof.ver===200);
+    ck("regresi-180-validator",!!window.__p180Proof&&
+      window.__p180Proof.ver===180&&window.__p180Proof.validator===true);
+    ck("regresi-blok-utuh",typeof window.__REGRESI==="object"&&
+      !!window.__REGRESI);
+    ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"&&
+      typeof SUITE52!=="undefined"&&
+      (SUITE52.dbGuard===true||typeof db==="undefined"||!db));
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    return finish205();
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    return finish205();
+  }
+};
+</script>
 </body>
 </html>
