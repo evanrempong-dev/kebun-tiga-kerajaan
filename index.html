@@ -106527,5 +106527,720 @@ window.__patch205TestRun=function(){
   }
 };
 </script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 206 — Paket Saran Pemain: NPC Tidur Malam + Rumah Sakit
+   (saran pemain diteruskan Matthew 8 Des 2026)
+   A. NPC TIDUR MALAM: jadwal harian yang sudah ada (npcSpot:
+      malam 19:00–06:00 jam game NPC pulang ke titik rumahnya)
+      kini dilengkapi status tidur — sesampai di rumah NPC
+      berhenti, tampil emote 💤, dan interaksi penuh terkunci
+      (dipencet = balon ramah "sedang tidur"). Toko & layanan
+      yang wajar (kios pasar, toko pakaian, bengkel, toko
+      mebel, balai, bank, rumah warga) ikut tutup malam dengan
+      alasan ramah; Pasar Malam, acara/festival malam, Tavern,
+      Penginapan, Aula, dermaga, Tower & Rumah Sakit TETAP
+      buka (pengecualian resmi). Pagi 06:00 NPC bangun dan
+      jadwal normalnya berjalan lagi persis seperti semula.
+      Penjaga gerbang kota tetap berjaga; Kakek Dongeng tetap
+      bercerita; sosok rahasia tidak disentuh. Sadar Mode Lite:
+      emote statis tanpa animasi, pemeriksaan tidur diiris
+      ±2×/detik, nol beban gambar baru selain teks 💤 NPC
+      yang sedang tidur di layar.
+   B. RUMAH SAKIT: bangunan publik baru di barat daya plaza
+      Desa Awal (tapak padat kecuali petak pintu — pola
+      PATCH 201G lewat BUILDINGS) dengan interior: tabib jaga,
+      meja pendaftaran & ranjang rawat. Layanan rawat =
+      pulihkan HP sampai penuh, tarif tetap 200 koin (hanya
+      dipotong bila HP benar-benar kurang & koin cukup).
+      Pingsan (HP habis / energi habis): pilihan bangun di
+      Rumah Sakit ditawarkan selain rumah/plaza/penginapan
+      lama — pilihan lama tidak berubah. Balai Pengobatan
+      Tabib (gedung bisnis) tidak berubah fungsinya.
+   Save/ekonomi lain tidak diubah; suite produksi tetap mati
+   (PATCH 52); blok __REGRESI & marker __p200Proof–__p205Proof
+   tidak disentuh.
+   ============================================================ */
+PATCH_VER=206;
+PATCH_SUBTITLE="Paket Saran Pemain — NPC Tidur Malam & Rumah Sakit";
+var PATCH_NOTES_LATEST206=[
+  "🌙 <b>Warga desa kini tidur malam!</b> Pukul <b>19:00–06:00 jam game</b> NPC pulang ke rumahnya dan tidur (emote 💤) — dipencet hanya membalas balon “sedang tidur”. Kios pasar, toko pakaian, bengkel, toko mebel, balai & bank ikut <b>tutup malam</b> dan buka lagi pagi pukul 06:00. <b>Pasar Malam, acara malam, Tavern, Penginapan & Rumah Sakit tetap buka</b> seperti biasa.",
+  "🏥 <b>Rumah Sakit baru di Desa Awal!</b> Di barat daya plaza kini berdiri Rumah Sakit dengan tabib jaga & ranjang rawat: pulihkan <b>HP sampai penuh seharga 200 koin</b>, buka 24 jam. Kalau kamu pingsan, kini ada <b>pilihan bangun di Rumah Sakit</b> selain rumah/plaza seperti sebelumnya."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST206; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST206); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🌙",title:"NPC Tidur Malam (PATCH 206)",where:"Seluruh desa — rumah/tempat tinggal tiap NPC.",how:"Pukul 19:00–06:00 jam game warga desa pulang ke rumahnya dan tidur (emote 💤 di atas kepala). Dipencet, mereka hanya membalas balon ramah “sedang tidur” — dialog, hadiah & layanan NPC terkunci sampai pagi. Kios pasar, toko pakaian, bengkel, toko mebel, balai desa & bank ikut tutup malam (tombolnya menampilkan alasan “tutup malam, buka pagi”). PENGECUALIAN: Pasar Malam, festival/acara malam, Tavern, Penginapan, Aula Besar, dermaga, Tower Langit & Rumah Sakit tetap buka. Penjaga gerbang kota tetap berjaga dan Kakek Dongeng tetap bercerita. Pukul 06:00 semua bangun dan kembali ke jadwal normalnya.",req:"Tidak ada syarat — mengikuti jam game untuk semua pemain.",goto:"setel"}); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🏥",title:"Rumah Sakit Desa Awal (PATCH 206)",where:"Barat daya Plaza Desa Awal — bangunan putih beratap hijau toska dengan tanda salib merah.",how:"Dekati pintu → tombol 🏥 Masuk Rumah Sakit → di dalam ada tabib jaga, meja pendaftaran & ranjang rawat. Layanan RAWAT memulihkan HP sampai penuh dengan tarif tetap 200 koin (tidak dipotong bila HP sudah penuh atau koin kurang). Rumah Sakit buka 24 jam, termasuk malam saat toko lain tutup. Bila kamu pingsan (HP habis atau energi habis), muncul pilihan bangun di Rumah Sakit selain rumah/plaza/penginapan seperti sebelumnya — di sana kamu bisa langsung dirawat sampai HP penuh. Balai Pengobatan Tabib (gedung bisnis di kavling) tetap berfungsi seperti semula, ini bangunan publik yang berbeda.",req:"Tarif rawat 200 koin per perawatan penuh. Tanpa syarat level/tahap rumah.",goto:"rumahsakit206"}); }catch(e){}
+try{
+  var _label206=labelVersi122;
+  labelVersi122=function(p){
+    var n=(typeof p==="number")?p:PATCH_VER;
+    if(n===206)return "Versi 2 · Patch 206";
+    return _label206(p);
+  };
+  window.__labelVersi122=labelVersi122;
+}catch(e){}
+try{ var bv206=document.getElementById("bootVer122"); if(bv206&&typeof labelVersi122==="function")bv206.textContent=labelVersi122(); }catch(e){}
+
+/* ---------- keadaan 206 ---------- */
+var RS206={fee:200,sleepFrom:19,sleepTo:6,ticks:0,pins:0,zzzDrawn:0,
+  talkBlocked:0,shopBlocked:0,heals:0,faintChoices:0,wakes:0,lastTickAt:0,
+  bld:{x:SX-22,y:SY+6,w:5,h:3,kind:"rumahsakit206",label:"Rumah Sakit",
+       door:{x:SX-20,y:SY+9}}};
+window.__rs206=RS206;
+function hour206(){
+  try{ return (typeof gameHourFloat==="function")?gameHourFloat():12; }
+  catch(e){ return 12; }
+}
+function malam206(h){
+  h=(typeof h==="number")?h:hour206();
+  return h>=RS206.sleepFrom||h<RS206.sleepTo;
+}
+/* NPC yang ikut tidur: warga desa biasa. Pengecualian resmi:
+   sosok rahasia (hidden), penjaga gerbang (berjaga malam),
+   Kakek Dongeng (pertunjukan cerita acara malam), dan warga
+   Desa Awal selama festival/acara malam berlangsung. */
+function npcBolehTidur206(n){
+  if(!n||n.hidden)return false;
+  if(typeof n.hx!=="number"||typeof n.hy!=="number")return false;
+  if(n.name==="Kakek Dongeng")return false;
+  if((n.title||"").indexOf("Penjaga Gerbang")===0)return false;
+  if(typeof activeFestival==="function"&&activeFestival()&&
+     Math.abs(n.hx-SX)<48&&Math.abs(n.hy-SY)<48)return false;
+  return true;
+}
+/* tidur = malam + sudah sampai di rumahnya (jadwal npcSpot yang
+   ada yang mengantar pulang; selama masih berjalan pulang NPC
+   tetap bisa diajak bicara seperti biasa) */
+function npcTidur206(n){
+  if(!npcBolehTidur206(n)||!malam206())return false;
+  var dx=n.x-(n.hx*TS+20), dy=n.y-(n.hy*TS+20);
+  return dx*dx+dy*dy<=(1.8*TS)*(1.8*TS);
+}
+/* sesampai di rumah: berhenti & tidur di tempat (tidak lagi
+   mondar-mandir ±1 petak). Diiris ±2×/detik dari gambar dunia;
+   pagi hari tidak ada yang perlu dilepas — jadwal npcSpot
+   langsung mengantar ke titik pagi seperti semula. */
+function tick206(){
+  RS206.ticks++;
+  if(!malam206())return 0;
+  var pinned=0;
+  try{
+    NPCS.forEach(function(n){
+      if(!npcBolehTidur206(n))return;
+      var dx=n.x-(n.hx*TS+20), dy=n.y-(n.hy*TS+20);
+      var d2=dx*dx+dy*dy;
+      if(d2>(2.2*TS)*(2.2*TS))return; /* masih dalam perjalanan pulang */
+      n.tx=n.hx; n.ty=n.hy;
+      if(d2<=(0.75*TS)*(0.75*TS)){
+        n.wait=Math.max(n.wait||0,2500);
+        n._vx=0; n._vy=0;
+        if(n._d130){ n._d130.vx=0; n._d130.vy=0; }
+        n.moving=false; pinned++;
+      }
+    });
+  }catch(e){}
+  RS206.pins+=pinned;
+  return pinned;
+}
+/* interaksi penuh terkunci saat tidur: balon ramah saja,
+   tanpa panel dialog, tanpa misi/hadiah yang terpicu */
+try{
+  var _talk206=talkNpc;
+  talkNpc=function(n){
+    if(npcTidur206(n)){
+      RS206.talkBlocked++;
+      n._bubble="💤 Zzz… "+n.name+" sedang tidur. Kembali pagi hari ya (06:00).";
+      n._bubbleTs=nowMs();
+      try{ toast("💤 "+n.name+" sedang tidur di rumahnya — warga desa bangun pukul 06:00 jam game.",3200); }catch(e){}
+      return "tidur206";
+    }
+    return _talk206.apply(null,arguments);
+  };
+}catch(e){}
+try{
+  if(typeof giveGift==="function"){
+    var _gift206=giveGift;
+    giveGift=function(){
+      if(typeof curNpc!=="undefined"&&curNpc&&npcTidur206(curNpc)){
+        try{ toast("💤 "+curNpc.name+" sedang tidur — beri hadiahnya pagi hari ya.",3200); }catch(e){}
+        return "tidur206";
+      }
+      return _gift206.apply(null,arguments);
+    };
+  }
+}catch(e){}
+/* tombol aksi jujur: NPC tidur ditandai 💤 sebelum dipencet */
+try{
+  var _ca206=currentAction;
+  currentAction=function(){
+    var a=_ca206.apply(null,arguments);
+    try{
+      if(a&&a.id==="talk"&&typeof NPCS!=="undefined"){
+        for(var i=0;i<NPCS.length;i++){
+          var n=NPCS[i];
+          if(a.hint&&a.hint.indexOf(n.name)===0&&npcTidur206(n)){
+            a.label="💤 Sedang Tidur";
+            a.hint=n.name+" · "+(n.title||"")+" — sedang tidur di rumahnya, bangun 06:00 jam game";
+            break;
+          }
+        }
+      }
+    }catch(e){}
+    return a;
+  };
+}catch(e){}
+
+/* ---------- toko & layanan tutup malam ---------- */
+/* yang tutup: kios pasar, toko pakaian, bengkel, toko mebel,
+   balai, bank, rumah warga (penghuni tidur). Yang TETAP buka:
+   Pasar Malam (stan, bukan bangunan), Tavern, Penginapan,
+   Aula, dermaga, Tower, Toko Rupiah, Rumah Kakek, Rumah Sakit. */
+var TUTUP206={kios:1,toko:1,bengkel:1,mebel:1,balai:1,bank:1};
+function bangunanTutup206(b){
+  if(!b||!malam206())return false;
+  if(TUTUP206[b.kind])return true;
+  if(b.kind==="house"&&b.label&&b.label.indexOf("Rumah Warga")===0)return true;
+  return false;
+}
+function aksiTutup206(b){
+  var warga=b.kind==="house";
+  return {id:"tutup206",label:"🌙 Tutup Malam",
+    hint:(b.label||"Layanan ini")+(warga?
+      " — penghuninya sedang tidur, kembali pagi hari (06:00 jam game)":
+      " tutup malam — buka lagi pagi pukul 06:00 jam game"),
+    fn:function(){
+      RS206.shopBlocked++;
+      try{ toast(warga?
+        "💤 Penghuni "+(b.label||"rumah ini")+" sedang tidur — kembali pagi hari pukul 06:00 jam game.":
+        "🌙 "+(b.label||"Layanan ini")+" tutup malam — buka lagi pagi pukul 06:00 jam game. Pasar Malam, Tavern, Penginapan & Rumah Sakit tetap buka.",4200); }catch(e){}
+      try{ sfx("error"); }catch(e){}
+    }};
+}
+try{
+  var _ba206=buildingAction;
+  buildingAction=function(b){
+    if(b&&b.kind==="rumahsakit206")
+      return {id:"masuk206",label:"🏥 Masuk Rumah Sakit",
+        hint:"Rumah Sakit Desa Awal — buka 24 jam: tabib jaga & ranjang rawat, pulihkan HP penuh "+RS206.fee+" koin",
+        fn:function(){ enterRS206(); }};
+    if(bangunanTutup206(b))return aksiTutup206(b);
+    return _ba206.apply(null,arguments);
+  };
+}catch(e){}
+
+/* ---------- emote 💤 + irisan tick dari gambar dunia ---------- */
+try{
+  var _dw206=drawWorld;
+  drawWorld=function(){
+    var r=_dw206.apply(null,arguments);
+    try{
+      if(typeof S==="undefined"||!S||S.inScene||S.inHome||S.inDun||S.inAula)return r;
+      if(typeof panelOpen205==="function"&&panelOpen205())return r; /* panel terbuka: dunia murah 205, nol gambar tambahan */
+      var now=Date.now();
+      if(now-RS206.lastTickAt>=500){ RS206.lastTickAt=now; tick206(); }
+      if(!malam206()||typeof ctx==="undefined"||typeof lastCam==="undefined")return r;
+      var lite=false;
+      try{ lite=!!(window.__liteMode&&window.__liteMode()); }catch(e){}
+      var bob=lite?0:Math.sin(now/700)*2; /* Mode Lite: emote statis */
+      ctx.font="15px sans-serif"; ctx.textAlign="center";
+      for(var i=0;i<NPCS.length;i++){
+        var n=NPCS[i];
+        if(!npcTidur206(n))continue;
+        var sx=n.x-lastCam.x+16, sy=n.y-44-lastCam.y+bob;
+        if(sx<-30||sy<-30||sx>VWv+30||sy>VHv+30)continue;
+        ctx.fillText("💤",sx,sy);
+        RS206.zzzDrawn++;
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+
+/* ---------- Rumah Sakit: bangunan di Desa Awal ---------- */
+try{
+  var adaRS206=BUILDINGS.some(function(b){ return b&&b.kind==="rumahsakit206"; });
+  if(!adaRS206){
+    BUILDINGS.push(RS206.bld);
+    for(var bx206=RS206.bld.x;bx206<RS206.bld.x+RS206.bld.w;bx206++)
+      for(var by206=RS206.bld.y;by206<RS206.bld.y+RS206.bld.h;by206++)
+        BUILD_SET[bx206+","+by206]=1; /* tapak padat; petak pintu di depan bebas (201G) */
+  }else{
+    BUILDINGS.forEach(function(b){ if(b&&b.kind==="rumahsakit206")RS206.bld=b; });
+  }
+}catch(e){}
+/* petak pintu & tapak bebas pohon prosedural */
+try{
+  if(typeof treePresent==="function"){
+    var _tree206=treePresent;
+    treePresent=function(x,y){
+      var b=RS206.bld;
+      if(x>=b.x-0&&x<b.x+b.w&&y>=b.y&&y<b.y+b.h)return false;
+      if(b.door&&x===b.door.x&&y===b.door.y)return false;
+      return _tree206.apply(null,arguments);
+    };
+  }
+}catch(e){}
+/* gambar eksterior: dinding putih bersih, atap hijau toska
+   berlapis + nok emas (perkakas bangunan yang sama), papan
+   salib merah, jendela hangat menyala malam (jaga 24 jam) */
+function drawRS206(b,sx,sy){
+  var w=b.w*TS, h=b.h*TS;
+  ctx.fillStyle="rgba(50,40,10,.20)";
+  ctx.beginPath(); ctx.ellipse(sx+w/2,sy+h+4,w/2+6,7,0,0,7); ctx.fill();
+  px(sx+1,sy+h-3,w-2,5,"#9a8d72"); px(sx+1,sy+h-3,w-2,2,"#b3a78d"); /* alas batu */
+  px(sx+4,sy+20,w-8,h-22,"#f4f1e4"); px(sx+4,sy+20,w-8,4,"#e3ddc8");
+  px(sx+4,sy+h-10,w-8,8,"rgba(46,125,107,.16)");
+  px(sx+4,sy+20,5,h-22,"#2e7d6b"); px(sx+w-9,sy+20,5,h-22,"#2e7d6b"); /* tiang sudut toska */
+  for(var rr=0;rr<3;rr++){ var rw=w+rr*8, rx=sx-rr*4, ry=sy+14-rr*7;
+    px(rx,ry,rw,8,"#2e7d6b"); px(rx,ry+6,rw,2,"rgba(0,0,0,.22)");
+    px(rx-2,ry-3,5,4,"#2e7d6b"); px(rx-3,ry-5,3,3,"#e9b949");
+    px(rx+rw-3,ry-3,5,4,"#2e7d6b"); px(rx+rw,ry-5,3,3,"#e9b949");
+    for(var rt=7;rt<rw-5;rt+=10)px(rx+rt,ry+1,1.6,5,"rgba(0,0,0,.14)"); }
+  px(sx-5,sy-1,w+10,4,"#e9b949"); /* bubungan emas */
+  /* papan salib merah di tengah dinding */
+  px(sx+w/2-13,sy+24,26,26,"#fdfaf2"); px(sx+w/2-13,sy+24,26,3,"#2e7d6b");
+  px(sx+w/2-3.5,sy+28,7,18,"#c0392b"); px(sx+w/2-9,sy+33.5,18,7,"#c0392b");
+  /* jendela hangat berkisi */
+  var wc=(typeof isNight==="function"&&isNight())?"#ffcf6e":"#a8c8e2";
+  [sx+16,sx+w-34].forEach(function(wx){
+    px(wx,sy+30,18,16,wc); px(wx,sy+30,18,2.2,"#2e7d6b");
+    px(wx+8,sy+30,2,16,"#2e7d6b"); px(wx,sy+37,18,2,"#2e7d6b"); });
+  /* pintu lebar berbingkai toska tepat di petak pintu */
+  var dx=sx+(b.door.x-b.x)*TS;
+  px(dx+2,sy+h-34,TS-4,34,"#1f5c4e"); px(dx+5,sy+h-31,TS-10,31,"#2e7d6b");
+  px(dx+TS/2-1,sy+h-34,2,34,"#1f5c4e");
+  px(dx+TS/2-6,sy+h-19,3,3,"#e9b949"); px(dx+TS/2+3,sy+h-19,3,3,"#e9b949");
+  /* lentera jaga malam di sisi pintu */
+  [-1,1].forEach(function(sd){ var lx=dx+TS/2+sd*26-4;
+    px(lx+3,sy+h-40,2,5,"#4a3220"); px(lx,sy+h-35,9,11,"#e2543e");
+    px(lx,sy+h-35,9,2,"#e9b949"); px(lx,sy+h-26,9,2,"#e9b949");
+    if(typeof isNight==="function"&&isNight()){
+      var lg=ctx.createRadialGradient(lx+4,sy+h-30,2,lx+4,sy+h-30,24);
+      lg.addColorStop(0,"rgba(255,190,80,.42)"); lg.addColorStop(1,"rgba(255,190,80,0)");
+      ctx.fillStyle=lg; ctx.beginPath(); ctx.arc(lx+4,sy+h-30,24,0,7); ctx.fill(); } });
+}
+try{
+  var _db206=drawBuilding;
+  drawBuilding=function(b,sx,sy){
+    if(b&&b.kind==="rumahsakit206"){ drawRS206(b,sx,sy); return; }
+    return _db206.apply(null,arguments);
+  };
+}catch(e){}
+/* penanda peta dunia */
+try{
+  if(typeof mapPois==="function"){
+    var _mp206=mapPois;
+    mapPois=function(){
+      var list=_mp206.apply(null,arguments);
+      list.push({id:"rumahsakit206",icon:"🏥",name:"Rumah Sakit · Desa Awal",
+        x:RS206.bld.door.x,y:RS206.bld.door.y,always:true});
+      return list;
+    };
+  }
+}catch(e){}
+
+/* ---------- interior Rumah Sakit (sistem SCENE yang ada) ---------- */
+try{
+  if(typeof SCENE_DEFS!=="undefined"&&!SCENE_DEFS.rumahsakit206){
+    SCENE_DEFS.rumahsakit206={w:16,h:11,doorX:8,
+      title:"🏥 Rumah Sakit Desa Awal — Ruang Rawat",floor:"wood",
+      solids:[[6,2],[7,2],[8,2],[9,2],[14,1]],
+      npcs:[{x:7,y:1,name:"Tabib Jaga Lin",title:"Tabib Jaga Rumah Sakit",shirt:5,dir:"down",
+        lines:["Selamat datang di Rumah Sakit Desa Awal. Duduklah di ranjang rawat — HP-mu kupulihkan sampai penuh, tarifnya "+RS206.fee+" koin.",
+               "Kami berjaga 24 jam. Malam-malam toko tutup, tapi pintu kami tidak pernah terkunci.",
+               "Balai Pengobatan Tabib di kavling itu usaha warga; kami di sini layanan publik desa. Dua-duanya saling melengkapi."]}],
+      stations:[
+        {x0:6,y0:2,x1:9,y1:2,icon:"🛎️",name:"Meja Pendaftaran",label:"🏥 Pendaftaran",
+         hint:"Meja pendaftaran Tabib Jaga Lin — rawat HP sampai penuh "+RS206.fee+" koin",
+         fn:function(){ openSheet("rumahsakit206"); }},
+        {x0:2,y0:3,x1:3,y1:4,icon:"🛏️",name:"Ranjang Rawat",label:"🛏️ Ranjang Rawat",
+         hint:"Ranjang rawat bersih — dirawat sampai HP penuh ("+RS206.fee+" koin)",
+         fn:function(){ openSheet("rumahsakit206"); }},
+        {x0:12,y0:3,x1:13,y1:4,icon:"🛏️",name:"Ranjang Rawat",label:"🛏️ Ranjang Rawat",
+         hint:"Ranjang rawat bersih — dirawat sampai HP penuh ("+RS206.fee+" koin)",
+         fn:function(){ openSheet("rumahsakit206"); }},
+        {x0:14,y0:1,x1:14,y1:1,icon:"💊",name:"Lemari Obat",label:"💊 Lemari Obat",
+         hint:"Lemari obat tabib jaga — ramuan tersusun rapi menurut musim",
+         fn:function(){ toast("💊 Lemari obat: ramuan merah, teh herbal, dan perban bersih — stok jaga malam selalu penuh."); }}
+      ]};
+  }
+}catch(e){}
+function enterRS206(){
+  if(typeof enterScene!=="function")return false;
+  var toastAsli206=toast;
+  try{
+    /* enterScene lama tidak mengenal sapaan adegan ini —
+       cegah toast kosong, sapaan diberikan di bawah */
+    toast=function(m,ms){ if(m)toastAsli206(m,ms); };
+    enterScene("rumahsakit206");
+  }finally{ toast=toastAsli206; }
+  try{
+    if(S&&S.inScene==="rumahsakit206"){
+      S._sceneDoorPx={x:(RS206.bld.door.x+0.5)*TS,y:(RS206.bld.door.y+0.5)*TS};
+      toast("🏥 Kamu masuk Rumah Sakit Desa Awal. Tabib Jaga Lin menyambut di meja pendaftaran — ranjang rawat siap di kiri & kanan ruangan.",4200);
+      return true;
+    }
+  }catch(e){}
+  return false;
+}
+/* dekor interior: ranjang putih berselimut toska, meja
+   pendaftaran & papan salib merah di dinding utara */
+try{
+  if(typeof drawSceneInterior==="function"){
+    var _dsi206=drawSceneInterior;
+    drawSceneInterior=function(){
+      _dsi206.apply(null,arguments);
+      try{
+        if(typeof SCENE==="undefined"||!SCENE||SCENE.kind!=="rumahsakit206")return;
+        var camX=lastCam.x, camY=lastCam.y;
+        /* papan salib merah dinding utara */
+        px(11*TS-camX,2-camY,30,30,"#fdfaf2");
+        px(11*TS-camX+11,6-camY,8,22,"#c0392b");
+        px(11*TS-camX+4,13-camY,22,8,"#c0392b");
+        ctx.fillStyle="#1f5c4e"; ctx.font="900 11px Trebuchet MS"; ctx.textAlign="center";
+        ctx.fillText("🏥 RUMAH SAKIT — JAGA 24 JAM",8*TS-camX+20,2*TS-camY+16);
+        /* meja pendaftaran */
+        px(6*TS-camX,2*TS-camY+8,4*TS,TS-8,"#2e7d6b");
+        px(6*TS-camX,2*TS-camY+8,4*TS,5,"#e9b949");
+        /* ranjang rawat kiri & kanan */
+        [[2,3],[12,3]].forEach(function(bd){
+          var bx=bd[0]*TS-camX, by=bd[1]*TS-camY;
+          px(bx+2,by+6,2*TS-4,2*TS-12,"#8a5a2b");
+          px(bx+5,by+9,2*TS-10,2*TS-18,"#fdfaf2");
+          px(bx+9,by+12,26,16,"#ffffff"); /* bantal */
+          px(bx+5,by+34,2*TS-10,2*TS-46,"#2e7d6b"); /* selimut toska */
+          px(bx+5,by+34,2*TS-10,4,"#e9b949");
+        });
+        /* lemari obat */
+        px(14*TS-camX+3,1*TS-camY+2,TS-6,TS-4,"#6e4423");
+        ctx.font="15px sans-serif"; ctx.textAlign="center";
+        ctx.fillText("💊",14*TS-camX+20,1*TS-camY+27);
+      }catch(e){}
+    };
+  }
+}catch(e){}
+
+/* ---------- layanan rawat: HP penuh, tarif tetap ---------- */
+function hp206(){
+  try{ if(typeof ensureHp185==="function")ensureHp185(); }catch(e){}
+  var mx=(typeof maxHp185==="function")?maxHp185():100;
+  var cur=(S&&typeof S.hp185==="number")?S.hp185:mx;
+  return {cur:Math.max(0,Math.min(mx,cur)),max:mx};
+}
+function rawat206(){
+  if(typeof S==="undefined"||!S)return false;
+  var hp=hp206();
+  if(hp.cur>=hp.max){
+    try{ toast("🏥 Tabib Jaga Lin: “HP-mu sudah penuh ("+Math.ceil(hp.max)+"/"+hp.max+") — tidak perlu dirawat, tidak ada biaya.”",3600); }catch(e){}
+    return false;
+  }
+  if((S.coins||0)<RS206.fee){
+    try{ toast("🪙 Koin kurang — tarif rawat "+RS206.fee+" koin, koinmu "+(S.coins||0)+". Jual hasil panen dulu ya.",3600); sfx("error"); }catch(e){}
+    return false;
+  }
+  S.coins-=RS206.fee;
+  S.hp185=hp.max;
+  RS206.heals++;
+  try{ sfx("coin"); }catch(e){}
+  try{ burst(S.x,S.y-20,10,"#7fe0c3",0.04); }catch(e){}
+  try{ addFloat(S.x,S.y-58,"HP PENUH ❤️","#ff9db0"); }catch(e){}
+  try{ toast("🏥 Dirawat Tabib Jaga Lin: HP pulih penuh "+hp.max+"/"+hp.max+" (−"+RS206.fee+" koin). Istirahatlah sebentar, lalu lanjutkan petualanganmu!",4600); }catch(e){}
+  try{ if(typeof refreshHud==="function")refreshHud(); }catch(e){}
+  try{ queueSave(); }catch(e){}
+  try{
+    if(typeof curSheet!=="undefined"&&curSheet==="rumahsakit206"&&
+       document.getElementById("sheet").classList.contains("open"))
+      openSheet("rumahsakit206");
+  }catch(e){}
+  return true;
+}
+function rsSheet206(){
+  var hp=hp206(), coins=(S&&S.coins)||0;
+  var penuh=hp.cur>=hp.max, cukup=coins>=RS206.fee;
+  var h="<h2>🏥 Rumah Sakit Desa Awal</h2>";
+  h+='<div class="row"><div class="grow"><div class="d" style="font-size:13.5px;color:var(--ink)">💬 “Selamat datang. Kami berjaga <b>24 jam</b> — malam saat toko-toko tutup pun pintu kami terbuka. Duduklah di ranjang rawat, HP-mu kupulihkan sampai penuh.” — Tabib Jaga Lin</div></div></div>';
+  h+='<div class="row"><div class="grow"><div class="t">❤️ HP kamu: '+Math.ceil(hp.cur)+" / "+hp.max+'</div><div class="d">Koinmu: 🪙 <b>'+coins+"</b> · Tarif rawat penuh: <b>"+RS206.fee+" koin</b> (tetap, berapa pun kekurangan HP-mu). Tidak dipotong bila HP sudah penuh.</div></div>"+
+     '<button class="btn jade" data-rs206="rawat" '+((!penuh&&cukup)?"":"disabled")+">"+
+     (penuh?"HP Sudah Penuh ❤️":(cukup?"Rawat HP Penuh · "+RS206.fee+" 🪙":"Koin Kurang 🪙"))+"</button></div>";
+  h+='<p class="mut">Pingsan di jalan? Kini ada <b>pilihan bangun di Rumah Sakit</b> selain rumah/plaza/penginapan seperti sebelumnya — lalu langsung dirawat di sini. Balai Pengobatan Tabib (gedung bisnis di kavling) adalah usaha warga yang berbeda dan tetap berfungsi seperti semula.</p>';
+  return h;
+}
+try{
+  var _esh206=extraSheetHtml;
+  extraSheetHtml=function(kind){
+    if(kind==="rumahsakit206")return rsSheet206();
+    return _esh206.apply(null,arguments);
+  };
+}catch(e){}
+try{
+  document.addEventListener("click",function(e){
+    var b=e.target&&e.target.closest?e.target.closest("button"):null;
+    if(!b||!b.dataset||b.dataset.rs206===undefined)return;
+    if(b.dataset.rs206==="rawat")rawat206();
+  },true);
+}catch(e){}
+
+/* ---------- pingsan: pilihan bangun di Rumah Sakit ---------- */
+var _rsChoice206El=null,_rsChoice206Timer=null;
+function hideFaintChoice206(){
+  if(_rsChoice206El)_rsChoice206El.style.display="none";
+  if(_rsChoice206Timer){ clearTimeout(_rsChoice206Timer); _rsChoice206Timer=null; }
+}
+function wakeAtRS206(){
+  hideFaintChoice206();
+  if(typeof S==="undefined"||!S)return false;
+  if(S.inScene==="rumahsakit206")return true;
+  S.inDun=false; try{ DUN=null; }catch(e){}
+  S.inHome=false; S.inScene=null; S.inAula=false; S.flying=false;
+  S.x=(RS206.bld.door.x+0.5)*TS; S.y=RS206.bld.door.y*TS+14; S.dir="up";
+  S._vx=0; S._vy=0;
+  try{ CAM.x=S.x; CAM.y=S.y; }catch(e){}
+  RS206.wakes++;
+  var ok=enterRS206();
+  try{ if(typeof presenceWrite==="function")presenceWrite(true); }catch(e){}
+  try{ queueSave(); }catch(e){}
+  return ok;
+}
+function showFaintChoice206(){
+  if(typeof S==="undefined"||!S||!S.name)return false;
+  if(typeof started!=="undefined"&&!started)return false;
+  RS206.faintChoices++;
+  if(!_rsChoice206El){
+    _rsChoice206El=document.createElement("div");
+    _rsChoice206El.id="rs206Choice";
+    _rsChoice206El.style.cssText="position:fixed;left:0;right:0;bottom:0;z-index:59;display:none;justify-content:center;pointer-events:none;padding:0 14px calc(14px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))";
+    _rsChoice206El.innerHTML='<div style="pointer-events:auto;background:linear-gradient(180deg,#fdf6e3,#f8edd2);border:3px solid #2e7d6b;border-radius:16px;max-width:440px;width:100%;padding:14px 16px;text-align:center;box-shadow:0 12px 36px rgba(0,0,0,.45)">'
+      +'<div style="font-size:15px;font-weight:800;margin-bottom:4px">😵 Kamu pingsan!</div>'
+      +'<p style="font-size:13.5px;line-height:1.5;margin:0 0 10px">Warga membawamu ke tempat aman seperti biasa. Mau sekalian dipindahkan ke <b>🏥 Rumah Sakit Desa Awal</b>? Di sana tabib jaga bisa memulihkan HP-mu sampai penuh ('+RS206.fee+' koin).</p>'
+      +'<div style="display:flex;gap:8px"><button class="btn jade" id="rs206Go" style="flex:1;padding:11px">🏥 Bangun di Rumah Sakit</button>'
+      +'<button class="btn" id="rs206Stay" style="flex:1;padding:11px">Tetap di Sini</button></div></div>';
+    document.body.appendChild(_rsChoice206El);
+    _rsChoice206El.querySelector("#rs206Go").addEventListener("click",function(){ wakeAtRS206(); });
+    _rsChoice206El.querySelector("#rs206Stay").addEventListener("click",function(){ hideFaintChoice206(); });
+  }
+  _rsChoice206El.style.display="flex";
+  if(_rsChoice206Timer)clearTimeout(_rsChoice206Timer);
+  _rsChoice206Timer=setTimeout(hideFaintChoice206,20000);
+  return true;
+}
+try{
+  var _faint206=faint;
+  faint=function(){
+    var r=_faint206.apply(null,arguments);
+    showFaintChoice206();
+    return r;
+  };
+}catch(e){}
+try{
+  if(typeof faintHp185==="function"){
+    var _faintHp206=faintHp185;
+    faintHp185=function(){
+      var r=_faintHp206.apply(null,arguments);
+      showFaintChoice206();
+      return r;
+    };
+  }
+}catch(e){}
+
+window.__patch206={state:RS206,malam:malam206,npcTidur:npcTidur206,
+  tick:tick206,tutup:bangunanTutup206,rawat:rawat206,enter:enterRS206,
+  wake:wakeAtRS206,choice:showFaintChoice206};
+window.__p206Proof={
+  ver:PATCH_VER,
+  label:typeof labelVersi122==="function"&&labelVersi122()==="Versi 2 · Patch 206",
+  notes:PATCH_NOTES_LATEST206.length,
+  npcTidur:typeof npcTidur206==="function"&&typeof tick206==="function"&&
+    String(talkNpc).indexOf("tidur206")>=0,
+  tokoTutup:typeof bangunanTutup206==="function"&&
+    String(buildingAction).indexOf("Tutup206")>=0&&
+    !TUTUP206.tavern&&!TUTUP206.rumahsakit206,
+  rumahSakit:BUILDINGS.some(function(b){ return b&&b.kind==="rumahsakit206"; })&&
+    typeof SCENE_DEFS!=="undefined"&&!!SCENE_DEFS.rumahsakit206&&
+    SCENE_DEFS.rumahsakit206.npcs.length>=1&&
+    SCENE_DEFS.rumahsakit206.stations.length>=3&&RS206.fee===200,
+  pingsanPilihan:typeof showFaintChoice206==="function"&&
+    typeof wakeAtRS206==="function"&&
+    String(faint).indexOf("showFaintChoice206")>=0,
+  regresi205:!!window.__p205Proof&&window.__p205Proof.ver===205,
+  regresi204:window.__p204Proof===true,
+  regresi203:window.__p203Proof===true,
+  regresi202:!!window.__p202Proof&&window.__p202Proof.ver===202,
+  regresi201:!!window.__p201Proof&&window.__p201Proof.ver===201,
+  regresi200:!!window.__p200Proof&&window.__p200Proof.ver===200,
+  guards52:typeof window.__suite52Gate==="function"&&
+    typeof SUITE52!=="undefined"&&
+    (SUITE52.dbGuard===true||typeof db==="undefined"||!db),
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 206 — uji offline (gerbang ganda PATCH 52, fbOk dipaksa
+   mati, state contoh dipulihkan sesudahnya, tidak pernah menulis
+   ke Firebase): (a) malam → NPC tidur di rumah + balon "sedang
+   tidur", interaksi penuh terkunci, toko tutup malam; (b) pagi
+   → NPC bangun & jadwal normal; (c) Pasar Malam tetap bisa
+   dibuka saat malam; (d) rawat Rumah Sakit memulihkan HP penuh
+   & memotong koin tepat tarif; (e) pingsan → opsi bangun di
+   Rumah Sakit muncul & berfungsi; (f) regresi marker
+   200–205 + blok __REGRESI + rantai 56–104 utuh.
+   Suite produksi tetap mati. */
+window.__patch206TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch206Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={}, npc206=null, npcSnap206=null;
+  function finish206(){
+    try{
+      hideFaintChoice206();
+      var sh=$("sheet"); if(sh)sh.classList.remove("open");
+      if(prev.S!==undefined)S=prev.S;
+      if(prev.fbOk!==undefined)fbOk=prev.fbOk;
+      if(prev.started!==undefined)started=prev.started;
+      if(prev.curSheet!==undefined)curSheet=prev.curSheet;
+      if(prev.toast!==undefined)toast=prev.toast;
+      if(prev.gameHourFloat!==undefined)gameHourFloat=prev.gameHourFloat;
+      if(prev.SCENE!==undefined)SCENE=prev.SCENE;
+      if(npc206&&npcSnap206){
+        npc206.x=npcSnap206.x; npc206.y=npcSnap206.y;
+        npc206.tx=npcSnap206.tx; npc206.ty=npcSnap206.ty;
+        npc206.wait=npcSnap206.wait; npc206._bubble=npcSnap206.bubble;
+        npc206._bubbleTs=npcSnap206.bubbleTs; npc206._talkLock=false;
+      }
+      try{ clearTimeout(saveTimer); }catch(e){}
+    }catch(e){}
+    window.__patch206Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 206 (NPC Tidur Malam + Rumah Sakit): "+
+      (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch206Test;
+  }
+  try{
+    prev.S=S; prev.fbOk=fbOk; prev.started=started; prev.curSheet=curSheet;
+    prev.toast=toast; prev.gameHourFloat=gameHourFloat; prev.SCENE=SCENE;
+    fbOk=false;
+    toast=function(){};
+    started=true;
+    S=defaultState(); S.name="Uji206"; S.faction="Shu"; S.coins=1000;
+    S.energy=100; S.level=1; S._loaded=true; S.bag={};
+    S.cult={qi:0,realm:0,medTotal:0};
+    S.inHome=false; S.inDun=false; S.inAula=false; S.inScene=null;
+    S.sleeping=false; S.g100={};
+    ensureHp185(); S.hp185=10;
+    curSheet="";
+    var sh0=$("sheet"); if(sh0)sh0.classList.remove("open");
+    var jam206=22;
+    gameHourFloat=function(){ return jam206; };
+
+    ck("versi-206",PATCH_VER===206);
+    ck("label-versi-206",labelVersi122()==="Versi 2 · Patch 206");
+    ck("bukti-206",!!window.__p206Proof&&window.__p206Proof.ver===206&&
+      window.__p206Proof.label===true&&window.__p206Proof.npcTidur===true&&
+      window.__p206Proof.tokoTutup===true&&
+      window.__p206Proof.rumahSakit===true&&
+      window.__p206Proof.pingsanPilihan===true);
+    ck("catatan-patch-206",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST206&&
+      PATCH_NOTES_LATEST206.join(" ").indexOf("Warga desa kini tidur malam")>=0&&
+      PATCH_NOTES_LATEST206.join(" ").indexOf("Rumah Sakit baru di Desa Awal")>=0);
+
+    /* (a) malam 22:00 — NPC pulang & tidur, interaksi terkunci */
+    npc206=NPCS.filter(function(n){ return n.name==="Liu Bei"; })[0];
+    npcSnap206={x:npc206.x,y:npc206.y,tx:npc206.tx,ty:npc206.ty,
+      wait:npc206.wait,bubble:npc206._bubble,bubbleTs:npc206._bubbleTs};
+    npc206.x=npc206.hx*TS+20; npc206.y=npc206.hy*TS+20;
+    npc206.tx=npc206.hx; npc206.ty=npc206.hy; npc206.wait=0;
+    tick206();
+    ck("malam-npc-tidur-di-rumah",malam206()===true&&
+      npcTidur206(npc206)===true&&npc206.wait>=2500);
+    var talkRes206=talkNpc(npc206);
+    ck("malam-balon-sedang-tidur",talkRes206==="tidur206"&&
+      npc206._bubble.indexOf("sedang tidur")>=0&&
+      !sh0.classList.contains("open"));
+    var kios206=BUILDINGS.filter(function(b){ return b.kind==="kios"; })[0];
+    var toko206=BUILDINGS.filter(function(b){ return b.kind==="toko"&&!b.fac; })[0];
+    var tavern206=BUILDINGS.filter(function(b){ return b.kind==="tavern"; })[0];
+    ck("malam-toko-tutup",buildingAction(kios206).id==="tutup206"&&
+      buildingAction(toko206).id==="tutup206"&&
+      buildingAction(kios206).hint.indexOf("tutup malam")>=0);
+    ck("malam-tavern-rumahsakit-buka",
+      buildingAction(tavern206).id!=="tutup206"&&
+      buildingAction(RS206.bld).id==="masuk206");
+
+    /* (c) Pasar Malam tetap bisa dibuka saat malam */
+    ck("malam-pasar-malam-buka",nightMarketOpen()===true);
+    openSheet("pasarmalam");
+    ck("malam-panel-pasar-malam",sh0.classList.contains("open")&&
+      $("sheetBody").innerHTML.indexOf("Pasar Malam")>=0);
+    sh0.classList.remove("open"); curSheet="";
+
+    /* (b) pagi 08:00 — bangun, jadwal normal kembali */
+    jam206=8;
+    ck("pagi-npc-bangun",malam206()===false&&npcTidur206(npc206)===false);
+    var spot206=npcSpot(npc206);
+    ck("pagi-jadwal-normal",!(spot206.x===npc206.hx&&spot206.y===npc206.hy));
+    ck("pagi-bicara-bisa-lagi",talkNpc(npc206)!=="tidur206"&&sh0.classList.contains("open"));
+    sh0.classList.remove("open"); curSheet="";
+    ck("pagi-toko-buka",buildingAction(kios206).id!=="tutup206");
+
+    /* Rumah Sakit: tapak padat, pintu bebas, interior lengkap */
+    ck("rs-tapak-padat-pintu-bebas",
+      isSolid(RS206.bld.x+2,RS206.bld.y+1)===true&&
+      isSolid(RS206.bld.door.x,RS206.bld.door.y)===false);
+    S.x=(RS206.bld.door.x+0.5)*TS; S.y=RS206.bld.door.y*TS+14;
+    buildingAction(RS206.bld).fn();
+    ck("rs-masuk-interior",S.inScene==="rumahsakit206"&&!!SCENE&&
+      SCENE.npcs.some(function(n){ return n.name==="Tabib Jaga Lin"; })&&
+      SCENE.stations.some(function(st){ return st.name==="Ranjang Rawat"; }));
+
+    /* (d) rawat: HP penuh, koin terpotong tepat tarif */
+    var coins0_206=S.coins;
+    ck("rs-rawat-hp-penuh-koin-tepat",rawat206()===true&&
+      S.hp185===maxHp185()&&S.coins===coins0_206-RS206.fee);
+    ck("rs-rawat-penuh-tanpa-biaya",rawat206()===false&&
+      S.coins===coins0_206-RS206.fee);
+    S.hp185=10; S.coins=50;
+    ck("rs-koin-kurang-tidak-dirawat",rawat206()===false&&
+      S.hp185===10&&S.coins===50);
+    S.coins=1000;
+    exitScene(false);
+    ck("rs-keluar-ke-pintu",!S.inScene&&
+      Math.floor(S.x/TS)===RS206.bld.door.x);
+
+    /* (e) pingsan HP → opsi bangun di Rumah Sakit muncul & jalan */
+    S.x=SX*TS+20; S.y=SY*TS; S.hp185=1;
+    hurt185(999,"Uji206");
+    var choiceEl206=document.getElementById("rs206Choice");
+    ck("pingsan-opsi-rumahsakit-muncul",!!choiceEl206&&
+      choiceEl206.style.display==="flex"&&
+      choiceEl206.innerHTML.indexOf("Bangun di Rumah Sakit")>=0&&
+      choiceEl206.innerHTML.indexOf("Tetap di Sini")>=0);
+    document.getElementById("rs206Go").click();
+    ck("pingsan-bangun-di-rumahsakit",S.inScene==="rumahsakit206");
+    exitScene(false);
+
+    /* regresi */
+    ck("regresi-205",!!window.__p205Proof&&window.__p205Proof.ver===205);
+    ck("regresi-204",window.__p204Proof===true);
+    ck("regresi-203",window.__p203Proof===true);
+    ck("regresi-202",!!window.__p202Proof&&window.__p202Proof.ver===202);
+    ck("regresi-201",!!window.__p201Proof&&window.__p201Proof.ver===201);
+    ck("regresi-200",!!window.__p200Proof&&window.__p200Proof.ver===200);
+    ck("regresi-blok-utuh",typeof window.__REGRESI==="object"&&
+      !!window.__REGRESI);
+    ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"&&
+      typeof SUITE52!=="undefined"&&
+      (SUITE52.dbGuard===true||typeof db==="undefined"||!db));
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    return finish206();
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    return finish206();
+  }
+};
+</script>
 </body>
 </html>
