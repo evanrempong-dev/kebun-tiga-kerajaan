@@ -104509,5 +104509,783 @@ window.__patch202TestRun=function(){
   }
 };
 </script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 203 — EKSPANSI DUNIA 1.000.000 × 2.500.000 +
+   WILAYAH SULIT BERPENJAGA (perintah Matthew 8 Des 13:33)
+   Dunia diperluas dari 200.000×400.000 menjadi
+   1.000.000×2.500.000 petak. Terrain baru HANYA dibangkitkan
+   di cincin luar perbatasan lama (x>=200000 atau y>=400000)
+   secara prosedural deterministik per petak/chunk di sekitar
+   pemain — tidak ada peta raksasa yang disimpan, dan wilayah
+   lama identik persis (dibuktikan hash titik-titik wilayah
+   lama sebelum vs sesudah patch, pola PATCH 128). MAPV tetap
+   4: save/kavling/tanaman pemain tidak reset.
+   Enam wilayah besar baru, semuanya lebih sulit dari wilayah
+   lama, masing-masing dijaga Penjaga kuat di Gerbang Negeri
+   Seberang (plaza Kota Pelabuhan Samudra): wilayah terkunci
+   (tidak bisa dimasuki jalan kaki/berlayar/terbang, tidak
+   bisa diteleport, tidak bisa diklaim) sampai penjaganya
+   dikalahkan; sesudah terbuka titik teleport wilayah itu
+   aktif dan klaim kavling mengikuti aturan PATCH 180 yang
+   sama persis. Status terbuka disimpan di S.g100.exp203
+   (ikut save lewat g100 yang sudah ada; pemain lama yang
+   belum punya field ini otomatis terkunci semua).
+   Suite uji produksi tetap mati (gerbang ganda PATCH 52).
+   ============================================================ */
+PATCH_VER=203;
+PATCH_SUBTITLE="Ekspansi Dunia — Negeri Seberang 1.000.000×2.500.000";
+var PATCH_NOTES_LATEST203=[
+  "🗺️ <b>Dunia diperluas jadi 1.000.000 × 2.500.000 petak!</b> Di timur &amp; selatan perbatasan lama kini terbentang <b>Negeri Seberang</b>: laut lepas berkepulauan kecil dan enam wilayah besar baru — ⛰️ Pegunungan Langit Timur, 🌊 Danau Raksasa Cermin Langit, 🏝️ Kepulauan Jauh Bintang Jatuh, 🐉 Laut Dalam &amp; Palung Naga, ❄️ Dataran Salju Abadi Selatan, dan 🌫️ Lembah Kabut Seribu Tahun. Wilayah lamamu tidak bergeser seinci pun, save &amp; kavlingmu utuh.",
+  "⚔️ <b>Tiap wilayah besar dijaga Penjaga kuat</b> di <b>Gerbang Negeri Seberang</b> (plaza Kota Pelabuhan Samudra) — wilayahnya terkunci: tidak bisa dimasuki, diteleport, atau diklaim sebelum penjaganya kamu kalahkan (syarat level &amp; alam kultivasi tertera di gerbangnya, jauh di atas konten lama). Sesudah menang, titik teleport wilayah itu aktif permanen dan tanahnya boleh diklaim jadi kavling dengan aturan yang sama. Jalan di pegunungan/salju/kabut lebih lambat dan hewan liar Negeri Seberang jauh lebih kuat — bawa bekal!"
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST203; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST203); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🗺️",title:"Negeri Seberang (PATCH 203)",where:"Gerbang Negeri Seberang di plaza Kota Pelabuhan Samudra (enam penanda penjaga berjajar di jalan plaza) · wilayahnya di timur & selatan perbatasan lama, titik teleportnya muncul di Peta/Batu Teleport sesudah terbuka.",how:"Dunia kini 1.000.000×2.500.000 petak. Enam wilayah besar baru (Pegunungan Langit Timur, Danau Raksasa Cermin Langit, Kepulauan Jauh Bintang Jatuh, Laut Dalam & Palung Naga, Dataran Salju Abadi Selatan, Lembah Kabut Seribu Tahun) terkunci oleh Penjaga masing-masing: dekati penanda penjaga di Gerbang Negeri Seberang, tekan tombol aksi ⚔️ Penjaga, lalu lawan dia di panel (tiap serangan 2⚡, penjaga membalas mengurangi HP-mu — makan bekal dari panel bila HP menipis). Syarat level & alam kultivasi tiap penjaga tertera di panel. Menang = wilayah terbuka permanen untukmu: titik teleportnya aktif (25🪙 seperti biasa), kamu bisa masuk jalan kaki/berlayar/terbang, dan tanah padang gerbangnya boleh diklaim jadi kavling dengan aturan PATCH 180 yang sama. Medan pegunungan, salju, dan kabut memperlambat langkah; hewan liar di sana jauh lebih kuat dari negeri lama.",req:"Level & alam kultivasi sesuai penjaga (mulai Lv.10 + alam 2 untuk Pegunungan Langit Timur, sampai Lv.20 + alam 6 untuk Lembah Kabut).",goto:"peta"}); }catch(e){}
+try{
+  var _label203=labelVersi122;
+  labelVersi122=function(p){
+    var n=(typeof p==="number")?p:PATCH_VER;
+    if(n===203)return "Versi 2 · Patch 203";
+    return _label203(p);
+  };
+  window.__labelVersi122=labelVersi122;
+}catch(e){}
+try{ var bv203=document.getElementById("bootVer122"); if(bv203&&typeof labelVersi122==="function")bv203.textContent=labelVersi122(); }catch(e){}
+
+var OLD203={w:200000,h:400000};
+var EXP203={battles:0,wins:0,denied:0,tpDenied:0,oldHash:"",oldHashAfter:"",lastDenyAt:0,battle:null,focus:"gunung"};
+window.__exp203=EXP203;
+function ring203(x,y){ return x>=OLD203.w||y>=OLD203.h; }
+
+/* enam wilayah besar Negeri Seberang — elips raksasa di cincin luar;
+   gerbang penjaga berjajar di jalan plaza Kota Pelabuhan Samudra */
+var REGIONS203=[
+  {id:"gunung",icon:"⛰️",name:"Pegunungan Langit Timur",theme:"mountain",
+   cx:430000,cy:140000,rx:170000,ry:115000,gate:{x:100980,y:10000},
+   desc:"Barisan pegunungan & bukit terjal — langkah melambat, puncak-puncak padat menghadang, hewan liarnya ganas.",
+   guard:{name:"Penjaga Puncak Langit",icon:"🦅",lv:10,realm:2,hp:420,atk:7,reward:1500,xp:220}},
+  {id:"danau",icon:"🌊",name:"Danau Raksasa Cermin Langit",theme:"lake",
+   cx:770000,cy:180000,rx:160000,ry:100000,gate:{x:100990,y:10000},
+   desc:"Danau raksasa sejernih cermin dengan pulau padang di tengahnya — seberangi airnya dengan perahu.",
+   guard:{name:"Penjaga Cermin Langit",icon:"🦢",lv:12,realm:3,hp:620,atk:9,reward:2200,xp:320}},
+  {id:"kepulauan",icon:"🏝️",name:"Kepulauan Jauh Bintang Jatuh",theme:"archipelago",
+   cx:320000,cy:850000,rx:230000,ry:320000,gate:{x:101000,y:10000},
+   desc:"Kepulauan jauh di selatan — pulau-pulau prosedural tak bernama menanti penemu pertamanya.",
+   guard:{name:"Penjaga Bintang Jatuh",icon:"🦜",lv:14,realm:3,hp:820,atk:11,reward:3000,xp:430}},
+  {id:"palung",icon:"🐉",name:"Laut Dalam & Palung Naga",theme:"deepsea",
+   cx:820000,cy:850000,rx:150000,ry:360000,gate:{x:101010,y:10000},
+   desc:"Laut dalam berpalung naga — hanya perahu yang bisa melintas, dan arusnya memperlambat layar.",
+   guard:{name:"Naga Palung Tidur",icon:"🐉",lv:16,realm:4,hp:1080,atk:13,reward:4200,xp:560}},
+  {id:"salju",icon:"❄️",name:"Dataran Salju Abadi Selatan",theme:"snow",
+   cx:280000,cy:1650000,rx:220000,ry:400000,gate:{x:101020,y:10000},
+   desc:"Dataran salju abadi & hutan pinus beku — langkah berat, puncak salju padat, serigala sebesar kuda.",
+   guard:{name:"Penjaga Salju Abadi",icon:"🐺",lv:18,realm:5,hp:1400,atk:15,reward:5600,xp:720}},
+  {id:"kabut",icon:"🌫️",name:"Lembah Kabut Seribu Tahun",theme:"fog",
+   cx:730000,cy:1750000,rx:230000,ry:450000,gate:{x:101030,y:10000},
+   desc:"Lembah berkabut seribu tahun — rawa & hutan purba, langkah terseret lumpur, penjaganya yang terkuat.",
+   guard:{name:"Penjaga Kabut Seribu Tahun",icon:"🦉",lv:20,realm:6,hp:1750,atk:17,reward:7500,xp:950}}
+];
+function region203ById(id){
+  for(var i=0;i<REGIONS203.length;i++)if(REGIONS203[i].id===id)return REGIONS203[i];
+  return null;
+}
+function ellipse203(x,y,r){ var dx=(x-r.cx)/r.rx,dy=(y-r.cy)/r.ry; return dx*dx+dy*dy; }
+function region203At(x,y){
+  if(!ring203(x,y))return null; /* wilayah lama: tidak pernah wilayah baru */
+  for(var i=0;i<REGIONS203.length;i++){
+    var r=REGIONS203[i];
+    if(Math.abs(x-r.cx)>r.rx||Math.abs(y-r.cy)>r.ry)continue;
+    if(ellipse203(x,y,r)<1)return r;
+  }
+  return null;
+}
+function ensure203(){
+  if(typeof S==="undefined"||!S)return null;
+  if(!S.g100)S.g100={};
+  if(!S.g100.exp203)S.g100.exp203={};
+  return S.g100.exp203;
+}
+function unlocked203(r){
+  try{ return !!(r&&typeof S!=="undefined"&&S&&S.g100&&S.g100.exp203&&S.g100.exp203[r.id]); }
+  catch(e){ return false; }
+}
+function locked203At(x,y){
+  var r=region203At(x,y);
+  return (r&&!unlocked203(r))?r:null;
+}
+function playerRegion203(){
+  try{
+    if(typeof S==="undefined"||!S)return null;
+    return region203At(Math.floor(S.x/TS),Math.floor((S.y+6)/TS));
+  }catch(e){ return null; }
+}
+/* terkunci BAGI PEMAIN: pemain yang kebetulan sudah di dalam wilayah
+   itu (mis. save lama) tetap boleh bergerak keluar — tidak terjebak */
+function lockedForPlayer203(x,y){
+  var r=locked203At(x,y);
+  if(!r)return null;
+  var pr=playerRegion203();
+  return (pr&&pr.id===r.id)?null:r;
+}
+function deny203(r){
+  EXP203.denied++;
+  try{
+    var now=Date.now();
+    if(typeof started!=="undefined"&&started&&typeof S!=="undefined"&&S&&S.name&&now-EXP203.lastDenyAt>4000){
+      EXP203.lastDenyAt=now;
+      toast("🔒 "+r.icon+" "+r.name+" masih terkunci — kalahkan "+r.guard.icon+" "+r.guard.name+" di Gerbang Negeri Seberang (plaza Kota Pelabuhan Samudra) dulu ya.",4200);
+      if(typeof sfx==="function")sfx("error");
+    }
+  }catch(e){}
+}
+function poi203(r){
+  return {id:"exp203_"+r.id,icon:r.icon,name:r.name+" · Negeri Seberang",
+    x:r.cx,y:r.cy,always:unlocked203(r)};
+}
+
+/* ---------- terrain cincin luar: prosedural deterministik ---------- */
+function islet203Kind(x,y){
+  var CELL=6000,cx=Math.floor(x/CELL),cy=Math.floor(y/CELL);
+  for(var a=-1;a<=1;a++)for(var b=-1;b<=1;b++){
+    var gx=cx+a,gy=cy+b,h1=hash2(gx*17+203,gy*23+11);
+    if(h1>0.34)continue;
+    var ix=gx*CELL+1100+hash2(gx*31+7,gy*13+5)*(CELL-2200);
+    var iy=gy*CELL+1100+hash2(gx*7+13,gy*37+3)*(CELL-2200);
+    var rx=520+hash2(gx*41+3,gy*19+8)*620,ry=rx*(0.55+hash2(gx*3+2,gy*43+6)*0.3);
+    var dx=(x-ix)/rx,dy=(y-iy)/ry,d=dx*dx+dy*dy;
+    if(d<1){
+      if(rx>=700&&Math.abs(x-ix)<=16&&Math.abs(y-iy)<=16)return "grass";
+      var rr=Math.sqrt(d),h=hash2(x*3+7,y*3+11);
+      if(rr>0.96)return "bank";
+      if(rr>0.86)return "beach";
+      return h>0.74?"forest":(h>0.62?"flower":"grass");
+    }
+  }
+  return null;
+}
+function kind203(x,y){
+  var r=region203At(x,y);
+  if(!r){ /* cincin luar di luar wilayah besar: laut lepas + pulau kecil */
+    var isl=islet203Kind(x,y);
+    return isl||"sea";
+  }
+  /* padang gerbang di titik teleport: tanah sah klaim kavling (aturan 180) */
+  if(Math.abs(x-r.cx)<=30&&Math.abs(y-r.cy)<=30)return "grass";
+  var d=ellipse203(x,y,r),h=hash2(x*3+203,y*3+7),h2=hash2(Math.floor(x/5)+203,Math.floor(y/5)+9);
+  if(r.theme==="mountain"){
+    if(d>0.985)return "bank";
+    if(d>0.95)return "beach";
+    if(h2<0.10)return "peak";
+    if(h2<0.36)return "mountain";
+    if(h2<0.54)return "hill";
+    if(h2<0.76)return "pineforest";
+    return h>0.8?"flower":"grass";
+  }
+  if(r.theme==="lake"){
+    if(d<0.52)return "water"; /* danau raksasa; pulau padang di tengah = padang gerbang */
+    if(d<0.58)return h>0.5?"bank":"beach";
+    if(d>0.985)return "bank";
+    if(d>0.95)return "beach";
+    return h2<0.42?"forest":(h2<0.58?"flower":"grass");
+  }
+  if(r.theme==="deepsea"||r.theme==="archipelago"){
+    var isk=islet203Kind(x,y);
+    return isk||"sea"; /* laut dalam/palung & kepulauan: perahu yang melintas */
+  }
+  if(r.theme==="snow"){
+    if(d>0.985)return "bank";
+    if(h2<0.14)return "snowpeak";
+    if(h2<0.46)return "snow";
+    if(h2<0.76)return "pineforest";
+    return "snow";
+  }
+  /* fog: lembah kabut — rawa & hutan purba */
+  if(d>0.985)return "bank";
+  if(d>0.95)return "beach";
+  if(h2<0.30)return "swamp";
+  if(h2<0.78)return "forest";
+  if(h2<0.90)return "grass";
+  return "flower";
+}
+
+/* ---------- bukti wilayah lama identik: hash sebelum vs sesudah ---------- */
+function oldHash203(){
+  var pts=[[0,0],[15000,10000],[199999,399999],[100000,200000],[199999,0],
+    [0,399999],[101000,10000],[72000,30000],[15000,2900],[6200,15200],[22600,12100]];
+  for(var i=0;i<420;i++)pts.push([(i*7919+12345)%200000,(i*104729+54321)%400000]);
+  var s="";
+  for(var j=0;j<pts.length;j++)s+=tileKind(pts[j][0],pts[j][1])+"|";
+  var h=2166136261;
+  for(var k=0;k<s.length;k++)h=Math.imul(h^s.charCodeAt(k),16777619);
+  return (h>>>0).toString(16);
+}
+try{ EXP203.oldHash=oldHash203(); }catch(e){}
+
+/* ---------- perluasan dunia: hanya batas yang naik ---------- */
+TW=1000000; TH=2500000; /* MAPV sengaja tetap 4 — nol reset save */
+try{ if(typeof kindCache!=="undefined"&&kindCache&&kindCache.clear)kindCache.clear(); }catch(e){}
+try{
+  var _tileKindRaw203=tileKindRaw;
+  tileKindRaw=function(x,y){
+    if(ring203(x,y)&&x<TW&&y<TH)return kind203(x,y);
+    return _tileKindRaw203.apply(null,arguments);
+  };
+}catch(e){}
+try{ EXP203.oldHashAfter=oldHash203(); }catch(e){}
+
+/* ---------- gerbang kunci: masuk / terbang / mendarat ---------- */
+try{
+  var _isSolidPlayer203=isSolidPlayer;
+  isSolidPlayer=function(x,y){
+    try{
+      var r=lockedForPlayer203(x,y);
+      if(r){
+        var pt=(typeof S!=="undefined"&&S)?{x:Math.floor(S.x/TS),y:Math.floor((S.y+6)/TS)}:null;
+        if(pt&&Math.abs(x-pt.x)<=4&&Math.abs(y-pt.y)<=4)deny203(r);
+        else EXP203.denied++;
+        return true;
+      }
+    }catch(e){}
+    return _isSolidPlayer203.apply(null,arguments);
+  };
+}catch(e){}
+try{
+  var _isSolidFly203=isSolidFly;
+  isSolidFly=function(x,y){
+    try{ if(lockedForPlayer203(x,y))return true; }catch(e){}
+    return _isSolidFly203.apply(null,arguments);
+  };
+}catch(e){}
+try{
+  var _tileWalkable203=tileWalkable;
+  tileWalkable=function(tx,ty){
+    try{ if(lockedForPlayer203(tx,ty))return false; }catch(e){}
+    return _tileWalkable203.apply(null,arguments);
+  };
+}catch(e){}
+
+/* ---------- klaim kavling: aturan 180 sama + wilayah terkunci ditolak ---------- */
+function rectRegion203(ax,ay,w,h){
+  for(var y=ay;y<ay+h;y+=3)for(var x=ax;x<ax+w;x+=3){
+    var r=region203At(x,y); if(r)return r;
+  }
+  var pts=[[ax+w-1,ay],[ax,ay+h-1],[ax+w-1,ay+h-1],[ax+7,ay+7]];
+  for(var i=0;i<pts.length;i++){ var r2=region203At(pts[i][0],pts[i][1]); if(r2)return r2; }
+  return null;
+}
+try{
+  var _claimCheck180_203=claimCheck180;
+  claimCheck180=function(ax,ay){
+    try{
+      var r=rectRegion203(ax,ay,14,14);
+      if(r&&!unlocked203(r))
+        return {ok:false,code:"terkunci203",
+          why:r.name+" masih terkunci — kalahkan "+r.guard.name+" di Gerbang Negeri Seberang dulu",
+          clear:{trees:0,ores:0,bushes:0,kayu:0,batu:0}};
+    }catch(e){}
+    return _claimCheck180_203.apply(null,arguments);
+  };
+}catch(e){}
+
+/* ---------- teleport: terkunci ditolak ramah, terbuka aktif ---------- */
+try{
+  var _doTeleport203=doTeleport;
+  doTeleport=function(p){
+    try{
+      if(p&&typeof p.id==="string"&&p.id.indexOf("exp203_")===0){
+        var r=region203ById(p.id.slice(7));
+        if(r&&!unlocked203(r)){
+          EXP203.tpDenied++;
+          toast("🔒 "+r.icon+" "+r.name+" masih terkunci — titik teleportnya aktif sesudah kamu mengalahkan "+r.guard.icon+" "+r.guard.name+" di Gerbang Negeri Seberang (plaza Kota Pelabuhan Samudra).",4600);
+          if(typeof sfx==="function")sfx("error");
+          return false;
+        }
+      }
+    }catch(e){}
+    return _doTeleport203.apply(null,arguments);
+  };
+}catch(e){}
+try{
+  var _mapPois203=mapPois;
+  mapPois=function(){
+    var list=_mapPois203.apply(null,arguments);
+    try{ REGIONS203.forEach(function(r){ list.push(poi203(r)); }); }catch(e){}
+    return list;
+  };
+}catch(e){}
+
+/* ---------- nama wilayah & warna peta cincin luar ---------- */
+try{
+  var _regionAt203=regionAt;
+  regionAt=function(x,y){
+    try{
+      if(ring203(x,y)){
+        var r=region203At(x,y);
+        if(r)return r.icon+" "+r.name;
+        var k=kind203(x,y);
+        if(k!=="sea")return "🏝️ Pulau Seberang";
+        return y>=OLD203.h?"🌊 Laut Seberang Selatan":"🌊 Laut Seberang Timur";
+      }
+    }catch(e){}
+    return _regionAt203.apply(null,arguments);
+  };
+}catch(e){}
+try{
+  var _mapSample203=mapSampleColor;
+  mapSampleColor=function(tx,ty){
+    try{
+      if(ring203(tx,ty)){
+        var k=kind203(tx,ty);
+        return k==="sea"?"#2f7fc4":(k==="water"?"#4b90d8":(k==="snow"?"#f4f9ff":
+          (k==="snowpeak"?"#d3dfef":(k==="peak"?"#9aa1a9":(k==="mountain"?"#bcb098":
+          (k==="hill"?"#b9c97c":(k==="forest"?"#5f9c46":(k==="pineforest"?"#4e8a4a":
+          (k==="swamp"?"#6d8560":(k==="flower"?"#a8cc7d":(k==="bank"?"#f6e7ba":
+          (k==="beach"?"#faf0d4":"#8fbf66"))))))))))));
+      }
+    }catch(e){}
+    return _mapSample203.apply(null,arguments);
+  };
+}catch(e){}
+
+/* ---------- medan sulit: langkah melambat, layar palung berat ---------- */
+try{
+  var _roadSpeed203=roadSpeedMult;
+  roadSpeedMult=function(){
+    try{
+      if(typeof S!=="undefined"&&S&&!S.inDun&&!S.inHome&&!S.inAula&&!S.inScene){
+        var pt={x:Math.floor(S.x/TS),y:Math.floor((S.y+6)/TS)};
+        if(ring203(pt.x,pt.y)){
+          var r=region203At(pt.x,pt.y);
+          if(typeof sailing128==="function"&&sailing128())
+            return (r&&r.theme==="deepsea")?4:_roadSpeed203.apply(null,arguments);
+          if(!S.flying&&!S.mountOn){
+            var k=tileKind(pt.x,pt.y),f=1;
+            if(k==="mountain"||k==="hill")f=0.62;
+            else if(k==="snow"||k==="swamp")f=0.72;
+            else if(k==="pineforest"&&r&&(r.theme==="snow"||r.theme==="fog"||r.theme==="mountain"))f=0.8;
+            if(f!==1)return _roadSpeed203.apply(null,arguments)*f;
+          }
+        }
+      }
+    }catch(e){}
+    return _roadSpeed203.apply(null,arguments);
+  };
+}catch(e){}
+
+/* ---------- hewan liar Negeri Seberang jauh lebih kuat ---------- */
+try{
+  var _wmobMake203=wmobMake;
+  wmobMake=function(){
+    var m=_wmobMake203.apply(null,arguments);
+    try{
+      if(m&&typeof TS!=="undefined"){
+        var tx=Math.floor(m.x/TS),ty=Math.floor(m.y/TS);
+        if(ring203(tx,ty)){
+          var r=region203At(tx,ty);
+          m.lv=Math.min(30,m.lv+(r?8:5));
+          m.hp=m.maxHp=Math.round(m.maxHp*(r?2.6:1.8));
+          m.aggro=true;
+          if(r)m.name=m.name+" "+r.icon;
+        }
+      }
+    }catch(e){}
+    return m;
+  };
+}catch(e){}
+</script>
+<script>
+"use strict";
+/* PATCH 203 (lanjutan) — Gerbang Negeri Seberang: panel penjaga,
+   pertarungan, aksi konteks di penanda gerbang, dan penanda dunia. */
+function realm203(){ return (typeof S!=="undefined"&&S&&S.cult&&S.cult.realm)?Math.max(0,Math.floor(S.cult.realm)):0; }
+function level203(){ return (typeof S!=="undefined"&&S&&S.level)?Math.max(1,Math.floor(S.level)):1; }
+function reqMet203(r){ return level203()>=r.guard.lv&&realm203()>=r.guard.realm; }
+function reqText203(r){
+  return "Lv."+r.guard.lv+" + alam kultivasi "+r.guard.realm+
+    ((typeof REALMS!=="undefined"&&REALMS[r.guard.realm])?(" ("+REALMS[r.guard.realm].name+")"):"");
+}
+function panelHtml203(){
+  var h="<h2>🗺️ Gerbang Negeri Seberang</h2>";
+  h+='<p class="mut" style="margin-top:0">Dunia kini <b>1.000.000 × 2.500.000 petak</b>. Enam wilayah besar di timur &amp; selatan perbatasan lama masing-masing dijaga Penjaga kuat — wilayahnya <b>terkunci</b> (tidak bisa dimasuki, diteleport, atau diklaim) sampai penjaganya kamu kalahkan. Menang = wilayah terbuka permanen, titik teleportnya aktif, dan tanahnya boleh diklaim jadi kavling. Tiap serangan <b>2⚡</b>; penjaga membalas mengurangi HP-mu — makan bekal bila HP menipis. Levelmu <b>Lv.'+level203()+'</b> · alam kultivasi <b>'+realm203()+'</b> · HP <b>'+(typeof ensureHp185==="function"?Math.ceil(ensureHp185()):"?")+'/'+(typeof maxHp185==="function"?maxHp185():"?")+'</b> · koin 🪙 <b>'+((typeof S!=="undefined"&&S)?S.coins:0)+'</b></p>';
+  REGIONS203.forEach(function(r){
+    var un=unlocked203(r),met=reqMet203(r);
+    var b=(EXP203.battle&&EXP203.battle.id===r.id)?EXP203.battle:null;
+    h+='<div class="row"><div class="grow"><div class="t">'+r.icon+" "+esc(r.name)+(un?' <span style="color:#2e7d32">✔ TERBUKA</span>':' 🔒')+'</div>'
+      +'<div class="d">'+esc(r.desc)+"<br>"+r.guard.icon+" <b>"+esc(r.guard.name)+"</b> · syarat "+reqText203(r)
+      +" · HP penjaga "+(b?Math.max(0,Math.ceil(b.hp))+"/"+r.guard.hp:r.guard.hp)
+      +" · hadiah 🪙 "+r.guard.reward+" + "+r.guard.xp+" EXP"
+      +(un?"<br>Titik teleport aktif — padang gerbang di tengah wilayah boleh diklaim jadi kavling (aturan yang sama)."
+          :(met?"<br>Kamu memenuhi syarat — tantang penjaganya!":"<br>Kamu belum memenuhi syarat — naikkan level &amp; alam kultivasimu dulu."))
+      +'</div></div>'
+      +(un?'<button class="btn jade" data-exp203="tp:'+r.id+'">🌀 Teleport 25🪙</button>'
+          :'<button class="btn '+(met?"red":"alt")+'" data-exp203="fight:'+r.id+'"'+(met?"":" disabled")+'>⚔️ Lawan Penjaga</button>')
+      +"</div>";
+    if(b&&!un)
+      h+='<div class="row"><div class="grow"><div class="t">⚔️ Sedang bertarung: '+r.guard.icon+" "+esc(r.guard.name)+'</div><div class="d">HP penjaga tersisa <b>'+Math.max(0,Math.ceil(b.hp))+"/"+r.guard.hp+"</b> · ronde "+b.rounds+". Tekan ⚔️ Lawan Penjaga lagi untuk menyerang, atau makan bekal dulu.</div></div>"
+        +'<button class="btn jade" data-exp203="eat:'+r.id+'">🍗 Makan Bekal</button></div>';
+  });
+  h+='<p class="mut">Medan pegunungan, salju, dan kabut memperlambat langkah; hewan liar Negeri Seberang jauh lebih kuat dari negeri lama. Laut Dalam &amp; Palung Naga serta kepulauan hanya bisa dilintasi perahu. Wilayah lama tidak berubah seinci pun.</p>';
+  return h;
+}
+function render203(){
+  try{
+    var B=$("sheetBody"); if(!B)return false;
+    B.innerHTML=panelHtml203();
+    $("sheet").classList.add("open");
+    curSheet="exp203";
+    return true;
+  }catch(e){ return false; }
+}
+try{
+  var _openSheet203=openSheet;
+  openSheet=function(kind){
+    if(kind==="exp203"){
+      try{ /* sama seperti panel lain: Mode Kavling mati (PATCH 202) */
+        if(typeof K180!=="undefined"&&K180.mode){ K180.mode=false; if(typeof hidePill202==="function")hidePill202(); }
+      }catch(e){}
+      return render203();
+    }
+    return _openSheet203.apply(null,arguments);
+  };
+}catch(e){}
+
+function eat203(){
+  try{
+    if(typeof S==="undefined"||!S||!S.bag)return false;
+    var id=null;
+    if((S.bag.mantou||0)>0)id="mantou";
+    else if(typeof FOODS!=="undefined")for(var k in S.bag)if(S.bag[k]>0&&FOODS[k]){ id=k; break; }
+    if(!id){ toast("🎒 Tidak ada bekal makanan di tasmu — beli mantou/masakan dulu sebelum menantang penjaga."); return false; }
+    addBag(id,-1);
+    var heal=(id==="mantou")?50:((FOODS[id].heal)||(FOODS[id].energy*2));
+    if(typeof heal185==="function")heal185(heal);
+    toast("🍗 Kamu makan "+(typeof itemName==="function"?itemName(id):id)+" — HP pulih, lanjut bertarung!");
+    if(typeof queueSave==="function")queueSave();
+    if(typeof curSheet!=="undefined"&&curSheet==="exp203")render203();
+    return true;
+  }catch(e){ return false; }
+}
+
+function fight203(id){
+  var r=region203ById(id);
+  if(!r||typeof S==="undefined"||!S)return {ok:false};
+  if(unlocked203(r)){
+    toast("✔ "+r.icon+" "+r.name+" sudah terbuka untukmu — titik teleportnya aktif.");
+    return {ok:true,already:true};
+  }
+  if(!reqMet203(r)){
+    EXP203.denied++;
+    toast("🔒 "+r.guard.icon+" "+r.guard.name+" menolak tantanganmu dengan ramah: “Kembalilah saat kamu "+reqText203(r)+" — sekarang kamu Lv."+level203()+" alam "+realm203()+". Wilayah "+r.name+" tetap terkunci sampai aku kalah.”",5200);
+    if(typeof sfx==="function")sfx("error");
+    return {ok:false,req:true};
+  }
+  if((S.energy||0)<3){
+    toast("⚡ Energimu terlalu rendah untuk bertarung — makan atau tidur dulu, lalu tantang lagi "+r.guard.name+".");
+    return {ok:false,energy:true};
+  }
+  spendEnergy(2);
+  if(!EXP203.battle||EXP203.battle.id!==id)EXP203.battle={id:id,hp:r.guard.hp,rounds:0};
+  var b=EXP203.battle; b.rounds++; EXP203.battles++;
+  var dmg=Math.round((10+level203()*2+realm203()*2)*
+    ((typeof buffActive==="function"&&buffActive("kuat"))?1.35:1)*rnd(0.9,1.15));
+  b.hp-=dmg;
+  try{ if(typeof actFx==="function")actFx("⚔️"); if(typeof sfx==="function")sfx("hit"); }catch(e){}
+  if(b.hp<=0){
+    EXP203.battle=null; EXP203.wins++;
+    var st=ensure203(); if(st)st[id]=1;
+    S.coins+=r.guard.reward; if(S.stats)S.stats.earned=(S.stats.earned||0)+r.guard.reward;
+    try{ if(typeof gainXp==="function")gainXp(r.guard.xp); }catch(e){}
+    toast("🏆 "+r.guard.icon+" "+r.guard.name+" KALAH! "+r.icon+" "+r.name+" kini TERBUKA permanen untukmu — titik teleportnya aktif di Peta/Batu Teleport. Hadiah 🪙 +"+r.guard.reward+" · +"+r.guard.xp+" EXP.",6000);
+    try{ if(typeof announceWorld==="function")announceWorld("🏆 "+S.name+" mengalahkan "+r.guard.name+" dan membuka "+r.name+" di Negeri Seberang!"); }catch(e){}
+    try{ if(typeof queueSave==="function")queueSave(); if(typeof refreshHud==="function")refreshHud(); }catch(e){}
+    if(typeof curSheet!=="undefined"&&curSheet==="exp203")render203();
+    return {ok:true,win:true,dmg:dmg};
+  }
+  var hpBefore=(typeof ensureHp185==="function")?ensureHp185():(S.hp185||0);
+  var counter=Math.max(1,Math.round(r.guard.atk*rnd(0.85,1.15)));
+  if(typeof hurt185==="function")hurt185(counter,r.guard.name);
+  if(counter>=hpBefore){ /* pingsan: pertarungan batal, penjaga pulih */
+    EXP203.battle=null;
+    if(typeof curSheet!=="undefined"&&curSheet==="exp203"){
+      try{ $("sheet").classList.remove("open"); curSheet=""; }catch(e){}
+    }
+    return {ok:true,win:false,dmg:dmg,counter:counter,fainted:true};
+  }
+  toast("⚔️ Seranganmu kena "+dmg+"! "+r.guard.icon+" "+r.guard.name+" HP "+Math.max(0,Math.ceil(b.hp))+"/"+r.guard.hp+" — balasannya mengurangi HP-mu "+counter+".",2600);
+  try{ if(typeof queueSave==="function")queueSave(); }catch(e){}
+  if(typeof curSheet!=="undefined"&&curSheet==="exp203")render203();
+  return {ok:true,win:false,dmg:dmg,counter:counter,guardHp:b.hp};
+}
+try{
+  document.addEventListener("click",function(e){
+    try{
+      var t=(e.target&&e.target.closest)?e.target.closest("[data-exp203]"):null;
+      if(!t)return;
+      e.preventDefault();
+      var parts=String(t.getAttribute("data-exp203")||"").split(":");
+      var r=region203ById(parts[1]); if(!r)return;
+      EXP203.focus=r.id;
+      if(parts[0]==="fight")fight203(r.id);
+      else if(parts[0]==="eat")eat203();
+      else if(parts[0]==="tp")doTeleport(poi203(r));
+    }catch(err){}
+  });
+}catch(e){}
+
+/* ---------- aksi konteks di penanda gerbang penjaga ---------- */
+function gateNear203(){
+  try{
+    if(typeof S==="undefined"||!S||S.inDun||S.inHome||S.inAula||S.inScene||S.sleeping)return null;
+    var pt={x:Math.floor(S.x/TS),y:Math.floor((S.y+6)/TS)},best=null,bd=2.6;
+    REGIONS203.forEach(function(r){
+      var d=Math.hypot(r.gate.x-pt.x,r.gate.y-pt.y);
+      if(d<bd){ bd=d; best=r; }
+    });
+    return best;
+  }catch(e){ return null; }
+}
+try{
+  var _currentAction203=currentAction;
+  currentAction=function(){
+    try{
+      var r=gateNear203();
+      if(r){
+        var un=unlocked203(r);
+        return {id:"exp203",
+          label:un?"🌀 Gerbang Seberang":"⚔️ Penjaga",
+          hint:r.guard.icon+" "+r.guard.name+" · penjaga "+r.icon+" "+r.name+
+            (un?" — wilayah sudah terbuka, titik teleport aktif"
+               :(" — terkunci, syarat "+reqText203(r))),
+          fn:function(){ EXP203.focus=r.id; openSheet("exp203"); }};
+      }
+    }catch(e){}
+    return _currentAction203.apply(null,arguments);
+  };
+}catch(e){}
+
+/* ---------- penanda dunia: gerbang penjaga & padang teleport ---------- */
+function drawMarkers203(){
+  try{
+    if(typeof S==="undefined"||!S||S.inDun||S.inHome||S.inAula||S.inScene)return;
+    if(typeof ctx==="undefined"||typeof lastCam==="undefined")return;
+    var marks=[];
+    REGIONS203.forEach(function(r){
+      marks.push({x:r.gate.x,y:r.gate.y,icon:r.guard.icon,
+        label:(unlocked203(r)?"✔ ":"🔒 ")+r.name});
+      marks.push({x:r.cx,y:r.cy,icon:r.icon,label:r.name});
+    });
+    ctx.textAlign="center";
+    marks.forEach(function(m){
+      var sx=m.x*TS+20-lastCam.x,sy=m.y*TS+20-lastCam.y;
+      if(sx<-90||sy<-60||sx>VWv+90||sy>VHv+60)return;
+      ctx.font="26px sans-serif";
+      ctx.fillText(m.icon,sx,sy-14);
+      ctx.font="800 10px Trebuchet MS";
+      var w=ctx.measureText(m.label).width+12;
+      ctx.fillStyle="rgba(20,12,4,.62)";
+      ctx.fillRect(sx-w/2,sy-10,w,15);
+      ctx.fillStyle="#ffeec2";
+      ctx.fillText(m.label,sx,sy+1);
+    });
+  }catch(e){}
+}
+try{
+  var _drawWorld203=drawWorld;
+  drawWorld=function(){
+    var r=_drawWorld203.apply(null,arguments);
+    drawMarkers203();
+    return r;
+  };
+}catch(e){}
+try{
+  if(typeof ZONE_PLATES!=="undefined"){
+    ZONE_PLATES.push({x:101005,y:9986,t:"🗺️ GERBANG NEGERI SEBERANG — ENAM PENJAGA WILAYAH BARU"});
+    REGIONS203.forEach(function(r){
+      ZONE_PLATES.push({x:r.cx,y:r.cy-44,t:r.icon+" "+r.name.toUpperCase()+" — NEGERI SEBERANG"});
+    });
+  }
+}catch(e){}
+
+window.__patch203={regions:REGIONS203,regionAt:region203At,kind:kind203,
+  unlocked:unlocked203,lockedAt:locked203At,fight:fight203,eat:eat203,
+  poi:poi203,gateNear:gateNear203,oldHash:oldHash203,state:EXP203,
+  oldWorld:OLD203,world:{w:TW,h:TH}};
+window.__p203Proof=true;
+</script>
+<script>
+"use strict";
+/* PATCH 203 — uji offline (gerbang ganda PATCH 52, fbOk dipaksa
+   mati, state contoh dipulihkan sesudahnya, tidak pernah menulis
+   ke Firebase): (a) hash titik-titik wilayah lama identik sebelum
+   vs sesudah patch; (b) wilayah baru hanya di luar perbatasan
+   lama; (c) wilayah terkunci sebelum penjaga kalah (masuk &
+   teleport & klaim ditolak ramah) dan terbuka sesudahnya
+   (teleport aktif); (d) klaim kavling di wilayah baru mengikuti
+   aturan PATCH 180 yang sama. Suite produksi tetap mati. */
+window.__patch203TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch203Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={},toastLog=[];
+  function closeSheet203(){
+    try{ if(typeof sheet124Cancel==="function")sheet124Cancel(); }catch(e){}
+    try{ var sh=$("sheet"); if(sh)sh.classList.remove("open"); }catch(e){}
+    try{ curSheet=""; }catch(e){}
+  }
+  function finish203(){
+    try{
+      closeSheet203();
+      EXP203.battle=null;
+      if(prev.S!==undefined)S=prev.S;
+      if(prev.myPlot!==undefined)myPlot=prev.myPlot;
+      if(prev.myPlotId!==undefined)myPlotId=prev.myPlotId;
+      if(prev.plotsNear!==undefined)plotsNear=prev.plotsNear;
+      if(prev.fbOk!==undefined)fbOk=prev.fbOk;
+      if(prev.started!==undefined)started=prev.started;
+      if(prev.curSheet!==undefined)curSheet=prev.curSheet;
+      if(prev.toast!==undefined)toast=prev.toast;
+      try{ _chk180.key=""; _plotRects180.at=0; }catch(e){}
+    }catch(e){}
+    window.__patch203Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 203 (Ekspansi Dunia): "+
+      (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch203Test;
+  }
+  try{
+    prev.S=S; prev.myPlot=myPlot; prev.myPlotId=myPlotId; prev.plotsNear=plotsNear;
+    prev.fbOk=fbOk; prev.started=started; prev.curSheet=curSheet; prev.toast=toast;
+    fbOk=false;
+    toast=function(m){ toastLog.push(String(m)); };
+
+    ck("versi-203",PATCH_VER===203);
+    ck("label-versi-203",labelVersi122()==="Versi 2 · Patch 203");
+    ck("catatan-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST203&&
+      PATCH_NOTES_LATEST203.length===2);
+    ck("bukti-203",window.__p203Proof===true&&!!window.__patch203&&
+      window.__patch203.regions.length===6);
+    ck("ukuran-dunia-baru",TW===1000000&&TH===2500000&&MAPV===4);
+
+    /* (a) wilayah lama identik persis */
+    ck("hash-wilayah-lama-identik",!!EXP203.oldHash&&
+      EXP203.oldHash===EXP203.oldHashAfter&&EXP203.oldHash===oldHash203());
+
+    /* (b) wilayah baru hanya di luar perbatasan lama */
+    ck("wilayah-baru-tidak-di-lama",
+      region203At(15000,10000)===null&&region203At(199999,399999)===null&&
+      region203At(101000,10000)===null&&region203At(0,0)===null);
+    var centersOk=REGIONS203.every(function(r){
+      var at=region203At(r.cx,r.cy);
+      return ring203(r.cx,r.cy)&&at&&at.id===r.id&&kind203(r.cx,r.cy)==="grass";
+    });
+    ck("enam-wilayah-di-cincin-luar",centersOk);
+    ck("cincin-luar-laut-lepas",ring203(250000,5000)&&!region203At(250000,5000)&&
+      (kind203(250000,5000)==="sea"||kind203(250000,5000)==="grass"||
+       kind203(250000,5000)==="forest"||kind203(250000,5000)==="bank"||
+       kind203(250000,5000)==="beach"||kind203(250000,5000)==="flower"));
+    /* tema terrain tiap wilayah */
+    function themeHas(r,kinds){
+      for(var y=r.cy-r.ry;y<r.cy+r.ry;y+=9973)
+        for(var x=r.cx-r.rx;x<r.cx+r.rx;x+=9973){
+          if(!ring203(x,y)||!region203At(x,y)||region203At(x,y).id!==r.id)continue;
+          if(kinds.indexOf(kind203(x,y))>=0)return true;
+        }
+      return false;
+    }
+    ck("tema-pegunungan",themeHas(region203ById("gunung"),["mountain","peak","hill"]));
+    ck("tema-danau-raksasa",kind203(770000+60000,180000)==="water");
+    ck("tema-laut-dalam-palung",themeHas(region203ById("palung"),["sea"]));
+    ck("tema-kepulauan-jauh",themeHas(region203ById("kepulauan"),["sea"]));
+    ck("tema-dataran-salju",themeHas(region203ById("salju"),["snow","snowpeak","pineforest"]));
+    ck("tema-lembah-kabut",themeHas(region203ById("kabut"),["swamp","forest"]));
+
+    started=true;
+    S=defaultState(); S.name="Uji203"; S.faction="Shu"; S.coins=1000;
+    S.energy=100; S.level=1; S._loaded=true; S.bag={mantou:20};
+    S.cult={qi:0,realm:0,medTotal:0};
+    S.inHome=false; S.inDun=false; S.inAula=false; S.inScene=null; S.sleeping=false;
+    S.x=101000*TS+20; S.y=10000*TS+14; S.dir="down";
+    myPlot=null; myPlotId=null; plotsNear={};
+    try{ _chk180.key=""; _plotRects180.at=0; }catch(e){}
+    closeSheet203();
+    var gunung=region203ById("gunung");
+
+    /* (c) terkunci sebelum penjaga kalah */
+    ck("terkunci-awal",!unlocked203(gunung)&&!!locked203At(gunung.cx,gunung.cy));
+    ck("masuk-terkunci-ditolak",isSolidPlayer(gunung.cx,gunung.cy)===true&&
+      isSolidFly(gunung.cx,gunung.cy)===true&&tileWalkable(gunung.cx,gunung.cy)===false);
+    var tp0=EXP203.tpDenied; toastLog.length=0;
+    var px0=S.x,py0=S.y;
+    doTeleport(poi203(gunung));
+    ck("teleport-terkunci-ditolak-ramah",EXP203.tpDenied===tp0+1&&S.x===px0&&S.y===py0&&
+      toastLog.some(function(m){ return m.indexOf("terkunci")>=0&&m.indexOf("Penjaga")>=0; }));
+    ck("poi-terkunci-belum-aktif",poi203(gunung).always===false&&!poiFound(poi203(gunung)));
+    var claimLocked=claimCheck180(gunung.cx-7,gunung.cy-7);
+    ck("klaim-terkunci-ditolak",claimLocked.ok===false&&claimLocked.code==="terkunci203");
+    var fightLow=fight203("gunung");
+    ck("tantangan-syarat-kurang-ditolak",fightLow.ok===false&&fightLow.req===true&&
+      !unlocked203(gunung));
+    /* aksi konteks + panel gerbang */
+    var ca=currentAction();
+    ck("aksi-penjaga-di-gerbang",!!ca&&ca.id==="exp203");
+    openSheet("exp203");
+    ck("panel-gerbang-terbuka",curSheet==="exp203"&&
+      $("sheetBody").innerHTML.indexOf("Gerbang Negeri Seberang")>=0&&
+      $("sheetBody").innerHTML.indexOf("Pegunungan Langit Timur")>=0);
+    closeSheet203();
+
+    /* kalahkan penjaga dengan syarat terpenuhi */
+    S.level=20; S.cult.realm=6; S.energy=100;
+    if(typeof ensureHp185==="function"){ ensureHp185(); S.hp185=maxHp185(); }
+    var coins0=S.coins,win=null,rounds=0;
+    while(rounds<80){
+      rounds++;
+      if(typeof ensureHp185==="function"&&ensureHp185()<maxHp185()*0.45)eat203();
+      S.energy=100;
+      win=fight203("gunung");
+      if(win&&win.win)break;
+      if(!win||!win.ok)break;
+    }
+    ck("penjaga-kalah-wilayah-terbuka",!!win&&win.win===true&&unlocked203(gunung)&&
+      S.coins===coins0+gunung.guard.reward);
+    ck("masuk-terbuka-boleh",isSolidPlayer(gunung.cx,gunung.cy)===false&&
+      tileWalkable(gunung.cx,gunung.cy)===true);
+    ck("teleport-terbuka-aktif",poi203(gunung).always===true&&poiFound(poi203(gunung))&&
+      mapPois().some(function(p){ return p.id==="exp203_gunung"&&p.always===true; }));
+
+    /* (d) klaim kavling wilayah baru = aturan PATCH 180 yang sama */
+    try{ _chk180.key=""; }catch(e){}
+    var claimOpen=claimCheck180(gunung.cx-7,gunung.cy-7);
+    ck("klaim-padang-gerbang-sah-180",claimOpen.ok===true&&claimOpen.code==="sah");
+    var seaPt=null;
+    for(var sx=210000;sx<260000&&!seaPt;sx+=733)
+      for(var sy=2000;sy<60000&&!seaPt;sy+=733)
+        if(!region203At(sx,sy)&&kind203(sx,sy)==="sea")seaPt={x:sx,y:sy};
+    ck("klaim-laut-ditolak-180",!!seaPt&&claimCheck180(seaPt.x,seaPt.y).ok===false);
+    ck("nama-wilayah-baru",regionAt(gunung.cx,gunung.cy).indexOf("Pegunungan Langit Timur")>=0&&
+      regionAt(15000,10000).indexOf("Pegunungan Langit")<0);
+
+    /* regresi */
+    ck("regresi-202",!!window.__p202Proof&&window.__p202Proof.ver===202);
+    ck("regresi-201",!!window.__p201Proof&&window.__p201Proof.ver===201);
+    ck("regresi-200",!!window.__p200Proof&&window.__p200Proof.ver===200);
+    ck("regresi-180-validator",!!window.__p180Proof&&
+      window.__p180Proof.ver===180&&window.__p180Proof.validator===true&&
+      claimCheck180(SX-7,SY-7).ok===false);
+    ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"&&
+      typeof SUITE52!=="undefined"&&
+      (SUITE52.dbGuard===true||typeof db==="undefined"||!db));
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    return finish203();
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    return finish203();
+  }
+};
+</script>
 </body>
 </html>
