@@ -117939,5 +117939,2242 @@ window.__patch216TestRun=function(){
   }
 };
 </script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 217 — REALM PARA DEWA (item 39 antrean, rencana
+   Matthew 8 Des 21:15; inspirasi rasa epik dari YouTube
+   Forestbono — cerita, nama dewa & wujud orisinal Kebun)
+   Peta Realm BARU 2.000.000 × 5.000.000 petak, prosedural per
+   chunk (tidak disimpan), di ruang koordinat TERPISAH dari
+   dunia utama (offset 10.000.000,10.000.000 — dunia lama,
+   Event Jelajah 51 wilayah & save lama tidak berubah sepetak
+   pun; TW/TH/MAPV dunia tetap). Enam wilayah surgawi berbiome
+   & palet khas (Pulau Awan Emas, Taman Para Dewa, Danau
+   Cahaya Pertama, Hutan Akar Langit, Puncak Langit
+   Tertinggi, Istana Fajar Abadi) dengan tanaman/ikan/material
+   khas Realm sendiri + NPC para dewa bercerita & tantangan
+   SANGAT sulit (di atas Bos Alam 9 PATCH 216).
+   GERBANG: masuk Realm wajib mengalahkan Bos Gerbang
+   "Gila Kamu" di plaza Desa Awal dekat Gerbang Langit —
+   gema cheater yang dibekukan 8 Des, jurusnya bertema
+   suntikan/script & angka koin absurd. Kalah = tidak bisa
+   masuk; menang = akses permanen tersimpan di save.
+   ATURAN BARANG (persis kata Matthew): barang Realm BERBEDA
+   dari barang dunia (id khas origin=realm); barang asal Realm
+   OTOMATIS TERJUAL jadi koin saat pemain kembali ke dunia
+   biasa (ringkasan sekali saat pulang); barang dunia tidak
+   ikut terjual. Kavling & rumah Realm tercatat TERPISAH dari
+   kavling dunia (klaim 14×14, rumah bertahap, dekorasi).
+   Visual surgawi ala patokan Hearthlight di atas pipa cache
+   chunk PATCH 214 sejak awal; Mode Lite tetap ringan.
+   Suite uji produksi tetap mati (PATCH 52).
+   ============================================================ */
+PATCH_VER=217;
+PATCH_SUBTITLE="Realm Para Dewa — Gerbang Gila Kamu & Dunia Para Dewa";
+var PATCH_NOTES_LATEST217=[
+  "🌅 <b>REALM PARA DEWA dibuka — tapi dijaga Bos Gerbang “Gila Kamu”!</b> Di plaza Desa Awal dekat Gerbang Langit berdiri gerbang emas menuju dunia para dewa seluas <b>2.000.000 × 5.000.000 petak</b>: Pulau Awan Emas, Taman Para Dewa, Danau Cahaya Pertama, Hutan Akar Langit, Puncak Langit Tertinggi, dan Istana Fajar Abadi. Kalahkan dulu gema cheater itu (jurus Suntik Koin 110.000.849 &amp; Script 17,5 Detik — syarat Lv.27 alam 8) untuk akses permanen.",
+  "🪷 <b>Para dewa menunggu dengan cerita &amp; tantangan tersulit.</b> Dewa Mentariwan, Dewi Amertani, Dewi Tirtawan, Dewa Akarwangi, Dewi Langitara, dan Mahadewa Kalandra menjaga tiap wilayah — semua di atas Bos Alam 9. Tanaman, ikan &amp; material Realm khas sendiri (Gandum Mentari, Bunga Lestari, Ikan Cahaya Pertama, Kristal Langit…) hidup hanya di Realm.",
+  "🏯 <b>Aturan barang Realm:</b> barang asal Realm <b>otomatis terjual jadi koin</b> saat kamu pulang ke dunia biasa (ada ringkasannya), barang dunia tidak ikut terjual. Kamu juga bisa <b>klaim kavling &amp; bangun rumah bertahap + dekorasi di Realm</b>, tercatat terpisah dari rumah duniamu. Progresnya bab baru <b>Realm Para Dewa</b> di Peta Dunia &amp; panel Jelajah — Event Jelajah 51 wilayah tidak berubah."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST217; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST217); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🌅",title:"Realm Para Dewa (PATCH 217)",where:"Gerbang Dewa di plaza Desa Awal (utara plaza, dekat Gerbang Langit) · bab progresnya di Peta Dunia & panel Jelajah.",how:"Kalahkan Bos Gerbang Gila Kamu (Lv.27 alam 8, jurus bertelegraf Serang/Bertahan/Menghindar/Makan) untuk akses Realm permanen. Di dalam: 6 wilayah surgawi 2.000.000×5.000.000 petak, teleport antarwilayah 25 koin, para dewa dengan tantangan di atas Bos Alam 9, tanaman/ikan/material khas Realm, serta kavling & rumah Realm terpisah (klaim di padang wilayah, bangun bertahap, pasang dekorasi). Barang asal Realm otomatis terjual jadi koin saat pulang ke dunia biasa — barang dunia tidak ikut terjual. Pulang lewat panel Realm, portal Pulau Awan Emas, atau teleport Pulang.",req:"Masuk: kalahkan Gila Kamu (Lv.27 + alam kultivasi 8). Tantangan dewa: Lv.28–34 alam 8.",goto:"peta"}); }catch(e){}
+try{
+  var _label217=labelVersi122;
+  labelVersi122=function(p){
+    var n=(typeof p==="number")?p:PATCH_VER;
+    if(n===217)return "Versi 2 · Patch 217";
+    return _label217(p);
+  };
+  window.__labelVersi122=labelVersi122;
+}catch(e){}
+try{ var bv217=document.getElementById("bootVer122"); if(bv217&&typeof labelVersi122==="function")bv217.textContent=labelVersi122(); }catch(e){}
+
+var REALM217={x0:10000000,y0:10000000,w:2000000,h:5000000};
+var GATE217={x:SX+18,y:SY-16,name:"Gerbang Dewa",icon:"🌅"};
+var EXP217={battles:0,wins:0,denied:0,tpDenied:0,battle:null,focus:"awanEmas",
+  chunkPaints:0,detailLive:0,gathered:0,mined:0,entered:0,returned:0,visitedToasts:0};
+window.__exp217=EXP217;
+function inRect217(x,y){
+  return x>=REALM217.x0&&x<REALM217.x0+REALM217.w&&
+         y>=REALM217.y0&&y<REALM217.y0+REALM217.h;
+}
+var REGIONS217=[
+  {id:"awanEmas",icon:"🌅",name:"Pulau Awan Emas",theme:"emas",
+   cx:REALM217.x0+500000,cy:REALM217.y0+750000,rx:420000,ry:620000,
+   desc:"Pulau melayang di atas lautan awan keemasan — tanam Gandum Mentari, pancing Ikan Awan Emas, kumpulkan Debu Emas Awan. Portal pulang ke dunia ada di tengahnya."},
+  {id:"tamanDewa",icon:"🪷",name:"Taman Para Dewa",theme:"taman",
+   cx:REALM217.x0+1500000,cy:REALM217.y0+750000,rx:420000,ry:620000,
+   desc:"Taman abadi tempat bunga tidak pernah layu — Bunga Lestari mekar di sini dan Embun Abadi mengendap di kelopaknya."},
+  {id:"danauCahaya",icon:"💠",name:"Danau Cahaya Pertama",theme:"danau",
+   cx:REALM217.x0+500000,cy:REALM217.y0+2500000,rx:420000,ry:620000,
+   desc:"Danau tempat cahaya pertama menyentuh bumi — Ikan Cahaya Pertama berenang di airnya dan Teratai Cahaya tumbuh di tepinya."},
+  {id:"hutanAkar",icon:"🌳",name:"Hutan Akar Langit",theme:"hutan",
+   cx:REALM217.x0+1500000,cy:REALM217.y0+2500000,rx:420000,ry:620000,
+   desc:"Pohon-pohon raksasa berakar ke langit — Buah Akar Langit bergelantungan di dahannya dan Getah Bintang menetes dari batangnya."},
+  {id:"puncakDewa",icon:"🏔️",name:"Puncak Langit Tertinggi",theme:"puncak",
+   cx:REALM217.x0+500000,cy:REALM217.y0+4250000,rx:420000,ry:620000,
+   desc:"Puncak tertinggi Realm, menembus awan emas — Kristal Langit tumbuh di menara-menara batunya yang menjulang."},
+  {id:"istanaFajar",icon:"🏯",name:"Istana Fajar Abadi",theme:"istana",
+   cx:REALM217.x0+1500000,cy:REALM217.y0+4250000,rx:420000,ry:620000,
+   desc:"Istana para dewa tempat fajar tidak pernah selesai terbit — Batu Fajar berdenyut hangat di pelatarannya dan Ikan Fajar Abadi berenang di kolam istana."}
+];
+function region217ById(id){
+  for(var i=0;i<REGIONS217.length;i++)if(REGIONS217[i].id===id)return REGIONS217[i];
+  return null;
+}
+function ellipse217(x,y,r){ var dx=(x-r.cx)/r.rx,dy=(y-r.cy)/r.ry; return dx*dx+dy*dy; }
+function region217At(x,y){
+  if(!inRect217(x,y))return null;
+  for(var i=0;i<REGIONS217.length;i++){
+    var r=REGIONS217[i];
+    if(Math.abs(x-r.cx)>r.rx||Math.abs(y-r.cy)>r.ry)continue;
+    if(ellipse217(x,y,r)<1)return r;
+  }
+  return null;
+}
+function read217(){
+  try{
+    if(typeof S==="undefined"||!S||!S.g100)return null;
+    var st=S.g100.realm217;
+    return (st&&typeof st==="object"&&!Array.isArray(st))?st:null;
+  }catch(e){ return null; }
+}
+function ensure217(){
+  if(typeof S==="undefined"||!S)return null;
+  if(!S.g100||typeof S.g100!=="object")S.g100={};
+  var st=read217();
+  if(!st){ st={access:0,inRealm:0,visited:{},gods:{},kavling:null,lastSale:null}; S.g100.realm217=st; }
+  if(!st.visited||typeof st.visited!=="object"||Array.isArray(st.visited))st.visited={};
+  if(!st.gods||typeof st.gods!=="object"||Array.isArray(st.gods))st.gods={};
+  return st;
+}
+function access217(){ var st=read217(); return !!(st&&st.access); }
+function playerTile217(){
+  try{
+    if(typeof S==="undefined"||!S)return null;
+    return {x:Math.floor(S.x/TS),y:Math.floor((S.y+6)/TS)};
+  }catch(e){ return null; }
+}
+function coordsInRealm217(){ var pt=playerTile217(); return !!(pt&&inRect217(pt.x,pt.y)); }
+function inRealm217(){ return coordsInRealm217()&&access217(); }
+function playerRegion217(){ var pt=playerTile217(); return pt?region217At(pt.x,pt.y):null; }
+function poi217(r){
+  return {id:"exp217_"+r.id,icon:r.icon,name:r.name+" · Realm Para Dewa",
+    x:r.cx,y:r.cy,always:access217()};
+}
+
+/* ---------- terrain Realm: prosedural deterministik per chunk ---------- */
+function baseKind217(r){
+  return {emas:"emas217",taman:"tamanDewa217",danau:"cahaya217",
+    hutan:"hutanDewa217",puncak:"puncakDewa217",istana:"istana217"}[r.theme]||"emas217";
+}
+function kind217(x,y){
+  if(!inRect217(x,y))return null;
+  var r=region217At(x,y);
+  var h=hash2(x*3+217,y*3+11), h2=hash2(Math.floor(x/6)+217,Math.floor(y/6)+13);
+  if(!r){ /* di antara pulau: lautan awan tipis keemasan */
+    return h2<0.10?"emas217":"awanTipis217";
+  }
+  if(Math.abs(x-r.cx)<=30&&Math.abs(y-r.cy)<=30)return baseKind217(r);
+  var d=ellipse217(x,y,r);
+  if(r.theme==="emas"){
+    if(h2<0.07)return "water";
+    if(h2<0.11)return "bank";
+    if(h>0.86)return "tamanDewa217";
+    return "emas217";
+  }
+  if(r.theme==="taman"){
+    if(h2>0.96)return "water";
+    if(h2>0.93)return "bank";
+    if(h2<0.65)return "tamanDewa217";
+    return "emas217";
+  }
+  if(r.theme==="danau"){
+    if(d<0.42)return "water";
+    if(d<0.50)return "bank";
+    return h>0.72?"tamanDewa217":"cahaya217";
+  }
+  if(r.theme==="hutan"){
+    if(h2>0.96)return "water";
+    if(h>0.90)return "tamanDewa217";
+    if(h2<0.68)return "hutanDewa217";
+    return "emas217";
+  }
+  if(r.theme==="puncak"){
+    if(h2<0.08)return "menara217";
+    if(h2<0.75)return "puncakDewa217";
+    return "emas217";
+  }
+  /* istana */
+  if(h2<0.05)return "water";
+  if(h2<0.08)return "bank";
+  if(h>0.90)return "tamanDewa217";
+  return "istana217";
+}
+/* dunia lama identik: hash titik lama (pola PATCH 216) */
+function oldHash217(){
+  try{ return (typeof oldHash216==="function")?oldHash216():""; }catch(e){ return ""; }
+}
+try{
+  var _tileKind217=tileKind;
+  tileKind=function(x,y){
+    if(inRect217(x,y))return kind217(x,y);
+    return _tileKind217.apply(null,arguments);
+  };
+  var _tileKindRaw217=tileKindRaw;
+  tileKindRaw=function(x,y){
+    if(inRect217(x,y))return kind217(x,y);
+    return _tileKindRaw217.apply(null,arguments);
+  };
+}catch(e){}
+
+/* ---------- kavling Realm (terpisah dari kavling dunia) ---------- */
+var STAGES217=[
+  {name:"Tanah Awan Kosong"},
+  {name:"Pondasi Awan",coins:2000,need:{debuEmasAwan:2}},
+  {name:"Dinding Cahaya",coins:4000,need:{embunAbadi:2}},
+  {name:"Atap Emas",coins:7000,need:{kristalLangit:2}},
+  {name:"Paviliun Dewa",coins:12000,need:{getahBintang:2}},
+  {name:"Pagar Cahaya",coins:18000,need:{batuFajar:2}},
+  {name:"Istana Kecil Fajar",coins:30000,need:{kristalLangit:3,batuFajar:3}}
+];
+var DECOR217={
+  bungaAbadi:{name:"Bunga Abadi",icon:"🪷",price:1200},
+  lenteraDewa:{name:"Lentera Dewa",icon:"🏮",price:1500},
+  pohonEmas:{name:"Pohon Emas Kecil",icon:"🌳",price:2500},
+  patungDewa:{name:"Patung Penjaga Realm",icon:"🗿",price:3000},
+  gerbangMini:{name:"Gerbang Mini Fajar",icon:"⛩️",price:3500},
+  kolamCahaya:{name:"Kolam Cahaya Mini",icon:"⛲",price:4000}
+};
+function kavling217(){ var st=read217(); return (st&&st.kavling&&typeof st.kavling==="object")?st.kavling:null; }
+function houseRect217(k){
+  return k.stage>=6?{x:k.x+2,y:k.y+3,w:10,h:7}:{x:k.x+3,y:k.y+4,w:8,h:6};
+}
+function inKavling217(x,y){
+  var k=kavling217();
+  return !!(k&&x>=k.x&&x<k.x+k.w&&y>=k.y&&y<k.y+k.h);
+}
+var SOFT217={emas217:1,tamanDewa217:1,cahaya217:1,hutanDewa217:1,
+  puncakDewa217:1,istana217:1,bank:1};
+function claimCheck217(ax,ay){
+  var clear={trees:0,ores:0,bushes:0,kayu:0,batu:0};
+  function no(code,why){ return {ok:false,code:code,why:why,clear:clear}; }
+  if(!inRealm217())return no("akses","Kavling Realm hanya bisa diklaim di dalam Realm Para Dewa");
+  if(kavling217())return no("sudah","Kamu sudah punya kavling Realm — satu pemain satu kavling Realm");
+  if(!inRect217(ax,ay)||!inRect217(ax+13,ay+13))
+    return no("tepi","Terlalu dekat tepi Realm");
+  var r=region217At(ax+7,ay+7);
+  if(!r)return no("awan","Klaim di tanah wilayah Realm (bukan di lautan awan antar-pulau)");
+  for(var y=ay;y<ay+14;y++)for(var x=ax;x<ax+14;x++){
+    var k=kind217(x,y);
+    if(!SOFT217[k])
+      return no(k,k==="water"?"Ada air di dalam area":
+        (k==="menara217"?"Ada menara batu di dalam area":"Tanah awan tipis tidak bisa diklaim"));
+  }
+  return {ok:true,code:"sah",why:"Tanah Realm ini sah diklaim",clear:clear,region:r.id};
+}
+function claim217(){
+  var pt=playerTile217(); if(!pt)return {ok:false};
+  var ax=pt.x-7,ay=pt.y-7,chk=claimCheck217(ax,ay);
+  if(!chk.ok){
+    toast("🚫 Belum bisa klaim kavling Realm: "+chk.why+".",4600);
+    if(typeof sfx==="function")sfx("error");
+    return {ok:false,code:chk.code};
+  }
+  var st=ensure217();
+  st.kavling={x:ax,y:ay,w:14,h:14,stage:0,decor:{},region:chk.region,claimedAt:Date.now()};
+  var r=region217ById(chk.region);
+  toast("🏯 Kavling Realm diklaim di "+(r?r.icon+" "+r.name:"Realm")+
+    "! Bangun rumah bertahap & pasang dekorasi lewat panel Realm — tercatat terpisah dari kavling duniamu.",5600);
+  try{ if(typeof sfx==="function")sfx("levelup"); if(typeof queueSave==="function")queueSave(); }catch(e){}
+  if(typeof curSheet!=="undefined"&&curSheet==="exp217")render217();
+  return {ok:true,kavling:st.kavling};
+}
+function build217(){
+  var k=kavling217();
+  if(!k){ toast("🏯 Klaim kavling Realm dulu sebelum membangun."); return {ok:false}; }
+  if(k.stage>=6){ toast("🏯 Rumah Realm-mu sudah tahap maksimal: "+STAGES217[6].name+"."); return {ok:false,max:true}; }
+  var next=STAGES217[k.stage+1];
+  if(S.coins<next.coins){ toast("Koin kurang! "+next.name+" butuh "+next.coins+" 🪙."); return {ok:false,coins:true}; }
+  for(var id in next.need){
+    if((S.bag[id]||0)<next.need[id]){
+      toast("Bahan kurang! "+next.name+" butuh "+itemName(id)+" ×"+next.need[id]+
+        " (punyamu ×"+(S.bag[id]||0)+") — kumpulkan di Realm.",4600);
+      return {ok:false,need:id};
+    }
+  }
+  S.coins-=next.coins;
+  for(var id2 in next.need)addBag(id2,-next.need[id2]);
+  k.stage++;
+  toast("🔨 Rumah Realm naik tahap "+k.stage+"/6: "+next.name+"!",5200);
+  try{ if(typeof sfx==="function")sfx("levelup"); if(typeof queueSave==="function")queueSave();
+       if(typeof refreshHud==="function")refreshHud(); }catch(e){}
+  if(typeof curSheet!=="undefined"&&curSheet==="exp217")render217();
+  return {ok:true,stage:k.stage};
+}
+function decorTotal217(k){
+  var n=0; if(k&&k.decor)for(var id in k.decor)n+=k.decor[id]||0; return n;
+}
+function buyDecor217(id){
+  var k=kavling217(),d=DECOR217[id];
+  if(!k||!d){ toast("🏯 Klaim kavling Realm dulu sebelum pasang dekorasi."); return {ok:false}; }
+  if(decorTotal217(k)>=12){ toast("🏯 Kavling Realm-mu sudah penuh dekorasi (12)."); return {ok:false,full:true}; }
+  if(S.coins<d.price){ toast("Koin kurang! "+d.icon+" "+d.name+" seharga "+d.price+" 🪙."); return {ok:false,coins:true}; }
+  S.coins-=d.price;
+  if(!k.decor||typeof k.decor!=="object")k.decor={};
+  k.decor[id]=(k.decor[id]||0)+1;
+  toast(d.icon+" "+d.name+" dipasang di kavling Realm-mu!",4200);
+  try{ if(typeof sfx==="function")sfx("pop"); if(typeof queueSave==="function")queueSave();
+       if(typeof refreshHud==="function")refreshHud(); }catch(e){}
+  if(typeof curSheet!=="undefined"&&curSheet==="exp217")render217();
+  return {ok:true};
+}
+
+/* ---------- tabrakan Realm ---------- */
+function solid217(x,y){
+  var k=kind217(x,y);
+  if(k==="water"||k==="menara217")return true;
+  var kv=kavling217();
+  if(kv&&inKavling217(x,y)){
+    if(kv.stage>=2){ var hr=houseRect217(kv);
+      if(x>=hr.x&&x<hr.x+hr.w&&y>=hr.y&&y<hr.y+hr.h)return true; }
+    if(kv.stage>=5&&((x===kv.x||x===kv.x+kv.w-1)||(y===kv.y||y===kv.y+kv.h-1)))
+      return true;
+  }
+  return false;
+}
+try{
+  var _isSolid217=isSolid;
+  isSolid=function(x,y){
+    if(inRect217(x,y))return solid217(x,y);
+    return _isSolid217.apply(null,arguments);
+  };
+  var _isSolidPlayer217=isSolidPlayer;
+  isSolidPlayer=function(x,y){
+    if(inRect217(x,y)){
+      var kv=kavling217();
+      if(kv&&kv.stage>=5&&x===kv.x+7&&y===kv.y+kv.h-1)return false; /* gerbang pagar */
+      return solid217(x,y);
+    }
+    return _isSolidPlayer217.apply(null,arguments);
+  };
+  var _isSolidFly217=isSolidFly;
+  isSolidFly=function(x,y){
+    if(inRect217(x,y)){
+      var k=kind217(x,y);
+      if(k==="menara217")return true;
+      var kv=kavling217();
+      if(kv&&kv.stage>=2){ var hr=houseRect217(kv);
+        if(x>=hr.x&&x<hr.x+hr.w&&y>=hr.y&&y<hr.y+hr.h)return true; }
+      return false;
+    }
+    return _isSolidFly217.apply(null,arguments);
+  };
+  var _tileWalkable217=tileWalkable;
+  tileWalkable=function(tx,ty){
+    if(inRect217(tx,ty))return !solid217(tx,ty);
+    return _tileWalkable217.apply(null,arguments);
+  };
+}catch(e){}
+/* klaim dunia tidak berlaku di Realm (dan sebaliknya) */
+try{
+  var _claimCheck180_217=claimCheck180;
+  claimCheck180=function(ax,ay){
+    if(inRect217(ax,ay)||inRect217(ax+13,ay+13))
+      return {ok:false,code:"realm217",
+        why:"Ini tanah Realm — klaim lewat panel Realm Para Dewa, bukan Mode Kavling dunia",
+        clear:{trees:0,ores:0,bushes:0,kayu:0,batu:0}};
+    return _claimCheck180_217.apply(null,arguments);
+  };
+  if(typeof canMode202==="function"){
+    var _canMode202_217=canMode202;
+    canMode202=function(){
+      if(inRealm217())return false;
+      return _canMode202_217.apply(null,arguments);
+    };
+  }
+  if(typeof claimPlot==="function"){
+    var _claimPlot217=claimPlot;
+    claimPlot=function(){
+      if(inRealm217()){
+        toast("🏯 Di Realm, klaim kavling lewat panel Realm Para Dewa — kavling dunia tidak bisa diklaim dari sini.",4600);
+        return false;
+      }
+      return _claimPlot217.apply(null,arguments);
+    };
+  }
+}catch(e){}
+
+/* ---------- nama wilayah & warna peta Realm ---------- */
+try{
+  var _regionAt217=regionAt;
+  regionAt=function(x,y){
+    if(inRect217(x,y)){
+      var r=region217At(x,y);
+      if(r)return r.icon+" "+r.name+" · Realm Para Dewa";
+      return "☁️ Lautan Awan Emas · Realm Para Dewa";
+    }
+    return _regionAt217.apply(null,arguments);
+  };
+}catch(e){}
+var MAPCOL217={emas217:"#f2d98c",awanTipis217:"#f7ecd2",tamanDewa217:"#f6c6dd",
+  cahaya217:"#bfe8f2",hutanDewa217:"#7ac79a",puncakDewa217:"#cfd8ee",
+  menara217:"#8d9bb8",istana217:"#f2e3ba",water:"#7fd4dc",bank:"#f6e7ba"};
+try{
+  var _mapSample217=mapSampleColor;
+  mapSampleColor=function(tx,ty){
+    if(inRect217(tx,ty))return MAPCOL217[kind217(tx,ty)]||"#f2d98c";
+    return _mapSample217.apply(null,arguments);
+  };
+}catch(e){}
+/* awan tipis memperlambat, pelataran istana mempercepat */
+try{
+  var _roadSpeed217=roadSpeedMult;
+  roadSpeedMult=function(){
+    var base=_roadSpeed217.apply(null,arguments);
+    try{
+      if(inRealm217()&&!S.flying&&!S.mountOn){
+        var pt=playerTile217(),k=pt?kind217(pt.x,pt.y):null;
+        if(k==="awanTipis217")return base*0.65;
+        if(k==="istana217")return base*1.15;
+      }
+    }catch(e){}
+    return base;
+  };
+}catch(e){}
+/* posisi Realm sah untuk validator posisi (ruang terpisah) */
+try{
+  var _posValid20_217=posValid20;
+  posValid20=function(x,y){
+    var tx=Math.floor(x/TS),ty=Math.floor(y/TS);
+    if(inRect217(tx,ty))return access217()&&!solid217(tx,ty);
+    return _posValid20_217.apply(null,arguments);
+  };
+  if(typeof posValid38==="function"){
+    var _posValid38_217=posValid38;
+    posValid38=function(x,y){
+      var tx=Math.floor(x/TS),ty=Math.floor((y+6)/TS);
+      if(inRect217(tx,ty))return access217()&&!solid217(tx,ty);
+      return _posValid38_217.apply(null,arguments);
+    };
+  }
+  var _posFix20_217=posFix20;
+  posFix20=function(){
+    if(inRealm217())return; /* di Realm: bukan urusan validator dunia */
+    return _posFix20_217.apply(null,arguments);
+  };
+}catch(e){}
+</script>
+<script>
+"use strict";
+/* PATCH 217 (lanjutan) — barang Realm (origin=realm), para dewa
+   & Bos Gerbang Gila Kamu, masuk/pulang + penjualan otomatis,
+   panel Realm, bab progres, dan visual surgawi di cache 214. */
+
+/* ---------- tanaman, ikan, material khas Realm ---------- */
+var CROP217={gandumMentari:"awanEmas",bungaLestari:"tamanDewa",
+  terataiCahaya:"danauCahaya",buahAkarLangit:"hutanAkar"};
+try{
+  CROPS.gandumMentari={name:"Gandum Mentari",icon:"🌾",grow:600000,buy:200,sell:900,
+    col:"#f2d98c",fruit:"#ffd94d",season:"Panas"};
+  CROPS.bungaLestari={name:"Bunga Lestari",icon:"🪷",grow:540000,buy:220,sell:980,
+    col:"#f6c6dd",fruit:"#e86a8a",season:"Semi"};
+  CROPS.terataiCahaya={name:"Teratai Cahaya",icon:"💠",grow:660000,buy:240,sell:1100,
+    col:"#bfe8f2",fruit:"#7fd4dc",season:"Semi"};
+  CROPS.buahAkarLangit={name:"Buah Akar Langit",icon:"🍑",grow:720000,buy:260,sell:1250,
+    col:"#7ac79a",fruit:"#ffb03c",season:"Gugur"};
+}catch(e){}
+try{
+  FISH[9]={name:"Ikan Awan Emas",rar:"Realm 🌅",w:[1,5],sell:1200,xp:140,col:"#ffd94d"};
+  FISH[10]={name:"Ikan Cahaya Pertama",rar:"Realm 💠",w:[1.5,7],sell:1600,xp:180,col:"#bfe8f2"};
+  FISH[11]={name:"Ikan Fajar Abadi",rar:"Realm 🏯",w:[2,9],sell:2200,xp:240,col:"#ffb03c"};
+}catch(e){}
+var ITEM217={
+  debuEmasAwan:{name:"Debu Emas Awan",icon:"✨🌅",price:650},
+  embunAbadi:{name:"Embun Abadi",icon:"💧🪷",price:700},
+  getahBintang:{name:"Getah Bintang",icon:"⭐🌳",price:800},
+  batuFajar:{name:"Batu Fajar",icon:"🌅🪨",price:900},
+  kristalLangit:{name:"Kristal Langit",icon:"🔮🏔️",price:950},
+  lenteraFajar:{name:"Lentera Fajar Abadi",icon:"🏮",price:2400},
+  patungAkarLangit:{name:"Patung Akar Langit",icon:"🗿",price:2600}
+};
+try{
+  if(typeof ICON211!=="undefined"){
+    ICON211.debuEmasAwan={g:"✨🌅",k:"gem",c:"#ffd94d",v:"#fff6c9"};
+    ICON211.embunAbadi={g:"💧🪷",k:"crystal",c:"#a8dcf2",v:"#fde3ef"};
+    ICON211.getahBintang={g:"⭐🌳",k:"gem",c:"#ffb03c",v:"#eafff6"};
+    ICON211.batuFajar={g:"🌅🪨",k:"ore",c:"#c96a3a",v:"#ffd94d"};
+    ICON211.kristalLangit={g:"🔮🏔️",k:"crystal",c:"#b48ae0",v:"#eaf7ff"};
+    if(typeof ICON_PAT211!=="undefined")ICON_PAT211=null;
+  }
+}catch(e){}
+try{
+  var _itemName217=itemName;
+  itemName=function(id){
+    if(ITEM217[id])return ITEM217[id].icon+" "+ITEM217[id].name;
+    return _itemName217.apply(null,arguments);
+  };
+  var _priceOf217=priceOf;
+  priceOf=function(id){
+    if(ITEM217[id])return ITEM217[id].price;
+    return _priceOf217.apply(null,arguments);
+  };
+}catch(e){}
+try{
+  CRAFTS.push({out:"lenteraFajar",name:"Lentera Fajar Abadi",icon:"🏮",
+    need:{batuFajar:1,embunAbadi:1},sell:2400});
+  CRAFTS.push({out:"patungAkarLangit",name:"Patung Akar Langit",icon:"🗿",
+    need:{getahBintang:1,buahAkarLangit:1},sell:2600});
+  FOODS.m_buburmentari={name:"Bubur Gandum Mentari",icon:"🌾",energy:16,sell:420,buffs:[["exp",10]]};
+  FOODS.m_supteratai={name:"Sup Teratai Cahaya",icon:"💠",energy:18,sell:520,buffs:[["temuan",10],["exp",10]]};
+  RECIPES.push({out:"m_buburmentari",tool:"Panci",need:{gandumMentari:1,susu:1}});
+  RECIPES.push({out:"m_supteratai",tool:"Panci",need:{terataiCahaya:1,herba:1}});
+}catch(e){}
+/* penanda asal barang: origin=realm untuk semua id khas Realm */
+var ORIGIN217={};
+Object.keys(CROP217).forEach(function(id){ ORIGIN217[id]="realm"; });
+Object.keys(ITEM217).forEach(function(id){ ORIGIN217[id]="realm"; });
+["ikan9","ikan10","ikan11","m_buburmentari","m_supteratai"].forEach(function(id){
+  ORIGIN217[id]="realm";
+});
+function origin217(id){ return ORIGIN217[id]||"world"; }
+function realmBag217(){
+  var out=[],total=0,count=0;
+  try{
+    for(var id in S.bag){
+      if(origin217(id)==="realm"&&S.bag[id]>0){
+        var pr=priceOf(id);
+        out.push({id:id,qty:S.bag[id],price:pr,subtotal:pr*S.bag[id]});
+        total+=pr*S.bag[id]; count+=S.bag[id];
+      }
+    }
+    for(var sid in CROP217){
+      var q=(S.seeds&&S.seeds[sid])||0;
+      if(q>0){
+        out.push({id:"benih:"+sid,qty:q,price:CROPS[sid].buy,subtotal:CROPS[sid].buy*q});
+        total+=CROPS[sid].buy*q; count+=q;
+      }
+    }
+  }catch(e){}
+  return {items:out,count:count,total:total};
+}
+/* penjualan otomatis barang Realm — barang dunia tidak disentuh */
+function sellRealm217(reason){
+  var prev=realmBag217();
+  prev.items.forEach(function(it){
+    if(it.id.indexOf("benih:")===0){
+      if(S.seeds)delete S.seeds[it.id.slice(6)];
+    }else addBag(it.id,-it.qty);
+  });
+  if(prev.total>0){
+    S.coins+=prev.total;
+    if(S.stats){ S.stats.earned=(S.stats.earned||0)+prev.total;
+                 S.stats.sold=(S.stats.sold||0)+prev.count; }
+  }
+  var st=ensure217();
+  if(st){
+    st.lastSale={count:prev.count,total:prev.total,reason:reason||"pulang",ts:Date.now(),
+      items:prev.items.map(function(it){ return {id:it.id,qty:it.qty,subtotal:it.subtotal}; })};
+    st.salesTotal=(st.salesTotal||0)+prev.total;
+  }
+  try{ if(typeof queueSave==="function")queueSave();
+       if(typeof refreshHud==="function")refreshHud(); }catch(e){}
+  return prev;
+}
+function saleSummary217(sale){
+  return "🌅 Barang Realm otomatis terjual: "+sale.count+" barang · +"+
+    sale.total+" 🪙. Barang duniamu utuh, tidak ikut terjual.";
+}
+
+/* ---------- Bos Gerbang & para dewa ---------- */
+var BOSSES217={
+  gilaKamu:{id:"gilaKamu",gate:true,name:"Gila Kamu",icon:"👾",
+    titleBoss:"Bos Gerbang Realm Para Dewa",lv:27,realm:8,hp:3800,atk:32,
+    reward:40000,xp:3500,title:"Penjaga Gerbang Dewa",
+    cosmetic:{cat:"hat",id:"topiGila217",name:"Topi Angka Absurd"},
+    persona:"Bukan pemain asli — hanya gema cheater yang dibekukan pada 8 Des, diabadikan para dewa jadi penjaga gerbang. Angkanya absurd, jurusnya suntikan & script, tapi gerbangnya nyata: kalahkan dia atau Realm tetap tertutup.",
+    moves:[
+      {name:"Suntik Koin 110.000.849",icon:"💉",kind:"hindar",mult:1.5,
+       note:"Ia menyuntikkan angka koin absurd ke udara — Menghindar membuatnya meleset total!"},
+      {name:"Script 17,5 Detik",icon:"🤖",kind:"tahan",mult:1.1,drain:4,
+       note:"Script otomatis menyerang tiap 17,5 detik persis dan menguras energi — Bertahan menahannya."},
+      {name:"Teleport 51 Wilayah",icon:"🌀",kind:"hindar",mult:1.3,slow:true,
+       note:"Ia teleport keliling 51 wilayah dalam sekejap — Menghindar sebelum ia muncul di belakangmu!"},
+      {name:"Klaim Rp20.000",icon:"🧾",kind:"tahan",mult:1.2,summon:true,
+       note:"Ia mengklaim hadiah yang bukan haknya dan memanggil akun cadangan — seranganmu berikutnya teredam separuh."},
+      {name:"Permission Denied",icon:"🚫",kind:"bebas",mult:0,
+       note:"Server menolak suntikannya — ia membeku kebingungan. Serang sekarang, kerusakan ×1,5!"}
+    ]},
+  dewaMentariwan:{id:"dewaMentariwan",region:"awanEmas",name:"Dewa Mentariwan",icon:"🌅",
+    titleBoss:"Penjaga Pulau Awan Emas",lv:28,realm:8,hp:4200,atk:31,
+    reward:45000,xp:4200,title:"Sahabat Awan Emas",cosmetic:null,
+    persona:"Dewa muda penjaga awan emas yang tertawa seperti fajar. “Manusia pertama yang sampai sini sejak lama — tunjukkan cahayamu, atau pulanglah dengan sopan.”",
+    moves:[
+      {name:"Semburan Fajar",icon:"🌅",kind:"hindar",mult:1.4,note:"Cahaya fajar menyembur lurus — Menghindar!"},
+      {name:"Awan Emas Berputar",icon:"☁️",kind:"tahan",mult:1.0,drain:3,note:"Pusaran awan emas menguras energi — Bertahan."},
+      {name:"Hujan Debu Emas",icon:"✨",kind:"hindar",mult:1.2,note:"Debu emas menghujani pulau — Menghindar!"},
+      {name:"Tawa Fajar",icon:"😄",kind:"bebas",mult:0,note:"Ia tertawa terbahak dan lengah — Serang sekarang, kerusakan ×1,5!"}
+    ]},
+  dewiAmertani:{id:"dewiAmertani",region:"tamanDewa",name:"Dewi Amertani",icon:"🪷",
+    titleBoss:"Penjaga Taman Kehidupan",lv:29,realm:8,hp:4600,atk:33,
+    reward:52000,xp:4800,title:"Sahabat Taman Dewa",
+    cosmetic:{cat:"hat",id:"mahkotaLestari217",name:"Mahkota Bunga Lestari"},
+    persona:"Dewi taman yang merawat bunga sejak sebelum manusia mengenal musim. Lembut pada yang menjaga, murka pada yang menginjak kelopaknya.",
+    moves:[
+      {name:"Kelopak Badai",icon:"🌸",kind:"hindar",mult:1.35,note:"Badai kelopak menyapu taman — Menghindar!"},
+      {name:"Akar Lestari",icon:"🌿",kind:"tahan",mult:1.1,slow:true,note:"Akar abadi menjerat langkah — Bertahan, tapi langkahmu melambat."},
+      {name:"Embun Beracun Manis",icon:"💧",kind:"tahan",mult:1.2,note:"Embun manis yang melumpuhkan — Bertahan menahannya."},
+      {name:"Mekar Terakhir",icon:"🪷",kind:"hindar",mult:1.5,note:"Bunga raksasa mekar meledak — Menghindar!"}
+    ]},
+  dewiTirtawan:{id:"dewiTirtawan",region:"danauCahaya",name:"Dewi Tirtawan",icon:"💠",
+    titleBoss:"Penjaga Danau Cahaya Pertama",lv:30,realm:8,hp:5000,atk:35,
+    reward:60000,xp:5400,title:"Penjaga Cahaya Pertama",cosmetic:null,
+    persona:"Dewi danau yang menyimpan pantulan cahaya pertama dunia. Suaranya seperti air tenang — dan sama dalamnya.",
+    moves:[
+      {name:"Gelombang Cahaya",icon:"🌊",kind:"tahan",mult:1.3,note:"Gelombang cahaya menggulung danau — Bertahan, menghindar tidak menolong."},
+      {name:"Pusaran Bintang",icon:"🌀",kind:"hindar",mult:1.25,drain:4,note:"Pusaran berbintang menyedot energi — Menghindar!"},
+      {name:"Hujan Teratai",icon:"💠",kind:"hindar",mult:1.15,note:"Teratai cahaya berjatuhan — Menghindar!"},
+      {name:"Cermin Tenang",icon:"🪞",kind:"bebas",mult:0,note:"Danau menjadi cermin sempurna dan ia terlena — Serang sekarang, kerusakan ×1,5!"}
+    ]},
+  dewaAkarwangi:{id:"dewaAkarwangi",region:"hutanAkar",name:"Dewa Akarwangi",icon:"🌳",
+    titleBoss:"Penjaga Hutan Akar Langit",lv:31,realm:8,hp:5500,atk:37,
+    reward:70000,xp:6200,title:"Sahabat Akar Langit",cosmetic:null,
+    persona:"Dewa tua berjanggut lumut yang akarnya menembus langit. Ia sudah melihat kerajaan bangkit dan runtuh seperti musim.",
+    moves:[
+      {name:"Akar Langit Menjerat",icon:"🌿",kind:"hindar",mult:1.2,slow:true,note:"Akar raksasa menjerat dari langit — Menghindar!"},
+      {name:"Getah Bintang Meledak",icon:"⭐",kind:"tahan",mult:1.35,note:"Getah bintang meledak beruntun — Bertahan."},
+      {name:"Panggil Penjaga Hutan",icon:"🦉",kind:"tahan",mult:0.8,summon:true,note:"Penjaga hutan bangkit melindunginya — seranganmu berikutnya teredam separuh."},
+      {name:"Runtuh Dahan Abadi",icon:"🪵",kind:"hindar",mult:1.5,note:"Dahan sebesar rumah runtuh — Menghindar!"}
+    ]},
+  dewiLangitara:{id:"dewiLangitara",region:"puncakDewa",name:"Dewi Langitara",icon:"🏔️",
+    titleBoss:"Penjaga Puncak Langit Tertinggi",lv:32,realm:8,hp:6100,atk:40,
+    reward:85000,xp:7200,title:"Penakluk Puncak Langit",cosmetic:null,
+    persona:"Dewi puncak yang berdiri di atas semua awan. Dingin, angkuh, dan hanya menghormati yang sanggup mendaki sampai ke hadapannya.",
+    moves:[
+      {name:"Badai Puncak",icon:"🌨️",kind:"hindar",mult:1.45,note:"Badai salju cahaya menyapu puncak — Menghindar!"},
+      {name:"Menara Kristal Runtuh",icon:"🔮",kind:"tahan",mult:1.3,note:"Menara kristal runtuh menimpa — Bertahan."},
+      {name:"Angin Langit Tertinggi",icon:"🌪️",kind:"tahan",mult:1.0,drain:5,slow:true,note:"Angin puncak menguras energi dan memperlambat — Bertahan."},
+      {name:"Sambaran Langitara",icon:"⚡",kind:"hindar",mult:1.6,note:"Petir langit tertinggi menyambar — Menghindar!"}
+    ]},
+  mahadewaKalandra:{id:"mahadewaKalandra",region:"istanaFajar",name:"Mahadewa Kalandra",icon:"🏯",
+    titleBoss:"Penguasa Istana Fajar Abadi",lv:34,realm:8,hp:6800,atk:42,
+    reward:120000,xp:9000,title:"Diakui Para Dewa",
+    cosmetic:{cat:"outfit",id:"jubahFajar217",name:"Jubah Fajar Abadi"},
+    persona:"Penguasa Realm Para Dewa, duduk di takhta tempat fajar tidak pernah selesai terbit. “Kau mengalahkan gema penipu di gerbangku. Kini buktikan kau layak disebut sahabat para dewa.”",
+    moves:[
+      {name:"Fajar Abadi Menyilaukan",icon:"🌅",kind:"hindar",mult:1.5,note:"Fajar abadi menyilaukan segalanya — Menghindar!"},
+      {name:"Titah Para Dewa",icon:"📜",kind:"tahan",mult:1.35,summon:true,note:"Titah para dewa menggema — seranganmu berikutnya teredam separuh."},
+      {name:"Gelombang Istana",icon:"🏯",kind:"tahan",mult:1.25,drain:5,note:"Gelombang istana menguras energi — Bertahan."},
+      {name:"Pedang Fajar Kalandra",icon:"🗡️",kind:"hindar",mult:1.65,note:"Pedang fajar membelah langit — Menghindar!"},
+      {name:"Hening Fajar",icon:"🤫",kind:"bebas",mult:0,note:"Fajar berhenti sejenak dan ia lengah — Serang sekarang, kerusakan ×1,5!"}
+    ]}
+};
+try{
+  HATS.push({id:"topiGila217",name:"Topi Angka Absurd",icon:"👾",
+    lock:"boss217_gate",lockTxt:"Kalahkan Gila Kamu, Bos Gerbang Realm Para Dewa"});
+  HATS.push({id:"mahkotaLestari217",name:"Mahkota Bunga Lestari",icon:"🪷",
+    lock:"boss217_amertani",lockTxt:"Kalahkan Dewi Amertani di Taman Para Dewa"});
+  OUTFITS.push({id:"jubahFajar217",name:"Jubah Fajar Abadi",icon:"🌅",
+    lock:"boss217_kalandra",lockTxt:"Kalahkan Mahadewa Kalandra di Istana Fajar Abadi"});
+  if(typeof WARD_COL!=="undefined")WARD_COL.jubahFajar217="#c96a3a";
+}catch(e){}
+try{
+  var _lockMet217=lockMet;
+  lockMet=function(lock){
+    if(lock==="boss217_gate")return access217();
+    if(lock==="boss217_amertani"){ var st=read217(); return !!(st&&st.gods&&st.gods.dewiAmertani); }
+    if(lock==="boss217_kalandra"){ var st2=read217(); return !!(st2&&st2.gods&&st2.gods.mahadewaKalandra); }
+    return _lockMet217.apply(null,arguments);
+  };
+}catch(e){}
+try{
+  var _drawChar217=drawChar;
+  drawChar=function(cx,by,dir,g,o){
+    var r=_drawChar217.apply(null,arguments);
+    try{
+      var hatId=o&&(o.hatId!==undefined?o.hatId:(o.hat?"caping":"none"));
+      var x=cx-14,y=by-46;
+      if(hatId==="topiGila217"){
+        px(x+2,y-5,24,7,"#2e2a3d"); px(x+6,y-10,16,6,"#4c4662");
+        px(x+8,y-4,3,3,"#7ae8c9"); px(x+17,y-4,3,3,"#ff5f8a");
+        px(x+12,y-13,4,4,"#ffd94d");
+      }else if(hatId==="mahkotaLestari217"){
+        px(x+3,y-3,22,5,"#3d6b5a");
+        px(x+5,y-8,5,5,"#e86a8a"); px(x+12,y-10,5,6,"#f6c6dd"); px(x+19,y-8,5,5,"#e86a8a");
+        px(x+13.5,y-8,2,2,"#ffd94d");
+      }
+      if(o&&o.outfit==="jubahFajar217"){
+        px(x+7,y+24,2.6,2.6,"#ffd94d"); px(x+18,y+27,2.6,2.6,"#ffb03c");
+        px(x+12,y+31,2.4,2.4,"#fff6c9");
+      }
+    }catch(e){}
+    return r;
+  };
+  Object.keys(_drawChar217).forEach(function(k){ drawChar[k]=_drawChar217[k]; });
+}catch(e){}
+
+function level217(){ return (typeof S!=="undefined"&&S&&S.level)?Math.max(1,Math.floor(S.level)):1; }
+function realmCult217(){ return (typeof S!=="undefined"&&S&&S.cult&&S.cult.realm)?Math.max(0,Math.floor(S.cult.realm)):0; }
+function reqMet217(b){ return level217()>=b.lv&&realmCult217()>=b.realm; }
+function reqText217(b){
+  return "Lv."+b.lv+" + alam kultivasi "+b.realm+
+    ((typeof REALMS!=="undefined"&&REALMS[b.realm])?(" ("+REALMS[b.realm].name+")"):"");
+}
+function bossWon217(id){
+  var st=read217(); if(!st)return false;
+  if(id==="gilaKamu")return !!st.access;
+  return !!(st.gods&&st.gods[id]);
+}
+function nextMove217(id){
+  var b=BOSSES217[id]; if(!b)return null;
+  var round=(EXP217.battle&&EXP217.battle.id===id)?EXP217.battle.round:0;
+  return b.moves[round%b.moves.length];
+}
+function eat217(){
+  var ok=false;
+  try{ ok=(typeof eat203==="function")?eat203():false; }catch(e){}
+  if(typeof curSheet!=="undefined"&&curSheet==="exp217")render217();
+  return ok;
+}
+function fight217(id,action){
+  var b=BOSSES217[id];
+  action=action||"serang";
+  if(!b||typeof S==="undefined"||!S)return {ok:false};
+  if(bossWon217(id)){
+    toast("✔ "+b.icon+" "+b.name+" sudah kamu kalahkan — gelar "+b.title+" milikmu selamanya."+
+      (b.gate?" Gerbang Realm terbuka permanen untukmu.":""));
+    return {ok:true,already:true};
+  }
+  if(b.gate&&inRealm217()){
+    toast("🌅 Kamu sudah di dalam Realm — Gila Kamu hanya menjaga gerbang di dunia biasa.");
+    return {ok:false,inside:true};
+  }
+  if(!b.gate&&!inRealm217()){
+    EXP217.denied++;
+    toast("🔒 "+b.icon+" "+b.name+" berada di dalam Realm Para Dewa — kalahkan Gila Kamu di Gerbang Dewa dan masuk dulu.",5200);
+    if(typeof sfx==="function")sfx("error");
+    return {ok:false,locked:true};
+  }
+  if(!reqMet217(b)){
+    EXP217.denied++;
+    toast("🔒 "+b.icon+" "+b.name+" menolak tantanganmu: “Kembalilah saat kamu "+
+      reqText217(b)+" — sekarang kamu Lv."+level217()+" alam "+realmCult217()+".“",5600);
+    if(typeof sfx==="function")sfx("error");
+    return {ok:false,req:true};
+  }
+  if(action==="makan"&&(!EXP217.battle||EXP217.battle.id!==id)){
+    return {ok:eat217(),action:"makan"};
+  }
+  if((S.energy||0)<2){
+    toast("⚡ Energimu terlalu rendah untuk bertarung — makan atau tidur dulu, lalu tantang lagi "+b.name+".");
+    return {ok:false,energy:true};
+  }
+  if(!EXP217.battle||EXP217.battle.id!==id)
+    EXP217.battle={id:id,hp:b.hp,round:0,shield:false,slow:false};
+  var bt=EXP217.battle;
+  var move=b.moves[bt.round%b.moves.length];
+  var cost=(action==="serang"?2:1)+(bt.slow?2:0);
+  bt.slow=false;
+  spendEnergy(cost);
+  EXP217.battles++;
+  var dmg=0;
+  if(action==="serang"){
+    dmg=Math.round((10+level217()*2+realmCult217()*2)*
+      ((typeof buffActive==="function"&&buffActive("kuat"))?1.35:1)*rnd(0.9,1.15));
+    if(move.kind==="bebas")dmg=Math.round(dmg*1.5);
+    if(bt.shield){ dmg=Math.round(dmg*0.5); bt.shield=false; }
+    bt.hp-=dmg;
+    try{ if(typeof actFx==="function")actFx("⚔️"); if(typeof sfx==="function")sfx("hit"); }catch(e){}
+  }
+  if(bt.hp<=0){
+    EXP217.battle=null; EXP217.wins++;
+    var st=ensure217();
+    if(st){
+      if(b.gate){ st.access=1; st.gateWon=Date.now(); }
+      else st.gods[id]=1;
+    }
+    S.coins+=b.reward;
+    if(S.stats)S.stats.earned=(S.stats.earned||0)+b.reward;
+    if(!S.storyTitles)S.storyTitles={};
+    S.storyTitles[b.title]=1;
+    if(b.cosmetic){
+      if(!S.wardOwned)S.wardOwned={};
+      S.wardOwned[b.cosmetic.id]=1;
+    }
+    try{ if(typeof gainXp==="function")gainXp(b.xp); }catch(e){}
+    try{ checkTitles(); S.title=b.title; }catch(e){}
+    toast("🏆 "+b.icon+" "+b.name+" KALAH! Hadiah 🪙 +"+b.reward+" · +"+b.xp+
+      " EXP · gelar “"+b.title+"”"+
+      (b.cosmetic?" · kosmetik "+b.cosmetic.name:"")+
+      (b.gate?". 🌅 REALM PARA DEWA TERBUKA PERMANEN — masuk lewat Gerbang Dewa!":
+              ". Para dewa mengakui kekuatanmu!"),7200);
+    try{ if(typeof announceWorld==="function")
+      announceWorld("🏆 "+S.name+" mengalahkan "+b.name+" ("+b.titleBoss+") dan meraih gelar "+b.title+"!"); }catch(e){}
+    try{ if(typeof queueSave==="function")queueSave();
+         if(typeof refreshHud==="function")refreshHud(); }catch(e){}
+    if(typeof curSheet!=="undefined"&&curSheet==="exp217")render217();
+    return {ok:true,win:true,dmg:dmg,move:move.name};
+  }
+  var counter=0;
+  if(move.mult>0){
+    counter=Math.max(1,Math.round(b.atk*move.mult*rnd(0.85,1.15)));
+    if(action==="bertahan")counter=Math.max(1,Math.round(counter*0.35));
+    else if(action==="menghindar"&&move.kind==="hindar")counter=0;
+  }
+  if(move.drain&&action!=="bertahan")
+    S.energy=Math.max(0,(S.energy||0)-move.drain);
+  if(move.slow&&counter>0)bt.slow=true;
+  if(move.summon)bt.shield=true;
+  bt.round++;
+  var hpBefore=(typeof ensureHp185==="function")?ensureHp185():(S.hp185||0);
+  if(counter>0&&typeof hurt185==="function")hurt185(counter,b.name);
+  if(counter>=hpBefore&&counter>0){
+    EXP217.battle=null;
+    if(typeof curSheet!=="undefined"&&curSheet==="exp217"){
+      try{ $("sheet").classList.remove("open"); curSheet=""; }catch(e){}
+    }
+    return {ok:true,win:false,dmg:dmg,counter:counter,move:move.name,fainted:true};
+  }
+  if(action==="makan"){
+    var ate=eat217();
+    toast("🍗 Kamu makan bekal di tengah pertarungan — "+b.icon+" "+move.name+
+      (counter>0?(" tetap mengurangi HP-mu "+counter+"."):" tidak melukaimu."),3400);
+    if(typeof curSheet!=="undefined"&&curSheet==="exp217")render217();
+    return {ok:ate,win:false,dmg:0,counter:counter,move:move.name,bossHp:bt.hp};
+  }
+  var msg=(action==="serang"?("⚔️ Seranganmu kena "+dmg+"! "):
+    (action==="bertahan"?"🛡️ Kamu bertahan. ":"💨 Kamu menghindar. "))+
+    b.icon+" "+move.name+": "+
+    (counter>0?("HP-mu −"+counter+"."):"meleset / tidak melukai!")+
+    " HP "+b.name+" "+Math.max(0,Math.ceil(bt.hp))+"/"+b.hp+".";
+  toast(msg,3200);
+  try{ if(typeof queueSave==="function")queueSave(); }catch(e){}
+  if(typeof curSheet!=="undefined"&&curSheet==="exp217")render217();
+  return {ok:true,win:false,dmg:dmg,counter:counter,move:move.name,bossHp:bt.hp};
+}
+
+/* ---------- masuk & pulang ---------- */
+function enterRealm217(){
+  if(typeof S==="undefined"||!S)return {ok:false};
+  if(inRealm217()){ toast("🌅 Kamu sudah di dalam Realm Para Dewa."); return {ok:true,already:true}; }
+  if(!access217()){
+    EXP217.denied++;
+    toast("🔒 Gerbang Dewa tertutup — kalahkan Bos Gerbang 👾 Gila Kamu dulu (syarat "+
+      reqText217(BOSSES217.gilaKamu)+"). Kalah = tidak bisa masuk.",5600);
+    if(typeof sfx==="function")sfx("error");
+    return {ok:false,locked:true};
+  }
+  var spawn=region217ById("awanEmas");
+  var st=ensure217(); if(st)st.inRealm=1;
+  S.inDun=false; S.inHome=false; S.inAula=false; S.inScene=null; S.flying=false;
+  S.x=spawn.cx*TS+20; S.y=spawn.cy*TS+14; S.dir="down"; S._vx=0; S._vy=0;
+  try{ CAM.x=S.x; CAM.y=S.y; }catch(e){}
+  EXP217.entered++;
+  record217At(spawn.cx,spawn.cy);
+  toast("🌅 Kamu memasuki REALM PARA DEWA — Pulau Awan Emas menyambutmu. Barang Realm akan otomatis terjual saat kamu pulang; barang duniamu aman.",6200);
+  try{ if(typeof sfx==="function")sfx("levelup");
+       if(typeof presenceWrite==="function")presenceWrite(true);
+       if(typeof queueSave==="function")queueSave();
+       if(typeof refreshHud==="function")refreshHud(); }catch(e){}
+  try{ $("sheet").classList.remove("open"); curSheet=""; }catch(e){}
+  return {ok:true};
+}
+function returnWorld217(reason){
+  if(typeof S==="undefined"||!S)return {ok:false};
+  if(!coordsInRealm217()){
+    toast("🌅 Kamu sudah di dunia biasa.");
+    return {ok:true,already:true};
+  }
+  var sale=sellRealm217(reason||"pulang");
+  var st=ensure217(); if(st)st.inRealm=0;
+  EXP217.returned++;
+  S.inDun=false; S.inHome=false; S.inAula=false; S.inScene=null; S.flying=false;
+  S.x=GATE217.x*TS+20; S.y=(GATE217.y+2)*TS+14; S.dir="down"; S._vx=0; S._vy=0;
+  try{ CAM.x=S.x; CAM.y=S.y; }catch(e){}
+  toast("🌅 Kamu kembali ke dunia biasa di Gerbang Dewa. "+saleSummary217(sale),7200);
+  try{ if(typeof sfx==="function")sfx("coin");
+       if(typeof presenceWrite==="function")presenceWrite(true);
+       if(typeof queueSave==="function")queueSave();
+       if(typeof refreshHud==="function")refreshHud(); }catch(e){}
+  try{ $("sheet").classList.remove("open"); curSheet=""; }catch(e){}
+  return {ok:true,sale:sale};
+}
+/* pingsan di Realm = sadar di RS dunia + barang Realm terjual */
+try{
+  if(typeof wakeAtRS206==="function"){
+    var _wake217=wakeAtRS206;
+    wakeAtRS206=function(){
+      var wasRealm=coordsInRealm217()&&access217();
+      var r=_wake217.apply(null,arguments);
+      if(wasRealm){
+        var sale=sellRealm217("pingsan");
+        var st=ensure217(); if(st)st.inRealm=0;
+        EXP217.returned++;
+        toast(saleSummary217(sale),7200);
+      }
+      return r;
+    };
+  }
+}catch(e){}
+/* teleport: Realm hanya lewat gerbang; keluar Realm = auto-jual */
+try{
+  var _doTeleport217=doTeleport;
+  doTeleport=function(p){
+    try{
+      if(p&&typeof p.id==="string"&&p.id.indexOf("exp217_")===0){
+        if(!inRealm217()){
+          EXP217.tpDenied++;
+          toast("🔒 Titik Realm hanya bisa dipakai dari dalam Realm — masuk lewat Gerbang Dewa di plaza Desa Awal sesudah mengalahkan Gila Kamu.",5600);
+          if(typeof sfx==="function")sfx("error");
+          return false;
+        }
+        return _doTeleport217.apply(null,arguments);
+      }
+      if(inRealm217()&&p&&!inRect217(p.x,p.y)){
+        var cost=(p.home||p.free)?0:25;
+        var salePreview=realmBag217();
+        if(S.coins+salePreview.total<cost){
+          toast("Koin kurang untuk teleport (butuh "+cost+" 🪙).",4200);
+          if(typeof sfx==="function")sfx("error");
+          return false;
+        }
+        var sale=sellRealm217("teleport-pulang");
+        var st=ensure217(); if(st)st.inRealm=0;
+        EXP217.returned++;
+        toast(saleSummary217(sale),7200);
+        return _doTeleport217.apply(null,arguments);
+      }
+    }catch(e){}
+    return _doTeleport217.apply(null,arguments);
+  };
+}catch(e){}
+try{
+  var _mapPois217=mapPois;
+  mapPois=function(){
+    var list=_mapPois217.apply(null,arguments);
+    try{
+      if(inRealm217())REGIONS217.forEach(function(r){ list.push(poi217(r)); });
+    }catch(e){}
+    return list;
+  };
+}catch(e){}
+
+/* ---------- progres bab Realm (terpisah dari Event 51) ---------- */
+function progress217(){
+  var st=read217(),count=0;
+  if(st&&st.access)count++;
+  REGIONS217.forEach(function(r){ if(st&&st.visited&&st.visited[r.id])count++; });
+  Object.keys(BOSSES217).forEach(function(id){
+    if(id!=="gilaKamu"&&st&&st.gods&&st.gods[id])count++;
+  });
+  var total=1+REGIONS217.length+6;
+  return {count:count,total:total,pct:Math.floor(count*100/total)};
+}
+function record217At(x,y){
+  var r=region217At(x,y);
+  if(!r||!access217())return [];
+  if(typeof S==="undefined"||!S)return [];
+  var st=ensure217(); if(!st)return [];
+  if(st.visited[r.id])return [];
+  st.visited[r.id]=Date.now();
+  var pr=progress217();
+  try{
+    if(typeof started!=="undefined"&&started&&S.name){
+      EXP217.visitedToasts++;
+      toast("✅ "+r.icon+" "+r.name+" terjelajahi! Bab Realm Para Dewa: "+
+        pr.count+"/"+pr.total+" ("+pr.pct+"%)",4200);
+    }
+  }catch(e){}
+  try{ if(typeof queueSave==="function")queueSave(); }catch(e){}
+  return [r.id];
+}
+function tick217(){
+  try{
+    if(typeof started==="undefined"||!started||
+       typeof S==="undefined"||!S||!S.name)return false;
+    if(S.inDun||S.inHome||S.inAula||S.inScene||S.sleeping)return false;
+    if(!inRealm217())return false;
+    var pt=playerTile217();
+    if(pt)record217At(pt.x,pt.y);
+    return true;
+  }catch(e){ return false; }
+}
+try{ setInterval(tick217,700); }catch(e){}
+</script>
+<script>
+"use strict";
+/* PATCH 217 (lanjutan) — loop tani Realm, panel & bab, aksi
+   konteks, penanda dunia, visual surgawi di cache chunk 214,
+   batas kamera/gerak ruang Realm, dan bukti __p217Proof. */
+
+/* ---------- tanam: tanaman Realm hanya di wilayahnya di Realm;
+   tanaman dunia tidak ditanam di Realm (barang berbeda) ---------- */
+function facedTile217(){
+  var gx=Math.floor(S.x/TS),gy=Math.floor((S.y+6)/TS),dx=0,dy=0;
+  if(S.dir==="up")dy=-1; if(S.dir==="down")dy=1;
+  if(S.dir==="left")dx=-1; if(S.dir==="right")dx=1;
+  return {x:gx+dx,y:gy+dy};
+}
+try{
+  var _doPlant217=doPlant;
+  doPlant=function(p){
+    try{
+      var cropId=(typeof S!=="undefined"&&S)?S.selSeed:null;
+      if(cropId&&CROP217[cropId]){
+        var f=facedTile217(),r=region217At(f.x,f.y);
+        if(!inRealm217()||!r||r.id!==CROP217[cropId]){
+          var home=region217ById(CROP217[cropId]);
+          toast("🌱 "+CROPS[cropId].name+" hanya bisa ditanam di "+home.icon+" "+
+            home.name+" di Realm Para Dewa — tanah dunia tidak cocok untuknya.",4600);
+          if(typeof sfx==="function")sfx("error");
+          return;
+        }
+      }else if(cropId&&inRealm217()){
+        toast("🌱 Tanaman dunia tidak tumbuh di Realm — tanam tanaman khas Realm (benihnya di panel Realm).",4600);
+        if(typeof sfx==="function")sfx("error");
+        return;
+      }
+    }catch(e){}
+    return _doPlant217.apply(null,arguments);
+  };
+}catch(e){}
+/* petak kebun di kavling Realm memakai S.plots (koordinat Realm) */
+try{
+  var _facedTile217=facedTile;
+  facedTile=function(){
+    var r=_facedTile217.apply(null,arguments);
+    try{
+      if(r&&inRealm217()&&inKavling217(r.x,r.y)&&!r.plot){
+        var kv=kavling217(),hr=houseRect217(kv);
+        var onFence=kv.stage>=5&&(r.x===kv.x||r.x===kv.x+kv.w-1||r.y===kv.y||r.y===kv.y+kv.h-1);
+        if(!onFence&&!(r.x>=hr.x&&r.x<hr.x+hr.w&&r.y>=hr.y&&r.y<hr.y+hr.h)){
+          r.plot=S.plots[plotKey(r.x,r.y)]||
+            (S.plots[plotKey(r.x,r.y)]={tilled:false,crop:null,growAccum:0,wetUntil:0,lastTick:0,wilted:false});
+          r.myGarden=true; r.realmGarden=true;
+        }
+      }
+      if(r&&inRect217(r.x,r.y)){
+        if(r.kind==="bank"||r.kind==="cahaya217"){
+          var dirs=[[0,-1],[0,1],[-1,0],[1,0]];
+          for(var i=0;i<4;i++)
+            if(tileKind(r.x+dirs[i][0],r.y+dirs[i][1])==="water")r.fish=true;
+        }
+      }
+    }catch(e){}
+    return r;
+  };
+  if(typeof waterTile201==="function"){
+    var _waterTile201_217=waterTile201;
+    waterTile201=function(x,y){
+      if(inRect217(x,y))return tileKind(x,y)==="water";
+      return _waterTile201_217.apply(null,arguments);
+    };
+  }
+}catch(e){}
+
+/* ---------- mancing: ikan Realm hanya di air Realm ---------- */
+var FISH217={awanEmas:[9,9,9,10],tamanDewa:[9,10],danauCahaya:[10,10,10,11],
+  hutanAkar:[9,10],puncakDewa:[10,11],istanaFajar:[11,11,11,10]};
+function fishTable217(regionId){ return FISH217[regionId]||null; }
+function doFish217(r){
+  if(!spendEnergy(5))return {ok:false,energy:true};
+  var usedBait=(S.bag.umpan||0)>0;
+  if(usedBait)addBag("umpan",-1);
+  var table=fishTable217(r.id);
+  var roll=Math.random();
+  if(usedBait)roll=1-(1-roll)*0.75;
+  if(typeof buffActive==="function"&&buffActive("mancing"))roll=1-(1-roll)*0.88;
+  var idx=table[Math.min(table.length-1,Math.floor(roll*table.length))];
+  var f=FISH[idx],w=rnd(f.w[0],f.w[1]),id="ikan"+idx;
+  if(bagCount()>=12&&!S.bag[id]){ toast("🎒 Tas penuh! Ikan dilepas lagi…"); return {ok:false,bag:true}; }
+  addBag(id,1); S.stats.fish++;
+  var newRec=w>(S.stats.heaviestFish||0);
+  if(newRec){ S.stats.heaviestFish=Math.round(w*100)/100;
+    try{ if(typeof profileWrite==="function")profileWrite(true); }catch(e){} }
+  try{ S._fishT75=nowMs(); }catch(e){}
+  gainXp(f.xp); missionProgress("fish",1);
+  try{ if(typeof actFx==="function")actFx("🎣"); if(typeof sfx==="function")sfx("splash"); }catch(e){}
+  toast("🎣 Dapat "+f.name+" ("+f.rar+") "+w.toFixed(1)+" kg! Nilai Realm "+f.sell+
+    " koin (otomatis terjual saat pulang)."+(newRec?" 🏆 Rekor terberat baru!":""),4200);
+  queueSave();
+  return {ok:true,id:id,fish:f,w:w};
+}
+try{
+  var _doFish217=doFish;
+  doFish=function(){
+    try{
+      if(inRealm217()){
+        var r=playerRegion217();
+        if(r&&fishTable217(r.id))return doFish217(r);
+        toast("🎣 Tidak ada ikan Realm di lautan awan antar-pulau — mancing di wilayah Realm ya.",4200);
+        return {ok:false};
+      }
+    }catch(e){}
+    return _doFish217.apply(null,arguments);
+  };
+}catch(e){}
+
+/* ---------- kumpul & tambang material Realm ---------- */
+function node217At(x,y){
+  if(!inRealm217())return null;
+  var r=region217At(x,y);
+  if(!r)return null;
+  var k=tileKind(x,y),h=hash2(x*13+217,y*17+19);
+  if(r.id==="awanEmas"&&k==="emas217"&&h>0.88)
+    return {kind:"item",id:"debuEmasAwan",label:"✨ Kumpulkan Debu Emas Awan",
+      hint:"Debu emas awan berkilau di permukaan pulau"};
+  if(r.id==="tamanDewa"&&k==="tamanDewa217"&&h>0.86)
+    return {kind:"item",id:"embunAbadi",label:"💧 Kumpulkan Embun Abadi",
+      hint:"Embun abadi mengendap di kelopak Bunga Lestari"};
+  if(r.id==="hutanAkar"&&k==="hutanDewa217"&&h>0.86)
+    return {kind:"item",id:"getahBintang",label:"⭐ Kumpulkan Getah Bintang",
+      hint:"Getah bintang menetes dari batang pohon raksasa"};
+  if(r.id==="awanEmas"&&k==="emas217"&&h>0.78&&h<=0.88)
+    return {kind:"seed",id:"gandumMentari",label:"🌱 Petik Benih Gandum Mentari",
+      hint:"Benih Gandum Mentari liar di awan emas"};
+  if(r.id==="tamanDewa"&&k==="tamanDewa217"&&h>0.76&&h<=0.86)
+    return {kind:"seed",id:"bungaLestari",label:"🌱 Petik Benih Bunga Lestari",
+      hint:"Biji Bunga Lestari siap dipetik"};
+  if(r.id==="danauCahaya"&&k==="cahaya217"&&h>0.80)
+    return {kind:"seed",id:"terataiCahaya",label:"🌱 Petik Benih Teratai Cahaya",
+      hint:"Biji Teratai Cahaya di tepi danau"};
+  if(r.id==="hutanAkar"&&k==="hutanDewa217"&&h>0.76&&h<=0.86)
+    return {kind:"seed",id:"buahAkarLangit",label:"🌱 Petik Benih Buah Akar Langit",
+      hint:"Biji Buah Akar Langit sebesar kelereng emas"};
+  return null;
+}
+function gather217(f){
+  var node=node217At(f.x,f.y);
+  if(!node)return {ok:false};
+  if(!spendEnergy(2))return {ok:false,energy:true};
+  if(!S.forageDiff)S.forageDiff={};
+  var fd=S.forageDiff[f.x+","+f.y];
+  if(fd&&nowMs()-fd<1800000){ toast("🌿 Sudah dipetik — tumbuh lagi ±30 menit."); return {ok:false,regrow:true}; }
+  if(node.kind==="item"&&bagCount()>=12&&!S.bag[node.id]){
+    toast("🎒 Tas penuh!"); return {ok:false,bag:true};
+  }
+  S.forageDiff[f.x+","+f.y]=nowMs();
+  EXP217.gathered++;
+  if(node.kind==="seed"){
+    if(!S.seeds)S.seeds={};
+    S.seeds[node.id]=(S.seeds[node.id]||0)+1;
+    toast("🌱 Dapat Benih "+CROPS[node.id].name+"! Tanam di kavling Realm wilayah asalnya (pilih benih di Tas).",4200);
+  }else{
+    addBag(node.id,1);
+    toast("✨ Dapat "+itemName(node.id)+"! Nilai Realm "+priceOf(node.id)+
+      " koin — otomatis terjual saat pulang, atau pakai untuk bangun rumah Realm.",4200);
+  }
+  S.stats.forage=(S.stats.forage||0)+1;
+  gainXp(10);
+  try{ if(typeof actFx==="function")actFx("🌿"); if(typeof sfx==="function")sfx("pop"); }catch(e){}
+  queueSave();
+  return {ok:true,node:node};
+}
+try{
+  var _orePresent217=orePresent;
+  orePresent=function(x,y){
+    if(inRect217(x,y)){
+      if(!inRealm217())return false;
+      var r=region217At(x,y);
+      if(!r)return false;
+      var k=tileKind(x,y),h=hash2(x*13+217,y*17+23);
+      if(r.id==="puncakDewa"&&k==="puncakDewa217"&&h>0.70)return true;
+      if(r.id==="istanaFajar"&&k==="istana217"&&h>0.72)return true;
+      return false;
+    }
+    return _orePresent217.apply(null,arguments);
+  };
+  var _doMine217=doMine;
+  doMine=function(orc){
+    try{
+      if(orc&&inRect217(orc.x,orc.y)){
+        var r=region217At(orc.x,orc.y);
+        var matId=(r&&r.id==="puncakDewa")?"kristalLangit":
+          ((r&&r.id==="istanaFajar")?"batuFajar":null);
+        if(matId){
+          if(!spendEnergy(1))return {ok:false,energy:true};
+          if(bagCount()>=12&&!S.bag[matId]){ toast("🎒 Tas penuh!"); return {ok:false,bag:true}; }
+          orc.mined=nowMs();
+          if(!S.oreDiff)S.oreDiff={};
+          S.oreDiff[orc.x+","+orc.y]={mined:orc.mined};
+          addBag(matId,1); EXP217.mined++;
+          S.stats.stones=(S.stats.stones||0)+1;
+          gainXp(20);
+          try{ if(typeof actFx==="function")actFx("⛏️"); if(typeof sfx==="function")sfx("chop"); }catch(e){}
+          toast("⛏️ Dapat "+itemName(matId)+"! Nilai Realm "+priceOf(matId)+
+            " koin. Bongkahan tumbuh lagi ±1 jam.",4200);
+          queueSave();
+          return {ok:true,id:matId};
+        }
+      }
+    }catch(e){}
+    return _doMine217.apply(null,arguments);
+  };
+}catch(e){}
+
+/* ---------- panel Realm & bab progres ---------- */
+function bossCard217(b,opts){
+  opts=opts||{};
+  var won=bossWon217(b.id),met=reqMet217(b);
+  var bt=(EXP217.battle&&EXP217.battle.id===b.id)?EXP217.battle:null;
+  var mv=nextMove217(b.id);
+  var h='<div class="row"><div class="grow"><div class="t">'+b.icon+" "+esc(b.name)+
+    ' <span class="mut">· '+esc(b.titleBoss)+"</span>"+
+    (won?' <span style="color:#2e7d32">✅ KALAH</span>':"")+'</div>'+
+    '<div class="d">'+esc(b.persona)+"<br>Syarat "+esc(reqText217(b))+
+    " · HP bos "+(bt?Math.max(0,Math.ceil(bt.hp))+"/"+b.hp:b.hp)+
+    " · hadiah sekali-menang 🪙 "+b.reward+" + "+b.xp+" EXP + gelar “"+esc(b.title)+"”"+
+    (b.cosmetic?" + kosmetik "+esc(b.cosmetic.name):"")+
+    (won?"<br>Sudah kamu kalahkan — gelar"+(b.cosmetic?" &amp; kosmetik":"")+"nya milikmu selamanya.":
+      (opts.locked?"<br>🔒 "+esc(opts.locked):
+        (met?"<br>Kamu memenuhi syarat — tantang dia!":
+              "<br>Kamu belum memenuhi syarat — naikkan level &amp; alam kultivasimu dulu.")))+
+    "</div></div></div>";
+  if(!won&&!opts.locked&&met){
+    h+='<div class="row"><div class="grow"><div class="t">'+mv.icon+" Jurus berikutnya: "+
+      esc(mv.name)+'</div><div class="d">'+esc(mv.note)+
+      (bt?("<br>Ronde "+(bt.round+1)+" · HP bos tersisa <b>"+Math.max(0,Math.ceil(bt.hp))+"/"+b.hp+"</b>"+
+           (bt.shield?" · 🛡️ perlindungannya aktif (serangan berikutnya teredam)":"")+
+           (bt.slow?" · 🐌 langkahmu melambat (aksi berikutnya +2⚡)":"")):"")+
+      "</div></div></div>";
+    h+='<div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 10px">'+
+      '<button class="btn red" data-exp217="fight:'+b.id+':serang" style="flex:1">⚔️ Serang 2⚡</button>'+
+      '<button class="btn" data-exp217="fight:'+b.id+':bertahan" style="flex:1">🛡️ Bertahan</button>'+
+      '<button class="btn" data-exp217="fight:'+b.id+':menghindar" style="flex:1">💨 Menghindar</button>'+
+      '<button class="btn jade" data-exp217="fight:'+b.id+':makan" style="flex:1">🍗 Makan Bekal</button></div>';
+  }
+  return h;
+}
+function babHtml217(){
+  var pr=progress217(),st=read217();
+  var visited=(st&&st.visited&&typeof st.visited==="object")?st.visited:{};
+  var h='<h3 style="margin:14px 0 6px">🌅 Bab Baru: Realm Para Dewa</h3>';
+  h+='<p class="mut" style="margin-top:0">Gerbang Gila Kamu + enam wilayah surgawi + enam dewa, dengan progresnya sendiri: <b>'+
+    pr.count+"/"+pr.total+" · "+pr.pct+'%</b>. Bab ini <b>tidak</b> masuk hitungan Event Jelajah 51 wilayah.</p>';
+  h+='<div class="row"><div class="grow"><div class="t">Progres bab: '+pr.count+"/"+pr.total+" · "+pr.pct+'%</div>'+
+    '<div style="height:14px;border-radius:99px;background:rgba(0,0,0,.18);overflow:hidden;margin-top:6px">'+
+    '<div style="height:100%;width:'+pr.pct+'%;background:linear-gradient(90deg,#ffd94d,#e86a8a)"></div></div></div></div>';
+  h+='<div class="row"><div class="grow"><div class="t">'+(access217()?"✅":"⬜")+
+    ' 👾 Bos Gerbang: Gila Kamu</div><div class="d">'+
+    (access217()?"Sudah dikalahkan — akses Realm permanen":
+      "Kalahkan dia di Gerbang Dewa, plaza Desa Awal (syarat "+esc(reqText217(BOSSES217.gilaKamu))+")")+
+    "</div></div></div>";
+  REGIONS217.forEach(function(r){
+    var done=!!visited[r.id];
+    var god=null;
+    Object.keys(BOSSES217).forEach(function(id){
+      if(BOSSES217[id].region===r.id)god=BOSSES217[id];
+    });
+    h+='<div class="row"><div class="grow"><div class="t">'+(done?"✅":"⬜")+" "+
+      r.icon+" "+esc(r.name)+'</div><div class="d">'+
+      (access217()?"Sudah terbuka di dalam Realm":"🔒 Terkunci — kalahkan Gila Kamu dulu")+
+      (god?("<br>"+(bossWon217(god.id)?"✅":"⬜")+" "+god.icon+" "+esc(god.name)+
+        " · syarat "+esc(reqText217(god))):"")+
+      "</div></div>"+
+      (inRealm217()?'<button class="btn jade" data-exp217="tp:'+r.id+'">🌀 Teleport 25🪙</button>':"")+
+      "</div>";
+  });
+  h+='<button class="btn gold" data-exp217="panel" style="width:100%;font-size:15px;padding:11px;margin:8px 0">🌅 Buka Gerbang Dewa &amp; Realm Para Dewa</button>';
+  return h;
+}
+function panelHtml217(){
+  var pr=progress217(),st=read217();
+  var visited=(st&&st.visited&&typeof st.visited==="object")?st.visited:{};
+  var inside=inRealm217(),acc=access217();
+  var h="<h2>🌅 Gerbang Dewa &amp; Realm Para Dewa</h2>";
+  h+='<p class="mut" style="margin-top:0">Dunia para dewa seluas <b>2.000.000 × 5.000.000 petak</b> di ruang terpisah dari dunia biasa. '+
+    "Bab progresmu <b>"+pr.count+"/"+pr.total+" · "+pr.pct+"%</b> (terpisah dari Event Jelajah 51 wilayah). "+
+    "Levelmu <b>Lv."+level217()+"</b> · alam kultivasi <b>"+realmCult217()+"</b> · HP <b>"+
+    (typeof ensureHp185==="function"?Math.ceil(ensureHp185()):"?")+"/"+
+    (typeof maxHp185==="function"?maxHp185():"?")+"</b> · koin 🪙 <b>"+
+    ((typeof S!=="undefined"&&S)?S.coins:0)+"</b></p>";
+  if(st&&st.lastSale&&st.lastSale.count>0)
+    h+='<p class="mut">🧾 Penjualan Realm terakhir: '+st.lastSale.count+
+      " barang · +"+st.lastSale.total+" 🪙.</p>";
+  h+='<h3 style="margin:14px 0 6px">👾 Bos Gerbang</h3>';
+  h+=bossCard217(BOSSES217.gilaKamu,inside?{locked:"Kamu sudah di dalam Realm"}:{});
+  if(acc&&!inside)
+    h+='<button class="btn gold" data-exp217="enter" style="width:100%;font-size:16px;padding:12px;margin:8px 0">🌅 MASUK REALM PARA DEWA</button>';
+  if(inside){
+    var bag=realmBag217();
+    h+='<button class="btn jade" data-exp217="return" style="width:100%;font-size:16px;padding:12px;margin:8px 0">🏠 PULANG KE DUNIA BIASA'+
+      (bag.count?(" — barang Realm terjual +"+bag.total+" 🪙"):"")+"</button>";
+    h+='<p class="mut" style="margin-top:0">Barang Realm di tasmu: <b>'+bag.count+
+      " barang · nilai "+bag.total+" 🪙</b> — otomatis terjual saat pulang. Barang dunia tidak ikut terjual.</p>";
+  }
+  h+='<h3 style="margin:14px 0 6px">🌅 Wilayah &amp; Para Dewa</h3>';
+  REGIONS217.forEach(function(r){
+    var done=!!visited[r.id];
+    h+='<div class="row"><div class="grow"><div class="t">'+r.icon+" "+esc(r.name)+
+      (done?' <span style="color:#2e7d32">✅ terjelajahi</span>':"")+
+      (acc?' <span style="color:#2e7d32">✔ TERBUKA</span>':" 🔒")+'</div>'+
+      '<div class="d">'+esc(r.desc)+
+      (inside?"<br>Titik teleport aktif — padang tengah wilayah boleh diklaim jadi kavling Realm."
+             :(acc?"<br>Masuk Realm dulu untuk teleport ke sini."
+                  :"<br>Terkunci — kalahkan Gila Kamu dulu."))+
+      "</div></div>"+
+      (inside?'<button class="btn jade" data-exp217="tp:'+r.id+'">🌀 Teleport 25🪙</button>':"")+
+      "</div>";
+    Object.keys(BOSSES217).forEach(function(id){
+      var b=BOSSES217[id];
+      if(b.region!==r.id)return;
+      h+=bossCard217(b,inside?{}:{locked:"Tantangan dewa hanya di dalam Realm"});
+    });
+  });
+  /* kavling & rumah Realm */
+  h+='<h3 style="margin:14px 0 6px">🏯 Kavling &amp; Rumah Realm</h3>';
+  var kv=kavling217();
+  if(!inside){
+    h+='<p class="mut" style="margin-top:0">Kavling &amp; rumah Realm tercatat terpisah dari kavling duniamu'+
+      (kv?(" — kavling Realm-mu di "+esc((region217ById(kv.region)||{}).name||"Realm")+
+           ", rumah tahap "+kv.stage+"/6 ("+esc(STAGES217[kv.stage].name)+"), dekorasi "+
+           decorTotal217(kv)+"/12. Masuk Realm untuk mengelolanya.")
+         :". Masuk Realm lalu klaim tanah 14×14 di wilayah Realm.")+"</p>";
+  }else if(!kv){
+    var pt=playerTile217(),chk=pt?claimCheck217(pt.x-7,pt.y-7):{ok:false,why:""};
+    h+='<p class="mut" style="margin-top:0">Belum punya kavling Realm. Berdiri di padang wilayah Realm lalu klaim tanah 14×14 di sekelilingmu — terpisah dari kavling dunia.</p>';
+    h+='<div class="row"><div class="grow"><div class="t">🏯 Klaim Kavling Realm</div><div class="d">'+
+      (chk.ok?"Tanah di sekelilingmu sah diklaim.":"Belum sah di sini: "+esc(chk.why))+
+      '</div></div><button class="btn gold" data-exp217="claim"'+(chk.ok?"":" disabled")+">Klaim</button></div>";
+  }else{
+    var reg=region217ById(kv.region);
+    h+='<p class="mut" style="margin-top:0">Kavling Realm di '+(reg?reg.icon+" "+esc(reg.name):"Realm")+
+      " · rumah tahap <b>"+kv.stage+"/6 — "+esc(STAGES217[kv.stage].name)+"</b> · dekorasi "+
+      decorTotal217(kv)+"/12. Tanam tanaman Realm di petak kavlingmu (cangkul → tanam → siram → panen).</p>";
+    if(kv.stage<6){
+      var next=STAGES217[kv.stage+1];
+      var needTxt=Object.keys(next.need).map(function(id){
+        return itemName(id)+" ×"+next.need[id]+" (punya ×"+(S.bag[id]||0)+")";
+      }).join(" · ");
+      h+='<div class="row"><div class="grow"><div class="t">🔨 Bangun: '+esc(next.name)+
+        '</div><div class="d">Biaya '+next.coins+" 🪙 · "+esc(needTxt)+
+        '</div></div><button class="btn gold" data-exp217="build">Bangun</button></div>';
+    }
+    Object.keys(DECOR217).forEach(function(id){
+      var d=DECOR217[id];
+      h+='<div class="row"><div class="grow"><div class="t">'+d.icon+" "+esc(d.name)+
+        " ×"+((kv.decor&&kv.decor[id])||0)+'</div><div class="d">Dekorasi kavling Realm</div></div>'+
+        '<button class="btn" data-exp217="decor:'+id+'"'+
+        ((S&&S.coins<d.price)?" disabled":"")+">Pasang "+d.price+" 🪙</button></div>";
+    });
+  }
+  /* benih Realm */
+  h+='<h3 style="margin:14px 0 6px">🌱 Benih Realm</h3>';
+  h+='<p class="mut" style="margin-top:0">Benih Realm hanya dijual di panel ini saat kamu di dalam Realm, dan tanamannya hanya bisa ditanam di wilayah asalnya. Benih sisa ikut terjual otomatis saat pulang.</p>';
+  Object.keys(CROP217).forEach(function(cropId){
+    var c=CROPS[cropId],home=region217ById(CROP217[cropId]);
+    h+='<div class="row"><div class="grow"><div class="t">'+c.icon+" Benih "+esc(c.name)+
+      " ×"+((S&&S.seeds&&S.seeds[cropId])||0)+'</div><div class="d">Hanya ditanam di '+
+      home.icon+" "+esc(home.name)+" · tumbuh "+Math.round(c.grow/60000)+
+      " menit saat basah · nilai panen "+c.sell+" koin</div></div>"+
+      (inside?'<button class="btn" data-exp217="seed:'+cropId+'"'+
+        ((S&&S.coins<c.buy)?" disabled":"")+">Beli "+c.buy+" 🪙</button>"
+        :'<span class="mut">🔒 di dalam Realm</span>')+
+      "</div>";
+  });
+  h+='<p class="mut">Ikan &amp; material Realm hanya hidup di wilayahnya: Ikan Awan Emas &amp; Debu Emas Awan (Pulau Awan Emas), Bunga Lestari &amp; Embun Abadi (Taman Para Dewa), Ikan Cahaya Pertama &amp; Teratai Cahaya (Danau Cahaya), Buah Akar Langit &amp; Getah Bintang (Hutan Akar), Kristal Langit (Puncak), Batu Fajar &amp; Ikan Fajar Abadi (Istana). Semua barang Realm otomatis terjual saat pulang — barang dunia utuh.</p>';
+  return h;
+}
+function render217(){
+  try{
+    var B=$("sheetBody"); if(!B)return false;
+    B.innerHTML=panelHtml217();
+    $("sheet").classList.add("open");
+    curSheet="exp217";
+    return true;
+  }catch(e){ return false; }
+}
+function buySeed217(cropId){
+  var c=CROPS[cropId],home=region217ById(CROP217[cropId]);
+  if(!c||!home||typeof S==="undefined"||!S)return {ok:false};
+  if(!inRealm217()){
+    toast("🔒 Benih "+c.name+" hanya dijual di dalam Realm Para Dewa.",4600);
+    return {ok:false,locked:true};
+  }
+  if(S.coins<c.buy){ toast("Koin kurang! Benih "+c.name+" seharga "+c.buy+" 🪙."); return {ok:false,coins:true}; }
+  S.coins-=c.buy;
+  if(!S.seeds)S.seeds={};
+  S.seeds[cropId]=(S.seeds[cropId]||0)+1;
+  toast("🌱 Beli Benih "+c.name+". Tanam di kavling Realm "+home.name+" (pilih benih di Tas).",4200);
+  try{ if(typeof queueSave==="function")queueSave(); }catch(e){}
+  if(typeof curSheet!=="undefined"&&curSheet==="exp217")render217();
+  return {ok:true};
+}
+try{
+  document.addEventListener("click",function(e){
+    try{
+      var t=(e.target&&e.target.closest)?e.target.closest("[data-exp217]"):null;
+      if(!t||t.disabled)return;
+      e.preventDefault();
+      var parts=String(t.getAttribute("data-exp217")||"").split(":");
+      if(parts[0]==="panel")openSheet("exp217");
+      else if(parts[0]==="enter")enterRealm217();
+      else if(parts[0]==="return")returnWorld217("pulang");
+      else if(parts[0]==="tp"){
+        var r=region217ById(parts[1]); if(r){ EXP217.focus=r.id; doTeleport(poi217(r)); }
+      }
+      else if(parts[0]==="fight")fight217(parts[1],parts[2]||"serang");
+      else if(parts[0]==="seed")buySeed217(parts[1]);
+      else if(parts[0]==="claim")claim217();
+      else if(parts[0]==="build")build217();
+      else if(parts[0]==="decor")buyDecor217(parts[1]);
+    }catch(err){}
+  });
+}catch(e){}
+try{
+  var _openSheet217=openSheet;
+  openSheet=function(kind){
+    if(kind==="exp217"){
+      try{
+        if(typeof K180!=="undefined"&&K180.mode){ K180.mode=false;
+          if(typeof hidePill202==="function")hidePill202(); }
+      }catch(e){}
+      return render217();
+    }
+    if(kind==="kavling"&&inRealm217()){
+      toast("🏯 Di Realm, kavling & rumah dikelola lewat panel Realm — kavling duniamu tidak berubah.",4600);
+      return render217();
+    }
+    var r=_openSheet217.apply(null,arguments);
+    try{
+      if(kind==="peta"){
+        var B=$("sheetBody");
+        if(B&&B.innerHTML.indexOf("Bab Baru: Realm Para Dewa")<0)B.innerHTML+=babHtml217();
+      }else if(kind==="pasar"){
+        Object.keys(CROP217).forEach(function(cropId){
+          var btn=document.querySelector('[data-buy="'+cropId+'"]');
+          if(btn){ var row=btn.closest?btn.closest(".row"):null;
+            if(row&&row.parentNode)row.parentNode.removeChild(row); }
+        });
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+try{
+  var _panelHtml204_217=panelHtml204;
+  panelHtml204=function(){
+    return _panelHtml204_217.apply(null,arguments)+babHtml217();
+  };
+}catch(e){}
+
+/* ---------- aksi konteks: gerbang, portal, dewa, kumpul, klaim ---------- */
+function gateNear217(){
+  try{
+    if(typeof S==="undefined"||!S||S.inDun||S.inHome||S.inAula||S.inScene||S.sleeping)return null;
+    if(inRealm217())return null;
+    var pt=playerTile217(); if(!pt)return null;
+    return Math.hypot(GATE217.x-pt.x,GATE217.y-pt.y)<2.6?GATE217:null;
+  }catch(e){ return null; }
+}
+function godNear217(){
+  try{
+    if(!inRealm217())return null;
+    var pt=playerTile217(); if(!pt)return null;
+    var best=null,bd=3.2;
+    Object.keys(BOSSES217).forEach(function(id){
+      var b=BOSSES217[id]; if(!b.region)return;
+      var r=region217ById(b.region);
+      var d=Math.hypot((r.cx+18)-pt.x,(r.cy-18)-pt.y);
+      if(d<bd){ bd=d; best=b; }
+    });
+    return best;
+  }catch(e){ return null; }
+}
+try{
+  var _currentAction217=currentAction;
+  currentAction=function(){
+    try{
+      var g=gateNear217();
+      if(g){
+        return {id:"exp217",
+          label:access217()?"🌅 Gerbang Dewa":"👾 Gila Kamu",
+          hint:"🌅 Gerbang Dewa · plaza Desa Awal dekat Gerbang Langit"+
+            (access217()?" — Realm Para Dewa terbuka permanen untukmu"
+                        :" — dikunci Bos Gerbang Gila Kamu, kalahkan dia dulu"),
+          fn:function(){ openSheet("exp217"); }};
+      }
+      if(inRealm217()){
+        var pt=playerTile217();
+        var spawn=region217ById("awanEmas");
+        if(pt&&Math.hypot(spawn.cx-pt.x,spawn.cy-pt.y)<2.6){
+          return {id:"exp217",label:"🌅 Portal Pulang",
+            hint:"Portal Pulau Awan Emas — pulang ke dunia biasa (barang Realm otomatis terjual)",
+            fn:function(){ openSheet("exp217"); }};
+        }
+        var god=godNear217();
+        if(god){
+          return {id:"exp217",label:god.icon+" "+god.name,
+            hint:god.titleBoss+" · syarat "+reqText217(god)+
+              (bossWon217(god.id)?" — sudah kamu kalahkan":" — tantang dia di panel Realm"),
+            fn:function(){ EXP217.focus=god.region; openSheet("exp217"); }};
+        }
+        var base=_currentAction217.apply(null,arguments);
+        var keep={plant:1,harvest:1,water:1,hoe:1,clearwilt:1,fish:1,mine:1};
+        if(base&&keep[base.id])return base;
+        var f=facedTile217();
+        if(!inKavling217(f.x,f.y)){
+          var node=node217At(f.x,f.y);
+          if(node)return {id:"gather217",label:node.label,hint:node.hint,
+            fn:function(){ gather217(f); }};
+        }
+        if(kavling217()&&pt&&inKavling217(pt.x,pt.y)){
+          return {id:"exp217",label:"🏯 Rumah Realm",
+            hint:"Kavling Realm-mu — bangun bertahap & pasang dekorasi",
+            fn:function(){ openSheet("exp217"); }};
+        }
+        if(!kavling217()&&pt){
+          var chk=claimCheck217(pt.x-7,pt.y-7);
+          if(chk.ok)return {id:"claim217",label:"🏯 Klaim Kavling Realm",
+            hint:"Tanah Realm 14×14 — klaim & bangun rumah Realm-mu di sini!",
+            fn:function(){ openSheet("exp217"); }};
+        }
+        return base&&keep[base.id]?base:null;
+      }
+    }catch(e){}
+    return _currentAction217.apply(null,arguments);
+  };
+}catch(e){}
+
+/* ---------- penanda dunia ---------- */
+function drawMarkers217(){
+  try{
+    if(typeof S==="undefined"||!S||S.inDun||S.inHome||S.inAula||S.inScene)return;
+    if(typeof ctx==="undefined"||typeof lastCam==="undefined")return;
+    var marks=[];
+    if(!inRealm217()){
+      marks.push({x:GATE217.x,y:GATE217.y,icon:"🌅",
+        label:(access217()?"✔ ":"👾 ")+"Gerbang Dewa · Realm Para Dewa"});
+    }else{
+      REGIONS217.forEach(function(r){
+        marks.push({x:r.cx,y:r.cy,icon:r.icon,label:r.name});
+      });
+      Object.keys(BOSSES217).forEach(function(id){
+        var b=BOSSES217[id]; if(!b.region)return;
+        var r=region217ById(b.region);
+        marks.push({x:r.cx+18,y:r.cy-18,icon:b.icon,
+          label:(bossWon217(id)?"✔ ":"")+b.name});
+      });
+      var kv=kavling217();
+      if(kv){
+        var sx0=kv.x*TS-lastCam.x,sy0=kv.y*TS-lastCam.y;
+        if(sx0>-14*TS&&sy0>-14*TS&&sx0<VWv+14*TS&&sy0<VHv+14*TS){
+          ctx.strokeStyle="rgba(255,217,77,.85)"; ctx.lineWidth=2.4;
+          ctx.strokeRect(sx0+1,sy0+1,kv.w*TS-2,kv.h*TS-2);
+          if(kv.stage>=1){
+            var hr=houseRect217(kv);
+            var hx=hr.x*TS-lastCam.x,hy=hr.y*TS-lastCam.y;
+            ctx.fillStyle=kv.stage>=3?"#fff3d6":"#e8dcc0";
+            ctx.fillRect(hx,hy,hr.w*TS,hr.h*TS);
+            ctx.strokeStyle="rgba(122,82,40,.9)"; ctx.lineWidth=2.4;
+            ctx.strokeRect(hx,hy,hr.w*TS,hr.h*TS);
+            ctx.fillStyle="#b5542a";
+            ctx.beginPath();
+            ctx.moveTo(hx-6,hy+10); ctx.lineTo(hx+hr.w*TS/2,hy-26);
+            ctx.lineTo(hx+hr.w*TS+6,hy+10); ctx.closePath(); ctx.fill();
+            ctx.fillStyle="#8a5a2b";
+            ctx.fillRect(hx+hr.w*TS/2-11,hy+hr.h*TS-42,22,42);
+            ctx.fillStyle="#fff6c9";
+            ctx.fillRect(hx+18,hy+34,20,20); ctx.fillRect(hx+hr.w*TS-38,hy+34,20,20);
+          }
+          if(kv.stage>=5){
+            ctx.strokeStyle="rgba(160,110,40,.95)"; ctx.lineWidth=3;
+            ctx.strokeRect(sx0+3,sy0+3,kv.w*TS-6,kv.h*TS-6);
+          }
+          var di=0;
+          ctx.font="22px sans-serif"; ctx.textAlign="center";
+          Object.keys(kv.decor||{}).forEach(function(id){
+            for(var n=0;n<(kv.decor[id]||0);n++){
+              var dx=kv.x+1+(di%12),dy=kv.y+1+Math.floor(di/12)*2;
+              if(dy<kv.y+kv.h-1)
+                ctx.fillText(DECOR217[id].icon,dx*TS+20-lastCam.x,dy*TS+26-lastCam.y);
+              di++;
+            }
+          });
+        }
+        marks.push({x:kv.x+7,y:kv.y,icon:"🏯",
+          label:"Rumah Realm tahap "+kv.stage+"/6"});
+      }
+    }
+    ctx.textAlign="center";
+    marks.forEach(function(m){
+      var sx=m.x*TS+20-lastCam.x,sy=m.y*TS+20-lastCam.y;
+      if(sx<-110||sy<-60||sx>VWv+110||sy>VHv+60)return;
+      ctx.font="26px sans-serif";
+      ctx.fillText(m.icon,sx,sy-14);
+      ctx.font="800 10px Trebuchet MS";
+      var w=ctx.measureText(m.label).width+12;
+      ctx.fillStyle="rgba(40,24,4,.62)";
+      ctx.fillRect(sx-w/2,sy-10,w,15);
+      ctx.fillStyle="#fff3cf";
+      ctx.fillText(m.label,sx,sy+1);
+    });
+  }catch(e){}
+}
+
+/* ---------- batas kamera & gerak ruang Realm ---------- */
+function withRealmBounds217(fn,args){
+  if(!inRealm217())return fn.apply(null,args);
+  var tw=TW,th=TH;
+  TW=REALM217.x0+REALM217.w; TH=REALM217.y0+REALM217.h;
+  try{ return fn.apply(null,args); }
+  finally{ TW=tw; TH=th; }
+}
+try{
+  var _drawWorld217=drawWorld;
+  drawWorld=function(){
+    var r=withRealmBounds217(_drawWorld217,arguments);
+    drawMarkers217();
+    return r;
+  };
+  Object.keys(_drawWorld217).forEach(function(k){ drawWorld[k]=_drawWorld217[k]; });
+}catch(e){}
+try{
+  var _loop217=loop;
+  loop=function(ts){
+    return withRealmBounds217(_loop217,arguments);
+  };
+}catch(e){}
+
+/* ---------- visual surgawi (palet 212 + tekstur 213) ---------- */
+try{
+  if(typeof PAL212!=="undefined"){
+    PAL212.emas217={base:"#eec96e",light:"#fff0b8",dark:"#c9962e",accent:"#ffffff",wash:"rgba(255,190,60,.16)"};
+    PAL212.awanTipis217={base:"#f3e0b0",light:"#fffaf0",dark:"#d9bc7a",accent:"#ffd94d",wash:"rgba(255,225,160,.14)"};
+    PAL212.tamanDewa217={base:"#f6c6dd",light:"#fde3ef",dark:"#d98bb4",accent:"#e86a8a",wash:"rgba(255,190,215,.12)"};
+    PAL212.cahaya217={base:"#bfe8f2",light:"#eaf7ff",dark:"#7fb8cc",accent:"#ffffff",wash:"rgba(160,220,240,.12)"};
+    PAL212.hutanDewa217={base:"#7ac79a",light:"#c8f2dc",dark:"#3d7a5a",accent:"#ffd94d",wash:"rgba(120,220,170,.12)"};
+    PAL212.puncakDewa217={base:"#cfd8ee",light:"#ffffff",dark:"#8d9bb8",accent:"#b48ae0",wash:"rgba(190,205,240,.12)"};
+    PAL212.menara217={base:"#8d9bb8",light:"#cfd8ee",dark:"#5d6a8a",accent:"#b48ae0",wash:"rgba(140,155,190,.12)"};
+    PAL212.istana217={base:"#f2e3ba",light:"#fff6c9",dark:"#c9a86a",accent:"#c96a3a",wash:"rgba(240,215,160,.12)"};
+  }
+  if(typeof GROUND213!=="undefined"){
+    GROUND213.emas217={dark:"rgba(190,140,60,.28)",light:"rgba(255,250,220,.5)",
+      accent:"rgba(255,217,77,.4)",grain:110,clump:"sparkle"};
+    GROUND213.tamanDewa217={dark:"rgba(200,110,160,.3)",light:"rgba(255,240,248,.45)",
+      accent:"rgba(232,106,138,.4)",grain:130,clump:"tuft"};
+    GROUND213.cahaya217={dark:"rgba(90,150,180,.28)",light:"rgba(240,252,255,.5)",
+      accent:"rgba(127,212,220,.4)",grain:110,clump:"sparkle"};
+    GROUND213.hutanDewa217={dark:"rgba(40,90,60,.32)",light:"rgba(220,250,230,.35)",
+      accent:"rgba(255,217,77,.35)",grain:130,clump:"tuft"};
+    GROUND213.puncakDewa217={dark:"rgba(100,115,155,.3)",light:"rgba(255,255,255,.5)",
+      accent:"rgba(180,138,224,.4)",grain:110,clump:"sparkle"};
+    GROUND213.istana217={dark:"rgba(160,120,70,.3)",light:"rgba(255,246,201,.45)",
+      accent:"rgba(201,106,58,.38)",grain:110,clump:"joint"};
+    if(typeof TEX213!=="undefined"&&TEX213)TEX213=null;
+  }
+}catch(e){}
+var FAM212_217={emas217:"sand",awanTipis217:"snow",tamanDewa217:"grass",
+  cahaya217:"sand",hutanDewa217:"forest",puncakDewa217:"snow",
+  menara217:"rock",istana217:"sand"};
+try{
+  var _fam212_217=fam212;
+  fam212=function(k){
+    if(FAM212_217[k])return FAM212_217[k];
+    return _fam212_217.apply(null,arguments);
+  };
+}catch(e){}
+var FAM213_217={emas217:"emas217",awanTipis217:"emas217",tamanDewa217:"tamanDewa217",
+  cahaya217:"cahaya217",hutanDewa217:"hutanDewa217",puncakDewa217:"puncakDewa217",
+  menara217:"puncakDewa217",istana217:"istana217"};
+try{
+  var _fam213_217=fam213;
+  fam213=function(k){
+    if(FAM213_217[k])return FAM213_217[k];
+    return _fam213_217.apply(null,arguments);
+  };
+}catch(e){}
+function detail217On(){
+  try{ if(typeof lite212==="function"&&lite212())return false; }catch(e){}
+  try{ if(typeof far212==="function"&&far212())return false; }catch(e){}
+  return true;
+}
+function overlayDetail217(x,y,sx,sy){
+  if(!inRect217(x,y))return false;
+  if(!detail217On())return false;
+  try{ if(typeof tilled212==="function"&&tilled212(x,y))return false; }catch(e){}
+  var k=tileKind(x,y),h=hash2(x*31+217,y*37+17);
+  ctx.save();
+  if(k==="emas217"||k==="awanTipis217"){
+    ctx.fillStyle="rgba(255,255,255,.85)";
+    ctx.beginPath(); ctx.ellipse(sx+12+h*16,sy+27,14,5.5,0,0,7); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(sx+25-h*10,sy+15,11,4.5,0,0,7); ctx.fill();
+    ctx.fillStyle="rgba(185,130,40,.45)";
+    ctx.beginPath(); ctx.ellipse(sx+20,sy+36,16,3.6,0,0,7); ctx.fill();
+    ctx.strokeStyle="rgba(160,110,30,.55)"; ctx.lineWidth=1.6;
+    for(var gi=0;gi<3;gi++){
+      var gx=sx+6+hash2(x*13+gi,y*29+217)*28,gy=sy+30+hash2(x*7+217,y*11+gi)*7;
+      ctx.beginPath(); ctx.moveTo(gx,gy); ctx.lineTo(gx-2,gy-7); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(gx+3,gy); ctx.lineTo(gx+5,gy-8); ctx.stroke();
+    }
+    if(h>0.6){ ctx.fillStyle="#fff6c9"; ctx.fillRect(sx+7+h*24,sy+7+h*16,3,3); }
+    if(h>0.88){ ctx.fillStyle="rgba(140,95,45,.8)";
+      ctx.beginPath(); ctx.moveTo(sx+8,sy+34); ctx.lineTo(sx+20,sy+40);
+      ctx.lineTo(sx+32,sy+34); ctx.closePath(); ctx.fill(); }
+  }else if(k==="tamanDewa217"){
+    var cols=["#e86a8a","#f28bb4","#ffd94d","#ffffff","#b48ae0"];
+    for(var i=0;i<7;i++){
+      var fx=sx+4+hash2(x*17+i,y*23+217)*32,fy=sy+4+hash2(x*7+217,y*19+i)*32;
+      ctx.fillStyle=cols[Math.floor(hash2(x+i,y-i+217)*5)%5];
+      ctx.beginPath(); ctx.arc(fx,fy,3,0,7); ctx.fill();
+      ctx.fillStyle="#fff6c9"; ctx.fillRect(fx-0.8,fy-0.8,1.6,1.6);
+    }
+    if(h>0.8){ ctx.fillStyle="rgba(168,220,242,.8)";
+      ctx.beginPath(); ctx.ellipse(sx+20,sy+30,8,3,0,0,7); ctx.fill(); }
+  }else if(k==="cahaya217"){
+    ctx.strokeStyle="rgba(255,255,255,.65)"; ctx.lineWidth=1.6;
+    ctx.beginPath(); ctx.ellipse(sx+20,sy+20,11+h*5,4.5,0,0,7); ctx.stroke();
+    if(h>0.65){ ctx.fillStyle="#ffffff"; ctx.fillRect(sx+9+h*20,sy+8+h*18,2.6,2.6); }
+  }else if(k==="hutanDewa217"){
+    if(h>0.45){
+      ctx.fillStyle="#6e4a2a"; ctx.fillRect(sx+17,sy+24,6,13);
+      ctx.fillStyle="#3d7a5a";
+      ctx.beginPath(); ctx.ellipse(sx+20,sy+17,15,11,0,0,7); ctx.fill();
+      ctx.fillStyle="#7ac79a";
+      ctx.beginPath(); ctx.ellipse(sx+14,sy+12,9,7,0,0,7); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(sx+27,sy+13,8,6,0,0,7); ctx.fill();
+      ctx.fillStyle="#ffd94d";
+      ctx.fillRect(sx+11+h*8,sy+14,2.6,2.6); ctx.fillRect(sx+24,sy+19,2.6,2.6);
+    }else{
+      ctx.strokeStyle="rgba(110,74,42,.5)"; ctx.lineWidth=2;
+      ctx.beginPath(); ctx.moveTo(sx+4,sy+36);
+      ctx.quadraticCurveTo(sx+20,sy+26,sx+36,sy+36); ctx.stroke();
+    }
+  }else if(k==="puncakDewa217"||k==="menara217"){
+    ctx.fillStyle=k==="menara217"?"#5d6a8a":"#a8b8d8";
+    ctx.beginPath(); ctx.moveTo(sx+5,sy+37); ctx.lineTo(sx+20,sy+6);
+    ctx.lineTo(sx+35,sy+37); ctx.closePath(); ctx.fill();
+    ctx.fillStyle="#ffffff";
+    ctx.beginPath(); ctx.moveTo(sx+14,sy+16); ctx.lineTo(sx+20,sy+6);
+    ctx.lineTo(sx+26,sy+16); ctx.lineTo(sx+20,sy+13); ctx.closePath(); ctx.fill();
+    if(h>0.7){ ctx.fillStyle="#b48ae0";
+      ctx.beginPath(); ctx.moveTo(sx+28,sy+34); ctx.lineTo(sx+31,sy+24);
+      ctx.lineTo(sx+34,sy+34); ctx.closePath(); ctx.fill(); }
+  }else if(k==="istana217"){
+    ctx.strokeStyle="rgba(160,120,70,.45)"; ctx.lineWidth=1.4;
+    ctx.strokeRect(sx+3.5,sy+3.5,TS-7,TS-7);
+    ctx.beginPath(); ctx.moveTo(sx+20,sy+3); ctx.lineTo(sx+20,sy+37); ctx.stroke();
+    if(h>0.78){ ctx.fillStyle="#c96a3a";
+      ctx.beginPath(); ctx.arc(sx+20,sy+20,3,0,7); ctx.fill();
+      ctx.fillStyle="#ffd94d"; ctx.fillRect(sx+19,sy+19,2,2); }
+  }else if(k==="water"){
+    if(h>0.6){ ctx.fillStyle="rgba(255,246,201,.85)";
+      ctx.fillRect(sx+8+h*22,sy+9+h*18,3,3); }
+  }else{
+    ctx.restore();
+    return false;
+  }
+  ctx.restore();
+  return true;
+}
+try{
+  var _overlay212_217=overlay212;
+  overlay212=function(x,y,sx,sy,t){
+    var r=_overlay212_217.apply(null,arguments);
+    try{
+      if(inRect217(x,y)&&
+         !(typeof chunkReady214==="function"&&chunkReady214(x,y))){
+        if(overlayDetail217(x,y,sx,sy))EXP217.detailLive++;
+      }
+    }catch(e){ try{ ctx.globalAlpha=1; }catch(e2){} }
+    return r;
+  };
+  Object.keys(_overlay212_217).forEach(function(k){ overlay212[k]=_overlay212_217[k]; });
+}catch(e){}
+/* kunci chunk diperluas: koordinat Realm (cy s.d. 1.875.000)
+   tidak boleh bertabrakan dengan chunk dunia */
+try{
+  chunkKey214=function(cx,cy){ return cx*4000000+cy; };
+}catch(e){}
+try{
+  var _bakeChunk214_217=bakeChunk214;
+  bakeChunk214=function(cx,cy,sig){
+    var ch=_bakeChunk214_217.apply(null,arguments);
+    try{
+      if(ch&&ch.cv&&cx*8<REALM217.x0+REALM217.w&&(cx+1)*8>REALM217.x0&&
+         cy*8<REALM217.y0+REALM217.h&&(cy+1)*8>REALM217.y0){
+        var g=ch.cv.getContext("2d");
+        var scale=ch.scale||1,prevCtx=ctx;
+        g.setTransform(scale,0,0,scale,0,0);
+        ctx=g;
+        try{
+          for(var ly=0;ly<8;ly++)for(var lx=0;lx<8;lx++){
+            var x=cx*8+lx,y=cy*8+ly;
+            if(inRect217(x,y)&&overlayDetail217(x,y,lx*TS,ly*TS))
+              EXP217.chunkPaints++;
+          }
+        }finally{
+          ctx=prevCtx;
+          try{ ctx.globalAlpha=1; }catch(e){}
+        }
+      }
+    }catch(e){}
+    return ch;
+  };
+}catch(e){}
+var BASECOL217={emas217:"#f0d07e",awanTipis217:"#f7e8c4",tamanDewa217:"#f4bcd6",
+  cahaya217:"#b8e4f2",hutanDewa217:"#8fd0a8",puncakDewa217:"#d3def4",
+  menara217:"#96a8cc",istana217:"#f2dfae"};
+try{
+  var _drawTile217=drawTile;
+  drawTile=function(x,y,sx,sy,t){
+    try{
+      if(inRect217(x,y)){
+        var tilled=false;
+        try{ tilled=(typeof tilled212==="function"&&tilled212(x,y)); }catch(e){}
+        if(!tilled){
+          var k=tileKind(x,y);
+          if(BASECOL217[k]){
+            px(sx,sy,TS,TS,BASECOL217[k]);
+            try{ overlay212(x,y,sx,sy,t); }catch(e){ try{ ctx.globalAlpha=1; }catch(e2){} }
+            try{ if(typeof overlay213==="function")overlay213(x,y,sx,sy,t); }
+            catch(e){ try{ ctx.globalAlpha=1; }catch(e2){} }
+            return;
+          }
+        }
+      }
+    }catch(e){}
+    return _drawTile217.apply(null,arguments);
+  };
+  Object.keys(_drawTile217).forEach(function(k){ drawTile[k]=_drawTile217[k]; });
+}catch(e){}
+try{
+  if(typeof ZONE_PLATES!=="undefined"){
+    ZONE_PLATES.push({x:GATE217.x,y:GATE217.y-8,t:"🌅 GERBANG DEWA — REALM PARA DEWA"});
+    REGIONS217.forEach(function(r){
+      ZONE_PLATES.push({x:r.cx,y:r.cy-44,t:r.icon+" "+r.name.toUpperCase()+" — REALM PARA DEWA"});
+    });
+  }
+}catch(e){}
+
+window.__patch217={regions:REGIONS217,bosses:BOSSES217,gate:GATE217,realm:REALM217,
+  regionAt:region217At,kind:kind217,access:access217,inRealm:inRealm217,
+  enter:enterRealm217,returnWorld:returnWorld217,sellRealm:sellRealm217,
+  realmBag:realmBag217,origin:origin217,fight:fight217,nextMove:nextMove217,
+  poi:poi217,gateNear:gateNear217,progress:progress217,recordAt:record217At,
+  tick:tick217,nodeAt:node217At,gather:gather217,buySeed:buySeed217,
+  fishTable:fishTable217,claimCheck:claimCheck217,claim:claim217,
+  build:build217,buyDecor:buyDecor217,kavling:kavling217,
+  detailOn:detail217On,state:EXP217,world:{w:TW,h:TH}};
+window.__p217Proof={
+  ver:PATCH_VER,
+  label:typeof labelVersi122==="function"&&labelVersi122()==="Versi 2 · Patch 217",
+  notes:PATCH_NOTES_LATEST217.length,
+  realmBaru:REALM217.w===2000000&&REALM217.h===5000000&&REGIONS217.length===6,
+  gerbangGilaKamu:!!BOSSES217.gilaKamu&&BOSSES217.gilaKamu.name==="Gila Kamu"&&
+    BOSSES217.gilaKamu.hp>3300&&BOSSES217.gilaKamu.atk>27,
+  dewaBaru:Object.keys(BOSSES217).length===7&&
+    BOSSES217.mahadewaKalandra.hp>BOSSES217.gilaKamu.hp,
+  wilayahLamaUtuh:TW===1000000&&TH===2960000&&MAPV===4&&
+    !!oldHash217()&&oldHash217()===EXP216.oldHash,
+  event51Utuh:typeof REGIONS204!=="undefined"&&REGIONS204.length===51,
+  barangRealm:!!CROPS.gandumMentari&&!!CROPS.bungaLestari&&
+    !!CROPS.terataiCahaya&&!!CROPS.buahAkarLangit&&
+    !!FISH[9]&&!!FISH[10]&&!!FISH[11]&&
+    !!ITEM217.kristalLangit&&!!ITEM217.batuFajar&&
+    origin217("kristalLangit")==="realm"&&origin217("kayu")==="world",
+  chunkCache217:typeof bakeChunk214==="function"&&
+    String(bakeChunk214).indexOf("overlayDetail217")>=0&&
+    String(overlay212).indexOf("chunkReady214")>=0,
+  regresi216:!!window.__p216Proof&&window.__p216Proof.ver===216,
+  regresi215:!!window.__p215Proof&&window.__p215Proof.ver===215,
+  regresi214:!!window.__p214Proof&&window.__p214Proof.ver===214,
+  regresi213:!!window.__p213Proof&&window.__p213Proof.ver===213,
+  regresi212:!!window.__p212Proof&&window.__p212Proof.ver===212,
+  regresi211:!!window.__p211Proof&&window.__p211Proof.ver===211,
+  regresi210:!!window.__p210Proof&&window.__p210Proof.ver===210,
+  regresi209:!!window.__p209Proof&&window.__p209Proof.ver===209,
+  regresi208:!!window.__p208Proof&&window.__p208Proof.ver===208,
+  regresi207:!!window.__p207Proof&&window.__p207Proof.ver===207,
+  regresi206:!!window.__p206Proof&&window.__p206Proof.ver===206,
+  regresi205:!!window.__p205Proof&&window.__p205Proof.ver===205,
+  regresi204:window.__p204Proof===true,
+  regresi203:window.__p203Proof===true,
+  regresi202:!!window.__p202Proof&&window.__p202Proof.ver===202,
+  regresi201:!!window.__p201Proof&&window.__p201Proof.ver===201,
+  regresi200:!!window.__p200Proof&&window.__p200Proof.ver===200,
+  guards52:typeof window.__suite52Gate==="function"&&
+    typeof SUITE52!=="undefined"&&
+    (SUITE52.dbGuard===true||typeof db==="undefined"||!db),
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 217 — uji offline (gerbang ganda PATCH 52, fbOk dipaksa
+   mati, state contoh dipulihkan sesudahnya, tidak pernah menulis
+   ke Firebase): (a) Realm 2.000.000×5.000.000 terpisah, dunia
+   lama identik; (b) gerbang Gila Kamu: kalah/syarat kurang =
+   ditolak masuk, menang = akses permanen; (c) barang Realm
+   auto-terjual saat pulang, barang dunia utuh, ringkasan
+   sekali; (d) kavling & rumah Realm terpisah dari dunia;
+   (e) bab Realm di panel Jelajah tanpa mengubah Event 51;
+   (f) visual Realm terpanggang ke chunk 214 & Lite ringan;
+   (g) regresi bukti 200–216 + rantai 56–104. Suite produksi
+   tetap mati. */
+window.__patch217TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch217Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={},toastLog=[];
+  function closeSheet217(){
+    try{ if(typeof sheet124Cancel==="function")sheet124Cancel(); }catch(e){}
+    try{ var sh=$("sheet"); if(sh)sh.classList.remove("open"); }catch(e){}
+    try{ curSheet=""; }catch(e){}
+  }
+  function finish217(){
+    try{
+      closeSheet217();
+      EXP217.battle=null;
+      if(prev.S!==undefined)S=prev.S;
+      if(prev.myPlot!==undefined)myPlot=prev.myPlot;
+      if(prev.myPlotId!==undefined)myPlotId=prev.myPlotId;
+      if(prev.plotsNear!==undefined)plotsNear=prev.plotsNear;
+      if(prev.fbOk!==undefined)fbOk=prev.fbOk;
+      if(prev.started!==undefined)started=prev.started;
+      if(prev.curSheet!==undefined)curSheet=prev.curSheet;
+      if(prev.toast!==undefined)toast=prev.toast;
+      try{ if(window.__patch214){ window.__patch214.setForce(false);
+        window.__patch214.clearCaches(); window.__patch214.state.suppress=false; } }catch(e){}
+      try{ if(prev.vis168Mode!==undefined&&typeof VIS168!=="undefined")
+        VIS168.mode=prev.vis168Mode; }catch(e){}
+      try{ if(prev.eff88!==undefined&&typeof EFF88!=="undefined")EFF88=prev.eff88; }catch(e){}
+      try{ if(prev.visq!==undefined&&typeof VISQ!=="undefined")VISQ=prev.visq; }catch(e){}
+      try{ _chk180.key=""; _plotRects180.at=0; }catch(e){}
+    }catch(e){}
+    window.__patch217Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 217 (Realm Para Dewa): "+
+      (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch217Test;
+  }
+  try{
+    prev.S=S; prev.myPlot=myPlot; prev.myPlotId=myPlotId; prev.plotsNear=plotsNear;
+    prev.fbOk=fbOk; prev.started=started; prev.curSheet=curSheet; prev.toast=toast;
+    try{ prev.vis168Mode=(typeof VIS168!=="undefined")?VIS168.mode:undefined; }catch(e){}
+    try{ prev.eff88=(typeof EFF88!=="undefined")?EFF88:undefined; }catch(e){}
+    try{ prev.visq=(typeof VISQ!=="undefined")?VISQ:undefined; }catch(e){}
+    fbOk=false;
+    toast=function(m){ toastLog.push(String(m)); };
+
+    ck("versi-217",PATCH_VER===217);
+    ck("label-versi-217",labelVersi122()==="Versi 2 · Patch 217");
+    ck("catatan-3-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST217&&
+      PATCH_NOTES_LATEST217.length===3);
+    ck("bukti-217",!!window.__p217Proof&&window.__p217Proof.ver===217&&
+      window.__p217Proof.realmBaru===true&&window.__p217Proof.gerbangGilaKamu===true);
+
+    /* (a) Realm terpisah, dunia lama identik */
+    ck("ukuran-realm",REALM217.w===2000000&&REALM217.h===5000000&&
+      REGIONS217.length===6);
+    ck("dunia-lama-utuh",TW===1000000&&TH===2960000&&MAPV===4&&
+      !!oldHash217()&&oldHash217()===EXP216.oldHash);
+    ck("realm-tidak-di-dunia",region217At(SX,SY)===null&&kind217(SX,SY)===null&&
+      !inRect217(999999,2959999));
+    var centersOk=REGIONS217.every(function(r){
+      var at=region217At(r.cx,r.cy);
+      return inRect217(r.cx,r.cy)&&at&&at.id===r.id&&kind217(r.cx,r.cy)===baseKind217(r);
+    });
+    ck("enam-wilayah-realm",centersOk);
+    ck("bos-di-atas-alam9",BOSSES217.gilaKamu.hp>BOSSES216.boss9.hp&&
+      BOSSES217.gilaKamu.atk>BOSSES216.boss9.atk&&
+      BOSSES217.mahadewaKalandra.hp>BOSSES217.gilaKamu.hp&&
+      Object.keys(BOSSES217).length===7);
+    ck("origin-barang",origin217("kristalLangit")==="realm"&&
+      origin217("ikan10")==="realm"&&origin217("gandumMentari")==="realm"&&
+      origin217("kayu")==="world"&&origin217("mantou")==="world");
+
+    started=true;
+    S=defaultState(); S.name="Uji217"; S.faction="Shu"; S.coins=20000;
+    S.energy=999; S.level=1; S._loaded=true; S.bag={mantou:60};
+    S.cult={qi:0,realm:0,medTotal:0};
+    S.inHome=false; S.inDun=false; S.inAula=false; S.inScene=null; S.sleeping=false;
+    S.x=GATE217.x*TS+20; S.y=(GATE217.y+2)*TS+14; S.dir="up";
+    myPlot={x:100,y:100,w:14,h:14,stage:3,ownerId:PID,ownerName:"Uji217"};
+    myPlotId="uji217dunia"; plotsNear={};
+    try{ _chk180.key=""; _plotRects180.at=0; }catch(e){}
+    closeSheet217();
+    var awan=region217ById("awanEmas"),taman=region217ById("tamanDewa"),
+        danau=region217ById("danauCahaya"),puncak=region217ById("puncakDewa");
+
+    /* (b) belum menang gerbang: masuk & teleport & dewa ditolak */
+    ck("gerbang-terlihat-di-plaza",!!gateNear217()&&
+      Math.hypot(GATE217.x-(SX+22),GATE217.y-(SY-16))<=6);
+    var act0=currentAction();
+    ck("aksi-gerbang",!!act0&&act0.id==="exp217");
+    var enter0=enterRealm217();
+    ck("masuk-tanpa-menang-ditolak",enter0.ok===false&&enter0.locked===true&&!inRealm217());
+    var tp0=EXP217.tpDenied;
+    doTeleport(poi217(awan));
+    ck("teleport-realm-dari-dunia-ditolak",EXP217.tpDenied===tp0+1&&!inRealm217());
+    ck("dewa-dari-dunia-ditolak",fight217("dewaMentariwan","serang").locked===true);
+    ck("bab-awal-nol",progress217().count===0&&progress217().total===13);
+    openSheet("exp217");
+    ck("panel-realm-terbuka",curSheet==="exp217"&&
+      $("sheetBody").innerHTML.indexOf("Gila Kamu")>=0&&
+      $("sheetBody").innerHTML.indexOf("Mahadewa Kalandra")>=0&&
+      $("sheetBody").innerHTML.indexOf("2.000.000")>=0);
+    closeSheet217();
+    var bab=babHtml217();
+    ck("bab-terpisah",bab.indexOf("Bab Baru: Realm Para Dewa")>=0&&
+      bab.indexOf("tidak")>=0&&bab.indexOf("51")>=0);
+    var panel204=panelHtml204();
+    ck("bab-di-panel-jelajah",panel204.indexOf("Bab Baru: Realm Para Dewa")>=0&&
+      panel204.indexOf("Bab Baru: Langit")>=0&&panel204.indexOf("51")>=0);
+    ck("event-51-penyebut-tetap",REGIONS204.length===51&&progress204().total===51);
+
+    /* tanaman Realm tidak bisa ditanam di dunia */
+    S.seeds={gandumMentari:1,lobak:3}; S.selSeed="gandumMentari"; S.energy=999;
+    var plotUji={tilled:true,crop:null,growAccum:0,wetUntil:0,lastTick:0,wilted:false};
+    doPlant(plotUji);
+    ck("tanam-realm-di-dunia-ditolak",!plotUji.crop&&S.seeds.gandumMentari===1);
+
+    /* syarat gerbang kurang ditolak */
+    var fightReq=fight217("gilaKamu","serang");
+    ck("gerbang-syarat-kurang-ditolak",fightReq.ok===false&&fightReq.req===true&&!access217());
+
+    /* kalahkan Gila Kamu: telegraf bisa dihindari/ditahan */
+    S.level=30; S.cult.realm=8; S.energy=999;
+    if(typeof ensureHp185==="function"){ ensureHp185(); S.hp185=maxHp185(); }
+    var mv0=nextMove217("gilaKamu");
+    ck("telegraf-suntik-koin",!!mv0&&mv0.name.indexOf("110.000.849")>=0&&mv0.kind==="hindar");
+    var dodgeRes=fight217("gilaKamu","menghindar");
+    ck("menghindar-meleset-total",dodgeRes.ok===true&&dodgeRes.counter===0&&dodgeRes.dmg===0);
+    var guardRes=fight217("gilaKamu","bertahan");
+    ck("bertahan-mengurangi-balasan",guardRes.ok===true&&guardRes.counter>0&&
+      guardRes.counter<BOSSES217.gilaKamu.atk);
+    var coinsGate=S.coins,winGate=null,roundsGate=0;
+    while(roundsGate<220){
+      roundsGate++;
+      if(typeof ensureHp185==="function"&&ensureHp185()<maxHp185()*0.45)eat217();
+      S.energy=999;
+      var mvG=nextMove217("gilaKamu");
+      winGate=fight217("gilaKamu",mvG&&mvG.kind==="hindar"?"menghindar":"serang");
+      if(winGate&&winGate.win)break;
+      if(!winGate||!winGate.ok)break;
+    }
+    ck("gila-kamu-kalah-akses-permanen",!!winGate&&winGate.win===true&&access217()&&
+      S.coins===coinsGate+BOSSES217.gilaKamu.reward&&
+      S.storyTitles["Penjaga Gerbang Dewa"]===1&&S.wardOwned.topiGila217===1);
+    var coinsAfterGate=S.coins;
+    var againGate=fight217("gilaKamu","serang");
+    ck("hadiah-gerbang-sekali",againGate.ok===true&&againGate.already===true&&
+      S.coins===coinsAfterGate);
+
+    /* masuk Realm */
+    var enter1=enterRealm217();
+    ck("masuk-realm",enter1.ok===true&&inRealm217()&&
+      playerRegion217()&&playerRegion217().id==="awanEmas"&&
+      tileKind(awan.cx,awan.cy)==="emas217"&&
+      isSolidPlayer(awan.cx,awan.cy)===false&&tileWalkable(awan.cx,awan.cy)===true);
+    ck("nama-wilayah-realm",regionAt(awan.cx,awan.cy).indexOf("Pulau Awan Emas")>=0&&
+      regionAt(SX,SY).indexOf("Awan Emas")<0);
+    ck("poi-realm-di-peta",mapPois().some(function(p){ return p.id==="exp217_awanEmas"; }));
+    ck("posisi-realm-sah",posValid20(S.x,S.y)===true);
+    ck("klaim-dunia-di-realm-ditolak",
+      claimCheck180(awan.cx-7,awan.cy-7).code==="realm217"&&canMode202()===false);
+
+    /* (d) kavling & rumah Realm terpisah dari kavling dunia */
+    var claimRes=claim217();
+    ck("klaim-kavling-realm",claimRes.ok===true&&!!kavling217()&&
+      kavling217().region==="awanEmas"&&myPlot.x===100&&myPlot.stage===3);
+    ck("klaim-kedua-ditolak",claim217().ok===false);
+
+    function findNode217(regionId,itemId){
+      var r=region217ById(regionId);
+      for(var y=r.cy-r.ry;y<r.cy+r.ry;y+=719)
+        for(var x=r.cx-r.rx;x<r.cx+r.rx;x+=613){
+          var n=node217At(x,y);
+          if(n&&n.id===itemId)return {x:x,y:y,node:n};
+        }
+      return null;
+    }
+    var debu1=findNode217("awanEmas","debuEmasAwan");
+    ck("node-debu-emas-ada",!!debu1);
+    if(debu1){
+      S.energy=999;
+      var g1=gather217({x:debu1.x,y:debu1.y});
+      ck("kumpul-debu-emas",g1.ok===true&&(S.bag.debuEmasAwan||0)===1&&
+        priceOf("debuEmasAwan")>0);
+      /* node kedua untuk bahan bangun tahap 1 */
+      var rA=awan,debu2=null;
+      for(var yy=rA.cy-rA.ry;yy<rA.cy+rA.ry&&!debu2;yy+=719)
+        for(var xx=rA.cx-rA.rx;xx<rA.cx+rA.rx&&!debu2;xx+=613){
+          var nn=node217At(xx,yy);
+          if(nn&&nn.id==="debuEmasAwan"&&!(xx===debu1.x&&yy===debu1.y))debu2={x:xx,y:yy};
+        }
+      if(debu2){ S.energy=999; gather217(debu2); }
+    }
+    ck("bahan-bangun-terkumpul",(S.bag.debuEmasAwan||0)>=2);
+    var buildRes=build217();
+    ck("bangun-rumah-realm-tahap1",buildRes.ok===true&&kavling217().stage===1&&
+      (S.bag.debuEmasAwan||0)===0&&myPlot.stage===3);
+    var decorRes=buyDecor217("bungaAbadi");
+    ck("dekorasi-realm",decorRes.ok===true&&decorTotal217(kavling217())===1);
+
+    /* tanam di kavling Realm; tanaman dunia ditolak di Realm */
+    var seedBuy=buySeed217("gandumMentari");
+    ck("benih-realm-dijual-di-realm",seedBuy.ok===true&&S.seeds.gandumMentari===2);
+    var kv=kavling217();
+    S.x=(kv.x+1)*TS+20; S.y=(kv.y+1)*TS+14; S.dir="down"; S.energy=999;
+    S.selSeed="gandumMentari";
+    var faced=facedTile();
+    ck("petak-kebun-realm",!!faced.plot&&faced.realmGarden===true);
+    if(faced.plot)doPlant(faced.plot);
+    ck("tanam-di-kavling-realm",!!faced.plot&&faced.plot.crop==="gandumMentari"&&
+      S.seeds.gandumMentari===1);
+    S.selSeed="lobak";
+    var plotDunia={tilled:true,crop:null,growAccum:0,wetUntil:0,lastTick:0,wilted:false};
+    doPlant(plotDunia);
+    ck("tanam-dunia-di-realm-ditolak",!plotDunia.crop&&S.seeds.lobak===3);
+
+    /* ikan, material & tambang Realm */
+    S.x=danau.cx*TS+20; S.y=danau.cy*TS+14; S.energy=999; tick217();
+    var fishRes=doFish();
+    ck("ikan-cahaya-di-danau",!!fishRes&&fishRes.ok===true&&
+      (fishRes.id==="ikan10"||fishRes.id==="ikan11"));
+    ck("tabel-ikan-realm",fishTable217("awanEmas").indexOf(9)>=0&&
+      fishTable217("danauCahaya").indexOf(10)>=0&&
+      fishTable217("istanaFajar").indexOf(11)>=0);
+    var embunNode=findNode217("tamanDewa","embunAbadi");
+    ck("node-embun-abadi-ada",!!embunNode);
+    if(embunNode){
+      S.x=taman.cx*TS+20; S.y=taman.cy*TS+14; tick217(); S.energy=999;
+      var gEmbun=gather217({x:embunNode.x,y:embunNode.y});
+      ck("kumpul-embun-abadi",gEmbun.ok===true&&(S.bag.embunAbadi||0)===1);
+    }
+    var orePt=null;
+    for(var oy=puncak.cy-puncak.ry;oy<puncak.cy+puncak.ry&&!orePt;oy+=389)
+      for(var ox=puncak.cx-puncak.rx;ox<puncak.cx+puncak.rx&&!orePt;ox+=389)
+        if(orePresent(ox,oy))orePt={x:ox,y:oy};
+    ck("bongkahan-kristal-langit-ada",!!orePt);
+    if(orePt){
+      S.x=puncak.cx*TS+20; S.y=puncak.cy*TS+14; tick217(); S.energy=999;
+      var mineRes=doMine(oreAt(orePt.x,orePt.y));
+      ck("tambang-kristal-langit",!!mineRes&&mineRes.ok===true&&
+        (S.bag.kristalLangit||0)===1);
+    }
+    ck("catat-realm-tidak-masuk-event",progress217().count>=4&&
+      progress204().count===0&&progress204().total===51);
+
+    /* tantangan dewa: syarat Mahadewa kurang di Lv.30, lalu kalahkan satu dewa */
+    ck("mahadewa-syarat-kurang",fight217("mahadewaKalandra","serang").req===true);
+    S.level=34; S.energy=999;
+    if(typeof ensureHp185==="function"){ ensureHp185(); S.hp185=maxHp185(); }
+    var coinsGod=S.coins,winGod=null,roundsGod=0;
+    while(roundsGod<240){
+      roundsGod++;
+      if(typeof ensureHp185==="function"&&ensureHp185()<maxHp185()*0.45)eat217();
+      S.energy=999;
+      var mvD=nextMove217("dewaMentariwan");
+      winGod=fight217("dewaMentariwan",mvD&&mvD.kind==="hindar"?"menghindar":"serang");
+      if(winGod&&winGod.win)break;
+      if(!winGod||!winGod.ok)break;
+    }
+    ck("dewa-kalah-hadiah",!!winGod&&winGod.win===true&&bossWon217("dewaMentariwan")&&
+      S.coins===coinsGod+BOSSES217.dewaMentariwan.reward&&
+      S.storyTitles["Sahabat Awan Emas"]===1);
+
+    /* (c) pulang: barang Realm auto-terjual, barang dunia utuh */
+    S.bag={kristalLangit:2,ikan10:1,gandumMentari:3,kayu:5,mantou:10};
+    S.seeds={bungaLestari:2,lobak:3};
+    var coinsBeforeReturn=S.coins;
+    toastLog.length=0;
+    var ret=returnWorld217("pulang");
+    ck("pulang-auto-jual-realm",ret.ok===true&&ret.sale.count===8&&
+      ret.sale.total===6640&&S.coins===coinsBeforeReturn+6640&&!inRealm217());
+    ck("barang-dunia-utuh",S.bag.kayu===5&&S.bag.mantou===10&&S.seeds.lobak===3&&
+      !S.bag.kristalLangit&&!S.bag.ikan10&&!S.bag.gandumMentari&&!S.seeds.bungaLestari);
+    ck("ringkasan-sekali",toastLog.some(function(m){
+      return m.indexOf("otomatis terjual: 8 barang")>=0&&m.indexOf("6640")>=0; })&&
+      read217().lastSale.count===8&&read217().lastSale.total===6640);
+    var coinsAfterReturn=S.coins;
+    var ret2=returnWorld217("pulang");
+    ck("tidak-jual-dua-kali",ret2.already===true&&S.coins===coinsAfterReturn);
+    ck("kavling-realm-tetap-terpisah",!!kavling217()&&kavling217().stage===1&&
+      myPlot.x===100&&myPlot.stage===3);
+    var enter2=enterRealm217();
+    ck("akses-permanen-masuk-lagi",enter2.ok===true&&inRealm217());
+    var ret3=returnWorld217("pulang");
+    ck("pulang-tanpa-barang-realm",ret3.ok===true&&ret3.sale.count===0&&
+      ret3.sale.total===0&&!inRealm217());
+
+    /* (f) detail terpanggang ke chunk 214, live tertekan sesudahnya */
+    var paints0=EXP217.chunkPaints;
+    try{ if(typeof EFF88!=="undefined")EFF88="premium"; }catch(e){}
+    try{ if(typeof VIS168!=="undefined")VIS168.mode="penuh"; }catch(e){}
+    try{ if(typeof VISQ!=="undefined")VISQ=1; }catch(e){}
+    ck("detail-penuh-aktif",detail217On()===true);
+    try{ if(window.__patch214)window.__patch214.setForce(true); }catch(e){}
+    var chunkX=Math.floor(awan.cx/8),chunkY=Math.floor(awan.cy/8);
+    var ch=bakeChunk214(chunkX,chunkY);
+    ck("detail-terpanggang-ke-chunk",!!ch&&!!ch.cv&&EXP217.chunkPaints>paints0);
+    var alphaSum=0;
+    try{
+      var gtx=ch.cv.getContext("2d");
+      var img=gtx.getImageData(0,0,ch.cv.width,ch.cv.height).data;
+      for(var pi=3;pi<img.length;pi+=401)alphaSum+=img[pi];
+    }catch(e){}
+    ck("kanvas-chunk-berisi",alphaSum>0);
+    ck("kunci-chunk-realm-unik",
+      chunkKey214(chunkX,chunkY)!==chunkKey214(chunkX+1,chunkY-400000));
+    var live0=EXP217.detailLive;
+    try{
+      var st214=window.__patch214.state;
+      st214.sig=ch.sig; st214.frame=ch.frame+1; st214.suppress=true;
+      overlay212(awan.cx,awan.cy,0,0,0);
+      st214.suppress=false;
+    }catch(e){}
+    ck("live-tertekan-saat-chunk-siap",EXP217.detailLive===live0);
+    try{ if(window.__patch214){ window.__patch214.setForce(false);
+      window.__patch214.clearCaches(); } }catch(e){}
+    var liteOk=true;
+    try{
+      if(typeof VIS168!=="undefined"){
+        VIS168.mode="ringan";
+        liteOk=(detail217On()===false&&
+          overlayDetail217(awan.cx,awan.cy,0,0)===false);
+        VIS168.mode="penuh";
+      }
+    }catch(e){ liteOk=false; }
+    ck("mode-lite-tanpa-detail-berat",liteOk);
+
+    /* (g) regresi */
+    ck("regresi-216",!!window.__p216Proof&&window.__p216Proof.ver===216&&
+      window.__p216Proof.wilayahBaru===true);
+    ck("regresi-215",!!window.__p215Proof&&window.__p215Proof.ver===215);
+    ck("regresi-214",!!window.__p214Proof&&window.__p214Proof.ver===214&&
+      window.__p214Proof.chunkDuaLapis===true);
+    ck("regresi-213",!!window.__p213Proof&&window.__p213Proof.ver===213);
+    ck("regresi-212",!!window.__p212Proof&&window.__p212Proof.ver===212);
+    ck("regresi-211",!!window.__p211Proof&&window.__p211Proof.ver===211);
+    ck("regresi-210",!!window.__p210Proof&&window.__p210Proof.ver===210);
+    ck("regresi-209",!!window.__p209Proof&&window.__p209Proof.ver===209);
+    ck("regresi-208",!!window.__p208Proof&&window.__p208Proof.ver===208);
+    ck("regresi-207",!!window.__p207Proof&&window.__p207Proof.ver===207);
+    ck("regresi-206",!!window.__p206Proof&&window.__p206Proof.ver===206);
+    ck("regresi-205",!!window.__p205Proof&&window.__p205Proof.ver===205);
+    ck("regresi-204-event-51",window.__p204Proof===true&&REGIONS204.length===51);
+    ck("regresi-203",window.__p203Proof===true);
+    ck("regresi-202",!!window.__p202Proof&&window.__p202Proof.ver===202);
+    ck("regresi-201",!!window.__p201Proof&&window.__p201Proof.ver===201);
+    ck("regresi-200",!!window.__p200Proof&&window.__p200Proof.ver===200);
+    ck("regresi-blok-utuh",typeof window.__REGRESI==="object"&&!!window.__REGRESI);
+    ck("gerbang-52-utuh",typeof window.__suite52Gate==="function"&&
+      typeof SUITE52!=="undefined"&&
+      (SUITE52.dbGuard===true||!prev.fbOk));
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    return finish217();
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    return finish217();
+  }
+};
+try{ if(typeof suite52Wrap==="function")suite52Wrap("__patch217TestRun"); }catch(e){}
+</script>
 </body>
 </html>
