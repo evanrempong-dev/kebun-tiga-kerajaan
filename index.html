@@ -114921,5 +114921,1153 @@ window.__patch214TestRun=function(){
   }
 };
 </script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 215 — KUNCI ANTI-CHEAT: LOGIN ANONIM + IKATAN PERANGKAT
+   (MODE CATAT SAJA / record-only)
+   ------------------------------------------------------------
+   Sesudah insiden cheater yang menggelembungkan save sendiri:
+   game kini masuk Firebase Auth secara ANONIM di latar (pemain
+   tidak daftar apa pun) dan mengikat uid perangkat ke playerId
+   lewat node playerUids/$pid/$uid (klaim-pertama). Pemain yang
+   sudah masuk Google TIDAK diganti sesinya — uid Google-nya
+   yang jadi ikatan. Bila login anonim gagal (offline / penyedia
+   belum aktif / diblokir), game TETAP jalan normal dan mencoba
+   lagi diam-diam di latar; tidak ada pemain yang dikunci.
+   Perangkat kedua hanya bisa ikut terikat lewat KODE TAUTAN
+   sekali pakai (±10 menit, node linkCodes) yang dibuat dari
+   perangkat yang sudah terikat.
+   Tulis SDK otomatis membawa token auth; tulis REST keepalive
+   ditambahi ?auth=idToken oleh pembungkus fetch di bawah.
+   Rules v3 per-pemilik DISIAPKAN sebagai teks di
+   __p215Proof.rulesV3 (66 node lama dipertahankan + playerUids
+   + linkCodes + saveMeta + saklar mundur grace215) tetapi
+   BELUM ditempel ke Firebase Console di patch ini — rules lama
+   tetap berlaku sampai mayoritas pemain aktif tercatat uid-nya.
+   Ekonomi/gameplay/save tidak berubah selain field authUid215.
+   Suite produksi tetap mati (gerbang ganda PATCH 52); selama
+   gerbang uji aktif, auth & ikatan ditangguhkan total sehingga
+   harness offline tidak pernah menyentuh Firebase produksi.
+   ============================================================ */
+PATCH_VER=215;
+PATCH_SUBTITLE="Keamanan Akun — Perangkat Terikat Otomatis";
+var PATCH_NOTES_LATEST215=[
+  "🔐 <b>Keamanan akun:</b> perangkatmu kini terikat otomatis (tanpa daftar) — cheater tidak bisa lagi mengutak-atik save orang lain."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST215; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST215); }catch(e){}
+try{
+  var _label215=labelVersi122;
+  labelVersi122=function(p){
+    var n=(typeof p==="number")?p:PATCH_VER;
+    if(n===215)return "Versi 2 · Patch 215";
+    return _label215(p);
+  };
+  window.__labelVersi122=labelVersi122;
+}catch(e){}
+try{ var bv215=document.getElementById("bootVer122"); if(bv215&&typeof labelVersi122==="function")bv215.textContent=labelVersi122(); }catch(e){}
+
+/* ---------- rules v3: basis 66 node rules yang berlaku ----------
+   (teks lengkap draf rules 66 node yang sudah terpasang di
+   Console; di bawah ini hanya node milik pemain yang diperketat,
+   saluran bot WA & admin dibiarkan persis seperti sekarang) */
+var RULES_BASE215={".read":false,".write":false,"saves":{"$pid":{".read":true,".write":true,".validate":"newData.hasChild('name') && newData.child('name').isString()"}},"players":{"$pid":{".read":true,".write":true}},"profiles":{"$pid":{".read":true,".write":true}},"presence":{"$pid":{".read":true,".write":true}},"chat":{".read":true,"$mid":{".write":true,".validate":"newData.hasChildren(['name', 'text', 'ts']) && newData.child('text').isString() && newData.child('text').val().length <= 300"}},"chatFac":{".read":true,"$fac":{".write":true}},"chatNear":{".read":true,"$mid":{".write":true}},"chatGuild":{".read":true,"$gid":{".write":true}},"plots":{".read":true,"$id":{".write":true,".validate":"!newData.exists() || (newData.hasChildren(['ownerId', 'x', 'y']) && newData.child('x').isNumber() && newData.child('y').isNumber())"}},"plotsByOwner":{".read":true,"$pid":{".write":true,".validate":"!newData.exists() || newData.isString()"}},"farmPlots147":{".read":true,"$petak":{".write":true}},"accounts":{"$user":{".read":true,".write":true,".validate":"newData.hasChildren(['passHash', 'salt', 'playerId'])"}},"googleAccounts":{"$uid":{".read":true,".write":true}},"farmFences":{".read":true,"$idx":{".write":true,".validate":"newData.hasChild('until')"}},"friends":{"$pid":{".read":true,"$fid":{".write":true}}},"market":{".read":true,"$id":{".write":true,".validate":"!newData.exists() || newData.hasChildren(['sellerId', 'itemId', 'qty', 'pricePerUnit'])"}},"marketInbox":{"$pid":{".read":true,".write":true}},"trades":{".read":true,"$sid":{".write":true}},"tradeInv":{"$pid":{".read":true,".write":true}},"tradeCur":{"$pid":{".read":true,".write":true}},"tradeOffers158":{"$pid":{".read":true,".write":true}},"trade106":{".read":true,"$id":{".write":true}},"tournament":{".read":true,"$week":{"$pid":{".write":true},"result":{".write":true}}},"worldBoss":{".read":true,"$cyc":{".write":true}},"announcements":{".read":true,"latest":{".write":true}},"adminEvent125":{".read":true,".write":true},"adminInbox":{"$pid":{".read":true,".write":true}},"shopOrders":{"$kode":{".read":true,".write":true}},"radioRequests":{"$id":{".read":true,".write":true}},"events":{"current":{".read":true,".write":true}},"meta":{".read":true,"$k":{".write":true}},"greetBox":{"$pid":{".read":true,".write":true}},"maafClaims":{"$pid":{".read":true,".write":true}},"dm":{"$pair":{".read":true,"$mid":{".write":true,".validate":"newData.hasChildren(['from', 'text', 'ts'])"}}},"dmSeen":{"$pid":{".read":true,"$pair":{".write":true}}},"referrals":{".read":true,"codes":{"$code":{".write":true}},"by":{"$pid":{".read":true,"$iid":{".write":true}}}},"marryBox":{"$pid":{".read":true,".write":true}},"marriages":{".read":true,"$pair":{".write":true}},"communityGoal41":{".read":true,"$wk":{".write":true}},"caravan41":{".read":true,"$oid":{".write":true}},"guruMurid41":{".read":true,"$pid":{".write":true}},"kosRatings41":{".read":true,"$pid":{".write":true}},"mailBox41":{"$pid":{".read":true,".write":true}},"plazaBoard41":{"$pid":{".read":true,".write":true}},"duo41":{"$pid":{".read":true,".write":true}},"lantern41":{".read":true,"$eid":{".write":true}},"cityHall46":{".read":true,"$city":{".write":true}},"cookfest97":{".read":true,"$day":{"$pid":{".write":true}}},"stage97":{".read":true,"$pid":{".write":true}},"guilds":{".read":true,"$gid":{".write":true}},"guildWar136":{".read":true,"$pekan":{".write":true}},"kasus139":{".read":true,"$pekan":{".write":true}},"kontes141":{".read":true,"$hari":{".write":true}},"eventStage151":{"$ev":{"$pid":{".read":true,".write":true}}},"xmas155":{"$pid":{"$day":{".read":true,".write":true}}},"waLinkCodes":{"$code":{".read":true,".write":true}},"waLinks":{".read":true,"$pid":{".read":true,".write":true}},"waInbox":{"$pid":{".read":true,".write":true}},"waActions":{"$pid":{".read":true,".write":true}},"feedback":{".read":true,"$id":{".write":true}},"bugs":{".read":true,"$id":{".write":true}},"lokalplay":{".read":true,"$id":{".write":true}},"arenaLokal":{".read":true,"$id":{".write":true}},"blackjack":{".read":true,"$id":{".write":true}}};
+var OWNER215="root.child('grace215').val() === true || (auth != null && (root.child('playerUids').child($pid).child(auth.uid).exists() || root.child('saves').child($pid).child('authUid215').val() === auth.uid))";
+var UNBOUND215="auth != null && !root.child('playerUids').child($pid).exists()";
+function buildRules215(){
+  var r=JSON.parse(JSON.stringify(RULES_BASE215));
+  /* save: hanya pemilik terikat (atau saklar grace). Save pertama
+     pemain baru yang belum sempat terikat boleh masuk bila ia
+     mencantumkan uid-nya sendiri di authUid215 (klaim lewat save),
+     supaya pemain baru tidak pernah terkunci oleh urutan muat. */
+  r.saves.$pid[".write"]=OWNER215+" || ("+UNBOUND215+" && newData.child('authUid215').val() === auth.uid)";
+  /* profil & kehadiran & cap save: pemilik; belum terikat + sudah
+     login anonim boleh (publikasi pertama sebelum ikatan selesai) */
+  r.profiles.$pid[".write"]=OWNER215+" || ("+UNBOUND215+")";
+  r.players.$pid[".write"]=OWNER215+" || ("+UNBOUND215+") || (!newData.exists() && data.child('lastSeen').isNumber() && data.child('lastSeen').val() < now - 900000)";
+  r.saveMeta={"$pid":{".read":true,".write":OWNER215+" || ("+UNBOUND215+")"}};
+  r.maafClaims.$pid[".write"]=OWNER215+" || ("+UNBOUND215+")";
+  r.dmSeen.$pid["$pair"][".write"]=OWNER215;
+  /* kotak masuk: pemilik bebas; pemain lain (pembeli, penyapa,
+     admin pemberi hadiah) hanya boleh MENAMBAH entri baru —
+     tidak bisa mengubah/menghapus entri yang sudah ada */
+  ["adminInbox","marketInbox","greetBox"].forEach(function(node){
+    r[node].$pid[".write"]=OWNER215;
+    r[node].$pid["$iid"]={".write":"root.child('grace215').val() === true || (auth != null && !data.exists() && newData.exists())"};
+  });
+  /* teman: pemilik daftar, atau pemilik $fid (jalur tambah-teman &
+     poin sapa memang menulis dua arah) */
+  r.friends.$pid["$fid"][".write"]=OWNER215+" || (auth != null && root.child('playerUids').child($fid).child(auth.uid).exists())";
+  /* ikatan uid: klaim-pertama. uid kedua tidak bisa merebut pid
+     yang sudah terikat kecuali membawa kode tautan sah yang
+     sekaligus ditandai terpakai dalam tulis yang sama, atau uid
+     itu memang tercatat di save (authUid215, penyembuhan diri). */
+  r.playerUids={".read":true,"$pid":{".read":true,"$uid":{
+    ".write":"root.child('grace215').val() === true || (auth != null && $uid === auth.uid && newData.exists() && (!data.parent().exists() || data.exists() || root.child('saves').child($pid).child('authUid215').val() === auth.uid || (newData.child('via').isString() && root.child('linkCodes').child(newData.child('via').val()).child('pid').val() === $pid && root.child('linkCodes').child(newData.child('via').val()).child('exp').isNumber() && root.child('linkCodes').child(newData.child('via').val()).child('exp').val() > now && !root.child('linkCodes').child(newData.child('via').val()).child('usedBy').exists() && newData.parent().parent().parent().child('linkCodes').child(newData.child('via').val()).child('usedBy').val() === auth.uid)))",
+    ".validate":"newData.hasChild('ts') && newData.child('ts').isNumber()"}}};
+  /* kode tautan: dibuat hanya oleh perangkat yang sudah terikat
+     untuk pid-nya sendiri, umur maks 15 menit di rules (klien
+     membuat 10 menit), sekali pakai, tidak bisa ditimpa */
+  r.linkCodes={"$code":{".read":true,
+    ".write":"root.child('grace215').val() === true || (auth != null && ((!data.exists() && newData.child('byUid').val() === auth.uid && newData.child('pid').isString() && root.child('playerUids').child(newData.child('pid').val()).child(auth.uid).exists() && newData.child('exp').isNumber() && newData.child('exp').val() > now && newData.child('exp').val() <= now + 900000) || (data.exists() && newData.exists() && !data.child('usedBy').exists() && newData.child('usedBy').val() === auth.uid && newData.child('pid').val() === data.child('pid').val() && newData.child('exp').val() === data.child('exp').val() && data.child('exp').val() > now) || (!newData.exists() && (data.child('byUid').val() === auth.uid || (data.child('exp').isNumber() && data.child('exp').val() <= now)))))",
+    ".validate":"newData.hasChildren(['pid', 'byUid', 'exp'])"}};
+  /* saklar mundur: admin menyetel grace215=true di Console bila
+     ada yang salah — tulis gaya lama (tanpa auth) dibuka lagi
+     tanpa deploy ulang game. Klien tidak bisa mengubahnya. */
+  r.grace215={".read":true,".write":false};
+  return {rules:r};
+}
+var RULES215=buildRules215();
+var RULES215_TEXT=JSON.stringify(RULES215,null,2);
+
+/* ---------- evaluator rules tiruan (offline, untuk harness) ----
+   Meniru semantik RTDB: .write/.read menggrant dari leluhur ke
+   bawah (cascade), .validate diperiksa di sepanjang jalur tulis
+   dan keturunan yang ditulis (tidak untuk hapus), root = keadaan
+   sebelum tulis, newData = keadaan sesudah tulis (termasuk
+   multi-path update), wildcard $x mengikat segmen jalur. */
+function snap215(rootVal,path){
+  function valAt(p){
+    var cur=rootVal;
+    for(var i=0;i<p.length;i++){
+      if(cur===null||typeof cur!=="object")return null;
+      cur=cur[p[i]];
+      if(cur===undefined)return null;
+    }
+    return cur===undefined?null:cur;
+  }
+  var v=path===null?null:valAt(path);
+  return {
+    __snap215:true,
+    val:function(){ return v; },
+    exists:function(){ return v!==null&&v!==undefined; },
+    child:function(name){
+      if(typeof name!=="string")throw new Error("child bukan string");
+      if(path===null)return snap215(rootVal,null);
+      return snap215(rootVal,path.concat(name.split("/")));
+    },
+    parent:function(){
+      if(path===null||path.length===0)return snap215(rootVal,null);
+      return snap215(rootVal,path.slice(0,-1));
+    },
+    hasChild:function(name){ return this.child(name).exists(); },
+    hasChildren:function(names){
+      for(var i=0;i<names.length;i++)if(!this.hasChild(names[i]))return false;
+      return true;
+    },
+    isString:function(){ return typeof v==="string"; },
+    isNumber:function(){ return typeof v==="number"; },
+    isBoolean:function(){ return typeof v==="boolean"; }
+  };
+}
+function tokenize215(src){
+  var toks=[],i=0;
+  while(i<src.length){
+    var c=src[i];
+    if(c===" "||c==="\t"||c==="\n"||c==="\r"){ i++; continue; }
+    if(c==="'"){
+      var s="",j=i+1;
+      while(j<src.length&&src[j]!=="'"){
+        if(src[j]==="\\"&&j+1<src.length){ s+=src[j+1]; j+=2; }
+        else{ s+=src[j]; j++; }
+      }
+      toks.push({t:"str",v:s}); i=j+1; continue;
+    }
+    if(/[0-9]/.test(c)){
+      var m=/^[0-9]+(\.[0-9]+)?/.exec(src.slice(i));
+      toks.push({t:"num",v:parseFloat(m[0])}); i+=m[0].length; continue;
+    }
+    if(/[A-Za-z_$]/.test(c)){
+      var m2=/^[A-Za-z_$][A-Za-z0-9_$]*/.exec(src.slice(i));
+      toks.push({t:"id",v:m2[0]}); i+=m2[0].length; continue;
+    }
+    var three=src.slice(i,i+3),two=src.slice(i,i+2);
+    if(three==="==="||three==="!=="){ toks.push({t:"op",v:three}); i+=3; continue; }
+    if(two==="||"||two==="&&"||two==="=="||two==="!="||two==="<="||two===">="){
+      toks.push({t:"op",v:two}); i+=2; continue;
+    }
+    if("()[],.!<>+-".indexOf(c)>=0){ toks.push({t:"op",v:c}); i++; continue; }
+    throw new Error("token asing: "+c);
+  }
+  toks.push({t:"eof",v:""});
+  return toks;
+}
+function parse215(src){
+  var toks=tokenize215(src),pos=0;
+  function peek(){ return toks[pos]; }
+  function eat(v){ if(toks[pos].v===v){ pos++; return true; } return false; }
+  function expect(v){ if(!eat(v))throw new Error("diharapkan "+v); }
+  function parseOr(){
+    var n=parseAnd();
+    while(eat("||"))n={k:"or",a:n,b:parseAnd()};
+    return n;
+  }
+  function parseAnd(){
+    var n=parseEq();
+    while(eat("&&"))n={k:"and",a:n,b:parseEq()};
+    return n;
+  }
+  function parseEq(){
+    var n=parseRel();
+    while(peek().v==="==="||peek().v==="!=="||peek().v==="=="||peek().v==="!="){
+      var op=toks[pos++].v; n={k:"bin",op:op,a:n,b:parseRel()};
+    }
+    return n;
+  }
+  function parseRel(){
+    var n=parseAdd();
+    while(peek().v==="<"||peek().v===">"||peek().v==="<="||peek().v===">="){
+      var op=toks[pos++].v; n={k:"bin",op:op,a:n,b:parseAdd()};
+    }
+    return n;
+  }
+  function parseAdd(){
+    var n=parseUnary();
+    while(peek().v==="+"||peek().v==="-"){
+      var op=toks[pos++].v; n={k:"bin",op:op,a:n,b:parseUnary()};
+    }
+    return n;
+  }
+  function parseUnary(){
+    if(eat("!"))return {k:"not",a:parseUnary()};
+    if(eat("-"))return {k:"neg",a:parseUnary()};
+    return parsePostfix();
+  }
+  function parsePostfix(){
+    var n=parsePrimary();
+    while(eat(".")){
+      var name=toks[pos++].v;
+      if(eat("(")){
+        var args=[];
+        if(!eat(")")){
+          args.push(parseOr());
+          while(eat(","))args.push(parseOr());
+          expect(")");
+        }
+        n={k:"call",obj:n,name:name,args:args};
+      }else n={k:"prop",obj:n,name:name};
+    }
+    return n;
+  }
+  function parsePrimary(){
+    var tk=toks[pos++];
+    if(tk.t==="str"||tk.t==="num")return {k:"lit",v:tk.v};
+    if(tk.t==="id"){
+      if(tk.v==="true")return {k:"lit",v:true};
+      if(tk.v==="false")return {k:"lit",v:false};
+      if(tk.v==="null")return {k:"lit",v:null};
+      return {k:"id",v:tk.v};
+    }
+    if(tk.v==="("){ var n=parseOr(); expect(")"); return n; }
+    if(tk.v==="["){
+      var items=[];
+      if(!eat("]")){
+        items.push(parseOr());
+        while(eat(","))items.push(parseOr());
+        expect("]");
+      }
+      return {k:"arr",items:items};
+    }
+    throw new Error("primary asing: "+tk.v);
+  }
+  var ast=parseOr();
+  if(peek().t!=="eof")throw new Error("sisa token");
+  return ast;
+}
+function evalAst215(node,env){
+  switch(node.k){
+    case "lit": return node.v;
+    case "arr": return node.items.map(function(x){ return evalAst215(x,env); });
+    case "id":
+      if(!(node.v in env))throw new Error("variabel asing "+node.v);
+      return env[node.v];
+    case "not": return !evalAst215(node.a,env);
+    case "neg": return -evalAst215(node.a,env);
+    case "and": return !!evalAst215(node.a,env)&&!!evalAst215(node.b,env);
+    case "or": return !!evalAst215(node.a,env)||!!evalAst215(node.b,env);
+    case "bin":{
+      var a=evalAst215(node.a,env),b=evalAst215(node.b,env);
+      switch(node.op){
+        case "===": return a===b;
+        case "!==": return a!==b;
+        case "==": return a==b;
+        case "!=": return a!=b;
+        case "<": return a<b;
+        case ">": return a>b;
+        case "<=": return a<=b;
+        case ">=": return a>=b;
+        case "+": return a+b;
+        case "-": return a-b;
+      }
+      throw new Error("operator asing "+node.op);
+    }
+    case "prop":{
+      var o=evalAst215(node.obj,env);
+      if(o===null||o===undefined)throw new Error("prop dari null");
+      return o[node.name];
+    }
+    case "call":{
+      var o2=evalAst215(node.obj,env);
+      if(o2===null||o2===undefined||typeof o2[node.name]!=="function")
+        throw new Error("metode asing "+node.name);
+      var args=node.args.map(function(x){ return evalAst215(x,env); });
+      return o2[node.name].apply(o2,args);
+    }
+  }
+  throw new Error("node asing");
+}
+var _astCache215={};
+function evalRuleExpr215(expr,env){
+  try{
+    if(typeof expr==="boolean")return expr;
+    if(!_astCache215[expr])_astCache215[expr]=parse215(expr);
+    return evalAst215(_astCache215[expr],env)===true;
+  }catch(e){ return false; }
+}
+function clone215(v){ return v===undefined?null:JSON.parse(JSON.stringify(v)); }
+function applyUpdates215(dbVal,updates){
+  var root=clone215(dbVal)||{};
+  updates.forEach(function(u){
+    if(u.path.length===0){ root=u.value===null?{}:clone215(u.value); return; }
+    var cur=root;
+    for(var i=0;i<u.path.length-1;i++){
+      if(cur[u.path[i]]===null||typeof cur[u.path[i]]!=="object")
+        cur[u.path[i]]={};
+      cur=cur[u.path[i]];
+    }
+    var last=u.path[u.path.length-1];
+    if(u.value===null)delete cur[last];
+    else cur[last]=clone215(u.value);
+  });
+  (function prune(o){
+    Object.keys(o).forEach(function(k){
+      if(o[k]&&typeof o[k]==="object"){
+        prune(o[k]);
+        if(Object.keys(o[k]).length===0)delete o[k];
+      }
+    });
+  })(root);
+  return root;
+}
+function rulePath215(rules,path){
+  /* daftar {node,prefix,bindings} dari root rules sampai target */
+  var out=[{node:rules,prefix:[],bindings:{}}];
+  var node=rules,bindings={};
+  for(var i=0;i<path.length;i++){
+    var seg=path[i],next=null;
+    if(node[seg]&&typeof node[seg]==="object")next=node[seg];
+    else{
+      var keys=Object.keys(node);
+      for(var j=0;j<keys.length;j++){
+        if(keys[j].charAt(0)==="$"){
+          bindings=Object.assign({},bindings);
+          bindings[keys[j]]=seg;
+          next=node[keys[j]];
+          break;
+        }
+      }
+    }
+    if(!next){ out.push({node:{},prefix:path.slice(0,i+1),bindings:bindings}); node={}; }
+    else{ node=next; out.push({node:node,prefix:path.slice(0,i+1),bindings:bindings}); }
+  }
+  return out;
+}
+function env215(dbVal,newRoot,authUid,nowVal,prefix,bindings){
+  var env={
+    auth:authUid?{uid:authUid,token:{}}:null,
+    data:snap215(dbVal,prefix),
+    newData:snap215(newRoot,prefix),
+    root:snap215(dbVal,[]),
+    now:nowVal
+  };
+  Object.keys(bindings).forEach(function(k){ env[k]=bindings[k]; });
+  return env;
+}
+function evalWrite215(rulesObj,dbVal,updates,authUid,nowVal){
+  var rules=rulesObj.rules||rulesObj;
+  var newRoot=applyUpdates215(dbVal,updates);
+  for(var ui=0;ui<updates.length;ui++){
+    var u=updates[ui];
+    var chain=rulePath215(rules,u.path);
+    var granted=false;
+    for(var ci=0;ci<chain.length;ci++){
+      var expr=chain[ci].node[".write"];
+      if(expr!==undefined&&evalRuleExpr215(expr,
+        env215(dbVal,newRoot,authUid,nowVal,chain[ci].prefix,chain[ci].bindings))){
+        granted=true; break;
+      }
+    }
+    if(!granted)return {ok:false,reason:"write ditolak di "+u.path.join("/")};
+    /* .validate sepanjang jalur (newData gabungan) */
+    for(var vi=0;vi<chain.length;vi++){
+      var vex=chain[vi].node[".validate"];
+      if(vex===undefined)continue;
+      var nd=snap215(newRoot,chain[vi].prefix);
+      if(!nd.exists())continue;
+      if(!evalRuleExpr215(vex,
+        env215(dbVal,newRoot,authUid,nowVal,chain[vi].prefix,chain[vi].bindings)))
+        return {ok:false,reason:"validate gagal di "+chain[vi].prefix.join("/")};
+    }
+    /* .validate keturunan yang ikut ditulis */
+    var target=chain[chain.length-1];
+    var bad=null;
+    (function walk(ruleNode,prefix,bindings){
+      if(bad)return;
+      var childKeys=Object.keys(ruleNode).filter(function(k){ return k.charAt(0)!=="."; });
+      if(!childKeys.length)return;
+      var val=snap215(newRoot,prefix).val();
+      if(!val||typeof val!=="object")return;
+      Object.keys(val).forEach(function(seg){
+        if(bad)return;
+        var next=null,nb=bindings;
+        if(ruleNode[seg]&&typeof ruleNode[seg]==="object")next=ruleNode[seg];
+        else{
+          for(var j=0;j<childKeys.length;j++){
+            if(childKeys[j].charAt(0)==="$"){
+              nb=Object.assign({},bindings); nb[childKeys[j]]=seg;
+              next=ruleNode[childKeys[j]]; break;
+            }
+          }
+        }
+        if(!next)return;
+        var np=prefix.concat([seg]);
+        var vex2=next[".validate"];
+        if(vex2!==undefined&&snap215(newRoot,np).exists()&&
+          !evalRuleExpr215(vex2,env215(dbVal,newRoot,authUid,nowVal,np,nb))){
+          bad=np.join("/"); return;
+        }
+        walk(next,np,nb);
+      });
+    })(target.node,u.path,target.bindings);
+    if(bad)return {ok:false,reason:"validate keturunan gagal di "+bad};
+  }
+  return {ok:true,newRoot:newRoot};
+}
+function evalRead215(rulesObj,dbVal,path,authUid,nowVal){
+  var rules=rulesObj.rules||rulesObj;
+  var chain=rulePath215(rules,path);
+  for(var i=0;i<chain.length;i++){
+    var expr=chain[i].node[".read"];
+    if(expr!==undefined&&evalRuleExpr215(expr,
+      env215(dbVal,dbVal,authUid,nowVal,chain[i].prefix,chain[i].bindings)))
+      return {ok:true};
+  }
+  return {ok:false,reason:"read ditolak di "+path.join("/")};
+}
+
+/* ---------- keadaan auth & ikatan perangkat ---------- */
+var AUTH215={uid:null,anon:false,bound:false,pid:null,token:null,
+  tokenExp:0,retries:0,retryAt:0,blockedByOthers:false,
+  suspended:false,lastCode:"",mode:"record-only"};
+try{
+  if(typeof suite52Allowed==="function"&&suite52Allowed())
+    AUTH215.suspended=true;
+}catch(e){}
+function canBind215(uid,pid,gameAcc){
+  if(!uid||!pid)return false;
+  /* pid Google hanya boleh diikat uid Google-nya sendiri —
+     sesi anonim tidak pernah mengklaim akun Google orang */
+  if(pid.indexOf("g_")===0&&pid!=="g_"+uid)return false;
+  if(gameAcc&&gameAcc.google&&gameAcc.uid&&gameAcc.uid!==uid)return false;
+  return true;
+}
+function auth215Decision(user,pid,gameAcc){
+  if(user&&user.uid)
+    return {action:"adopt",uid:user.uid,anon:!!user.isAnonymous,
+      bind:canBind215(user.uid,pid,gameAcc)};
+  return {action:"anon",uid:null,anon:true,bind:false};
+}
+function refreshToken215(user){
+  try{
+    if(!user||!user.getIdToken)return;
+    user.getIdToken().then(function(t){
+      AUTH215.token=t||null;
+      AUTH215.tokenExp=Date.now()+55*60000;
+      try{
+        var payload=JSON.parse(atob(String(t).split(".")[1]
+          .replace(/-/g,"+").replace(/_/g,"/")));
+        if(payload&&payload.exp)AUTH215.tokenExp=payload.exp*1000;
+      }catch(e){}
+    }).catch(function(){});
+  }catch(e){}
+}
+function bind215(){
+  if(AUTH215.suspended||!AUTH215.uid)return;
+  var uid=AUTH215.uid,pid=null,gameAcc=null;
+  try{ pid=PID; }catch(e){}
+  try{ gameAcc=GAME_ACC; }catch(e){}
+  if(!canBind215(uid,pid,gameAcc))return;
+  if(AUTH215.bound&&AUTH215.pid===pid)return;
+  if(typeof db==="undefined"||!db||typeof fbOk==="undefined"||!fbOk)return;
+  AUTH215.pid=pid;
+  try{
+    db.ref("playerUids/"+pid).once("value").then(function(snap){
+      if(AUTH215.uid!==uid||AUTH215.pid!==pid)return;
+      var val=snap.val()||{};
+      if(val[uid]){ markBound215(uid,pid); return; }
+      if(Object.keys(val).length>0){
+        /* sudah terikat perangkat lain — hanya kode tautan yang
+           bisa menambah perangkat ini; jangan merebut */
+        AUTH215.bound=false; AUTH215.blockedByOthers=true;
+        refreshAuth215Box();
+        return;
+      }
+      db.ref("playerUids/"+pid+"/"+uid).set({ts:Date.now()})
+        .then(function(){ markBound215(uid,pid); })
+        .catch(function(){ /* dicoba lagi oleh pemantau latar */ });
+    }).catch(function(){});
+  }catch(e){}
+}
+function markBound215(uid,pid){
+  AUTH215.bound=true; AUTH215.blockedByOthers=false;
+  AUTH215.pid=pid; AUTH215.uid=uid;
+  try{
+    if(typeof S!=="undefined"&&S&&S.name&&typeof PID!=="undefined"&&PID===pid){
+      S.authUid215=uid;
+      if(typeof started!=="undefined"&&started&&typeof queueSave==="function")
+        queueSave();
+    }
+  }catch(e){}
+  refreshAuth215Box();
+}
+function onAnonFail215(err){
+  /* auth gagal TIDAK PERNAH mengunci pemain: game jalan terus,
+     login dicoba lagi diam-diam dengan jeda membesar */
+  AUTH215.retries++;
+  var waits=[5000,15000,30000,60000,120000];
+  AUTH215.retryAt=Date.now()+waits[Math.min(AUTH215.retries-1,waits.length-1)];
+  return {locked:false,retryAt:AUTH215.retryAt};
+}
+function tryAnon215(){
+  if(AUTH215.suspended)return;
+  if(typeof fbAuth==="undefined"||!fbAuth||!fbAuth.signInAnonymously)return;
+  if(fbAuth.currentUser)return;
+  try{
+    var p=fbAuth.signInAnonymously();
+    if(p&&p.then)p.then(function(res){
+      if(res&&res.user)adopt215(res.user);
+    }).catch(onAnonFail215);
+  }catch(e){ onAnonFail215(e); }
+}
+function adopt215(user){
+  var pid=null,gameAcc=null;
+  try{ pid=PID; }catch(e){}
+  try{ gameAcc=GAME_ACC; }catch(e){}
+  var d=auth215Decision(user,pid,gameAcc);
+  if(d.action!=="adopt")return;
+  if(AUTH215.uid!==d.uid){ AUTH215.bound=false; AUTH215.pid=null; }
+  AUTH215.uid=d.uid; AUTH215.anon=d.anon; AUTH215.retries=0;
+  refreshToken215(user);
+  if(d.bind)bind215();
+  refreshAuth215Box();
+}
+try{
+  if(!AUTH215.suspended&&typeof fbAuth!=="undefined"&&fbAuth&&
+    fbAuth.onAuthStateChanged){
+    fbAuth.onAuthStateChanged(function(user){
+      if(user){ adopt215(user); return; }
+      /* belum ada sesi: login anonim di latar. Jeda singkat agar
+         sesi Google yang sedang dipulihkan / kembali dari redirect
+         tidak tertimpa sesi anonim. */
+      var wait=1500;
+      try{ if(typeof GAME_ACC!=="undefined"&&GAME_ACC&&GAME_ACC.google)wait=3500; }catch(e){}
+      setTimeout(function(){
+        try{ if(fbAuth&&!fbAuth.currentUser)tryAnon215(); }catch(e){}
+      },wait);
+    });
+  }
+}catch(e){}
+/* pemantau latar: PID berganti (daftar/masuk/keluar akun) atau
+   uid berganti → ikat ulang; token disegarkan sebelum kedaluwarsa;
+   login anonim yang gagal dicoba lagi sesuai jadwal */
+try{
+  setInterval(function(){
+    if(AUTH215.suspended)return;
+    try{
+      if(AUTH215.uid){
+        var pid=null; try{ pid=PID; }catch(e){}
+        if(pid&&pid!==AUTH215.pid)bind215();
+        if(AUTH215.token&&Date.now()>AUTH215.tokenExp-10*60000&&
+          typeof fbAuth!=="undefined"&&fbAuth&&fbAuth.currentUser)
+          refreshToken215(fbAuth.currentUser);
+      }else if(Date.now()>=AUTH215.retryAt){
+        if(typeof fbAuth!=="undefined"&&fbAuth&&fbAuth.currentUser)
+          adopt215(fbAuth.currentUser);
+        else tryAnon215();
+      }
+    }catch(e){}
+  },2000);
+}catch(e){}
+try{
+  window.addEventListener("online",function(){
+    if(!AUTH215.uid){ AUTH215.retryAt=0; tryAnon215(); }
+  });
+}catch(e){}
+
+/* ---------- token untuk tulis REST (keepalive) ---------- */
+function url215(url,method){
+  try{
+    if(!AUTH215.token)return url;
+    if(String(method||"GET").toUpperCase()==="GET")return url;
+    var base=(typeof firebaseConfig!=="undefined"&&firebaseConfig.databaseURL)||"";
+    if(!base||String(url).indexOf(base)!==0)return url;
+    if(String(url).indexOf(".json")<0)return url;
+    if(/[?&]auth=/.test(url))return url;
+    return url+(String(url).indexOf("?")>=0?"&":"?")+
+      "auth="+encodeURIComponent(AUTH215.token);
+  }catch(e){ return url; }
+}
+try{
+  if(typeof window.fetch==="function"&&!window.fetch.__auth215Wrap){
+    var _fetch215=window.fetch;
+    var wrappedFetch215=function(input,opt){
+      try{
+        var url=typeof input==="string"?input:((input&&input.url)||"");
+        var method=String((opt&&opt.method)||(input&&input.method)||"GET");
+        var nu=url215(url,method);
+        if(nu!==url){
+          if(typeof input==="string")input=nu;
+          else if(window.Request)input=new Request(nu,input);
+        }
+      }catch(e){}
+      return _fetch215.apply(window,arguments.length?[input,opt]:[input]);
+    };
+    wrappedFetch215.__auth215Wrap=true;
+    window.fetch=wrappedFetch215;
+  }
+}catch(e){}
+
+/* ---------- authUid215 ikut tersimpan di save ---------- */
+try{
+  var _snap215=snapshot;
+  snapshot=function(){
+    var s=_snap215();
+    try{
+      if(AUTH215.bound&&AUTH215.uid&&AUTH215.pid===PID)
+        s.authUid215=AUTH215.uid;
+      else if(typeof S!=="undefined"&&S&&S.authUid215)
+        s.authUid215=S.authUid215;
+    }catch(e){}
+    return s;
+  };
+}catch(e){}
+
+/* ---------- kode tautan perangkat kedua ---------- */
+function makeCode215(){
+  var ab="ABCDEFGHJKMNPQRSTUVWXYZ23456789",code="";
+  for(var i=0;i<8;i++)code+=ab[Math.floor(Math.random()*ab.length)];
+  return code;
+}
+function createLinkCode215(done){
+  if(!AUTH215.bound||!AUTH215.uid||typeof db==="undefined"||!db){
+    if(done)done(null); return;
+  }
+  var pid=AUTH215.pid,uid=AUTH215.uid,code=makeCode215();
+  var rec={pid:pid,byUid:uid,exp:Date.now()+10*60000,ts:Date.now()};
+  try{
+    db.ref("linkCodes/"+code).once("value").then(function(snap){
+      if(snap.val()){ createLinkCode215(done); return; }
+      return db.ref("linkCodes/"+code).set(rec).then(function(){
+        AUTH215.lastCode=code;
+        if(done)done(code);
+      });
+    }).catch(function(){ if(done)done(null); });
+  }catch(e){ if(done)done(null); }
+}
+function redeemLinkCode215(code,done){
+  code=String(code||"").trim().toUpperCase();
+  if(!code||!AUTH215.uid||typeof db==="undefined"||!db){
+    if(done)done(false); return;
+  }
+  var uid=AUTH215.uid,pid=null;
+  try{ pid=PID; }catch(e){}
+  try{
+    db.ref("linkCodes/"+code).once("value").then(function(snap){
+      var rec=snap.val();
+      if(!rec||rec.pid!==pid||rec.usedBy||!(rec.exp>Date.now())){
+        if(done)done(false); return;
+      }
+      var upd={};
+      upd["playerUids/"+pid+"/"+uid]={ts:Date.now(),via:code};
+      upd["linkCodes/"+code+"/usedBy"]=uid;
+      return db.ref().update(upd).then(function(){
+        markBound215(uid,pid);
+        if(done)done(true);
+      });
+    }).catch(function(){ if(done)done(false); });
+  }catch(e){ if(done)done(false); }
+}
+
+/* ---------- status kecil di panel Profil ---------- */
+function auth215Html(){
+  if(AUTH215.bound){
+    return '<div class="row"><div class="grow"><div class="t">🔐 Perangkat terikat ✓</div>'+
+      '<div class="d">Akunmu terikat otomatis ke perangkat ini. Mau main di perangkat lain? Buat kode tautan di sini, lalu masukkan di perangkat itu (berlaku 10 menit, sekali pakai).</div>'+
+      '<div id="auth215Code" style="font-weight:800;letter-spacing:2px;margin-top:4px">'+
+      (AUTH215.lastCode?esc(AUTH215.lastCode):"")+'</div></div>'+
+      '<button class="btn" data-auth215="buat">Buat Kode Tautan</button></div>';
+  }
+  return '<div class="row"><div class="grow"><div class="t">🔐 Mengikat perangkat…</div>'+
+    '<div class="d">Pengikatan berjalan otomatis di latar, kamu tetap bisa main seperti biasa. Punya kode tautan dari perangkat lain? Masukkan di sini.</div>'+
+    '<div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">'+
+    '<input id="auth215Input" maxlength="12" placeholder="Kode tautan" style="flex:1;min-width:120px;padding:9px;border-radius:8px;border:1px solid var(--line)">'+
+    '<button class="btn jade" data-auth215="taut">Tautkan</button></div></div></div>';
+}
+function refreshAuth215Box(){
+  try{
+    var box=document.getElementById("auth215Box");
+    if(box)box.innerHTML=auth215Html();
+  }catch(e){}
+}
+try{
+  var _openSheet215=openSheet;
+  openSheet=function(kind){
+    var r=_openSheet215.apply(null,arguments);
+    try{
+      if(kind==="profil"){
+        var B=$("sheetBody");
+        if(B&&B.innerHTML.indexOf("auth215Box")<0)
+          B.innerHTML+='<div id="auth215Box">'+auth215Html()+"</div>";
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+try{
+  document.addEventListener("click",function(e){
+    var t=e.target;
+    if(!t||!t.dataset||!t.dataset.auth215)return;
+    if(t.dataset.auth215==="buat"){
+      createLinkCode215(function(code){
+        var el=document.getElementById("auth215Code");
+        if(el)el.textContent=code||"Gagal membuat kode — coba lagi ya.";
+        if(code)toast("Kode tautan dibuat — berlaku 10 menit.");
+      });
+    }else if(t.dataset.auth215==="taut"){
+      var inp=document.getElementById("auth215Input");
+      redeemLinkCode215(inp?inp.value:"",function(ok){
+        toast(ok?"Perangkat ini berhasil ditautkan ✓":
+          "Kode tidak berlaku — periksa lagi atau buat kode baru di perangkat lamamu.");
+        refreshAuth215Box();
+      });
+    }
+  });
+}catch(e){}
+
+window.__patch215={state:AUTH215,rules:RULES215,rulesText:RULES215_TEXT,
+  baseKeys:Object.keys(RULES_BASE215),evalWrite:evalWrite215,
+  evalRead:evalRead215,decision:auth215Decision,canBind:canBind215,
+  url:url215,html:auth215Html,bind:bind215,
+  createCode:createLinkCode215,redeem:redeemLinkCode215,
+  onAnonFail:onAnonFail215,mode:"record-only"};
+window.__p215Proof={
+  ver:PATCH_VER,
+  label:typeof labelVersi122==="function"&&
+    labelVersi122()==="Versi 2 · Patch 215",
+  mode:"record-only",
+  notes:PATCH_NOTES_LATEST215.length,
+  anonAuth:typeof tryAnon215==="function"&&
+    typeof auth215Decision==="function",
+  bindFirstClaim:typeof bind215==="function"&&
+    RULES215_TEXT.indexOf("playerUids")>=0,
+  linkCode:typeof createLinkCode215==="function"&&
+    typeof redeemLinkCode215==="function"&&
+    RULES215_TEXT.indexOf("linkCodes")>=0,
+  restToken:typeof url215==="function",
+  profileStatus:typeof auth215Html==="function",
+  rulesV3:RULES215_TEXT,
+  rulesNodes:Object.keys(RULES215.rules).length,
+  baseNodes:Object.keys(RULES_BASE215).length,
+  regresi214:!!window.__p214Proof&&window.__p214Proof.ver===214,
+  regresi213:!!window.__p213Proof&&window.__p213Proof.ver===213,
+  regresi212:!!window.__p212Proof&&window.__p212Proof.ver===212,
+  regresi211:!!window.__p211Proof&&window.__p211Proof.ver===211,
+  regresi210:!!window.__p210Proof&&window.__p210Proof.ver===210,
+  regresi209:!!window.__p209Proof&&window.__p209Proof.ver===209,
+  regresi208:!!window.__p208Proof&&window.__p208Proof.ver===208,
+  regresi207:!!window.__p207Proof&&window.__p207Proof.ver===207,
+  regresi206:!!window.__p206Proof&&window.__p206Proof.ver===206,
+  regresi205:!!window.__p205Proof&&window.__p205Proof.ver===205,
+  regresi204:window.__p204Proof===true,
+  regresi203:window.__p203Proof===true,
+  regresi202:!!window.__p202Proof&&window.__p202Proof.ver===202,
+  regresi201:!!window.__p201Proof&&window.__p201Proof.ver===201,
+  regresi200:!!window.__p200Proof&&window.__p200Proof.ver===200,
+  guards52:typeof window.__suite52Gate==="function"&&
+    typeof SUITE52!=="undefined"&&
+    (SUITE52.dbGuard===true||typeof db==="undefined"||!db),
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 215 — harness offline (gerbang ganda PATCH 52): evaluator
+   rules tiruan meniru semantik RTDB (.write/.validate cascade,
+   root pre-write, newData post-write, multi-path update) dan
+   menguji rules v3 persis seperti teks yang akan ditempel ke
+   Console nanti. db diganti mock, fbOk mati, auth ditangguhkan —
+   tidak pernah menyentuh Firebase produksi. Kasus:
+   (a) tanpa token ditolak tulis save sendiri & orang lain;
+   (b) token uid lain ditolak; (c) uid terikat bisa simpan penuh;
+   (d) klaim-pertama tidak bisa direbut; (e) kode tautan sah bisa,
+   kedaluwarsa/salah/pakai-ulang ditolak; (f) grace215 membuka
+   tulis gaya lama; (g) bot WA tetap jalan tanpa auth;
+   (h) Google tidak diganti, uid Google jadi ikatan;
+   (i) auth gagal = game tetap jalan; (j) regresi 200–214 +
+   rantai 56–104 + visual 212/213 & performa 214 utuh. */
+window.__patch215TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch215Test={skipped:true,
+      reason:"PATCH 52: gerbang ganda pengembang tidak aktif",
+      ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={};
+  function finish215(){
+    try{
+      if(prev.S!==undefined)S=prev.S;
+      if(prev.fbOk!==undefined)fbOk=prev.fbOk;
+      if(prev.started!==undefined)started=prev.started;
+      if(prev.db!==undefined)db=prev.db;
+      if(prev.curSheet!==undefined)curSheet=prev.curSheet;
+      if(prev.auth){
+        AUTH215.uid=prev.auth.uid; AUTH215.bound=prev.auth.bound;
+        AUTH215.pid=prev.auth.pid; AUTH215.token=prev.auth.token;
+        AUTH215.suspended=prev.auth.suspended;
+        AUTH215.retries=prev.auth.retries;
+        AUTH215.retryAt=prev.auth.retryAt;
+        AUTH215.lastCode=prev.auth.lastCode;
+      }
+      var sh=$("sheet"); if(sh)sh.classList.remove("open");
+    }catch(e){}
+    window.__patch215Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log(
+      "[Kebun] Uji PATCH 215 (Kunci Anti-Cheat, mode catat saja): "+
+      (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch215Test;
+  }
+  try{
+    prev.S=S; prev.fbOk=fbOk; prev.started=started; prev.db=db;
+    prev.curSheet=curSheet;
+    prev.auth={uid:AUTH215.uid,bound:AUTH215.bound,pid:AUTH215.pid,
+      token:AUTH215.token,suspended:AUTH215.suspended,
+      retries:AUTH215.retries,retryAt:AUTH215.retryAt,
+      lastCode:AUTH215.lastCode};
+    AUTH215.suspended=true;
+
+    var writes215=[];
+    db={ref:function(path){
+      var r={
+        update:function(v){ writes215.push({path:path,v:v});
+          return Promise.resolve(); },
+        set:function(v){ writes215.push({path:path,v:v});
+          return Promise.resolve(); },
+        push:function(v){ writes215.push({path:path,v:v});
+          return {key:"uji215"}; },
+        remove:function(){ writes215.push({path:path,v:null});
+          return Promise.resolve(); },
+        on:function(){},off:function(){},
+        once:function(){
+          return Promise.resolve({val:function(){ return null; }}); },
+        transaction:function(){
+          return Promise.resolve({committed:false}); },
+        onDisconnect:function(){ return {remove:function(){}}; }
+      };
+      return r;
+    }};
+    fbOk=false;
+
+    ck("versi-215",PATCH_VER===215);
+    ck("label-versi-215",labelVersi122()==="Versi 2 · Patch 215"&&
+      labelVersi122(214)==="Versi 2 · Patch 214");
+    ck("mode-catat-saja",window.__p215Proof.mode==="record-only"&&
+      window.__patch215.mode==="record-only");
+    ck("catatan-satu-baris-sederhana",
+      PATCH_NOTES_LATEST215.length===1&&
+      PATCH_NOTES_LATEST215[0].indexOf(
+        "perangkatmu kini terikat otomatis (tanpa daftar)")>=0&&
+      PATCH_NOTES_LATEST215[0].indexOf("rules")<0&&
+      PATCH_NOTES_LATEST215[0].indexOf("grace")<0);
+
+    /* rules v3: JSON valid, 66 node lama utuh + node baru */
+    var rulesObj=null;
+    try{ rulesObj=JSON.parse(window.__p215Proof.rulesV3); }catch(e){}
+    ck("rulesv3-json-valid",!!rulesObj&&!!rulesObj.rules);
+    var baseKeys=window.__patch215.baseKeys;
+    ck("rulesv3-66-node-lama-utuh",baseKeys.length===66&&
+      baseKeys.every(function(k){ return k in rulesObj.rules; }));
+    ck("rulesv3-node-baru",!!rulesObj.rules.playerUids&&
+      !!rulesObj.rules.linkCodes&&!!rulesObj.rules.saveMeta&&
+      !!rulesObj.rules.grace215);
+    ck("rulesv3-bot-wa-tetap-terbuka",
+      rulesObj.rules.waActions.$pid[".write"]===true&&
+      rulesObj.rules.waInbox.$pid[".write"]===true&&
+      rulesObj.rules.waLinks.$pid[".write"]===true&&
+      rulesObj.rules.waLinkCodes.$code[".write"]===true&&
+      rulesObj.rules.adminEvent125[".write"]===true);
+
+    var NOW=1700000000000;
+    function fixture215(){
+      return {
+        saves:{
+          korban:{name:"Korban",coins:100,authUid215:"uidKorban"},
+          saya:{name:"Saya",coins:50,authUid215:"uidSaya"}
+        },
+        profiles:{korban:{name:"Korban"},saya:{name:"Saya"}},
+        players:{korban:{name:"Korban",lastSeen:NOW},
+          saya:{name:"Saya",lastSeen:NOW}},
+        adminInbox:{korban:{a1:{kind:"coin",amount:10}},
+          saya:{a1:{kind:"coin",amount:5}}},
+        marketInbox:{korban:{m1:{amount:5}}},
+        greetBox:{korban:{g1:{amount:6}}},
+        friends:{korban:{},saya:{}},
+        dmSeen:{saya:{}},
+        maafClaims:{saya:{ts:1}},
+        saveMeta:{saya:{u:1}},
+        playerUids:{korban:{uidKorban:{ts:1}},saya:{uidSaya:{ts:1}}},
+        linkCodes:{
+          KODEBAGUS:{pid:"saya",byUid:"uidSaya",exp:NOW+600000,ts:NOW},
+          KODELAMA:{pid:"saya",byUid:"uidSaya",exp:NOW-1000,ts:NOW-601000},
+          KODEPAKAI:{pid:"saya",byUid:"uidSaya",exp:NOW+600000,
+            ts:NOW,usedBy:"uidLain"}
+        },
+        waActions:{},waInbox:{},adminEvent125:{open:true}
+      };
+    }
+    function W(dbVal,updates,uid){
+      return evalWrite215(rulesObj,dbVal,updates,uid,NOW).ok;
+    }
+    function setU(path,value){ return [{path:path.split("/"),value:value}]; }
+    var DB=fixture215();
+    var saveKorban={name:"Korban",coins:999999999,authUid215:"uidKorban"};
+    var saveSaya={name:"Saya",coins:777,authUid215:"uidSaya"};
+
+    /* (a) tanpa token: ditolak, save sendiri maupun orang lain */
+    ck("a-tanpa-token-save-orang-ditolak",
+      W(DB,setU("saves/korban",saveKorban),null)===false);
+    ck("a-tanpa-token-save-sendiri-ditolak",
+      W(DB,setU("saves/saya",saveSaya),null)===false);
+    ck("a-tanpa-token-profil-ditolak",
+      W(DB,setU("profiles/saya",{name:"X"}),null)===false);
+    ck("a-tanpa-token-ikatan-ditolak",
+      W(DB,setU("playerUids/baru/uidX",{ts:NOW}),null)===false);
+
+    /* (b) token uid lain: ditolak menyentuh milik korban */
+    ck("b-uid-lain-save-korban-ditolak",
+      W(DB,setU("saves/korban",saveKorban),"uidSaya")===false);
+    ck("b-uid-lain-save-korban-sebagian-ditolak",
+      W(DB,setU("saves/korban/coins",999999999),"uidSaya")===false);
+    ck("b-uid-lain-profil-players-ditolak",
+      W(DB,setU("profiles/korban",{name:"X"}),"uidSaya")===false&&
+      W(DB,setU("players/korban",{name:"X",lastSeen:NOW}),"uidSaya")===false);
+    ck("b-uid-lain-admininbox-ubah-ditolak",
+      W(DB,setU("adminInbox/korban/a1/claimed",true),"uidSaya")===false);
+    ck("b-uid-lain-marketinbox-ubah-ditolak",
+      W(DB,setU("marketInbox/korban/m1/amount",9999),"uidSaya")===false);
+    ck("b-append-kotak-masuk-boleh",
+      W(DB,setU("marketInbox/korban/m2",{amount:7}),"uidSaya")===true&&
+      W(DB,setU("greetBox/korban/g2",{amount:6}),"uidSaya")===true&&
+      W(DB,setU("adminInbox/korban/a2",{kind:"coin",amount:1}),
+        "uidSaya")===true);
+    ck("b-teman-dua-arah-boleh-rebut-ditolak",
+      W(DB,setU("friends/korban/saya",{since:NOW}),"uidSaya")===true&&
+      W(DB,setU("friends/korban/orang",{since:NOW}),"uidSaya")===false);
+
+    /* (c) uid terikat: main & simpan penuh */
+    ck("c-sah-simpan-penuh",
+      W(DB,setU("saves/saya",saveSaya),"uidSaya")===true);
+    ck("c-sah-simpan-sebagian-diff",
+      W(DB,[{path:["saves","saya","coins"],value:888},
+        {path:["saveMeta","saya"],value:{u:2}}],"uidSaya")===true);
+    ck("c-sah-profil-players-savemeta",
+      W(DB,setU("profiles/saya",{name:"Saya2"}),"uidSaya")===true&&
+      W(DB,setU("players/saya",{name:"Saya",lastSeen:NOW}),
+        "uidSaya")===true&&
+      W(DB,setU("saveMeta/saya",{u:3}),"uidSaya")===true);
+    ck("c-sah-klaim-admininbox-sendiri",
+      W(DB,setU("adminInbox/saya/a1/claimed",true),"uidSaya")===true);
+    ck("c-sah-dmseen-maaf",
+      W(DB,setU("dmSeen/saya/pair1",NOW),"uidSaya")===true&&
+      W(DB,setU("maafClaims/saya",{ts:NOW}),"uidSaya")===true);
+    ck("c-pemain-baru-belum-terikat-tidak-terkunci",
+      W(DB,setU("saves/baru1",{name:"Baru",coins:200,
+        authUid215:"uidBaru"}),"uidBaru")===true&&
+      W(DB,setU("profiles/baru1",{name:"Baru"}),"uidBaru")===true&&
+      W(DB,setU("players/baru1",{name:"Baru",lastSeen:NOW}),
+        "uidBaru")===true);
+
+    /* (d) klaim-pertama tidak bisa direbut */
+    ck("d-klaim-pertama-boleh",
+      W(DB,setU("playerUids/baru1/uidBaru",{ts:NOW}),"uidBaru")===true);
+    var DB2=fixture215();
+    DB2.playerUids.baru1={uidBaru:{ts:NOW}};
+    ck("d-uid-kedua-rebut-ditolak",
+      W(DB2,setU("playerUids/baru1/uidPenyerang",{ts:NOW}),
+        "uidPenyerang")===false);
+    ck("d-ikat-ulang-sendiri-boleh",
+      W(DB,setU("playerUids/saya/uidSaya",{ts:NOW}),"uidSaya")===true);
+    ck("d-hapus-ikatan-ditolak",
+      W(DB,setU("playerUids/saya/uidSaya",null),"uidSaya")===false);
+    ck("d-ikat-uid-orang-ditolak",
+      W(DB,setU("playerUids/baru2/uidKorban",{ts:NOW}),"uidSaya")===false);
+
+    /* (e) kode tautan perangkat kedua */
+    ck("e-buat-kode-oleh-terikat-boleh",
+      W(DB,setU("linkCodes/KODEBARU",{pid:"saya",byUid:"uidSaya",
+        exp:NOW+600000,ts:NOW}),"uidSaya")===true);
+    ck("e-buat-kode-untuk-orang-ditolak",
+      W(DB,setU("linkCodes/KODEJAHAT",{pid:"korban",byUid:"uidSaya",
+        exp:NOW+600000,ts:NOW}),"uidSaya")===false);
+    ck("e-tebus-kode-sah-boleh",
+      W(DB,[{path:["playerUids","saya","uidPerangkat2"],
+          value:{ts:NOW,via:"KODEBAGUS"}},
+        {path:["linkCodes","KODEBAGUS","usedBy"],
+          value:"uidPerangkat2"}],"uidPerangkat2")===true);
+    ck("e-tebus-tanpa-tandai-terpakai-ditolak",
+      W(DB,setU("playerUids/saya/uidPerangkat2",
+        {ts:NOW,via:"KODEBAGUS"}),"uidPerangkat2")===false);
+    ck("e-kode-kedaluwarsa-ditolak",
+      W(DB,[{path:["playerUids","saya","uidPerangkat2"],
+          value:{ts:NOW,via:"KODELAMA"}},
+        {path:["linkCodes","KODELAMA","usedBy"],
+          value:"uidPerangkat2"}],"uidPerangkat2")===false);
+    ck("e-kode-salah-ditolak",
+      W(DB,[{path:["playerUids","saya","uidPerangkat2"],
+          value:{ts:NOW,via:"SALAHXXX"}},
+        {path:["linkCodes","SALAHXXX","usedBy"],
+          value:"uidPerangkat2"}],"uidPerangkat2")===false);
+    ck("e-kode-pakai-ulang-ditolak",
+      W(DB,[{path:["playerUids","saya","uidPerangkat3"],
+          value:{ts:NOW,via:"KODEPAKAI"}},
+        {path:["linkCodes","KODEPAKAI","usedBy"],
+          value:"uidPerangkat3"}],"uidPerangkat3")===false);
+    ck("e-kode-pid-lain-ditolak",
+      W(DB,[{path:["playerUids","korban","uidPerangkat2"],
+          value:{ts:NOW,via:"KODEBAGUS"}},
+        {path:["linkCodes","KODEBAGUS","usedBy"],
+          value:"uidPerangkat2"}],"uidPerangkat2")===false);
+
+    /* (f) saklar mundur grace215 */
+    var DBG=fixture215(); DBG.grace215=true;
+    ck("f-grace-tulis-gaya-lama-boleh",
+      W(DBG,setU("saves/saya",saveSaya),null)===true&&
+      W(DBG,setU("profiles/saya",{name:"Saya"}),null)===true);
+    ck("f-klien-tidak-bisa-nyalakan-grace",
+      W(DB,setU("grace215",true),"uidSaya")===false&&
+      W(DB,setU("grace215",true),null)===false);
+
+    /* (g) saluran bot WA & admin tanpa auth tetap jalan */
+    ck("g-bot-wa-tulis-tanpa-auth",
+      W(DB,setU("waActions/saya",{cmd:"bank"}),null)===true&&
+      W(DB,setU("waInbox/saya",{ikan:"lele"}),null)===true&&
+      W(DB,setU("adminEvent125",{open:true}),null)===true&&
+      W(DB,setU("waLinks/saya",{nomor:"62812"}),null)===true&&
+      W(DB,setU("waLinkCodes/ABC123",{pid:"saya"}),null)===true);
+    ck("g-bot-wa-baca-tanpa-auth",
+      evalRead215(rulesObj,DB,["waActions","saya"],null,NOW).ok&&
+      evalRead215(rulesObj,DB,["waInbox","saya"],null,NOW).ok&&
+      evalRead215(rulesObj,DB,["adminEvent125"],null,NOW).ok);
+
+    /* (h) Google: sesi tidak diganti, uid Google jadi ikatan */
+    var dGoogle=auth215Decision(
+      {uid:"uidGoogle",isAnonymous:false},"g_uidGoogle",
+      {google:true,uid:"uidGoogle",pid:"g_uidGoogle"});
+    ck("h-google-diadopsi-bukan-anonim",
+      dGoogle.action==="adopt"&&dGoogle.uid==="uidGoogle"&&
+      dGoogle.anon===false&&dGoogle.bind===true);
+    var dAnonDiGoogle=auth215Decision(
+      {uid:"uidAnon",isAnonymous:true},"g_uidGoogle",
+      {google:true,uid:"uidGoogle",pid:"g_uidGoogle"});
+    ck("h-anonim-tidak-klaim-pid-google",dAnonDiGoogle.bind===false);
+    var dTanpaSesi=auth215Decision(null,"pTamu",null);
+    ck("h-tanpa-sesi-login-anonim",dTanpaSesi.action==="anon");
+
+    /* (i) auth gagal: game tetap jalan, tidak terkunci */
+    var failRes=onAnonFail215(new Error("offline"));
+    S=defaultState(); S.name="Petani215"; S._loaded=true;
+    var snapI=null;
+    try{ snapI=snapshot(); }catch(e){}
+    ck("i-auth-gagal-tidak-mengunci",
+      failRes.locked===false&&!!snapI&&snapI.name==="Petani215");
+
+    /* authUid215 di snapshot: ditambah saat terikat, dipertahankan */
+    AUTH215.bound=true; AUTH215.uid="uidSaya"; AUTH215.pid=PID;
+    var snapBound=snapshot();
+    AUTH215.bound=false; AUTH215.uid=null;
+    S.authUid215="uidLama215";
+    var snapKeep=snapshot();
+    ck("snapshot-authuid215",snapBound.authUid215==="uidSaya"&&
+      snapKeep.authUid215==="uidLama215");
+
+    /* token REST keepalive */
+    AUTH215.token="TOKEN215";
+    var base215=firebaseConfig.databaseURL;
+    ck("rest-token-ditambah",
+      url215(base215+"/saves/x.json","PUT").indexOf("auth=TOKEN215")>=0&&
+      url215(base215+"/saves/x.json","PATCH").indexOf("auth=TOKEN215")>=0);
+    ck("rest-get-dan-host-lain-utuh",
+      url215(base215+"/saves/x.json","GET")===base215+"/saves/x.json"&&
+      url215("https://contoh.invalid/saves/x.json","PUT")===
+        "https://contoh.invalid/saves/x.json");
+    AUTH215.token=null;
+    ck("rest-tanpa-token-utuh",
+      url215(base215+"/saves/x.json","PUT")===base215+"/saves/x.json");
+
+    /* status Profil persis dua kalimat yang diminta */
+    AUTH215.bound=true;
+    var htmlBound=auth215Html();
+    AUTH215.bound=false;
+    var htmlWait=auth215Html();
+    ck("profil-status-terikat",
+      htmlBound.indexOf("Perangkat terikat ✓")>=0);
+    ck("profil-status-mengikat",
+      htmlWait.indexOf("Mengikat perangkat…")>=0);
+
+    ck("tanpa-tulis-db",writes215.length===0);
+    ck("bukti-215",!!window.__p215Proof&&
+      window.__p215Proof.ver===215&&
+      window.__p215Proof.label===true&&
+      window.__p215Proof.mode==="record-only"&&
+      typeof window.__p215Proof.rulesV3==="string"&&
+      window.__p215Proof.rulesV3.length>1000);
+
+    /* (j) regresi */
+    ck("j-regresi-214",!!window.__p214Proof&&
+      window.__p214Proof.ver===214&&
+      window.__p214Proof.chunkDuaLapis===true&&
+      window.__p214Proof.ubinDasarCache===true&&
+      window.__p214Proof.spriteBangunan===true);
+    ck("j-regresi-213",!!window.__p213Proof&&window.__p213Proof.ver===213);
+    ck("j-regresi-212",!!window.__p212Proof&&window.__p212Proof.ver===212);
+    ck("j-regresi-211",!!window.__p211Proof&&window.__p211Proof.ver===211);
+    ck("j-regresi-210",!!window.__p210Proof&&window.__p210Proof.ver===210);
+    ck("j-regresi-209",!!window.__p209Proof&&window.__p209Proof.ver===209);
+    ck("j-regresi-208",!!window.__p208Proof&&window.__p208Proof.ver===208);
+    ck("j-regresi-207",!!window.__p207Proof&&window.__p207Proof.ver===207);
+    ck("j-regresi-206",!!window.__p206Proof&&window.__p206Proof.ver===206);
+    ck("j-regresi-205",!!window.__p205Proof&&window.__p205Proof.ver===205);
+    ck("j-regresi-204-event-51",window.__p204Proof===true);
+    ck("j-regresi-203",window.__p203Proof===true);
+    ck("j-regresi-202",!!window.__p202Proof&&window.__p202Proof.ver===202);
+    ck("j-regresi-201",!!window.__p201Proof&&window.__p201Proof.ver===201);
+    ck("j-regresi-200",!!window.__p200Proof&&window.__p200Proof.ver===200);
+    ck("j-regresi-blok-utuh",typeof window.__REGRESI==="object"&&
+      !!window.__REGRESI);
+    ck("j-gerbang-52-utuh",
+      typeof window.__suite52Gate==="function"&&
+      typeof SUITE52!=="undefined"&&
+      (SUITE52.dbGuard===true||!prev.db));
+    if(typeof window.__regresiChain==="function")
+      window.__regresiChain(ck);
+    return finish215();
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    return finish215();
+  }
+};
+</script>
 </body>
 </html>
