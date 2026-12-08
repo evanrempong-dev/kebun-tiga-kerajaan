@@ -3397,7 +3397,7 @@ function currentAction(){
     if(myPl.ownerId===PID)return {id:"build",label:"🔨 Bangun",hint:"Kavlingmu — tahap "+myPl.stage+"/6 · buka panel bangun",fn:function(){openSheet("kavling");}};
     return {id:"plotinfo",label:"🏠 Kavling",hint:"Kavling milik "+(myPl.ownerName||"pemain lain")+" · tahap "+myPl.stage+"/6",fn:function(){toast("🏠 Kavling milik "+(myPl.ownerName||"pemain lain")+" — tahap "+myPl.stage+"/6.");}};
   }
-  if(!myPlot){
+  if(!myPlot&&typeof K180!=="undefined"&&K180.mode){ /* PATCH 202: tombol Klaim Tanah hanya saat Mode Kavling aktif */
     var cax=myTX-7, cay=myTY-7;
     if(claimableAt(cax,cay,false)){ S._claimAnchor={x:cax,y:cay}; return {id:"claim",label:"🏠 Klaim Tanah",hint:"Tanah kosong 14×14 — klaim & bangun rumahmu di sini!",fn:function(){openSheet("kavling");}}; }
   }
@@ -4879,7 +4879,7 @@ function openSheet(kind){
       html+='<button class="btn jade" data-claim="1" style="width:100%;font-size:15px;padding:11px">🏠 Klaim Kavling Ini</button>';
       html+='<p class="mut">Satu pemain satu kavling. Rumahmu terlihat oleh semua pemain yang lewat, lengkap dengan papan namamu.</p>';
     } else {
-      html+='<p class="mut">Kamu belum punya kavling. Semua pemain mulai di <b>Penginapan Desa</b> — untuk punya rumah sendiri: jalanlah ke <b>padang rumput kosong</b> yang rata (jauh dari desa, jalan, sungai, hutan, dan ladang), nanti tombol <b>🏠 Klaim Tanah</b> muncul. Lalu bangun rumahmu bertahap: Pondasi → Dinding → Atap → Rumah Lengkap → Pagar & Dekorasi → Rumah Besar, memakai 🪵 kayu & 🪨 batu.</p>';
+      html+='<p class="mut">Kamu belum punya kavling. Semua pemain mulai di <b>Penginapan Desa</b> — untuk punya rumah sendiri: nyalakan <b>📐 Mode Kavling</b> (tombol di layar / baris Mode Kavling di panel ini), lalu jalan mencari tanah mengikuti kotak penanda 14×14 hijau/merah, pil alasan, dan panah ke spot sah; tombol <b>🏠 Klaim Tanah</b> muncul saat kotaknya hijau. Lalu bangun rumahmu bertahap: Pondasi → Dinding → Atap → Rumah Lengkap → Pagar & Dekorasi → Rumah Besar, memakai 🪵 kayu & 🪨 batu.</p>';
     }
   }
   if(kind==="sungai"){
@@ -58381,7 +58381,7 @@ try{
 function kav117Html(){
   var h="<h3>🏡 Kavling Besar & Pindah</h3>";
   if(typeof myPlot==="undefined"||!myPlot){
-    h+='<p class="mut">Kamu belum punya kavling. Berjalanlah ke tanah liar mana pun di luar dinding ibu kota <b>Luoyang, Jianye & Chengdu</b> — kotak pratinjau 14×14 di sekelilingmu menyala <b>hijau</b> bila tanahnya sah (merah bila terhalang), lalu tekan 🏠 Klaim Tanah. Tanah di tepi danau, dekat goa & wilayah jelajah semuanya boleh!</p>';
+    h+='<p class="mut">Kamu belum punya kavling. Nyalakan <b>📐 Mode Kavling</b> dulu (tombol di layar), lalu berjalanlah ke tanah liar mana pun di luar dinding ibu kota <b>Luoyang, Jianye & Chengdu</b> — selama Mode Kavling aktif, kotak pratinjau 14×14 di sekelilingmu menyala <b>hijau</b> bila tanahnya sah (merah bila terhalang), lalu tekan 🏠 Klaim Tanah. Tanah di tepi danau, dekat goa & wilayah jelajah semuanya boleh!</p>';
     return h;
   }
   var st=kav117St(), nx=expand117Next();
@@ -94503,7 +94503,7 @@ var PATCH_NOTES_LATEST180=[
   "🟩🟥 <b>Kotak penanda hijau/merah + alasan yang jelas.</b> Saat mencari tanah (langkah Klaim Kavlingmu / panel 🏠 Kavling), kotak 14×14 di sekelilingmu menyala hijau bila sah dan merah bila belum — lengkap dengan satu baris alasan persisnya (\"Ada air di dalam area\", \"Masih kawasan desa\", …) dan panah ke spot sah terdekat. Yang tetap tidak bisa: air, bangunan, tanah pemain lain, kawasan desa/kota & tempat khusus."
 ];
 try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST180; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST180); }catch(e){}
-try{ SYS_GUIDE.push({icon:"🏡",title:"Kavling Di Mana Saja (PATCH 180)",where:"Di dunia saat mencari tanah (langkah 🧭 Klaim Kavlingmu / sesudah membuka panel 🏠 Kavling) · tombol 🏠 Klaim Tanah.",how:"Kotak penanda 14×14 di sekelilingmu menyala HIJAU bila tanah itu sah diklaim dan MERAH bila belum, dengan satu baris alasan persisnya di pil penanda (mis. \"Ada air di dalam area\", \"Masih kawasan desa\", \"Tanah pemain lain\") plus panah & jarak ke spot sah terdekat. Hutan, padang bunga, tepi danau, salju, pasir, rawa & lereng gunung semuanya boleh: pohon liar, bongkahan batu & semak di dalam area dibersihkan otomatis (babat alas) saat klaim berhasil dan hasilnya masuk tas sebagai kayu/batu. Yang tetap ditolak hanya air, bangunan, tanah pemain lain, kawasan desa/kota & ibu kota berdinding, jalan, dan tempat khusus (gerbang dungeon, Pohon Persik Surgawi, Batu Teleport, mulut goa, dermaga).",req:"Belum punya kavling — satu pemain satu kavling 14×14; perbesar & pindah tetap aturan PATCH 117.",goto:"kavling"}); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🏡",title:"Kavling Di Mana Saja (PATCH 180)",where:"Di dunia saat mencari tanah — nyalakan 📐 Mode Kavling dulu (tombol di layar / panel 🏠 Kavling) · tombol 🏠 Klaim Tanah.",how:"Selama 📐 Mode Kavling aktif, kotak penanda 14×14 di sekelilingmu menyala HIJAU bila tanah itu sah diklaim dan MERAH bila belum, dengan satu baris alasan persisnya di pil penanda (mis. \"Ada air di dalam area\", \"Masih kawasan desa\", \"Tanah pemain lain\") plus panah & jarak ke spot sah terdekat. Hutan, padang bunga, tepi danau, salju, pasir, rawa & lereng gunung semuanya boleh: pohon liar, bongkahan batu & semak di dalam area dibersihkan otomatis (babat alas) saat klaim berhasil dan hasilnya masuk tas sebagai kayu/batu. Yang tetap ditolak hanya air, bangunan, tanah pemain lain, kawasan desa/kota & ibu kota berdinding, jalan, dan tempat khusus (gerbang dungeon, Pohon Persik Surgawi, Batu Teleport, mulut goa, dermaga).",req:"Belum punya kavling — satu pemain satu kavling 14×14; perbesar & pindah tetap aturan PATCH 117.",goto:"kavling"}); }catch(e){}
 try{ var bv180=document.getElementById("bootVer122"); if(bv180&&typeof labelVersi122==="function")bv180.textContent=labelVersi122(); }catch(e){}
 
 var K180={mode:false,nearest:null,nearestKey:"",nearestAt:0,cleared:0,lastClear:null,checks:0};
@@ -94721,7 +94721,8 @@ function nearestClaim180(ax,ay){
   return found;
 }
 
-/* mode klaim: langkah Langkah Awal "Klaim Kavlingmu" / panel Kavling */
+/* PATCH 202: panduan klaim HANYA tampil saat 📐 Mode Kavling
+   (K180.mode) aktif — tidak lagi otomatis dari langkah onboarding */
 function claimMode180(){
   try{
     if(typeof started==="undefined"||!started)return false;
@@ -94729,9 +94730,6 @@ function claimMode180(){
     if(typeof myPlot!=="undefined"&&myPlot)return false;
     if(S.inDun||S.inHome||S.inAula||S.inScene||S.sleeping)return false;
     if(K180.mode)return true;
-    var p=(typeof p35==="function")?p35():null;
-    if(p&&p.onb&&!p.onb.done&&p.onb.started&&typeof ONB35!=="undefined"&&
-       ONB35[p.onb.step]&&ONB35[p.onb.step].id==="kavling")return true;
   }catch(e){}
   return false;
 }
@@ -94832,8 +94830,7 @@ try{
     var r=_os180.apply(null,arguments);
     try{
       if(kind==="kavling"&&typeof S!=="undefined"&&S&&S.name&&
-         (typeof myPlot==="undefined"||!myPlot)){
-        K180.mode=true;
+         (typeof myPlot==="undefined"||!myPlot)&&K180.mode){ /* PATCH 202: membuka panel tidak menyalakan Mode Kavling */
         var B=$("sheetBody");
         if(B&&!document.getElementById("kav180Status")){
           var a=claimAnchor180(),chk=claimCheck180(a.x,a.y),html;
@@ -94878,7 +94875,7 @@ try{
 try{
   if(typeof ONB35!=="undefined")for(var oi=0;oi<ONB35.length;oi++){
     if(ONB35[oi].id==="kavling")
-      ONB35[oi].txt="Jalan keluar kawasan desa, lalu perhatikan KOTAK PENANDA 14×14 di sekelilingmu: HIJAU berarti tanah itu sah diklaim (pohon, batu & semak kecil di dalamnya dibersihkan otomatis), MERAH berarti belum — alasan persisnya tertulis di pil penanda di atas layar, dan panah emas menunjuk spot sah terdekat. Berdiri di kotak hijau, lalu tekan 🏠 Klaim Tanah. Surat wasiat ayahmu baru boleh dibuka sesudah kau punya tanah untuk pulang — ini awal Bab 1 kisahmu.";
+      ONB35[oi].txt="Nyalakan 📐 MODE KAVLING dulu (tombol 📐 di layar kanan bawah), lalu jalan keluar kawasan desa dan perhatikan KOTAK PENANDA 14×14 di sekelilingmu: HIJAU berarti tanah itu sah diklaim (pohon, batu & semak kecil di dalamnya dibersihkan otomatis), MERAH berarti belum — alasan persisnya tertulis di pil penanda di atas layar, dan panah emas menunjuk spot sah terdekat. Berdiri di kotak hijau, lalu tekan 🏠 Klaim Tanah. Surat wasiat ayahmu baru boleh dibuka sesudah kau punya tanah untuk pulang — ini awal Bab 1 kisahmu.";
   }
 }catch(e){}
 
@@ -104016,6 +104013,499 @@ window.__patch201TestRun=function(){
   }catch(err){
     parts.push("error:"+(err&&err.message)); ok=false;
     return finish201();
+  }
+};
+</script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 202 — MODE KAVLING (perintah Matthew 8 Des 12:07)
+   Keluhan pemain: kotak/garis kavling 14x14 hijau/merah
+   (PATCH 180, di atas garis putus PATCH 117/147) muncul
+   otomatis saat jalan biasa dan mengganggu pemandangan.
+   Perbaikan:
+   (a) claimMode180() kini true HANYA bila K180.mode aktif —
+       pemicu otomatis langkah onboarding "Klaim Kavlingmu"
+       dan penyetelan mode saat membuka panel Kavling dicabut.
+       Kotak 180, garis putus 117/147, pil alasan, dan panah
+       ke spot sah hanya tampil selama Mode Kavling aktif.
+   (b) Toggle "📐 Mode Kavling" di HUD dekat tombol aksi
+       (hanya sebelum punya kavling & di dunia terbuka) +
+       baris toggle yang sama di panel Kavling, satu flag
+       sesi K180.mode (tidak disimpan ke save).
+   (c) Klaim hanya saat Mode Kavling aktif: tombol aksi
+       🏠 Klaim Tanah hanya ditawarkan saat mode aktif,
+       claimPlot() menolak keras tanpa menulis apa pun bila
+       mode mati, dan tombol data-claim di panel hanya
+       tampil saat mode aktif (mode mati = tombol menyalakan
+       Mode Kavling). Aturan/validator/blokir/biaya/babat
+       alas PATCH 180 tidak berubah sama sekali.
+   (d) Keluar otomatis: membuka panel lain selain Kavling,
+       masuk bangunan/interior/dungeon/scene/tidur, atau
+       sudah punya kavling mematikan mode (penjaga di
+       openSheet + guard202 tiap frame drawWorld/interval).
+   Data kavling pemain yang sudah ada tidak diubah. Suite
+   uji produksi tetap mati (gerbang ganda PATCH 52).
+   ============================================================ */
+PATCH_VER=202;
+PATCH_SUBTITLE="Mode Kavling — Kotak Klaim Hanya Saat Dicari";
+var PATCH_NOTES_LATEST202=[
+  "📐 <b>Mode Kavling baru!</b> Kotak penanda tanah 14×14 hijau/merah, garis batas, pil alasan, dan panah ke spot sah <b>tidak lagi muncul otomatis</b> saat kamu jalan biasa — pemandangan kembali bersih. Semuanya hanya tampil selama <b>📐 Mode Kavling</b> aktif: nyalakan lewat tombol 📐 di layar kanan bawah (atau baris Mode Kavling di panel 🏠 Kavling) saat kamu memang sedang mencari tanah.",
+  "🏠 <b>Klaim tanah kini lewat Mode Kavling.</b> Tombol 🏠 Klaim Tanah dan tombol klaim di panel hanya muncul saat Mode Kavling aktif; aturan tanahnya persis sama seperti sebelumnya (hutan/batu/semak tetap dibersihkan otomatis, air/bangunan/tanah pemain lain tetap ditolak). Mode ini mati sendiri begitu kamu membuka panel lain, masuk bangunan, atau masuk dungeon."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST202; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST202); }catch(e){}
+try{ SYS_GUIDE.push({icon:"📐",title:"Mode Kavling (PATCH 202)",where:"Tombol 📐 Mode Kavling di layar kanan bawah (sebelum punya kavling, di dunia terbuka) atau baris Mode Kavling di panel 🏠 Kavling.",how:"Kotak penanda 14×14 hijau/merah, garis batas, pil alasan blokir, dan panah emas ke spot sah terdekat hanya tampil selama Mode Kavling AKTIF — saat jalan biasa semuanya disembunyikan. Nyalakan mode ini saat mencari tanah: berdiri di kotak hijau lalu tekan 🏠 Klaim Tanah (atau tombol klaim di panel Kavling). Klaim tanah hanya bisa dilakukan saat mode aktif; aturan tanahnya sama persis seperti PATCH 180. Mode mati sendiri saat kamu membuka panel lain, masuk bangunan/interior, masuk dungeon, atau tidur.",req:"Belum punya kavling — sesudah tanah diklaim tombol Mode Kavling hilang.",goto:"kavling"}); }catch(e){}
+try{
+  var _label202=labelVersi122;
+  labelVersi122=function(p){
+    var n=(typeof p==="number")?p:PATCH_VER;
+    if(n===202)return "Versi 2 · Patch 202";
+    return _label202(p);
+  };
+  window.__labelVersi122=labelVersi122;
+}catch(e){}
+try{ var bv202=document.getElementById("bootVer122"); if(bv202&&typeof labelVersi122==="function")bv202.textContent=labelVersi122(); }catch(e){}
+
+var KAV202={toggles:0,autoExits:0,rejected:0,btn:null,lastHud:""};
+window.__kav202=KAV202;
+
+/* boleh Mode Kavling: sudah main, belum punya kavling, dunia terbuka */
+function canMode202(){
+  try{
+    return typeof started!=="undefined"&&started&&
+      typeof S!=="undefined"&&S&&!!S.name&&
+      (typeof myPlot==="undefined"||!myPlot)&&
+      !S.inDun&&!S.inHome&&!S.inAula&&!S.inScene&&!S.sleeping;
+  }catch(e){ return false; }
+}
+function sheetOpen202(){
+  try{ var sh=$("sheet"); return !!(sh&&sh.classList.contains("open")); }catch(e){ return false; }
+}
+function hidePill202(){
+  try{ var el=document.getElementById("claimPill180"); if(el)el.style.display="none"; }catch(e){}
+}
+function refresh202(){
+  try{
+    var btn=KAV202.btn||document.getElementById("modeKavBtn202");
+    if(!btn)return false;
+    KAV202.btn=btn;
+    var show=canMode202()&&!sheetOpen202();
+    var on=!!(typeof K180!=="undefined"&&K180.mode);
+    var sig=(show?"1":"0")+(on?"1":"0");
+    if(sig!==KAV202.lastHud){
+      KAV202.lastHud=sig;
+      btn.style.display=show?"block":"none";
+      btn.textContent=on?"📐 Mode Kavling: ON":"📐 Mode Kavling";
+      btn.classList.toggle("on202",on);
+      btn.setAttribute("aria-pressed",on?"true":"false");
+    }
+    return show;
+  }catch(e){ return false; }
+}
+function setMode202(on,silent){
+  try{
+    if(typeof K180==="undefined")return false;
+    if(on&&!canMode202()){
+      K180.mode=false; hidePill202(); refresh202();
+      if(!silent)toast("📐 Mode Kavling hanya bisa dinyalakan di dunia terbuka sebelum kamu punya kavling.");
+      return false;
+    }
+    var was=!!K180.mode;
+    K180.mode=!!on;
+    if(was!==K180.mode)KAV202.toggles++;
+    if(!K180.mode)hidePill202();
+    refresh202();
+    if(!silent&&was!==K180.mode)
+      toast(K180.mode?"📐 Mode Kavling AKTIF — kotak 14×14 tampil, ikuti panah ke spot sah"
+                     :"📐 Mode Kavling MATI — panduan klaim disembunyikan");
+    return K180.mode;
+  }catch(e){ return false; }
+}
+/* keluar otomatis: interior/dungeon/scene/tidur/sudah punya kavling */
+function guard202(){
+  try{
+    if(typeof K180!=="undefined"&&K180.mode&&!canMode202()){
+      K180.mode=false; KAV202.autoExits++; hidePill202();
+    }
+    refresh202();
+  }catch(e){}
+}
+
+/* ---------- tombol toggle 📐 di HUD dekat tombol aksi ---------- */
+try{
+  var st202=document.createElement("style"); st202.id="patch202Style";
+  st202.textContent="#modeKavBtn202{display:none;width:132px;margin:0 auto 8px;"
+    +"padding:9px 6px;border-radius:999px;border:3px solid #fff3cf;"
+    +"background:rgba(253,246,227,.94);color:#4a2403;font-weight:900;"
+    +"font-size:12.5px;box-shadow:0 5px 13px rgba(0,0,0,.38);cursor:pointer;line-height:1.15}"
+    +"#modeKavBtn202.on202{background:linear-gradient(#57b39a,#2e7d6b);color:#fff;border-color:#d9f2c2}"
+    +"#modeKavBtn202:active{transform:scale(.95)}"
+    +"body.uiBig #modeKavBtn202{width:150px;font-size:14px}"
+    +"body.photo36 #modeKavBtn202{display:none!important}";
+  document.head.appendChild(st202);
+  var aw202=document.getElementById("actWrap");
+  if(aw202&&!document.getElementById("modeKavBtn202")){
+    var kb202=document.createElement("button");
+    kb202.id="modeKavBtn202"; kb202.type="button";
+    kb202.textContent="📐 Mode Kavling";
+    kb202.title="Mode Kavling — tampilkan kotak penanda tanah 14×14";
+    kb202.setAttribute("aria-pressed","false");
+    kb202.addEventListener("click",function(){
+      setMode202(!(typeof K180!=="undefined"&&K180.mode));
+    });
+    aw202.insertBefore(kb202,aw202.firstChild);
+    KAV202.btn=kb202;
+  }
+}catch(e){}
+
+/* ---------- panel Kavling: baris toggle + gerbang tombol klaim ---------- */
+function decorate202(){
+  try{
+    var B=$("sheetBody"); if(!B)return false;
+    if(typeof curSheet!=="undefined"&&curSheet!=="kavling")return false;
+    var hasPlot=(typeof myPlot!=="undefined"&&!!myPlot);
+    var row=document.getElementById("modeKav202Row");
+    var st=document.getElementById("kav202Status");
+    if(hasPlot){
+      if(row)row.remove();
+      if(st)st.remove();
+      if(typeof K180!=="undefined"&&K180.mode){ K180.mode=false; hidePill202(); }
+      refresh202();
+      return true;
+    }
+    var on=!!(typeof K180!=="undefined"&&K180.mode);
+    if(!on){
+      var old=document.getElementById("kav180Status"); if(old)old.remove();
+      if(st){ st.remove(); st=null; }
+      /* tombol klaim panel hanya tampil saat mode aktif */
+      Array.prototype.slice.call(B.querySelectorAll("[data-claim]")).forEach(function(el){ el.remove(); });
+    }
+    if(!row){
+      row=document.createElement("div");
+      row.id="modeKav202Row"; row.className="row";
+      var h2=B.querySelector("h2");
+      if(h2&&h2.nextSibling)B.insertBefore(row,h2.nextSibling);
+      else B.insertBefore(row,B.firstChild);
+    }
+    row.innerHTML='<div class="grow"><div class="t">📐 Mode Kavling: '+(on?"ON":"OFF")+'</div><div class="d">'
+      +(on?"Kotak penanda 14×14, pil alasan &amp; panah ke spot sah tampil di dunia. Tutup panel ini dan cari kotak hijau, lalu tekan 🏠 Klaim Tanah."
+          :"Panduan klaim disembunyikan saat jalan biasa. Nyalakan Mode Kavling untuk menampilkan kotak 14×14 hijau/merah, alasan blokir, dan panah ke spot sah — klaim tanah hanya bisa saat mode ini aktif.")
+      +'</div></div><button class="btn '+(on?"red":"jade")+'" data-modekav202="1">'
+      +(on?"Matikan":"📐 Nyalakan Mode Kavling")+'</button>';
+    /* status tanah di panel hanya saat mode aktif (pengganti baris 180
+       yang terlewat render bertahap panel berat) */
+    if(on&&!document.getElementById("kav180Status")){
+      if(!st){
+        st=document.createElement("div"); st.id="kav202Status";
+        row.insertAdjacentElement("afterend",st);
+      }
+      try{
+        var a=claimAnchor180(), chk=claimCheck180(a.x,a.y), html;
+        if(chk.ok){
+          html='<div class="row"><div class="grow"><div class="t">🟩 Tanah di bawahmu SAH diklaim</div><div class="d">Kotak penanda 14×14 di sekelilingmu menyala hijau'+clearText180(chk.clear)+'. Tekan tombol 🏠 Klaim Kavling Ini di bawah.</div></div></div>';
+        }else{
+          var near=nearestClaim180(a.x,a.y), extra="";
+          if(near){
+            var dx=(near.x+7)-(a.x+7), dy=(near.y+7)-(a.y+7);
+            extra=" Spot sah terdekat ke arah "+((typeof dirArrow==="function")?dirArrow(dx,dy):"➤")+" ±"+Math.round(Math.hypot(dx,dy))+" petak — tutup panel ini dan ikuti panah emas &amp; kotak hijau/merah di dunia.";
+          }
+          html='<div class="row"><div class="grow"><div class="t">🟥 Tanah di bawahmu belum bisa diklaim</div><div class="d">Alasannya: <b>'+esc(chk.why)+'</b>.'+extra+' Pohon, batu &amp; semak kecil tidak menghalangi — semuanya dibersihkan otomatis saat klaim berhasil.</div></div></div>';
+        }
+        st.innerHTML=html;
+      }catch(e){ st.innerHTML=""; }
+    }
+    /* tombol klaim dipulihkan saat mode dinyalakan dari panel */
+    if(on&&typeof S!=="undefined"&&S&&S._claimAnchor&&!B.querySelector("[data-claim]")){
+      var cb=document.createElement("button");
+      cb.className="btn jade"; cb.setAttribute("data-claim","1");
+      cb.style.cssText="width:100%;font-size:15px;padding:11px;margin:6px 0";
+      cb.textContent="🏠 Klaim Kavling Ini";
+      (st||row).insertAdjacentElement("afterend",cb);
+    }
+    return true;
+  }catch(e){ return false; }
+}
+try{
+  document.addEventListener("click",function(e){
+    var t=(e.target&&e.target.closest)?e.target.closest("[data-modekav202]"):null;
+    if(!t)return;
+    e.preventDefault();
+    setMode202(!(typeof K180!=="undefined"&&K180.mode));
+    decorate202(); refresh202();
+  });
+}catch(e){}
+
+/* ---------- garis putus 117/147 ikut hanya saat Mode Kavling ----------
+   (mode pindah kavling sendiri tetap tampil seperti semula) */
+try{
+  var _drawClaim117_202=drawClaim117;
+  drawClaim117=function(){
+    try{
+      if((typeof myPlot==="undefined"||!myPlot)&&
+         (typeof K180==="undefined"||!K180.mode))return;
+    }catch(e){}
+    return _drawClaim117_202.apply(null,arguments);
+  };
+}catch(e){}
+
+/* ---------- gerbang keras claimPlot: mode mati = tolak, tanpa menulis ---------- */
+try{
+  var _claimPlot202=claimPlot;
+  claimPlot=function(){
+    try{
+      if((typeof myPlot==="undefined"||!myPlot)&&
+         (typeof K180==="undefined"||!K180.mode)){
+        KAV202.rejected++;
+        toast("Nyalakan Mode Kavling dulu (tombol 📐 di layar) untuk klaim tanah.");
+        return false;
+      }
+    }catch(e){}
+    return _claimPlot202.apply(null,arguments);
+  };
+}catch(e){}
+
+/* ---------- keluar otomatis saat membuka panel lain ---------- */
+try{
+  var _os202=openSheet;
+  openSheet=function(kind){
+    try{
+      if(kind!=="kavling"&&typeof K180!=="undefined"&&K180.mode){
+        K180.mode=false; KAV202.autoExits++; hidePill202();
+      }
+    }catch(e){}
+    var r=_os202.apply(null,arguments);
+    try{
+      if(kind==="kavling")decorate202();
+      refresh202();
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+/* panel Kavling render bertahap (PATCH 124): dekorasi sesudah job selesai */
+try{
+  if(typeof sheet124RunJob==="function"){
+    var _run124_202=sheet124RunJob;
+    sheet124RunJob=function(job){
+      var r=_run124_202.apply(null,arguments);
+      try{ if(job&&job.kind==="kavling")decorate202(); }catch(e){}
+      return r;
+    };
+    window.__sheet124RunJob=sheet124RunJob;
+  }
+}catch(e){}
+
+/* penjaga tiap frame + denyut cadangan */
+try{
+  var _dw202=drawWorld;
+  drawWorld=function(){
+    guard202();
+    var r=_dw202.apply(null,arguments);
+    refresh202();
+    return r;
+  };
+}catch(e){}
+try{ setInterval(guard202,300); }catch(e){}
+try{ refresh202(); }catch(e){}
+
+window.__patch202={setMode:setMode202,canMode:canMode202,guard:guard202,
+  refresh:refresh202,decorate:decorate202,state:KAV202,
+  mode:function(){ return !!(typeof K180!=="undefined"&&K180.mode); }};
+window.__p202Proof={
+  ver:PATCH_VER,
+  label:typeof labelVersi122==="function"&&labelVersi122()==="Versi 2 · Patch 202",
+  notes:PATCH_NOTES_LATEST202.length,
+  modeFlag:typeof K180!=="undefined"&&typeof K180.mode==="boolean",
+  toggleHud:!!document.getElementById("modeKavBtn202"),
+  togglePanel:typeof decorate202==="function"&&typeof setMode202==="function",
+  claimModeOnly:typeof claimMode180==="function"&&
+    String(claimMode180).indexOf("K180.mode")>=0&&
+    String(claimMode180).indexOf("ONB35")<0,
+  claimGate:String(claimPlot).indexOf("Nyalakan Mode Kavling dulu")>=0,
+  drawGate:String(drawClaim117).indexOf("K180.mode")>=0,
+  autoExit:String(openSheet).indexOf("autoExits")>=0&&
+    String(drawWorld).indexOf("guard202")>=0,
+  regresi201:!!window.__p201Proof&&window.__p201Proof.ver===201,
+  regresi200:!!window.__p200Proof&&window.__p200Proof.ver===200,
+  regresi180:!!window.__p180Proof&&window.__p180Proof.ver===180&&
+    window.__p180Proof.validator===true,
+  guards52:typeof window.__suite52Gate==="function"&&
+    typeof SUITE52!=="undefined"&&
+    (SUITE52.dbGuard===true||typeof db==="undefined"||!db),
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 202 — uji offline (gerbang ganda PATCH 52, fbOk dipaksa
+   mati, state contoh dipulihkan sesudahnya, tidak pernah menulis
+   ke Firebase): mode mati = claimMode180 false, pil sembunyi,
+   tombol klaim aksi/panel tidak muncul, claimPlot ditolak tanpa
+   menulis; mode nyala = pil hijau tampil, tombol klaim muncul,
+   klaim sah diterima seperti PATCH 180; buka panel lain / masuk
+   rumah / masuk dungeon = mode mati sendiri; regresi
+   201/200/180 & gerbang 52 utuh. Suite produksi tetap mati. */
+window.__patch202TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch202Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={}, toastLog=[];
+  function closeSheet202(){
+    try{ if(typeof sheet124Cancel==="function")sheet124Cancel(); }catch(e){}
+    try{ var sh=$("sheet"); if(sh)sh.classList.remove("open"); }catch(e){}
+    try{ curSheet=""; }catch(e){}
+  }
+  function finish202(){
+    try{
+      closeSheet202();
+      if(prev.S!==undefined)S=prev.S;
+      if(prev.myPlot!==undefined)myPlot=prev.myPlot;
+      if(prev.myPlotId!==undefined)myPlotId=prev.myPlotId;
+      if(prev.plotsNear!==undefined)plotsNear=prev.plotsNear;
+      if(prev.fbOk!==undefined)fbOk=prev.fbOk;
+      if(prev.started!==undefined)started=prev.started;
+      if(prev.curSheet!==undefined)curSheet=prev.curSheet;
+      if(prev.mode!==undefined&&typeof K180!=="undefined")K180.mode=prev.mode;
+      if(prev.toast!==undefined)toast=prev.toast;
+      try{ _chk180.key=""; _plotRects180.at=0; }catch(e){}
+      hidePill202(); KAV202.lastHud=""; refresh202();
+    }catch(e){}
+    window.__patch202Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 202 (Mode Kavling): "+
+      (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch202Test;
+  }
+  try{
+    prev.S=S; prev.myPlot=myPlot; prev.myPlotId=myPlotId; prev.plotsNear=plotsNear;
+    prev.fbOk=fbOk; prev.started=started; prev.curSheet=curSheet;
+    prev.mode=(typeof K180!=="undefined")?K180.mode:false; prev.toast=toast;
+    fbOk=false;
+    toast=function(m){ toastLog.push(String(m)); };
+
+    ck("versi-202",PATCH_VER===202);
+    ck("label-versi-202",labelVersi122()==="Versi 2 · Patch 202");
+    ck("catatan-2-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST202&&
+      PATCH_NOTES_LATEST202.length===2);
+    ck("bukti-202",!!window.__p202Proof&&window.__p202Proof.ver===202&&
+      window.__p202Proof.label===true&&window.__p202Proof.modeFlag===true&&
+      window.__p202Proof.toggleHud===true&&window.__p202Proof.togglePanel===true&&
+      window.__p202Proof.claimModeOnly===true&&window.__p202Proof.claimGate===true&&
+      window.__p202Proof.drawGate===true&&window.__p202Proof.autoExit===true);
+
+    started=true;
+    S=defaultState(); S.name="Uji202"; S.faction="Shu"; S.coins=1000;
+    S.energy=100; S.level=3; S._loaded=true; S.bag={kayu:5,batu:5};
+    S.inHome=false; S.inDun=false; S.inAula=false; S.inScene=null; S.sleeping=false;
+    myPlot=null; myPlotId=null; plotsNear={};
+    try{ _chk180.key=""; _plotRects180.at=0; }catch(e){}
+    closeSheet202();
+
+    /* cari spot sah yang tombol aksinya benar-benar Klaim Tanah */
+    var spot=null, attempts=0;
+    K180.mode=true;
+    for(var bx=2000;bx<=9000&&!spot&&attempts<60;bx+=13)
+      for(var by=2000;by<=9000&&!spot&&attempts<60;by+=13){
+        if(!claimCheck180(bx,by).ok)continue;
+        S.x=(bx+7)*TS+20; S.y=(by+7)*TS+14; S.dir="down";
+        attempts++;
+        var ca0=currentAction();
+        if(ca0&&ca0.id==="claim")spot={x:bx,y:by};
+      }
+    ck("spot-sah-ketemu",!!spot);
+    if(!spot)return finish202();
+    S.x=(spot.x+7)*TS+20; S.y=(spot.y+7)*TS+14; S.dir="down";
+
+    /* --- mode MATI: panduan & klaim tidak tampil/ditolak --- */
+    K180.mode=false; KAV202.lastHud=""; refresh202();
+    ck("mode-mati-claimmode-false",claimMode180()===false);
+    updatePill180();
+    var pill=document.getElementById("claimPill180");
+    ck("mode-mati-pil-sembunyi",!pill||pill.style.display==="none");
+    var caOff=currentAction();
+    ck("mode-mati-tombol-klaim-tidak-muncul",!caOff||caOff.id!=="claim");
+    var btn=document.getElementById("modeKavBtn202");
+    ck("toggle-hud-tampil-mode-off",!!btn&&btn.style.display==="block"&&
+      btn.textContent.indexOf("Mode Kavling")>=0&&btn.textContent.indexOf("ON")<0);
+    S._claimAnchor={x:spot.x,y:spot.y};
+    var rej0=KAV202.rejected; toastLog.length=0;
+    claimPlot();
+    ck("mode-mati-claimplot-ditolak-tanpa-menulis",!myPlot&&
+      KAV202.rejected===rej0+1&&
+      toastLog.some(function(m){ return m.indexOf("Nyalakan Mode Kavling dulu")>=0; }));
+
+    /* panel Kavling mode mati: tidak menyalakan mode, tanpa tombol klaim */
+    openSheet("kavling");
+    try{ if(typeof sheet124Flush==="function")sheet124Flush(); }catch(e){}
+    decorate202();
+    var B=$("sheetBody");
+    ck("panel-tidak-menyalakan-mode",K180.mode===false);
+    ck("panel-toggle-row-ada",!!document.getElementById("modeKav202Row")&&
+      !!B.querySelector("[data-modekav202]"));
+    ck("panel-mode-mati-tanpa-tombol-klaim",!B.querySelector("[data-claim]"));
+    closeSheet202();
+
+    /* --- mode NYALA lewat tombol HUD --- */
+    KAV202.lastHud=""; refresh202();
+    btn.click();
+    ck("toggle-hud-menyalakan-mode",K180.mode===true&&claimMode180()===true);
+    ck("toggle-hud-label-on",btn.textContent==="📐 Mode Kavling: ON"&&
+      btn.classList.contains("on202"));
+    updatePill180();
+    ck("mode-nyala-pil-hijau-tampil",!!pill&&pill.style.display==="block"&&
+      pill.textContent.indexOf("hijau")>=0);
+    var caOn=currentAction();
+    ck("mode-nyala-tombol-klaim-muncul",!!caOn&&caOn.id==="claim");
+
+    /* panel Kavling mode nyala: tombol klaim tampil */
+    openSheet("kavling");
+    try{ if(typeof sheet124Flush==="function")sheet124Flush(); }catch(e){}
+    decorate202();
+    ck("panel-mode-nyala-tombol-klaim-tampil",K180.mode===true&&
+      !!B.querySelector("[data-claim]"));
+    closeSheet202();
+
+    /* --- keluar otomatis --- */
+    openSheet("papan");
+    ck("buka-panel-lain-mode-mati",K180.mode===false);
+    closeSheet202();
+    setMode202(true,true);
+    S.inHome=true; guard202();
+    ck("masuk-rumah-mode-mati",K180.mode===false);
+    S.inHome=false;
+    setMode202(true,true);
+    S.inDun=true; guard202();
+    ck("masuk-dungeon-mode-mati",K180.mode===false);
+    S.inDun=false;
+
+    /* --- klaim sah mode nyala diterima seperti PATCH 180 --- */
+    setMode202(true,true);
+    S._claimAnchor={x:spot.x,y:spot.y};
+    claimPlot();
+    ck("klaim-sah-diterima",!!myPlot&&myPlot.x===spot.x&&myPlot.y===spot.y&&
+      myPlot.w===14&&myPlot.h===14);
+    guard202();
+    ck("sesudah-klaim-mode-mati",K180.mode===false);
+    closeSheet202();
+    KAV202.lastHud=""; refresh202();
+    ck("punya-kavling-toggle-hud-sembunyi",btn.style.display==="none");
+
+    /* regresi */
+    ck("regresi-201",!!window.__p201Proof&&window.__p201Proof.ver===201);
+    ck("regresi-200",!!window.__p200Proof&&window.__p200Proof.ver===200);
+    ck("regresi-180-validator",!!window.__p180Proof&&
+      window.__p180Proof.ver===180&&window.__p180Proof.validator===true&&
+      claimCheck180(SX-7,SY-7).ok===false);
+    ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"&&
+      typeof SUITE52!=="undefined"&&
+      (SUITE52.dbGuard===true||typeof db==="undefined"||!db));
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    return finish202();
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    return finish202();
   }
 };
 </script>
