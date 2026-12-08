@@ -108606,5 +108606,531 @@ window.__patch208TestRun=function(){
   }
 };
 </script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 209 — BEDAH: PETAK TERCANGKUL TIDAK TERLIHAT DI LAYAR
+   (kritik pemain diteruskan Matthew 8 Des 18:25; item 31)
+   Hasil bedah dua arah build 208:
+   (a) SIMPAN SEHAT, TIDAK DIUBAH: doHoe menulis tilled=true
+       ke S.plots, snapshot() menyalin SEMUA petak apa adanya
+       (tilled ikut), plotsNorm98H hanya menormalkan tipe.
+       Petak yang "hilang" tetap tercatat & tersimpan — relog
+       tidak memunculkannya lagi karena cacatnya deterministik
+       di gambar, bukan di data.
+   (b) BIANGNYA GAMBAR — urutan cabang drawTile dasar: cek
+       "kebun pribadi" (petak cangkulan di dalam kavling)
+       duduk SESUDAH cabang-cabang yang return lebih awal
+       (water/bridge/mountain/peak/snow/snowpeak/sand/bank/
+       plaza/path/forest), dan pembungkus-pembungkus sesudahnya
+       menambah pintu keluar awal sendiri (wall, hill/valley/
+       canyon/cliffwall, sea, lapangan Pasar Malam). Sejak
+       PATCH 180 kavling sah di hutan, salju, pasir, tepi air,
+       lereng & bukit (CLAIM180_SOFT) — petak cangkulan di
+       jenis tanah itu TIDAK PERNAH sampai ke cek kebun,
+       sedangkan petak di rumput/bunga/savana/rawa tampil
+       normal. Itulah pola "sebagian petak tidak kelihatan".
+       Penambah: cek kebun juga mensyaratkan myPlot sudah
+       termuat & petak di dalamnya (selama kavling belum
+       termuat sesudah relog, semua petak kebun tak terlihat),
+       dan lapisan salju musim Dingin menenggelamkan tanah
+       kebun di bawah sapuan putih 0,52–0,74 (ladang bersama
+       hanya 0,30).
+       LOD 186/201/205 BUKAN biangnya: drawTile186 melukis
+       tanah cangkul lebih dulu — di zoom mentok petak justru
+       muncul, di zoom normal hilang.
+   Perbaikan (pembungkus terluar drawTile di akhir berkas,
+   blok __REGRESI & bukti patch lama tidak disentuh): sesudah
+   seluruh rantai gambar ubin selesai, petak milik sendiri
+   yang tercangkul/ditanami tetapi TIDAK mungkin terlukis
+   oleh rantai lama dilukis tanahnya penuh di lapisan ubin
+   yang sama — pagar/rumah/gerbang (drawPlot) & entitas 2.5D
+   tetap menutupinya secara benar sesudahnya. Petak yang
+   sudah terlukis rantai lama (rumput di dalam kavling,
+   ladang bersama) tidak disentuh, teksturnya utuh.
+   Aturan baru pola PATCH 208: tanah tercangkul = visual
+   gameplay inti — selalu tampil penuh di semua zoom & mode
+   (Lite/Penuh), kebal LOD, pagu entitas, dan frame murah
+   panel PATCH 205. Data/semantics cangkul & tanam, save
+   pemain, dan gameplay lain tidak berubah; suite produksi
+   tetap mati (PATCH 52).
+   ============================================================ */
+PATCH_VER=209;
+PATCH_SUBTITLE="Petak Tercangkul Selalu Terlihat";
+var PATCH_NOTES_LATEST209=[
+  "🟫 <b>Petak yang sudah kamu cangkul kini selalu terlihat di layar</b> — termasuk di kavling yang tanahnya hutan, salju, pasir, tepi air, atau lereng, di semua zoom dan mode tampilan. Dulu sebagian petak cangkulan di tanah seperti itu tidak terlukis sama sekali, padahal datanya tersimpan aman."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST209; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST209); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🟫",title:"Petak Tercangkul Selalu Terlihat (PATCH 209)",where:"Kavling & ladangmu — otomatis, tanpa tombol baru.",how:"Tanah yang sudah kamu cangkul (dan tanaman di atasnya) kini SELALU digambar penuh di layar, apa pun jenis tanah kavlingmu — hutan, salju, pasir, tepi air, lereng bukit — di semua zoom dan semua mode tampilan termasuk Mode Lite/Ringan dan saat panel terbuka. Dulu sebagian petak cangkulan di kavling bertanah seperti itu tidak terlihat sama sekali walau datanya tersimpan aman, jadi tampak seperti cangkulanmu hilang.",req:"Tidak ada syarat — perbaikan otomatis untuk semua pemain; save dan aturan main tidak berubah.",goto:"kavling"}); }catch(e){}
+try{
+  var _label209=labelVersi122;
+  labelVersi122=function(p){
+    var n=(typeof p==="number")?p:PATCH_VER;
+    if(n===209)return "Versi 2 · Patch 209";
+    return _label209(p);
+  };
+  window.__labelVersi122=labelVersi122;
+}catch(e){}
+try{ var bv209=document.getElementById("bootVer122"); if(bv209&&typeof labelVersi122==="function")bv209.textContent=labelVersi122(); }catch(e){}
+
+/* ---------- tanah cangkul kebal rantai gambar lama ---------- */
+var SOIL209={painted:0,rescued:0,cropPainted:0};
+/* jenis petak yang cabangnya return sebelum cek kebun pribadi
+   di drawTile dasar / pembungkus sesudahnya */
+var SOIL209_EARLY={water:1,bridge:1,mountain:1,peak:1,snow:1,
+  snowpeak:1,sand:1,bank:1,plaza:1,path:1,forest:1,wall:1,
+  hill:1,valley:1,canyon:1,cliffwall:1,sea:1};
+function soil209Plot(x,y){
+  try{
+    if(typeof S!=="undefined"&&S&&S.plots){
+      var p=S.plots[x+","+y];
+      if(p&&(p.tilled||p.crop))return p;
+    }
+  }catch(e){}
+  return null;
+}
+/* apakah rantai lama MUSTAHIL melukis tanah petak ini? */
+function soil209Needs(x,y){
+  try{
+    var k=tileKind(x,y);
+    if(k==="farm")return false; /* ladang bersama selalu terlukis */
+    if(SOIL209_EARLY[k])return true;
+    if(typeof pm133InField==="function"&&pm133InField(x,y))return true;
+    if(typeof myPlot==="undefined"||!myPlot||
+       x<myPlot.x||x>=myPlot.x+myPlot.w||
+       y<myPlot.y||y>=myPlot.y+myPlot.h)return true;
+    if(typeof seasonNow==="function"&&seasonNow()==="Dingin")return true;
+    return false;
+  }catch(e){ return true; }
+}
+function paintSoil209(x,y,sx,sy,p){
+  var wet=p.wetUntil&&p.wetUntil>nowMs();
+  px(sx,sy,TS,TS,wet?"#5f4126":"#8a5f36");
+  for(var r=0;r<4;r++)px(sx+3,sy+5+r*9,TS-6,3,wet?"#4e3520":"#75512c");
+  if(p.crop){
+    try{ drawCrop(sx,sy,p); }catch(e){}
+    SOIL209.cropPainted++;
+  }else if(wet)px(sx+8,sy+8,4,3,"#7fb2e0");
+  try{
+    ctx.strokeStyle="rgba(90,60,20,.3)"; ctx.lineWidth=1;
+    ctx.strokeRect(sx+.5,sy+.5,TS-1,TS-1);
+  }catch(e){}
+  /* musim Dingin: sapuan salju tipis yang sama seperti ladang
+     bersama (0,30), bukan selimut putih yang menenggelamkan */
+  try{
+    if(typeof seasonNow==="function"&&seasonNow()==="Dingin"){
+      ctx.fillStyle="rgba(248,251,255,.30)";
+      ctx.fillRect(Math.round(sx),Math.round(sy),TS,TS);
+    }
+  }catch(e){}
+  SOIL209.painted++;
+  try{ if(SOIL209_EARLY[tileKind(x,y)])SOIL209.rescued++; }catch(e){}
+}
+try{
+  var _tile209=drawTile;
+  drawTile=function(x,y,sx,sy,t){
+    var r=_tile209.apply(null,arguments);
+    var p=soil209Plot(x,y);
+    if(p&&soil209Needs(x,y))paintSoil209(x,y,sx,sy,p);
+    return r;
+  };
+  drawTile.__soil209=true;
+}catch(e){}
+
+window.__patch209={state:SOIL209,plot:soil209Plot,
+  needs:soil209Needs,paint:paintSoil209};
+window.__p209Proof={
+  ver:PATCH_VER,
+  label:typeof labelVersi122==="function"&&labelVersi122()==="Versi 2 · Patch 209",
+  notes:PATCH_NOTES_LATEST209.length,
+  tanahKebal:typeof drawTile==="function"&&drawTile.__soil209===true&&
+    String(drawTile).indexOf("soil209Needs")>=0&&
+    typeof paintSoil209==="function",
+  jenisAwal:!!(SOIL209_EARLY.forest&&SOIL209_EARLY.snow&&
+    SOIL209_EARLY.sand&&SOIL209_EARLY.bank&&SOIL209_EARLY.mountain&&
+    SOIL209_EARLY.hill&&SOIL209_EARLY.valley&&SOIL209_EARLY.sea),
+  regresi208:!!window.__p208Proof&&window.__p208Proof.ver===208,
+  regresi207:!!window.__p207Proof&&window.__p207Proof.ver===207,
+  regresi206:!!window.__p206Proof&&window.__p206Proof.ver===206&&
+    window.__p206Proof.rumahSakit===true,
+  regresi205:!!window.__p205Proof&&window.__p205Proof.ver===205,
+  regresi204:window.__p204Proof===true,
+  regresi203:window.__p203Proof===true,
+  regresi202:!!window.__p202Proof&&window.__p202Proof.ver===202,
+  regresi201:!!window.__p201Proof&&window.__p201Proof.ver===201,
+  regresi200:!!window.__p200Proof&&window.__p200Proof.ver===200,
+  guards52:typeof window.__suite52Gate==="function"&&
+    typeof SUITE52!=="undefined"&&
+    (SUITE52.dbGuard===true||typeof db==="undefined"||!db),
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 209 — uji offline (gerbang ganda PATCH 52, db palsu
+   selama uji, fbOk mati, state contoh dipulihkan sesudahnya,
+   tidak pernah menulis ke Firebase asli): (a) SIMPAN vs
+   GAMBAR — doHoe menulis tilled, snapshot() & putaran JSON
+   mempertahankannya (data sehat); (b) GAMBAR — petak
+   tercangkul di SEMUA jenis tanah kavling sah PATCH 180
+   (hutan, salju, pasir, tepi air, lereng, bukit, lembah,
+   rumput, bunga, savana, rawa, batu merah, pantai, pinus)
+   plus jalan/plaza/air/laut/dinding tampil tanah penuh;
+   posisi tepi kavling, petak gerbang pagar, tepi chunk
+   (x%16=0 & 15), dalam pagar, dan saat myPlot belum termuat;
+   tanaman & tanah basah ikut tampil; (c) zoom dekat/normal/
+   jauh/mentok (2,2/1/0,64/0,45) × Mode Lite (penala 4) &
+   Penuh, frame murah panel PATCH 205, dan drawWorld utuh —
+   tanah selalu terlukis; (d) regresi marker 200-208 +
+   __REGRESI + rantai 56-104 utuh. Suite produksi tetap mati. */
+window.__patch209TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch209Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={};
+  function finish209(){
+    try{
+      var sh=$("sheet"); if(sh)sh.classList.remove("open");
+      if(prev.ctxFillRect&&typeof ctx!=="undefined")ctx.fillRect=prev.ctxFillRect;
+      if(prev.tileKind!==undefined)tileKind=prev.tileKind;
+      if(prev.S!==undefined)S=prev.S;
+      if(prev.fbOk!==undefined)fbOk=prev.fbOk;
+      if(prev.started!==undefined)started=prev.started;
+      if(prev.curSheet!==undefined)curSheet=prev.curSheet;
+      if(prev.toast!==undefined)toast=prev.toast;
+      if(prev.db!==undefined)db=prev.db;
+      if(prev.myPlot!==undefined)myPlot=prev.myPlot;
+      if(prev.myPlotId!==undefined)myPlotId=prev.myPlotId;
+      if(prev.plotsNear!==undefined)plotsNear=prev.plotsNear;
+      if(prev.EFF88!==undefined)EFF88=prev.EFF88;
+      if(prev.VISQ!==undefined)VISQ=prev.VISQ;
+      if(prev.vis168Mode!==undefined&&typeof VIS168!=="undefined")VIS168.mode=prev.vis168Mode;
+      if(prev.liteMode!==undefined)window.__liteMode=prev.liteMode;
+      if(prev.tunForced!==undefined&&typeof TUN149!=="undefined")TUN149.forced=prev.tunForced;
+      if(prev.ZOOM_MAN!==undefined)ZOOM_MAN=prev.ZOOM_MAN;
+      if(prev.VWv!==undefined)VWv=prev.VWv;
+      if(prev.VHv!==undefined)VHv=prev.VHv;
+      if(prev.camX!==undefined){ CAM.x=prev.camX; CAM.y=prev.camY; }
+      if(prev.lastCamX!==undefined){ lastCam.x=prev.lastCamX; lastCam.y=prev.lastCamY; }
+      if(prev.boot161Frames!==undefined&&typeof BOOT161!=="undefined"){
+        BOOT161.frames=prev.boot161Frames;
+        BOOT161.firstFrameAt=prev.boot161FirstFrameAt;
+      }
+      if(prev.boot64Open!==undefined&&typeof BOOT64!=="undefined")BOOT64.open=prev.boot64Open;
+      if(typeof F205!=="undefined"){
+        F205.panelWasOpen=false; F205.panelFrame=0; F205.cheap=false;
+      }
+      if(prev.joyVec!==undefined)joyVec=prev.joyVec;
+      if(prev.lastT!==undefined)lastT=prev.lastT;
+      try{ clearTimeout(saveTimer); }catch(e){}
+    }catch(e){}
+    window.__patch209Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 209 (Petak Tercangkul Selalu Terlihat): "+
+      (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch209Test;
+  }
+  try{
+    prev.S=S; prev.fbOk=fbOk; prev.started=started; prev.curSheet=curSheet;
+    prev.toast=toast; prev.db=db; prev.myPlot=myPlot; prev.myPlotId=myPlotId;
+    prev.plotsNear=plotsNear; prev.tileKind=tileKind;
+    prev.EFF88=(typeof EFF88!=="undefined")?EFF88:undefined;
+    prev.VISQ=(typeof VISQ!=="undefined")?VISQ:undefined;
+    prev.vis168Mode=(typeof VIS168!=="undefined")?VIS168.mode:undefined;
+    prev.liteMode=window.__liteMode;
+    prev.tunForced=(typeof TUN149!=="undefined")?TUN149.forced:undefined;
+    prev.ZOOM_MAN=ZOOM_MAN; prev.VWv=VWv; prev.VHv=VHv;
+    prev.camX=CAM.x; prev.camY=CAM.y;
+    prev.lastCamX=lastCam.x; prev.lastCamY=lastCam.y;
+    if(typeof BOOT161!=="undefined"){
+      prev.boot161Frames=BOOT161.frames;
+      prev.boot161FirstFrameAt=BOOT161.firstFrameAt;
+      BOOT161.frames=100;
+      BOOT161.firstFrameAt=Date.now()-10000;
+    }
+    if(typeof BOOT64!=="undefined"){ prev.boot64Open=BOOT64.open; BOOT64.open=false; }
+    prev.joyVec=joyVec; prev.lastT=lastT;
+    prev.ctxFillRect=ctx.fillRect;
+
+    /* db palsu: semua tulisan selama uji mendarat di sini */
+    var writes209=[];
+    db={ref:function(path){
+      var r={
+        update:function(v){ writes209.push({path:path,v:v}); },
+        set:function(v){ writes209.push({path:path,v:v}); },
+        push:function(v){ writes209.push({path:path,v:v}); return {key:"uji209"}; },
+        remove:function(){},
+        on:function(){}, off:function(){},
+        once:function(){ return Promise.resolve({val:function(){ return null; }}); },
+        transaction:function(){ return Promise.resolve({committed:false}); },
+        limitToLast:function(){ return r; },
+        orderByChild:function(){ return r; },
+        equalTo:function(){ return r; },
+        onDisconnect:function(){ return {remove:function(){}}; }
+      };
+      return r;
+    }};
+    fbOk=false;
+    toast=function(){};
+    started=true;
+    curSheet="";
+    var sh0=$("sheet"); if(sh0)sh0.classList.remove("open");
+    VWv=1600; VHv=1200; ZOOM_MAN=1;
+
+    function fixture209(){
+      var s=defaultState();
+      s.name="Petani209"; s.title="Warga209"; s.faction="Shu";
+      s.coins=1000; s.energy=100; s.level=1; s._loaded=true; s.bag={};
+      s.cult={qi:0,realm:0,medTotal:0};
+      s.inHome=false; s.inDun=false; s.inAula=false; s.inScene=null;
+      s.sleeping=false; s.g100={}; s.dir="down"; s.plots={};
+      s.x=SX*TS+20; s.y=SY*TS;
+      return s;
+    }
+    S=fixture209();
+    /* kavling uji: x kelipatan chunk (16) agar tepi chunk
+       x%16=0 dan x%16=15 sama-sama di dalam kavling */
+    var MX209=16000, MY209=16000;
+    myPlot={ownerId:PID,ownerName:"Petani209",x:MX209,y:MY209,
+      w:14,h:14,stage:5,fenced:true,updatedAt:nowMs()};
+    myPlotId="p_"+PID;
+    plotsNear={}; plotsNear[myPlotId]=myPlot;
+
+    /* tangkap semua fillRect: tanah = rect sepenuh ubin
+       berwarna tanah cangkul (kering/basah/LOD) */
+    var rects209=[];
+    function capture209(fn){
+      rects209.length=0;
+      ctx.fillRect=function(x,y,w,h){
+        rects209.push({x:x,y:y,w:w,h:h,style:String(ctx.fillStyle)});
+        return prev.ctxFillRect.apply(ctx,arguments);
+      };
+      try{ fn(); }finally{ ctx.fillRect=prev.ctxFillRect; }
+      return rects209.slice();
+    }
+    function soilAt209(rects,sx,sy){
+      for(var i=0;i<rects.length;i++){
+        var r=rects[i];
+        if(r.x<=sx+1&&r.y<=sy+1&&r.w>=TS-2&&r.h>=TS-2&&
+           (r.style==="#8a5f36"||r.style==="#5f4126"||r.style==="#7a5636"))
+          return true;
+      }
+      return false;
+    }
+    /* stub jenis tanah HANYA untuk petak target; petak lain
+       tetap jenis aslinya (tetangga dibaca pembungkus tepi) */
+    var origTileKind209=tileKind;
+    function stubKind209(tx,ty,kind){
+      tileKind=function(x,y){
+        if(x===tx&&y===ty)return kind;
+        return origTileKind209(x,y);
+      };
+    }
+    function unStub209(){ tileKind=origTileKind209; }
+    function tilled209(tx,ty,extra){
+      var p={tilled:true,crop:null,growAccum:0,wetUntil:0,
+        lastTick:0,wilted:false};
+      if(extra)for(var k in extra)p[k]=extra[k];
+      S.plots={}; S.plots[tx+","+ty]=p;
+      return p;
+    }
+    function drawOne209(tx,ty,kind){
+      stubKind209(tx,ty,kind);
+      var rects=capture209(function(){ drawTile(tx,ty,100,100,nowMs()); });
+      unStub209();
+      return soilAt209(rects,100,100);
+    }
+    function setLite209(){
+      EFF88="lite"; VISQ=0;
+      if(typeof VIS168!=="undefined")VIS168.mode="ringan";
+      window.__liteMode=function(){ return true; };
+      TUN149.forced=4;
+    }
+    function setPenuh209(){
+      EFF88="premium"; VISQ=1;
+      if(typeof VIS168!=="undefined")VIS168.mode="penuh";
+      window.__liteMode=function(){ return false; };
+      TUN149.forced=0;
+    }
+
+    ck("versi-209",PATCH_VER===209);
+    ck("label-versi-209",labelVersi122()==="Versi 2 · Patch 209");
+    ck("bukti-209",!!window.__p209Proof&&window.__p209Proof.ver===209&&
+      window.__p209Proof.label===true&&
+      window.__p209Proof.tanahKebal===true&&
+      window.__p209Proof.jenisAwal===true);
+    ck("catatan-patch-209",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST209&&
+      PATCH_NOTES_LATEST209.join(" ").indexOf(
+        "Petak yang sudah kamu cangkul kini selalu terlihat di layar")>=0);
+
+    /* (a) SIMPAN vs GAMBAR: data cangkulan sehat */
+    setPenuh209(); ZOOM_MAN=1;
+    var pHoe={tilled:false,crop:null,growAccum:0,wetUntil:0,
+      lastTick:0,wilted:false};
+    S.plots={}; S.plots[(MX209+3)+","+(MY209+3)]=pHoe;
+    S.energy=100;
+    doHoe(pHoe);
+    ck("simpan-dohow-menulis-tilled",pHoe.tilled===true);
+    var snap209=snapshot();
+    ck("simpan-snapshot-memuat-tilled",
+      !!snap209.plots&&!!snap209.plots[(MX209+3)+","+(MY209+3)]&&
+      snap209.plots[(MX209+3)+","+(MY209+3)].tilled===true);
+    var round209=JSON.parse(JSON.stringify(snap209.plots));
+    ck("simpan-putaran-json-tilled-utuh",
+      round209[(MX209+3)+","+(MY209+3)].tilled===true);
+
+    /* (b) GAMBAR: semua jenis tanah kavling sah + jenis awal */
+    var kinds209=["grass","flower","forest","pineforest","savana",
+      "sand","snow","beach","bank","swamp","redrock","mountain",
+      "hill","valley","path","plaza","water","sea","wall","farm"];
+    var kindFail209=[];
+    for(var ki=0;ki<kinds209.length;ki++){
+      tilled209(MX209+3,MY209+3);
+      if(!drawOne209(MX209+3,MY209+3,kinds209[ki]))
+        kindFail209.push(kinds209[ki]);
+    }
+    ck("gambar-semua-jenis-tanah-tampil",kindFail209.length===0);
+    if(kindFail209.length)parts.push("jenis-gagal:"+kindFail209.join("|"));
+
+    /* posisi: tepi kavling, gerbang pagar selatan, dalam
+       pagar, tepi chunk 0 & 15 — tanah hutan (jenis awal) */
+    var pos209=[
+      ["tepi-kavling",MX209,MY209],
+      ["gerbang-pagar",MX209+7,MY209+13],
+      ["dalam-pagar",MX209+5,MY209+5],
+      ["tepi-chunk-0",MX209,MY209+4],
+      ["tepi-chunk-15",MX209+13,MY209+4],
+      ["sudut-kavling",MX209+13,MY209+13]
+    ];
+    var posFail209=[];
+    for(var pi=0;pi<pos209.length;pi++){
+      tilled209(pos209[pi][1],pos209[pi][2]);
+      if(!drawOne209(pos209[pi][1],pos209[pi][2],"forest"))
+        posFail209.push(pos209[pi][0]);
+    }
+    ck("gambar-semua-posisi-tampil",posFail209.length===0);
+    if(posFail209.length)parts.push("posisi-gagal:"+posFail209.join("|"));
+
+    /* myPlot belum termuat (sesaat sesudah relog): petak
+       rumput tercangkul tetap tampil */
+    var savedPlot209=myPlot;
+    myPlot=null;
+    tilled209(MX209+3,MY209+3);
+    ck("gambar-myplot-belum-termut-tampil",
+      drawOne209(MX209+3,MY209+3,"grass")===true);
+    myPlot=savedPlot209;
+
+    /* tanaman & tanah basah di tanah jenis awal */
+    var crop0=SOIL209.cropPainted;
+    tilled209(MX209+3,MY209+3,{crop:"lobak",
+      growAccum:(CROPS.lobak?CROPS.lobak.grow:60000)+1000,
+      wetUntil:nowMs()+60000,lastTick:nowMs()});
+    ck("gambar-tanaman-di-hutan-tampil",
+      drawOne209(MX209+3,MY209+3,"forest")===true&&
+      SOIL209.cropPainted>crop0);
+    tilled209(MX209+3,MY209+3,{wetUntil:nowMs()+60000});
+    stubKind209(MX209+3,MY209+3,"snow");
+    var wetRects=capture209(function(){
+      drawTile(MX209+3,MY209+3,100,100,nowMs());
+    });
+    unStub209();
+    ck("gambar-tanah-basah-di-salju-tampil",
+      wetRects.some(function(r){
+        return r.x<=101&&r.y<=101&&r.w>=TS-2&&r.h>=TS-2&&
+          r.style==="#5f4126";
+      }));
+
+    /* petak TIDAK tercangkul tidak dilukis tanah (tanpa
+       tanah hantu): hutan kosong tetap hutan */
+    S.plots={}; S.plots[(MX209+3)+","+(MY209+3)]=
+      {tilled:false,crop:null,growAccum:0,wetUntil:0,lastTick:0,wilted:false};
+    ck("gambar-tanpa-cangkul-tanpa-tanah",
+      drawOne209(MX209+3,MY209+3,"forest")===false);
+    S.plots={};
+    ck("gambar-tanpa-data-tanpa-tanah",
+      drawOne209(MX209+3,MY209+3,"forest")===false);
+
+    /* (c) zoom × mode: dekat/normal/jauh/mentok, Lite & Penuh */
+    var zooms209=[2.2,1,0.64,0.45];
+    var zoomFail209=[];
+    for(var zi=0;zi<zooms209.length;zi++){
+      ZOOM_MAN=zooms209[zi];
+      setPenuh209();
+      tilled209(MX209+3,MY209+3);
+      if(!drawOne209(MX209+3,MY209+3,"forest"))
+        zoomFail209.push("penuh@"+zooms209[zi]);
+      setLite209();
+      tilled209(MX209+3,MY209+3);
+      if(!drawOne209(MX209+3,MY209+3,"forest"))
+        zoomFail209.push("lite@"+zooms209[zi]);
+    }
+    ck("gambar-zoom-mode-semua-tampil",zoomFail209.length===0);
+    if(zoomFail209.length)parts.push("zoom-gagal:"+zoomFail209.join("|"));
+
+    /* drawWorld utuh di Lite zoom mentok + panel terbuka
+       (frame murah 1-dari-4 PATCH 205): kavling mengelilingi
+       pemain, petak target berjenis hutan */
+    var ptx209=Math.floor(S.x/TS), pty209=Math.floor((S.y+6)/TS);
+    myPlot={ownerId:PID,ownerName:"Petani209",x:ptx209-7,y:pty209-7,
+      w:14,h:14,stage:5,fenced:true,updatedAt:nowMs()};
+    plotsNear={}; plotsNear[myPlotId]=myPlot;
+    var tgtX209=ptx209+2, tgtY209=pty209+2;
+    tilled209(tgtX209,tgtY209);
+    CAM.x=S.x; CAM.y=S.y;
+    setLite209(); ZOOM_MAN=0.45;
+    stubKind209(tgtX209,tgtY209,"forest");
+    var painted0=SOIL209.painted;
+    var worldRects=capture209(function(){ drawWorld(); });
+    ck("gambar-drawworld-lite-mentok-tampil",
+      SOIL209.painted>painted0&&
+      worldRects.some(function(r){
+        return r.w>=TS-2&&r.h>=TS-2&&
+          (r.style==="#8a5f36"||r.style==="#5f4126"||r.style==="#7a5636");
+      }));
+
+    setPenuh209(); ZOOM_MAN=1;
+    if(sh0)sh0.classList.add("open");
+    curSheet="rank";
+    F205.panelWasOpen=false; F205.panelFrame=0;
+    ck("panel-cheap-205-aktif",panelCheap205()===true);
+    painted0=SOIL209.painted;
+    var pd0=F205.panelDraws, ps0=F205.panelSkips;
+    joyVec={x:0,y:0};
+    lastT=performance.now();
+    for(var ip=0;ip<4;ip++)loop(lastT+16.7*(ip+1));
+    ck("gambar-panel-frame-murah-tampil",
+      SOIL209.painted>painted0&&
+      F205.panelDraws-pd0===1&&F205.panelSkips-ps0===3);
+    unStub209();
+    if(sh0)sh0.classList.remove("open");
+    curSheet="";
+
+    /* regresi */
+    ck("regresi-208",!!window.__p208Proof&&window.__p208Proof.ver===208);
+    ck("regresi-207",!!window.__p207Proof&&window.__p207Proof.ver===207);
+    ck("regresi-206",!!window.__p206Proof&&window.__p206Proof.ver===206&&
+      window.__p206Proof.rumahSakit===true);
+    ck("regresi-205",!!window.__p205Proof&&window.__p205Proof.ver===205);
+    ck("regresi-204",window.__p204Proof===true);
+    ck("regresi-203",window.__p203Proof===true);
+    ck("regresi-202",!!window.__p202Proof&&window.__p202Proof.ver===202);
+    ck("regresi-201",!!window.__p201Proof&&window.__p201Proof.ver===201);
+    ck("regresi-200",!!window.__p200Proof&&window.__p200Proof.ver===200);
+    ck("regresi-blok-utuh",typeof window.__REGRESI==="object"&&
+      !!window.__REGRESI);
+    ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"&&
+      typeof SUITE52!=="undefined"&&
+      (SUITE52.dbGuard===true||!prev.db));
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    return finish209();
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    return finish209();
+  }
+};
+</script>
 </body>
 </html>
