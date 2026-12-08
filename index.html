@@ -107242,5 +107242,760 @@ window.__patch206TestRun=function(){
   }
 };
 </script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 207 — SISTEM PENYAKIT + ATURAN PINGSAN KE RUMAH SAKIT
+   (desain Matthew 8 Des 15:29, aturan hafalan):
+   A. PINGSAN: energi ATAU HP mencapai 0 = pingsan, dan saat
+      sadar pemain SUDAH berada di Rumah Sakit (PATCH 206) —
+      pilihan bangun rumah/plaza/penginapan (PATCH 185/206)
+      DIHAPUS untuk kasus pingsan. Energi + HP pulih SEDIKIT
+      DEMI SEDIKIT (status "Pemulihan", ±3 menit nyata sampai
+      penuh; boleh meninggalkan RS, pemulihan tetap berjalan;
+      beristirahat di ranjang RS mempercepatnya ±4×). Layanan
+      bayar rawat HP penuh 200 koin (PATCH 206) tetap ada
+      sebagai jalan cepat. Barang/koin tidak pernah hilang.
+   B. PENYAKIT: Flu (kehujanan/badai tanpa atap terlalu lama;
+      energi terkuras 1,5× + sesekali bersin berhenti sejenak)
+      dan Kaki Bengkak (digigit hewan liar / energi dipaksa
+      habis berulang; kecepatan jalan ×0,6). Sembuh: berobat
+      di RS 50 koin per penyakit (biaya tampil dulu, pemain
+      memilih sendiri), obat item yang cocok (Ramuan Merah /
+      Teh Herbal), tidur cukup lama, atau waktu berlalu.
+      Tidak menular antar pemain; ikon status di HUD + penanda
+      di atas karakter (diri & pemain lain lewat presence).
+   Save hanya bertambah field baru sakit207 + pulih207 dengan
+   default sehat; suite produksi tetap mati (PATCH 52); blok
+   __p200Proof–__p206Proof & rantai regresi tidak disentuh.
+   ============================================================ */
+PATCH_VER=207;
+PATCH_SUBTITLE="Sistem Penyakit & Pingsan ke Rumah Sakit";
+var PATCH_NOTES_LATEST207=[
+  "🏥 <b>Pingsan kini selalu bangun di Rumah Sakit!</b> Energi atau HP habis = pingsan, dan saat sadar kamu sudah berada di <b>Rumah Sakit Desa Awal</b>. Energi & HP pulih <b>sedikit demi sedikit</b> (status <b>Pemulihan</b> di HUD) — beristirahat di ranjang RS mempercepatnya, atau bayar rawat <b>200 koin</b> untuk HP penuh seketika. Barang & koinmu tetap utuh.",
+  "🤧 <b>Sistem penyakit tiba: Flu & Kaki Bengkak!</b> Kehujanan/badai tanpa atap terlalu lama bisa membuatmu <b>Flu</b> (energi terkuras lebih cepat, sesekali bersin). Digigit hewan liar atau memaksa energi habis berulang bisa membuat <b>Kaki Bengkak</b> (jalan melambat). Berobat di Rumah Sakit <b>50 koin</b> per penyakit, minum Ramuan Merah/Teh Herbal, atau tidur cukup lama untuk sembuh. Penyakit tidak menular ke pemain lain."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST207; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST207); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🤧",title:"Penyakit & Pingsan ke Rumah Sakit (PATCH 207)",where:"Rumah Sakit Desa Awal (barat daya plaza) + ikon status di HUD kiri atas.",how:"PINGSAN: energi ATAU HP mencapai 0 = pingsan, dan saat sadar kamu SUDAH berada di Rumah Sakit — tidak ada lagi bangun di rumah/plaza. Energi & HP pulih SEDIKIT DEMI SEDIKIT (status Pemulihan, ±3 menit nyata sampai penuh); kamu boleh meninggalkan RS dan pemulihan tetap berjalan, beristirahat di ranjang RS mempercepatnya, dan rawat bayar 200 koin tetap memulihkan HP penuh seketika. PENYAKIT: Flu bisa kena bila kehujanan/badai tanpa atap terlalu lama (energi terkuras 1,5× lebih cepat + sesekali bersin berhenti sejenak); Kaki Bengkak bisa kena bila digigit hewan liar atau energi dipaksa habis berulang (kecepatan jalan turun jelas). SEMBUH: berobat di RS 50 koin per penyakit (biaya tampil dulu sebelum kamu setuju), minum Ramuan Merah (flu & kaki) atau Teh Herbal (flu), tidur cukup lama, atau tunggu waktu berlalu. Ikon penyakit + sisa waktu tampil di HUD, dan pemain lain melihat penanda kecil di atas karaktermu. Penyakit tidak menular dan tidak pernah menghilangkan barang/koin selain biaya berobat yang kamu pilih sendiri.",req:"Berobat penyakit 50 koin per penyakit; rawat HP penuh 200 koin. Tanpa syarat level/tahap rumah.",goto:"rumahsakit206"}); }catch(e){}
+try{
+  var _label207=labelVersi122;
+  labelVersi122=function(p){
+    var n=(typeof p==="number")?p:PATCH_VER;
+    if(n===207)return "Versi 2 · Patch 207";
+    return _label207(p);
+  };
+  window.__labelVersi122=labelVersi122;
+}catch(e){}
+try{ var bv207=document.getElementById("bootVer122"); if(bv207&&typeof labelVersi122==="function")bv207.textContent=labelVersi122(); }catch(e){}
+
+/* ---------- keadaan & definisi penyakit 207 ---------- */
+var SAKIT207={fee:50,fluMs:20*60*1000,kakiMs:15*60*1000,rainNeedSec:60,
+  ticks:0,faints:0,fluCaught:0,kakiCaught:0,cured:0,sneezes:0,lastPresence:null,
+  defs:{
+    flu:{id:"flu",name:"Flu",icon:"🤧",fee:50,
+      trigger:"kehujanan / kena badai tanpa atap terlalu lama",
+      effect:"energi terkuras 1,5× lebih cepat + sesekali bersin (berhenti sejenak)",
+      cure:"berobat di Rumah Sakit 50 koin, Ramuan Merah / Teh Herbal, tidur cukup lama, atau waktu berlalu"},
+    kaki:{id:"kaki",name:"Kaki Bengkak",icon:"🦶",fee:50,
+      trigger:"digigit/diserang hewan liar atau energi dipaksa habis berulang",
+      effect:"kecepatan jalan turun jelas (×0,6)",
+      cure:"berobat di Rumah Sakit 50 koin, Ramuan Merah, tidur cukup lama, atau waktu berlalu"}
+  }};
+window.__sakit207=SAKIT207;
+function ensure207(){
+  if(typeof S==="undefined"||!S)return null;
+  if(!S.sakit207||typeof S.sakit207!=="object")
+    S.sakit207={fluUntil:0,kakiUntil:0,rainSec:0,exhaust:0,exhaustAt:0};
+  var st=S.sakit207;
+  if(typeof st.fluUntil!=="number")st.fluUntil=0;
+  if(typeof st.kakiUntil!=="number")st.kakiUntil=0;
+  if(typeof st.rainSec!=="number")st.rainSec=0;
+  if(typeof st.exhaust!=="number")st.exhaust=0;
+  if(typeof st.exhaustAt!=="number")st.exhaustAt=0;
+  if(!S.pulih207||typeof S.pulih207!=="object")
+    S.pulih207={on:0,since:0,bed:0};
+  return st;
+}
+function sakit207(id){
+  var st=ensure207(); if(!st)return false;
+  return (id==="flu"?st.fluUntil:st.kakiUntil)>Date.now();
+}
+function sisa207(id){
+  var st=ensure207(); if(!st)return 0;
+  return Math.max(0,(id==="flu"?st.fluUntil:st.kakiUntil)-Date.now());
+}
+function fmtSisa207(ms){
+  var s=Math.ceil(ms/1000);
+  return Math.floor(s/60)+":"+(s%60<10?"0":"")+(s%60);
+}
+function kena207(id,src){
+  var st=ensure207(), def=SAKIT207.defs[id];
+  if(!st||!def||sakit207(id))return false;
+  if(id==="flu"){ st.fluUntil=Date.now()+SAKIT207.fluMs; SAKIT207.fluCaught++; }
+  else { st.kakiUntil=Date.now()+SAKIT207.kakiMs; SAKIT207.kakiCaught++; }
+  try{ toast(def.icon+" Kamu kena <b>"+def.name+"</b>"+(src?(" ("+src+")"):"")+"! "+def.effect+". Berobat di 🏥 Rumah Sakit ("+def.fee+" koin), minum obat yang cocok, atau tidur cukup lama untuk sembuh.",5200); }catch(e){}
+  try{ addFloat(S.x,S.y-58,def.icon+" "+def.name,"#ffb37a"); }catch(e){}
+  hud207(); presence207(true);
+  try{ queueSave(); }catch(e){}
+  return true;
+}
+function sembuh207(id,src){
+  var st=ensure207(), def=SAKIT207.defs[id];
+  if(!st||!def||!sakit207(id))return false;
+  if(id==="flu")st.fluUntil=0; else st.kakiUntil=0;
+  SAKIT207.cured++;
+  try{ toast("💚 "+def.name+" sembuh"+(src?(" — "+src):"")+"! Badan terasa ringan lagi.",3600); }catch(e){}
+  hud207(); presence207(true);
+  try{ queueSave(); }catch(e){}
+  return true;
+}
+/* field baru ikut save; pemain lama default sehat */
+try{
+  var _ds207=defaultState;
+  defaultState=function(){
+    var s=_ds207.apply(null,arguments);
+    s.sakit207={fluUntil:0,kakiUntil:0,rainSec:0,exhaust:0,exhaustAt:0};
+    s.pulih207={on:0,since:0,bed:0};
+    return s;
+  };
+}catch(e){}
+try{
+  var _snap207=snapshot;
+  snapshot=function(){
+    var s=_snap207.apply(null,arguments);
+    try{
+      if(s&&typeof S!=="undefined"&&S){
+        var st=ensure207();
+        s.sakit207={fluUntil:st.fluUntil||0,kakiUntil:st.kakiUntil||0,
+          rainSec:0,exhaust:st.exhaust||0,exhaustAt:st.exhaustAt||0};
+        s.pulih207={on:S.pulih207.on?1:0,since:S.pulih207.since||0,bed:S.pulih207.bed?1:0};
+      }
+    }catch(e){}
+    return s;
+  };
+}catch(e){}
+
+/* ---------- status Pemulihan bertahap ---------- */
+function mulaiPulih207(){
+  ensure207();
+  S.pulih207.on=1; S.pulih207.since=Date.now(); S.pulih207.bed=0;
+}
+function pulih207Aktif(){
+  ensure207();
+  if(!S.pulih207.on)return false;
+  try{ ensureHp185(); }catch(e){}
+  return (S.energy||0)<maxEnergy()||(S.hp185||0)<maxHp185();
+}
+function tickPulih207(dtSec){
+  ensure207();
+  if(!S.pulih207.on)return false;
+  dtSec=(typeof dtSec==="number"&&dtSec>0)?dtSec:1;
+  var diRS=(S.inScene==="rumahsakit206");
+  var rate=diRS?(S.pulih207.bed?4:3):1; /* ranjang RS mempercepat */
+  try{ ensureHp185(); }catch(e){}
+  S.energy=Math.min(maxEnergy(),(S.energy||0)+maxEnergy()/180*rate*dtSec);
+  S.hp185=Math.min(maxHp185(),(S.hp185||0)+maxHp185()/180*rate*dtSec);
+  if(S.energy>=maxEnergy()&&S.hp185>=maxHp185()){
+    S.pulih207.on=0; S.pulih207.bed=0;
+    try{ toast("💚 Pemulihan selesai — energi & HP penuh kembali. Jaga badanmu ya!",3600); }catch(e){}
+    try{ queueSave(); }catch(e){}
+  }
+  hud207();
+  return true;
+}
+function ranjang207(){
+  ensure207();
+  if(S.inScene!=="rumahsakit206"){
+    try{ toast("🛏️ Ranjang rawat ada di dalam 🏥 Rumah Sakit Desa Awal.",3200); }catch(e){}
+    return false;
+  }
+  S.pulih207.bed=1;
+  if(!S.pulih207.on)mulaiPulih207(),S.pulih207.bed=1;
+  try{ toast("🛏️ Kamu beristirahat di ranjang rawat — pemulihan energi & HP berjalan jauh lebih cepat. Boleh bangun kapan pun.",4200); }catch(e){}
+  hud207();
+  try{ queueSave(); }catch(e){}
+  return true;
+}
+
+/* ---------- pingsan: SELALU sadar di Rumah Sakit ---------- */
+function faint207(src,cause){
+  if(typeof S==="undefined"||!S||!S.name)return false;
+  if(S._faint207Busy)return false;
+  S._faint207Busy=true;
+  try{
+    var st=ensure207();
+    SAKIT207.faints++;
+    var kakiRoll=false;
+    if(cause==="energi"){
+      if(Date.now()-(st.exhaustAt||0)>6*3600000)st.exhaust=0;
+      st.exhaust=(st.exhaust||0)+1; st.exhaustAt=Date.now();
+      if(st.exhaust>=2&&Math.random()<0.4)kakiRoll=true;
+    }
+    S.energy=Math.max(5,Math.round(maxEnergy()*0.1));
+    try{ ensureHp185(); }catch(e){}
+    S.hp185=Math.max(5,Math.round(maxHp185()*0.1));
+    mulaiPulih207();
+    try{ hideFaintChoice206(); }catch(e){}
+    var ok=false;
+    try{ ok=wakeAtRS206(); }catch(e){}
+    try{ toast("😵 Kamu pingsan"+(cause==="hp"&&src?(" oleh "+src):" kelelahan")+"! Warga membawamu ke 🏥 Rumah Sakit — kamu sadar di ruang rawat. Energi & HP pulih SEDIKIT DEMI SEDIKIT (status Pemulihan); beristirahat di ranjang mempercepatnya, atau rawat bayar "+RS206.fee+" koin untuk HP penuh seketika. Barang & koinmu utuh.",6200); }catch(e){}
+    if(kakiRoll)kena207("kaki","energi dipaksa habis berulang");
+    hud207();
+    try{ presenceWrite(true); }catch(e){}
+    try{ refreshHud(); }catch(e){}
+    try{ queueSave(); }catch(e){}
+    return ok||S.inScene==="rumahsakit206";
+  }finally{ S._faint207Busy=false; }
+}
+try{
+  faint=function(){
+    /* showFaintChoice206 (pilihan bangun PATCH 206) digantikan:
+       pingsan selalu sadar di Rumah Sakit, tanpa pilihan lain */
+    return faint207("energi","energi");
+  };
+}catch(e){}
+try{
+  faintHp185=function(src){ return faint207(src,"hp"); };
+}catch(e){}
+
+/* ---------- pemicu & efek penyakit ---------- */
+/* flu: energi terkuras lebih cepat */
+try{
+  var _spend207=spendEnergy;
+  spendEnergy=function(n){
+    if(typeof n==="number"&&n>0&&sakit207("flu"))n=Math.ceil(n*1.5);
+    return _spend207.apply(null,[n]);
+  };
+}catch(e){}
+/* kaki bengkak: jalan melambat; bersin flu: berhenti sejenak */
+function bersin207(){
+  if(typeof S==="undefined"||!S)return false;
+  S._sneeze207Until=Date.now()+900;
+  SAKIT207.sneezes++;
+  try{ addFloat(S.x,S.y-58,"🤧 Hatsyi!","#ffd9a8"); }catch(e){}
+  try{ burst(S.x,S.y-24,6,"#cfe8ff",0.03); }catch(e){}
+  return true;
+}
+try{
+  var _slow207=slowFactorNow;
+  slowFactorNow=function(){
+    var f=_slow207.apply(null,arguments);
+    if(typeof S!=="undefined"&&S){
+      if(sakit207("kaki"))f*=0.6;
+      if(S._sneeze207Until&&Date.now()<S._sneeze207Until)f=0;
+    }
+    return f;
+  };
+}catch(e){}
+/* kaki bengkak: digigit/diserang hewan liar */
+try{
+  var _hurt207=hurt185;
+  hurt185=function(n,src){
+    var r=_hurt207.apply(null,arguments);
+    try{
+      if(r&&typeof started!=="undefined"&&started&&!sakit207("kaki")&&Math.random()<0.2)
+        kena207("kaki","digigit hewan liar");
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+/* obat item yang cocok: Ramuan Merah (flu+kaki), Teh Herbal (flu) */
+function obatItem207(id){
+  var cured=[];
+  if(id==="ramuanMerah"){
+    if(sembuh207("flu","Ramuan Merah"))cured.push("flu");
+    if(sembuh207("kaki","Ramuan Merah"))cured.push("kaki");
+  }else if(id==="m_tehherbal"||id==="tehHerbal84"){
+    if(sembuh207("flu","Teh Herbal"))cured.push("flu");
+  }
+  return cured;
+}
+try{
+  var _eat207=eatDish;
+  eatDish=function(id){
+    var before=(typeof S!=="undefined"&&S&&S.bag)?(S.bag[id]||0):0;
+    var r=_eat207.apply(null,arguments);
+    try{ if(before>(((S||{}).bag||{})[id]||0))obatItem207(id); }catch(e){}
+    return r;
+  };
+}catch(e){}
+try{
+  if(typeof eatDish119==="function"){
+    var _eat119_207=eatDish119;
+    eatDish119=function(id){
+      var before=(typeof S!=="undefined"&&S&&S.bag)?(S.bag[id]||0):0;
+      var r=_eat119_207.apply(null,arguments);
+      try{ if(before>(((S||{}).bag||{})[id]||0))obatItem207(id); }catch(e){}
+      return r;
+    };
+  }
+}catch(e){}
+/* tidur cukup lama menyembuhkan penyakit & mengakhiri pemulihan */
+try{
+  var _sleep207=openSleep;
+  openSleep=function(){
+    var r=_sleep207.apply(null,arguments);
+    try{
+      if(S&&S.sleeping){
+        ensure207();
+        S.pulih207.on=0; S.pulih207.bed=0;
+        sembuh207("flu","tidur cukup lama");
+        sembuh207("kaki","tidur cukup lama");
+        hud207();
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+
+/* ---------- berobat di Rumah Sakit (biaya tampil dulu) ---------- */
+function berobat207(id){
+  var def=SAKIT207.defs[id];
+  if(typeof S==="undefined"||!S||!def)return false;
+  if(!sakit207(id)){
+    try{ toast("🏥 Tabib Jaga Lin: “Kamu tidak sedang kena "+def.name+" — tidak ada biaya.”",3200); }catch(e){}
+    return false;
+  }
+  if((S.coins||0)<def.fee){
+    try{ toast("🪙 Koin kurang — biaya berobat "+def.name+" "+def.fee+" koin, koinmu "+(S.coins||0)+". Tidur cukup lama juga bisa menyembuhkan.",4000); sfx("error"); }catch(e){}
+    return false;
+  }
+  S.coins-=def.fee;
+  sembuh207(id,"berobat di Rumah Sakit (−"+def.fee+" koin)");
+  try{ sfx("coin"); }catch(e){}
+  try{ refreshHud(); }catch(e){}
+  try{
+    if(typeof curSheet!=="undefined"&&curSheet==="rumahsakit206"&&
+       document.getElementById("sheet").classList.contains("open"))
+      openSheet("rumahsakit206");
+  }catch(e){}
+  return true;
+}
+function rsSheet207(){
+  ensure207();
+  var h="<h3>🤧 Berobat Penyakit</h3>";
+  ["flu","kaki"].forEach(function(id){
+    var def=SAKIT207.defs[id], sick=sakit207(id), cukup=(S.coins||0)>=def.fee;
+    h+='<div class="row"><div class="grow"><div class="t">'+def.icon+" "+def.name+
+      (sick?(" · sisa "+fmtSisa207(sisa207(id))):" · sehat")+'</div><div class="d">'+
+      (sick?("Efek: "+def.effect+". Biaya berobat: <b>"+def.fee+" koin</b> (tetap, ditampilkan sebelum kamu setuju). Juga bisa sembuh lewat obat yang cocok / tidur cukup lama.")
+           :("Pemicu: "+def.trigger+"."))+"</div></div>"+
+      '<button class="btn jade" data-sakit207="'+id+'" '+((sick&&cukup)?"":"disabled")+">"+
+      (sick?(cukup?("Berobat · "+def.fee+" 🪙"):"Koin Kurang 🪙"):"Sehat 💚")+"</button></div>";
+  });
+  var pulih=pulih207Aktif();
+  h+='<div class="row"><div class="grow"><div class="t">🛏️ Istirahat di Ranjang Rawat</div><div class="d">'+
+    (pulih?("Status <b>Pemulihan</b>: energi & HP naik sedikit demi sedikit. Beristirahat di ranjang mempercepatnya; boleh juga pergi, pemulihan tetap berjalan pelan.")
+          :"Pingsan (energi/HP habis) kini selalu bangun di Rumah Sakit ini, lalu energi & HP pulih bertahap. Ranjang rawat mempercepat pemulihan itu.")+
+    '</div></div><button class="btn" data-sakit207="ranjang">Istirahat 🛏️</button></div>';
+  return h;
+}
+try{
+  var _esh207=extraSheetHtml;
+  extraSheetHtml=function(kind){
+    var h=_esh207.apply(null,arguments);
+    if(kind==="rumahsakit206")h+=rsSheet207();
+    return h;
+  };
+}catch(e){}
+try{
+  document.addEventListener("click",function(e){
+    var b=e.target&&e.target.closest?e.target.closest("button"):null;
+    if(!b||!b.dataset||b.dataset.sakit207===undefined)return;
+    if(b.dataset.sakit207==="ranjang")ranjang207();
+    else berobat207(b.dataset.sakit207);
+  },true);
+}catch(e){}
+
+/* ---------- HUD status penyakit + pemulihan ---------- */
+var _hud207El=null;
+try{
+  _hud207El=document.createElement("div");
+  _hud207El.id="sakit207Hud";
+  _hud207El.style.cssText="display:none;font-size:10.5px;font-weight:800;color:#8a4b12;margin-top:2px;white-space:nowrap;max-width:52vw;overflow:hidden;text-overflow:ellipsis";
+  var _buff207=document.getElementById("buffRow");
+  if(_buff207&&_buff207.parentNode)_buff207.parentNode.insertBefore(_hud207El,_buff207.nextSibling);
+}catch(e){}
+function hud207(){
+  if(!_hud207El)return "";
+  var lines=[];
+  try{
+    if(typeof S!=="undefined"&&S&&S.name){
+      ensure207();
+      if(sakit207("flu"))lines.push("🤧 Flu · sisa "+fmtSisa207(sisa207("flu")));
+      if(sakit207("kaki"))lines.push("🦶 Kaki Bengkak · sisa "+fmtSisa207(sisa207("kaki")));
+      if(pulih207Aktif()){
+        try{ ensureHp185(); }catch(e){}
+        lines.push("🏥 Pemulihan · ⚡"+Math.floor(S.energy||0)+"/"+maxEnergy()+
+          " ❤️"+Math.ceil(S.hp185||0)+"/"+maxHp185()+" naik bertahap");
+      }
+    }
+  }catch(e){}
+  var txt=lines.join(" · ");
+  if(_hud207El.textContent!==txt)_hud207El.textContent=txt;
+  _hud207El.style.display=txt?"block":"none";
+  return txt;
+}
+try{
+  var _rh207=refreshHud;
+  refreshHud=function(){
+    var r=_rh207.apply(null,arguments);
+    hud207();
+    return r;
+  };
+}catch(e){}
+
+/* ---------- penanda sakit di atas karakter ---------- */
+function sakitPresence207(){
+  var a=[];
+  if(sakit207("flu"))a.push("flu");
+  if(sakit207("kaki"))a.push("kaki");
+  return a.join("+");
+}
+function presence207(force){
+  try{
+    if(typeof fbOk==="undefined"||!fbOk||typeof db==="undefined"||!db)return false;
+    if(typeof S==="undefined"||!S||!S.name||typeof PID==="undefined")return false;
+    var v=sakitPresence207();
+    if(!force&&v===SAKIT207.lastPresence)return false;
+    SAKIT207.lastPresence=v;
+    db.ref("players/"+PID).update({sakit207:v});
+    return true;
+  }catch(e){ return false; }
+}
+function iconSakit207(v){
+  if(!v)return "";
+  var s="";
+  if(String(v).indexOf("flu")>=0)s+="🤧";
+  if(String(v).indexOf("kaki")>=0)s+="🦶";
+  return s;
+}
+function drawSakit207(){
+  var drawn=0;
+  try{
+    if(typeof S==="undefined"||!S||S.inDun||S.inHome||S.inAula)return 0;
+    if(typeof ctx==="undefined"||typeof lastCam==="undefined")return 0;
+    ctx.font="16px sans-serif"; ctx.textAlign="center";
+    var selfIcon=iconSakit207(sakitPresence207());
+    if(selfIcon){
+      var sx=S.x-lastCam.x, sy=S.y-54-lastCam.y;
+      if(sx>=-30&&sy>=-30&&sx<=VWv+30&&sy<=VHv+30){ ctx.fillText(selfIcon,sx,sy); drawn++; }
+    }
+    if(!S.inScene&&typeof remotes!=="undefined"){
+      for(var pid in remotes){
+        var r=remotes[pid];
+        if(!r||r._rx===undefined||!r.sakit207)continue;
+        var ic=iconSakit207(r.sakit207);
+        if(!ic)continue;
+        var rx=r._rx-lastCam.x, ry=r._ry-54-lastCam.y;
+        if(rx<-30||ry<-30||rx>VWv+30||ry>VHv+30)continue;
+        ctx.fillText(ic,rx,ry); drawn++;
+      }
+    }
+  }catch(e){}
+  return drawn;
+}
+try{
+  var _dw207=drawWorld;
+  drawWorld=function(){
+    /* guard202 + pump205 + panelCheap205 tetap dihormati rantai di bawah */
+    var r=_dw207.apply(null,arguments);
+    try{
+      if(typeof panelOpen205==="function"&&panelOpen205())return r;
+      drawSakit207();
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+
+/* ---------- tick penyakit & pemulihan (1×/detik) ---------- */
+function tick207(){
+  if(typeof started==="undefined"||!started||typeof S==="undefined"||!S||!S.name)return;
+  SAKIT207.ticks++;
+  var st=ensure207(), now=Date.now();
+  /* sembuh sendiri sesudah waktu berlalu */
+  if(st.fluUntil&&st.fluUntil<=now){ st.fluUntil=0; SAKIT207.cured++;
+    try{ toast("💚 Flu sembuh sendiri — badanmu sudah pulih.",3400); }catch(e){} presence207(true); }
+  if(st.kakiUntil&&st.kakiUntil<=now){ st.kakiUntil=0; SAKIT207.cured++;
+    try{ toast("💚 Kaki Bengkak sembuh sendiri — langkahmu ringan lagi.",3400); }catch(e){} presence207(true); }
+  /* energi / HP mencapai 0 = pingsan ke Rumah Sakit */
+  if(!S.sleeping&&!S._faint207Busy){
+    try{ ensureHp185(); }catch(e){}
+    if((S.energy||0)<=0){ faint207("energi","energi"); return; }
+    if(!S.inDun&&(S.hp185||0)<=0){ faint207("","hp"); return; }
+  }
+  tickPulih207(1);
+  /* flu: kehujanan tanpa atap terlalu lama */
+  var tier=0;
+  try{ tier=(typeof weatherTier==="function")?weatherTier():0; }catch(e){}
+  var outdoors=!S.inScene&&!S.inHome&&!S.inAula&&!S.inDun&&!S.flying&&!S.sleeping;
+  if(outdoors&&tier>=2&&!sakit207("flu")){
+    st.rainSec=(st.rainSec||0)+1;
+    if(st.rainSec>=SAKIT207.rainNeedSec){
+      st.rainSec=0;
+      var p=tier>=4?0.4:(tier===3?0.25:0.15);
+      if(Math.random()<p)kena207("flu",tier>=4?"kena badai tanpa atap":"kehujanan tanpa atap");
+    }
+  }else if(tier<2)st.rainSec=0;
+  /* flu: sesekali bersin */
+  if(sakit207("flu")&&!S.sleeping&&Math.random()<0.03)bersin207();
+  hud207();
+  presence207(false);
+}
+try{ setInterval(tick207,1000); }catch(e){}
+
+window.__patch207={state:SAKIT207,ensure:ensure207,sick:sakit207,
+  catchDisease:kena207,cure:sembuh207,treat:berobat207,bed:ranjang207,
+  faint:faint207,recoveryTick:tickPulih207,recovering:pulih207Aktif,
+  tick:tick207,hud:hud207,drawMarker:drawSakit207,presence:sakitPresence207,
+  sneeze:bersin207,itemCure:obatItem207};
+window.__p207Proof={
+  ver:PATCH_VER,
+  label:typeof labelVersi122==="function"&&labelVersi122()==="Versi 2 · Patch 207",
+  notes:PATCH_NOTES_LATEST207.length,
+  pingsanRS:typeof faint207==="function"&&
+    String(faint).indexOf("faint207")>=0&&
+    String(faintHp185).indexOf("faint207")>=0&&
+    typeof wakeAtRS206==="function",
+  pemulihan:typeof tickPulih207==="function"&&
+    typeof mulaiPulih207==="function"&&typeof ranjang207==="function"&&
+    RS206.fee===200,
+  flu:!!SAKIT207.defs.flu&&SAKIT207.defs.flu.fee===50&&
+    SAKIT207.defs.flu.trigger.indexOf("hujan")>=0&&
+    SAKIT207.defs.flu.effect.indexOf("bersin")>=0&&
+    SAKIT207.defs.flu.cure.indexOf("50 koin")>=0,
+  kaki:!!SAKIT207.defs.kaki&&SAKIT207.defs.kaki.fee===50&&
+    SAKIT207.defs.kaki.trigger.indexOf("hewan liar")>=0&&
+    SAKIT207.defs.kaki.effect.indexOf("kecepatan jalan")>=0&&
+    SAKIT207.defs.kaki.cure.indexOf("50 koin")>=0,
+  hud:!!document.getElementById("sakit207Hud")&&
+    typeof drawSakit207==="function"&&typeof sakitPresence207==="function",
+  regresi206:!!window.__p206Proof&&window.__p206Proof.ver===206&&
+    window.__p206Proof.rumahSakit===true,
+  regresi205:!!window.__p205Proof&&window.__p205Proof.ver===205,
+  regresi204:window.__p204Proof===true,
+  regresi203:window.__p203Proof===true,
+  regresi202:!!window.__p202Proof&&window.__p202Proof.ver===202,
+  regresi201:!!window.__p201Proof&&window.__p201Proof.ver===201,
+  regresi200:!!window.__p200Proof&&window.__p200Proof.ver===200,
+  guards52:typeof window.__suite52Gate==="function"&&
+    typeof SUITE52!=="undefined"&&
+    (SUITE52.dbGuard===true||typeof db==="undefined"||!db),
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 207 — uji offline (gerbang ganda PATCH 52, fbOk dipaksa
+   mati, state contoh dipulihkan sesudahnya, tidak pernah menulis
+   ke Firebase): (a) energi 0 → pingsan → sadar di Rumah Sakit;
+   (b) HP 0 → sama; (c) pemulihan bertahap per tick + ranjang
+   mempercepat + rawat bayar 200 koin HP penuh seketika;
+   (d) pemicu flu (hujan/badai lama) & kaki bengkak (hewan liar /
+   energi habis berulang); (e) efek flu (drain + bersin) & kaki
+   (jalan melambat); (f) sembuh via berobat RS (biaya tampil,
+   koin tepat), obat item, tidur, waktu berlalu — barang/koin
+   tidak pernah berkurang selain biaya berobat; (g) HUD +
+   penanda karakter; (h) regresi marker 200–206 + __REGRESI +
+   rantai 56–104 utuh. Suite produksi tetap mati. */
+window.__patch207TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch207Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={};
+  function finish207(){
+    try{
+      hideFaintChoice206();
+      var sh=$("sheet"); if(sh)sh.classList.remove("open");
+      var so=$("sleepOv"); if(so)so.classList.remove("open");
+      if(prev.S!==undefined)S=prev.S;
+      if(prev.fbOk!==undefined)fbOk=prev.fbOk;
+      if(prev.started!==undefined)started=prev.started;
+      if(prev.curSheet!==undefined)curSheet=prev.curSheet;
+      if(prev.toast!==undefined)toast=prev.toast;
+      if(prev.SCENE!==undefined)SCENE=prev.SCENE;
+      if(prev.weatherTier!==undefined)weatherTier=prev.weatherTier;
+      if(prev.random!==undefined)Math.random=prev.random;
+      if(prev.lastCam!==undefined)lastCam=prev.lastCam;
+      try{ delete remotes.uji207; }catch(e){}
+      try{ clearTimeout(saveTimer); }catch(e){}
+    }catch(e){}
+    window.__patch207Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 207 (Penyakit + Pingsan ke RS): "+
+      (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch207Test;
+  }
+  try{
+    prev.S=S; prev.fbOk=fbOk; prev.started=started; prev.curSheet=curSheet;
+    prev.toast=toast; prev.SCENE=SCENE; prev.weatherTier=weatherTier;
+    prev.random=Math.random; prev.lastCam=lastCam;
+    fbOk=false;
+    toast=function(){};
+    started=true;
+    S=defaultState(); S.name="Uji207"; S.faction="Shu"; S.coins=1000;
+    S.energy=100; S.level=1; S._loaded=true; S.bag={kayu:2};
+    S.cult={qi:0,realm:0,medTotal:0};
+    S.inHome=false; S.inDun=false; S.inAula=false; S.inScene=null;
+    S.sleeping=false; S.g100={};
+    ensureHp185(); S.hp185=100;
+    S.x=SX*TS+20; S.y=SY*TS;
+    curSheet="";
+    var sh0=$("sheet"); if(sh0)sh0.classList.remove("open");
+    Math.random=function(){ return 0.99; };
+    weatherTier=function(){ return 0; };
+
+    ck("versi-207",PATCH_VER===207);
+    ck("label-versi-207",labelVersi122()==="Versi 2 · Patch 207");
+    ck("bukti-207",!!window.__p207Proof&&window.__p207Proof.ver===207&&
+      window.__p207Proof.label===true&&window.__p207Proof.pingsanRS===true&&
+      window.__p207Proof.pemulihan===true&&window.__p207Proof.flu===true&&
+      window.__p207Proof.kaki===true&&window.__p207Proof.hud===true);
+    ck("catatan-patch-207",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST207&&
+      PATCH_NOTES_LATEST207.join(" ").indexOf("Pingsan kini selalu bangun di Rumah Sakit")>=0&&
+      PATCH_NOTES_LATEST207.join(" ").indexOf("Flu & Kaki Bengkak")>=0);
+    ck("save-baru-sehat",S.sakit207.fluUntil===0&&S.sakit207.kakiUntil===0&&
+      S.pulih207.on===0&&snapshot().sakit207.fluUntil===0);
+
+    /* (a) energi habis → pingsan → sadar di Rumah Sakit */
+    var coinsA=S.coins;
+    S.energy=5; S.hp185=90;
+    ck("energi-habis-aksi-gagal",spendEnergy(999)===false);
+    var choiceEl207=document.getElementById("rs206Choice");
+    ck("pingsan-energi-bangun-di-rs",S.inScene==="rumahsakit206"&&
+      pulih207Aktif()===true&&S.energy<maxEnergy()&&S.hp185<maxHp185()&&
+      S.energy>0&&S.hp185>0);
+    ck("pingsan-tanpa-pilihan-rumah-plaza",
+      !choiceEl207||choiceEl207.style.display!=="flex");
+    ck("pingsan-barang-koin-utuh",S.coins===coinsA&&(S.bag.kayu||0)===2);
+
+    /* (c) pemulihan bertahap, ranjang mempercepat, rawat bayar penuh */
+    var e0=S.energy,h0=S.hp185;
+    tickPulih207(1);
+    var dE1=S.energy-e0,dH1=S.hp185-h0;
+    ck("pemulihan-bertahap-tidak-langsung-penuh",dE1>0&&dH1>0&&
+      S.energy<maxEnergy()&&S.hp185<maxHp185());
+    ck("ranjang-rs-mempercepat",ranjang207()===true);
+    var e1=S.energy;
+    tickPulih207(1);
+    ck("ranjang-lebih-cepat-dari-biasa",(S.energy-e1)>dE1);
+    var coinsC=S.coins;
+    ck("rawat-bayar-200-hp-penuh-seketika",rawat206()===true&&
+      S.hp185===maxHp185()&&S.coins===coinsC-200);
+    exitScene(false);
+    ck("keluar-rs-ke-pintu",!S.inScene&&Math.floor(S.x/TS)===RS206.bld.door.x);
+
+    /* (b) HP habis → pingsan → sadar di Rumah Sakit */
+    S.x=SX*TS+20; S.y=SY*TS; S.energy=80; S.hp185=1;
+    hurt185(999,"Uji207");
+    ck("pingsan-hp-bangun-di-rs",S.inScene==="rumahsakit206"&&
+      pulih207Aktif()===true&&S.hp185>0&&S.hp185<maxHp185());
+    exitScene(false);
+
+    /* (d) pemicu flu: badai tanpa atap terlalu lama */
+    S.x=SX*TS+20; S.y=SY*TS; S.energy=80; S.hp185=80; S.pulih207.on=0;
+    weatherTier=function(){ return 4; };
+    Math.random=function(){ return 0; };
+    S.sakit207.rainSec=SAKIT207.rainNeedSec-1;
+    tick207();
+    ck("pemicu-flu-badai-lama",sakit207("flu")===true);
+    weatherTier=function(){ return 0; };
+    Math.random=function(){ return 0.99; };
+    S._sneeze207Until=0;
+
+    /* (g) HUD penyakit tampil */
+    refreshHud();
+    var hudEl207=document.getElementById("sakit207Hud");
+    ck("hud-penyakit-tampil",!!hudEl207&&hudEl207.style.display==="block"&&
+      hudEl207.textContent.indexOf("Flu")>=0);
+
+    /* (e) efek flu: drain energi 1,5× + bersin berhenti sejenak */
+    S.energy=100;
+    spendEnergy(10);
+    ck("efek-flu-drain-energi-lebih-cepat",S.energy===85);
+    bersin207();
+    ck("efek-flu-bersin-berhenti",slowFactorNow()===0);
+    S._sneeze207Until=0;
+
+    /* (f) berobat RS: biaya tampil dulu, koin terpotong tepat */
+    var sheet207=extraSheetHtml("rumahsakit206");
+    ck("berobat-biaya-tampil-dulu",sheet207.indexOf("Flu")>=0&&
+      sheet207.indexOf("50 koin")>=0&&sheet207.indexOf('data-sakit207="flu"')>=0);
+    var coinsF=S.coins;
+    ck("berobat-flu-sembuh-koin-tepat",berobat207("flu")===true&&
+      !sakit207("flu")&&S.coins===coinsF-50&&(S.bag.kayu||0)===2);
+
+    /* (d)+(e) kaki bengkak dari serangan hewan liar, jalan melambat */
+    S.hp185=80;
+    Math.random=function(){ return 0; };
+    hurt185(5,"Hewan liar uji");
+    ck("pemicu-kaki-serangan-hewan",sakit207("kaki")===true);
+    Math.random=function(){ return 0.99; };
+    ck("efek-kaki-jalan-melambat",Math.abs(slowFactorNow()-0.6)<0.001);
+
+    /* (g) penanda di atas karakter diri + pemain lain */
+    remotes.uji207={_rx:S.x,_ry:S.y,sakit207:"kaki"};
+    lastCam={x:S.x-100,y:S.y-100};
+    ck("penanda-sakit-karakter",drawSakit207()>=2&&
+      sakitPresence207()==="kaki");
+    delete remotes.uji207;
+
+    /* (f) sembuh lewat tidur cukup lama */
+    S.energy=10;
+    openSleep();
+    ck("sembuh-tidur-cukup-lama",S.sleeping===true&&!sakit207("kaki"));
+    S.sleeping=false;
+    var so207=$("sleepOv"); if(so207)so207.classList.remove("open");
+
+    /* (f) sembuh sendiri sesudah waktu berlalu */
+    S.energy=80; S.hp185=80;
+    S.sakit207.fluUntil=Date.now()-1000;
+    tick207();
+    ck("sembuh-waktu-berlalu",!sakit207("flu"));
+
+    /* (f) obat item yang cocok */
+    S.sakit207.fluUntil=Date.now()+60000;
+    S.bag.ramuanMerah=1;
+    eatDish("ramuanMerah");
+    ck("sembuh-obat-item",!sakit207("flu")&&!(S.bag.ramuanMerah>0));
+
+    /* (d) kaki bengkak dari energi dipaksa habis berulang */
+    S.sakit207.exhaust=1; S.sakit207.exhaustAt=Date.now();
+    S.energy=5; S.hp185=80;
+    Math.random=function(){ return 0; };
+    spendEnergy(999);
+    ck("pemicu-kaki-energi-habis-berulang",S.inScene==="rumahsakit206"&&
+      sakit207("kaki")===true);
+    Math.random=function(){ return 0.99; };
+    var coinsK=S.coins;
+    ck("berobat-kaki-koin-tepat",berobat207("kaki")===true&&
+      !sakit207("kaki")&&S.coins===coinsK-50&&(S.bag.kayu||0)===2);
+    exitScene(false);
+
+    /* regresi */
+    ck("regresi-206",!!window.__p206Proof&&window.__p206Proof.ver===206&&
+      window.__p206Proof.rumahSakit===true);
+    ck("regresi-205",!!window.__p205Proof&&window.__p205Proof.ver===205);
+    ck("regresi-204",window.__p204Proof===true);
+    ck("regresi-203",window.__p203Proof===true);
+    ck("regresi-202",!!window.__p202Proof&&window.__p202Proof.ver===202);
+    ck("regresi-201",!!window.__p201Proof&&window.__p201Proof.ver===201);
+    ck("regresi-200",!!window.__p200Proof&&window.__p200Proof.ver===200);
+    ck("regresi-blok-utuh",typeof window.__REGRESI==="object"&&
+      !!window.__REGRESI);
+    ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"&&
+      typeof SUITE52!=="undefined"&&
+      (SUITE52.dbGuard===true||typeof db==="undefined"||!db));
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    return finish207();
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    return finish207();
+  }
+};
+</script>
 </body>
 </html>
