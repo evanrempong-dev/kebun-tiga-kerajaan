@@ -101179,5 +101179,561 @@ window.__patch196TestRun=function(){
   }
 };
 </script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 197 — SIMULATOR PD: TRIO PEDE DESA
+   (saran Matthew 8 Des 08:28, terinspirasi grup NPD
+   "Sempurnanya Aku" — dialog duel orisinal gaya pede kocak,
+   tanpa lirik lagu apa pun.)
+   Tiga NPC baru berkeliling seperti NPC biasa (hx/hy/tx/ty/
+   wait, sprite shirt yang sudah ada, tanpa aset gambar baru):
+   Bang Pede di plaza Desa Awal (SX+2,SY+2 — petak plaza,
+   bukan air mancur SX-1..SX/SY+1..SY+2), Mpok Yakin di
+   Chengdu dekat Guan Yu (22612,12113), Kang Mantap di Jianye
+   dekat Zhou Yu (6203,15202) — ketiganya petak plaza yang
+   bisa dilewati (tileKind "plaza", bukan bangunan).
+   Aksi proksimitas mereka "😎 Adu Pede" (bukan Bicara biasa):
+   duel sesumbar 3 ronde, Meter Pede mulai 50, tiap balasan
+   +25/+10/−15; akhir ≥75 menang (+25 koin & 10 Poin Pede),
+   50–74 seri (+5), <50 kalah (+2). Batas 1 duel per NPC per
+   hari game, tanpa potong energi. State di S.g100.pdSim
+   (ikut snapshot inti). Mengalahkan ketiganya memberi gelar
+   "Sempurnanya Aku" lewat jalur storyTitles yang sudah ada.
+   Gameplay, save, ekonomi, gerbang fitur, dan visual lain
+   tidak berubah. Blok __REGRESI / regresi195Allowed PATCH
+   195 tidak disentuh. Suite produksi tetap mati (PATCH 52).
+   ============================================================ */
+PATCH_VER=197;
+PATCH_SUBTITLE="Simulator PD — Trio Pede Desa";
+var PATCH_NOTES_LATEST197=[
+  "😎 <b>Trio Pede Desa tiba!</b> Bang Pede nongkrong di plaza Desa Awal, Mpok Yakin di Chengdu dekat Guan Yu, dan Kang Mantap di Jianye dekat Zhou Yu. Dekati mereka lalu tekan <b>😎 Adu Pede</b> untuk duel sesumbar 3 ronde.",
+  "🏆 <b>Meter Pede mulai 50 — pilih balasan paling pede!</b> Meter akhir 75+ = menang (+25 🪙 & 10 Poin Pede), 50–74 seri (+5 Poin Pede), di bawah 50 kalah (+2 Poin Pede). Satu duel per NPC per hari game, tanpa potong energi.",
+  "🏅 <b>Kalahkan ketiganya dan raih gelar \"Sempurnanya Aku\"!</b> Kemenangan boleh dikumpulkan di hari yang berbeda; gelar bisa dipilih lagi kapan pun di Setelan."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST197; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST197); }catch(e){}
+try{ SYS_GUIDE.push({icon:"😎",title:"Simulator PD — Trio Pede Desa (PATCH 197)",where:"Bang Pede di plaza Desa Awal · Mpok Yakin di Chengdu dekat Guan Yu · Kang Mantap di Jianye dekat Zhou Yu.",how:"Dekati salah satu Trio Pede lalu tekan tombol aksi 😎 Adu Pede. Duel sesumbar 3 ronde: tiap ronde mereka sesumbar, kamu memilih 1 dari 3 balasan. Meter Pede mulai 50 dan berubah tiap balasan; meter akhir 75+ = MENANG (+25 🪙 dan 10 Poin Pede), 50–74 = SERI (+5 Poin Pede), di bawah 50 = KALAH (+2 Poin Pede). Panel duel menampilkan meter berjalan, total Poin Pede, progres kemenangan ketiga NPC (✅/🔒), dan status harian tiap NPC. Batasnya 1 duel per NPC per hari game — sudah duel hari ini berarti besok lagi. Duel tidak memotong energi. Mengalahkan Bang Pede, Mpok Yakin, dan Kang Mantap (boleh di hari berbeda) memberi gelar \"Sempurnanya Aku\" yang bisa dipilih lagi di Setelan.",req:"Tidak ada syarat — semua pemain bisa langsung adu pede.",goto:"peta"}); }catch(e){}
+try{ var bv197=document.getElementById("bootVer122"); if(bv197&&typeof labelVersi122==="function")bv197.textContent=labelVersi122(); }catch(e){}
+
+var PD197_TITLE="Sempurnanya Aku";
+var PD197=[
+  {id:"bang",name:"Bang Pede",title:"Raja Pede Desa",shirt:1,hx:SX+2,hy:SY+2,
+   lines:["Aku jalan aja, tanah ikut bangga dipijak.",
+     "Bukan aku yang cari masalah. Masalah yang cari aku, terus kalah.",
+     "Kalau ada lomba pede sedesa, aku juaranya — dan aku juga jurinya."],
+   rounds:[
+     {boast:"Lihat jalanku ini. Tanah saja sampai iri, makanya dia nempel di sepatuku.",
+      opts:[["Wah, sepatumu memang juara — tanah pun betah.",25],
+            ["Jalanmu itu bukan pede, itu tanahnya lengket.",10],
+            ["Iya, iya… hati-hati kesandung pede sendiri.",-15]]},
+     {boast:"Cermin di rumahku sudah pensiun. Katanya capek mantulin kehebatanku tiap pagi.",
+      opts:[["Cerminmu pensiun karena dia sadar: kamu lebih kinclong dari kacanya.",25],
+            ["Mungkin cerminnya cuma butuh cuti, Bang.",10],
+            ["Cermin itu pecah, Bang. Bukan pensiun.",-15]]},
+     {boast:"Aku nggak pernah kalah. Yang ada cuma kemenangan yang telat datang.",
+      opts:[["Telat datang tapi tetap datang — itu namanya juara sejati.",25],
+            ["Kalau gitu kemenanganmu lagi macet di jalan ya, Bang?",10],
+            ["Atau… kamu aja yang nggak pernah ikut lomba.",-15]]}]},
+  {id:"mpok",name:"Mpok Yakin",title:"Ratu Yakin Sedesa",shirt:3,hx:22609+3,hy:12111+2,
+   lines:["Mpok masak aja, kompor ikut semangat. Apinya sampai joget.",
+     "Bukan Mpok yang cari pujian. Pujian yang antre di depan pintu Mpok.",
+     "Kalau Mpok bilang bisa, langit pun ikut mengangguk."],
+   rounds:[
+     {boast:"Masakanku sekali cicip, koki istana langsung minta les privat.",
+      opts:[["Les privatnya kapan, Mpok? Aku daftar paling depan.",25],
+            ["Koki istana itu pasti pulang bawa resep, ya.",10],
+            ["Mpok… itu bukan les privat, itu dia minta ampun.",-15]]},
+     {boast:"Ayam di kandang Mpok bertelur dua kali sehari. Saking terinspirasi.",
+      opts:[["Ayamnya aja sampai kerja lembur demi Mpok.",25],
+            ["Mungkin ayamnya cuma ketularan semangat Mpok.",10],
+            ["Itu ayamnya stres, Mpok. Bukan terinspirasi.",-15]]},
+     {boast:"Mpok nggak pernah salah jalan. Jalan yang salah kalau nggak lewat depan rumah Mpok.",
+      opts:[["Jalan pun tahu diri: lewat depan rumah Mpok biar berkah.",25],
+            ["Pantas jalan-jalan desa rapi semua, takut sama Mpok.",10],
+            ["Mpok, itu namanya jalan memutar. Bukan berkah.",-15]]}]},
+  {id:"kang",name:"Kang Mantap",title:"Jawara Paling Mantap",shirt:6,hx:6200+3,hy:15200+2,
+   lines:["Ototku ini bukan hasil latihan. Ini hasil dunia yang iri terus nempel.",
+     "Aku sekali angkat karung beras, timbangan ikut minta maaf.",
+     "Kalau ada yang bilang mustahil, aku ketawa dulu — habis itu kubuktikan."],
+   rounds:[
+     {boast:"Aku mancing pakai tangan kosong. Ikannya yang nyerah duluan.",
+      opts:[["Ikannya nyerah karena nggak tahan dipandang Kang Mantap.",25],
+            ["Hebat! Kail aja sampai iri nggak kepakai.",10],
+            ["Ikannya bukan nyerah, Kang. Dia kasihan.",-15]]},
+     {boast:"Badai pernah mampir ke desa. Lihat aku, dia balik arah.",
+      opts:[["Badai aja tahu diri, nggak berani lawan Kang Mantap.",25],
+            ["Mungkin badainya cuma numpang lewat, Kang.",10],
+            ["Badai itu nggak balik arah, Kang. Dia cuma bingung.",-15]]},
+     {boast:"Aku nggak butuh peta. Peta yang butuh aku buat tahu jalan.",
+      opts:[["Peta aja sampai minta tanda tangan Kang biar laku.",25],
+            ["Pantes peta-peta desa selalu akurat — Kang Mantap yang gambar.",10],
+            ["Kang, itu namanya tersesat dengan percaya diri.",-15]]}]}
+];
+function pdDef197(id){
+  for(var i=0;i<PD197.length;i++)if(PD197[i].id===id)return PD197[i];
+  return null;
+}
+function pdNpc197(id){
+  for(var i=0;i<NPCS.length;i++)if(NPCS[i].pd&&NPCS[i].pdId===id)return NPCS[i];
+  return null;
+}
+/* ---------- NPC trio: keliling seperti NPC biasa ---------- */
+try{
+  PD197.forEach(function(d){
+    if(!NPCS.some(function(n){ return n.pdId===d.id||n.name===d.name; })){
+      NPCS.push({name:d.name,title:d.title,shirt:d.shirt,pd:true,pdId:d.id,
+        x:d.hx*TS,y:d.hy*TS,dir:"down",hx:d.hx,hy:d.hy,tx:d.hx,ty:d.hy,wait:0,
+        _actIcon:"😎",lines:d.lines.slice()});
+    }
+    if(typeof NPC_SPOTS!=="undefined")NPC_SPOTS[d.name]=[[d.hx,d.hy],[d.hx,d.hy],[d.hx,d.hy]];
+  });
+  NPCS.forEach(function(n){
+    if(n.pd&&typeof NPC_SPOTS!=="undefined")n.spots=NPC_SPOTS[n.name];
+  });
+}catch(e){}
+
+/* ---------- state S.g100.pdSim (ikut snapshot inti) ---------- */
+function pdSim197(){
+  if(typeof S==="undefined"||!S)return null;
+  if(!S.g100||typeof S.g100!=="object")S.g100={};
+  var g=S.g100;
+  if(!g.pdSim||typeof g.pdSim!=="object")
+    g.pdSim={pts:0,beat:{bang:0,mpok:0,kang:0},day:0,won:{}};
+  var st=g.pdSim;
+  if(typeof st.pts!=="number")st.pts=0;
+  if(!st.beat||typeof st.beat!=="object")st.beat={bang:0,mpok:0,kang:0};
+  PD197.forEach(function(d){ if(typeof st.beat[d.id]!=="number")st.beat[d.id]=0; });
+  if(typeof st.day!=="number")st.day=0;
+  if(!st.won||typeof st.won!=="object")st.won={};
+  return st;
+}
+function pdCanDuel197(id,day){
+  var st=pdSim197(); if(!st||!pdDef197(id))return false;
+  if(typeof day!=="number")day=gameDayNum();
+  return !st.won[id+"@"+day];
+}
+function pdMeter197(id,picks){
+  var d=pdDef197(id); if(!d)return 50;
+  var meter=50;
+  for(var r=0;r<d.rounds.length;r++){
+    var p=(picks&&typeof picks[r]==="number")?picks[r]:0;
+    var opt=d.rounds[r].opts[p];
+    if(opt)meter+=opt[1];
+  }
+  return meter;
+}
+function pdResult197(meter){
+  return meter>=75?"menang":(meter>=50?"seri":"kalah");
+}
+/* selesaikan duel: catat batas harian, beri hadiah & gelar.
+   Tidak memotong energi, tidak mengubah state lain. */
+function pdFinish197(id,meter,day){
+  var st=pdSim197(), d=pdDef197(id);
+  if(!st||!d)return null;
+  if(typeof day!=="number")day=gameDayNum();
+  if(!pdCanDuel197(id,day))return {blocked:true,id:id,meter:meter};
+  var result=pdResult197(meter);
+  var gain=result==="menang"?10:(result==="seri"?5:2);
+  st.pts+=gain;
+  st.day=day;
+  st.won[id+"@"+day]=1;
+  if(result==="menang"){
+    st.beat[id]=1;
+    S.coins+=25;
+    if(S.stats)S.stats.earned=(S.stats.earned||0)+25;
+    try{ sfx("coin"); }catch(e){}
+    try{ addFloat(S.x,S.y-24,"+25 🪙","#ffe27a"); }catch(e){}
+  }
+  var titleNew=false;
+  if(st.beat.bang&&st.beat.mpok&&st.beat.kang){
+    if(!S.storyTitles)S.storyTitles={};
+    if(!S.storyTitles[PD197_TITLE]){
+      S.storyTitles[PD197_TITLE]=1;
+      checkTitles();
+      S.title=PD197_TITLE;
+      titleNew=true;
+      toast("🏅 Gelar baru: "+PD197_TITLE);
+      presenceWrite(true);
+    }
+  }
+  queueSave();
+  return {blocked:false,id:id,meter:meter,result:result,pts:gain,
+    total:st.pts,titleNew:titleNew};
+}
+
+/* ---------- panel duel ---------- */
+var PD197_SESS=null;
+function pdProgressHtml197(st,day){
+  var h='<h3>😎 Trio Pede Desa — Poin Pede: '+st.pts+'</h3>';
+  PD197.forEach(function(d){
+    var beat=!!st.beat[d.id], sudah=!!st.won[d.id+"@"+day];
+    h+='<div class="row"><div class="grow"><div class="t">'+(beat?"✅":"🔒")+" "+esc(d.name)
+      +' <span class="mut">· '+esc(d.title)+'</span></div><div class="d">'
+      +(beat?"Sudah pernah dikalahkan":"Belum dikalahkan")
+      +" · Hari ini: "+(sudah?"sudah adu pede":"bisa adu pede")+"</div></div></div>";
+  });
+  return h;
+}
+function renderPd197(){
+  var B=$("sheetBody"); if(!B)return;
+  var st=pdSim197(); if(!st)return;
+  var day=gameDayNum();
+  var sess=PD197_SESS;
+  var d=sess?pdDef197(sess.id):null;
+  var h="<h2>😎 Adu Pede"+(d?(" — "+esc(d.name)):"")+"</h2>";
+  if(sess&&d&&!sess.done){
+    var pct=Math.max(4,Math.min(100,Math.round(sess.meter/125*100)));
+    h+='<p class="mut">Duel sesumbar 3 ronde melawan <b>'+esc(d.name)+"</b> · "+esc(d.title)
+      +". Pilih balasan paling pede: meter akhir 75+ menang (+25 🪙 & 10 Poin Pede), "
+      +"50–74 seri (+5), di bawah 50 kalah (+2). Tanpa potong energi, 1× per hari per NPC.</p>";
+    h+='<div class="row"><div class="grow"><div class="t">😎 Meter Pede: '+sess.meter
+      +' <span class="mut">(mulai 50 · ronde '+(sess.round+1)+"/3)</span></div>"
+      +'<div style="height:9px;border-radius:5px;background:rgba(0,0,0,.15);margin-top:5px;overflow:hidden">'
+      +'<div style="height:100%;width:'+pct+'%;background:#e9b949"></div></div></div></div>';
+    var rd=d.rounds[sess.round];
+    h+='<div class="row"><div class="grow"><div class="t">💬 '+esc(d.name)+' sesumbar:</div>'
+      +'<div class="d" style="font-size:14px">“'+esc(rd.boast)+'”</div></div></div>';
+    rd.opts.forEach(function(opt,i){
+      h+='<button class="btn alt" data-pd197="'+i
+        +'" style="width:100%;text-align:left;margin:5px 0;padding:12px">💬 '
+        +esc(opt[0])+"</button>";
+    });
+  }else if(sess&&d&&sess.done){
+    var r=sess.result;
+    var judul=r.result==="menang"?"🏆 MENANG!":(r.result==="seri"?"🤝 SERI!":"😅 KALAH…");
+    var isi=r.result==="menang"
+      ?("Sesumbarmu bikin "+esc(d.name)+" angguk-angguk kagum. Hadiah: <b>+25 🪙</b> dan <b>+10 Poin Pede</b>.")
+      :(r.result==="seri"
+        ?("Pede kalian seimbang — "+esc(d.name)+" mengangguk setengah kagum. Hadiah: <b>+5 Poin Pede</b>.")
+        :("Pede "+esc(d.name)+" masih terlalu terang buat dilawan hari ini. Hadiah hiburan: <b>+2 Poin Pede</b> — besok coba lagi!"));
+    h+='<div class="row"><div class="grow"><div class="t">'+judul
+      +' <span class="mut">Meter akhir '+r.meter+"</span></div>"
+      +'<div class="d" style="font-size:14px">'+isi+"</div></div></div>";
+    if(r.titleNew)
+      h+='<div class="row"><div class="grow"><div class="t">🏅 Gelar baru: '+PD197_TITLE
+        +'</div><div class="d">Ketiga Trio Pede sudah kau kalahkan. Gelar ini bisa dipilih lagi kapan pun di Setelan.</div></div></div>';
+    h+='<button class="btn jade" data-pd197close="1" style="width:100%;padding:12px;margin:6px 0">Tutup</button>';
+  }else{
+    var nama=(typeof curNpc!=="undefined"&&curNpc&&curNpc.pd)?curNpc.name:"Trio Pede";
+    h+='<p class="mut"><b>'+esc(nama)+"</b>: sudah adu pede hari ini, besok lagi ya! "
+      +"Satu duel per NPC per hari game — dua anggota Trio Pede lain masih bisa kau tantang hari ini.</p>";
+    h+='<button class="btn jade" data-pd197close="1" style="width:100%;padding:12px;margin:6px 0">Tutup</button>';
+  }
+  h+=pdProgressHtml197(st,day);
+  B.innerHTML=h;
+  $("sheet").classList.add("open");
+  try{ stopWardPreview(); }catch(e){}
+}
+function openPd197(n){
+  if(!n||!n.pd)return;
+  curNpc=n;
+  n._talkLock=true;
+  if(typeof S!=="undefined"&&S){
+    var fdx=S.x-n.x, fdy=S.y-n.y;
+    if(Math.abs(fdx)>Math.abs(fdy))n.dir=fdx>0?"right":"left";
+    else n.dir=fdy>0?"down":"up";
+  }
+  var line=n.lines[ri(0,n.lines.length-1)];
+  n._bubble=line; n._bubbleTs=nowMs();
+  curSheet="pd197";
+  if(pdCanDuel197(n.pdId))
+    PD197_SESS={id:n.pdId,round:0,meter:50,done:false,result:null};
+  else
+    PD197_SESS=null;
+  renderPd197();
+}
+function closePd197(){
+  PD197_SESS=null;
+  var sh=$("sheet"); if(sh)sh.classList.remove("open");
+}
+try{
+  $("sheetBody").addEventListener("click",function(e){
+    var b=e.target&&e.target.closest?e.target.closest("button"):null;
+    if(!b)return;
+    if(b.getAttribute("data-pd197close")!==null){ closePd197(); return; }
+    var pick=b.getAttribute("data-pd197");
+    if(pick===null||!PD197_SESS||PD197_SESS.done)return;
+    var d=pdDef197(PD197_SESS.id); if(!d)return;
+    var opt=d.rounds[PD197_SESS.round].opts[+pick];
+    if(!opt)return;
+    PD197_SESS.meter+=opt[1];
+    PD197_SESS.round++;
+    try{ sfx("pop"); }catch(err){}
+    if(PD197_SESS.round>=3){
+      var res=pdFinish197(PD197_SESS.id,PD197_SESS.meter,gameDayNum());
+      PD197_SESS.done=true;
+      PD197_SESS.result=res;
+    }
+    renderPd197();
+  });
+}catch(e){}
+
+/* ---------- aksi proksimitas: "😎 Adu Pede", bukan Bicara ---------- */
+function pdAction197(a){
+  if(!a||a.id!=="talk"||!a.hint)return a;
+  for(var i=0;i<PD197.length;i++){
+    var d=PD197[i];
+    if(a.hint.indexOf(d.name+" ·")===0){
+      var npc=pdNpc197(d.id);
+      if(!npc)return a;
+      return {id:"pd197",label:"😎 Adu Pede",
+        hint:d.name+" · "+d.title+" — duel sesumbar 3 ronde",
+        fn:(function(nn){ return function(){ openPd197(nn); }; })(npc)};
+    }
+  }
+  return a;
+}
+try{
+  var _ca197=currentAction;
+  currentAction=function(){
+    return pdAction197(_ca197.apply(null,arguments));
+  };
+}catch(e){}
+try{
+  var _talkNpc197=talkNpc;
+  talkNpc=function(n){
+    if(n&&n.pd){
+      if(typeof S!=="undefined"&&S)S._tutTalked=true;
+      openPd197(n);
+      return;
+    }
+    return _talkNpc197.apply(null,arguments);
+  };
+}catch(e){}
+
+window.__patch197={data:PD197,sim:pdSim197,canDuel:pdCanDuel197,
+  meter:pdMeter197,result:pdResult197,finish:pdFinish197,
+  open:openPd197,close:closePd197,action:pdAction197,npc:pdNpc197};
+window.__p197Proof={
+  ver:PATCH_VER,
+  notes:PATCH_NOTES_LATEST197.length,
+  trio:PD197.every(function(d){
+    var n=pdNpc197(d.id);
+    return !!n&&n.pd===true&&n.pdId===d.id&&n.name===d.name
+      &&n.title===d.title&&n.shirt===d.shirt
+      &&n.hx===d.hx&&n.hy===d.hy&&n.lines.length===3;
+  }),
+  pdSim:(function(){ try{
+    if(typeof S!=="undefined"&&S)return !!pdSim197();
+    return typeof pdSim197==="function";
+  }catch(e){ return false; } })(),
+  title:typeof checkTitles==="function"
+    &&String(checkTitles).indexOf("storyTitles")>=0
+    &&PD197_TITLE==="Sempurnanya Aku",
+  regresi196:!!window.__p196Proof&&window.__p196Proof.ver===196,
+  guards52:typeof window.__suite52Gate==="function"
+    &&typeof SUITE52!=="undefined"&&SUITE52.dbGuard===true,
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 197 — uji offline (gerbang ganda PATCH 52, Firebase
+   produksi tidak disentuh; presenceWrite & queueSave distub
+   selama uji, semua state/S/NPC yang diubah dipulihkan):
+   (A) versi 197 & catatan ≤3 poin; (B) trio NPC ada dengan
+   pdId, lines, shirt & petak plaza bisa dilewati, aksi
+   proksimitas "😎 Adu Pede"; (C) matematika duel 125 menang /
+   5 kalah / 70 seri; (D) batas harian ditolak & besok boleh;
+   (E) gelar "Sempurnanya Aku" sesudah beat ketiganya;
+   (F) regresi proof 196/195/194/193/192 & gerbang 52 utuh,
+   suite produksi tetap mati. */
+window.__patch197TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch197Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={}, bang=null;
+  function finish197(){
+    try{
+      closePd197();
+      if(prev.presenceWrite)presenceWrite=prev.presenceWrite;
+      if(prev.queueSave)queueSave=prev.queueSave;
+      if(typeof S!=="undefined"&&S&&prev.coins!==undefined){
+        S.coins=prev.coins; S.energy=prev.energy; S.title=prev.title;
+        if(S.stats)S.stats.earned=prev.earned;
+        if(prev.hadStoryTitles)S.storyTitles=prev.storyTitles;
+        else delete S.storyTitles;
+        if(prev.hadUnlocked)S._unlocked=prev.unlocked;
+        else delete S._unlocked;
+        if(S.g100){
+          if(prev.hadPdSim)S.g100.pdSim=prev.pdSim;
+          else delete S.g100.pdSim;
+        }
+      }
+      if(bang){
+        bang.x=prev.bangX; bang.y=prev.bangY;
+        bang.tx=prev.bangTx; bang.ty=prev.bangTy;
+        bang.wait=prev.bangWait; bang._talkLock=prev.bangLock;
+        bang._bubble=prev.bangBubble; bang._bubbleTs=prev.bangBubbleTs;
+      }
+      if(prev.body!==undefined)$("sheetBody").innerHTML=prev.body;
+      if(prev.sheetOpen!==undefined)
+        $("sheet").classList.toggle("open",prev.sheetOpen);
+      if(prev.curSheet!==undefined)curSheet=prev.curSheet;
+      if(prev.curNpc!==undefined)curNpc=prev.curNpc;
+    }catch(e){}
+    window.__patch197Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 197 (Simulator PD — Trio Pede Desa): "+
+      (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch197Test;
+  }
+  try{
+    /* (A) versi & catatan */
+    ck("versi-197",PATCH_VER===197);
+    ck("label-versi-197",typeof labelVersi122!=="function"||
+      labelVersi122()==="Versi 2 · Patch 197");
+    ck("catatan-maks-3-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST197&&
+      PATCH_NOTES_LATEST197.length>=2&&PATCH_NOTES_LATEST197.length<=3);
+    ck("bukti-197",!!window.__p197Proof&&window.__p197Proof.ver===197&&
+      window.__p197Proof.notes===PATCH_NOTES_LATEST197.length&&
+      window.__p197Proof.trio===true&&
+      window.__p197Proof.pdSim===true&&
+      window.__p197Proof.title===true);
+
+    /* (B) trio NPC + aksi Adu Pede */
+    bang=pdNpc197("bang");
+    var mpok=pdNpc197("mpok"), kang=pdNpc197("kang");
+    ck("trio-ada-di-npcs",!!bang&&!!mpok&&!!kang&&
+      bang.pd===true&&mpok.pd===true&&kang.pd===true&&
+      bang.name==="Bang Pede"&&mpok.name==="Mpok Yakin"&&kang.name==="Kang Mantap"&&
+      bang.title==="Raja Pede Desa"&&mpok.title==="Ratu Yakin Sedesa"&&
+      kang.title==="Jawara Paling Mantap"&&
+      bang.shirt===1&&mpok.shirt===3&&kang.shirt===6&&
+      bang.lines.length===3&&mpok.lines.length===3&&kang.lines.length===3);
+    ck("trio-petak-plaza-bisa-dilewati",
+      bang.hx===SX+2&&bang.hy===SY+2&&
+      mpok.hx===22612&&mpok.hy===12113&&
+      kang.hx===6203&&kang.hy===15202&&
+      !isSolid(bang.hx,bang.hy)&&!isSolid(mpok.hx,mpok.hy)&&
+      !isSolid(kang.hx,kang.hy));
+    var act197=pdAction197({id:"talk",label:"Bicara",
+      hint:"Bang Pede · Raja Pede Desa",fn:function(){}});
+    ck("aksi-adu-pede",act197.id==="pd197"&&act197.label==="😎 Adu Pede"&&
+      String(currentAction).indexOf("pdAction197")>=0&&
+      String(talkNpc).indexOf("openPd197")>=0);
+
+    /* (C) matematika duel */
+    ck("duel-terbaik-125-menang",
+      PD197.every(function(d){
+        return pdMeter197(d.id,[0,0,0])===125&&
+          pdResult197(pdMeter197(d.id,[0,0,0]))==="menang";
+      }));
+    ck("duel-terburuk-5-kalah",
+      PD197.every(function(d){
+        return pdMeter197(d.id,[2,2,2])===5&&
+          pdResult197(pdMeter197(d.id,[2,2,2]))==="kalah";
+      }));
+    ck("duel-campuran-70-seri",
+      PD197.every(function(d){
+        return pdMeter197(d.id,[0,1,2])===70&&
+          pdResult197(pdMeter197(d.id,[0,1,2]))==="seri";
+      }));
+    ck("skor-tiap-ronde-25-10-minus15",
+      PD197.every(function(d){
+        return d.rounds.length===3&&d.rounds.every(function(r){
+          return r.opts.length===3&&r.opts[0][1]===25&&
+            r.opts[1][1]===10&&r.opts[2][1]===-15;
+        });
+      }));
+
+    /* simpan state asli, stub publikasi, mulai dari pdSim segar */
+    prev.presenceWrite=presenceWrite; prev.queueSave=queueSave;
+    presenceWrite=function(){}; queueSave=function(){};
+    prev.coins=S.coins; prev.energy=S.energy; prev.title=S.title;
+    prev.earned=S.stats?S.stats.earned:0;
+    prev.hadStoryTitles=!!S.storyTitles;
+    prev.storyTitles=S.storyTitles?JSON.parse(JSON.stringify(S.storyTitles)):null;
+    prev.hadUnlocked=!!S._unlocked; prev.unlocked=S._unlocked;
+    prev.hadPdSim=!!(S.g100&&S.g100.pdSim);
+    prev.pdSim=prev.hadPdSim?JSON.parse(JSON.stringify(S.g100.pdSim)):null;
+    prev.body=$("sheetBody").innerHTML;
+    prev.sheetOpen=$("sheet").classList.contains("open");
+    prev.curSheet=curSheet; prev.curNpc=curNpc;
+    prev.bangX=bang.x; prev.bangY=bang.y;
+    prev.bangTx=bang.tx; prev.bangTy=bang.ty;
+    prev.bangWait=bang.wait; prev.bangLock=bang._talkLock;
+    prev.bangBubble=bang._bubble; prev.bangBubbleTs=bang._bubbleTs;
+    if(!S.g100)S.g100={};
+    S.g100.pdSim={pts:0,beat:{bang:0,mpok:0,kang:0},day:0,won:{}};
+    S.storyTitles={}; S.title="Warga Baru";
+    var day197=gameDayNum(), koinAwal=S.coins, earnedAwal=S.stats.earned||0;
+
+    /* panel duel utuh: buka, klik balasan terbaik 3 ronde */
+    openPd197(bang);
+    var htmlBuka=$("sheetBody").innerHTML;
+    ck("panel-duel-tampil",curSheet==="pd197"&&
+      htmlBuka.indexOf("Adu Pede — Bang Pede")>=0&&
+      htmlBuka.indexOf("Meter Pede: 50")>=0&&
+      htmlBuka.indexOf("Poin Pede: 0")>=0&&
+      $("sheetBody").querySelectorAll("[data-pd197]").length===3);
+    for(var klik=0;klik<3;klik++){
+      var btn197=$("sheetBody").querySelector('[data-pd197="0"]');
+      if(btn197)btn197.click();
+    }
+    var st197=pdSim197();
+    ck("menang-lewat-panel",st197.beat.bang===1&&st197.pts===10&&
+      S.coins===koinAwal+25&&(S.stats.earned||0)===earnedAwal+25&&
+      $("sheetBody").innerHTML.indexOf("MENANG")>=0&&
+      $("sheetBody").innerHTML.indexOf("Meter akhir 125")>=0);
+    ck("energi-tidak-terpotong",S.energy===prev.energy);
+    ck("state-ikut-snapshot",!!snapshot().g100&&
+      !!snapshot().g100.pdSim&&snapshot().g100.pdSim.pts===10);
+
+    /* (D) batas harian */
+    ck("duel-kedua-hari-sama-ditolak",pdCanDuel197("bang",day197)===false&&
+      pdFinish197("bang",125,day197).blocked===true&&
+      S.coins===koinAwal+25&&pdSim197().pts===10);
+    openPd197(bang);
+    ck("panel-sudah-duel-hari-ini",
+      $("sheetBody").innerHTML.indexOf("sudah adu pede hari ini, besok lagi ya")>=0&&
+      $("sheetBody").querySelectorAll("[data-pd197]").length===0);
+    ck("hari-berikutnya-boleh-lagi",pdCanDuel197("bang",day197+1)===true);
+
+    /* seri & kalah: poin saja, beat tidak tercatat */
+    var rSeri=pdFinish197("mpok",70,day197);
+    var rKalah=pdFinish197("kang",5,day197);
+    ck("seri-5-poin-kalah-2-poin",rSeri.result==="seri"&&rSeri.pts===5&&
+      rKalah.result==="kalah"&&rKalah.pts===2&&
+      pdSim197().pts===17&&pdSim197().beat.mpok===0&&
+      pdSim197().beat.kang===0&&S.coins===koinAwal+25);
+
+    /* (E) gelar sesudah beat ketiganya */
+    pdFinish197("mpok",125,day197+1);
+    var rGelar=pdFinish197("kang",125,day197+1);
+    ck("gelar-sempurnanya-aku",rGelar.titleNew===true&&
+      S.storyTitles["Sempurnanya Aku"]===1&&
+      S.title==="Sempurnanya Aku"&&
+      (S._unlocked||[]).indexOf("Sempurnanya Aku")>=0&&
+      pdSim197().beat.bang===1&&pdSim197().beat.mpok===1&&
+      pdSim197().beat.kang===1);
+
+    /* (F) regresi */
+    ck("regresi-196-beku",!!window.__p196Proof&&
+      window.__p196Proof.ver===196&&
+      window.__p196Proof.panelSliced===true);
+    ck("regresi-195-suite-mati",!!window.__p195Proof&&
+      window.__p195Proof.ver===195&&
+      window.__p195Proof.regresiGateClosed===true);
+    ck("regresi-194-peringkat-instan",!!window.__p194Proof&&
+      window.__p194Proof.ver===194);
+    ck("regresi-193-hotfix",!!window.__p193Proof&&
+      window.__p193Proof.ver===193&&window.__p193Proof.chopGuard===true);
+    ck("regresi-192-daftar-wa",!!window.__p192Proof&&
+      window.__p192Proof.ver===192&&
+      window.__p192Proof.servisDiDaftar===true);
+    ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"&&
+      typeof SUITE52!=="undefined"&&SUITE52.dbGuard===true);
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    return finish197();
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    return finish197();
+  }
+};
+</script>
 </body>
 </html>
