@@ -109869,5 +109869,782 @@ window.__patch210TestRun=function(){
   }
 };
 </script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 211 — Paket Kritik Bapakmu 2: Ikon Material +
+   Lemari Praktis + Tong Sampah (kritik pemain Bapakmu)
+   BAGIAN A: audit ikon SEMUA material & dekorasi — tiap
+   barang bergambar sesuai wujudnya, tidak ada lagi yang
+   tertukar ikon alat. Bijih Besi dulu ⛏️ (beliung!) kini
+   bongkahan bijih berkilau logam; Jalan Setapak Batu dulu
+   🪨 (bongkahan batu) kini lempeng pijakan berpola. Ikon
+   digambar prosedural (SVG kode) di slot Tas & Lemari dan
+   baris Crafting/Toko/Bengkel; glif teks itemName/definisi
+   (CRAFT60, GD_DEFS73, FF_DEFS60, ORES, GEMS) ikut
+   diperbaiki agar toast, kebutuhan resep & etalase sama.
+   Yang ikut diluruskan: Emas Puncak (🌟→bongkahan emas),
+   bijih forge besi 🔩/titanium 🔧/medali perak-emas,
+   permata hati warna→permata, Ruas Pagar Kayu (batang
+   kayu→pagar), Pagar Bunga (bunga→pagar berbunga),
+   Lesung (patung→mangkuk lesung), Meja/Bangku, Bubu
+   (ember→perangkap ikan), Papan, Arang vs Batu Bara
+   (dulu sama-sama ⬛), Kristal (bola ramal→kristal),
+   Tepung (berkas gandum→karung tepung), Kain Sutra,
+   Serat Rami. Batu 🪨 & Kayu 🪵 sudah benar, tidak diubah.
+   BAGIAN B: tombol Simpan Semua & Ambil Semua di panel
+   Lemari — memakai moveToStorage/moveToBag asli (batas
+   tumpukan & kapasitas lemari/tas 12 slot dihormati,
+   yang tidak muat tetap di tempat asal), ringkasan hasil
+   sekali lewat toast. Simpan/ambil satuan tidak berubah.
+   BAGIAN C: 🗑️ Buang dari Tas dengan konfirmasi jumlah
+   di dalam panel (tanpa dialog bawaan peramban); barang yang
+   dibuang hilang permanen. Pusaka & barang tak
+   tergantikan (eksklusif kepulauan, cincin giok, senjata/
+   pusaka elemen, item quest/kunci) TIDAK bisa dibuang:
+   tombolnya nonaktif + keterangan, dan fungsi buangnya
+   sendiri menolak dengan pesan ramah.
+   Data pemain, ekonomi & save tidak diubah selain isi
+   tas/lemari oleh aksi pemain di atas; blok patch lama
+   (__p200Proof–__p210Proof, rantai 56–104) tidak disentuh;
+   suite produksi tetap mati (PATCH 52).
+   ============================================================ */
+PATCH_VER=211;
+PATCH_SUBTITLE="Ikon Material Benar, Lemari Praktis & Tong Sampah";
+var PATCH_NOTES_LATEST211=[
+  "⛏️➡️🪨✨ <b>Ikon material kini sesuai wujudnya.</b> Bijih Besi tidak lagi bergambar beliung — kini bongkahan bijih berkilau logam; Jalan Setapak Batu tidak lagi bongkahan batu — kini lempeng pijakan berpola. Semua material & dekorasi diaudit satu-satu (emas, bijih forge, permata, pagar, lesung, papan, arang, batu bara, kristal, tepung, dan lainnya) dan berlaku di Tas, Lemari, Crafting & Toko.",
+  "🗄️ <b>Lemari praktis.</b> Panel Lemari Penyimpanan kini punya tombol <b>Simpan Semua</b> & <b>Ambil Semua</b> — semua barang yang muat dipindahkan sekaligus (kapasitas lemari & 12 slot tas tetap dihormati, yang tidak muat tetap di tempat asal), lalu ringkasannya tampil sekali. Simpan/ambil satuan tetap ada.",
+  "🗑️ <b>Tong sampah di Tas.</b> Pilih barang di Tas lalu tekan <b>🗑️ Buang</b> — jumlahnya dikonfirmasi dulu sebelum hilang permanen. Pusaka & barang tak tergantikan tidak bisa dibuang, jadi tidak ada lagi barang berharga yang terbuang tak sengaja."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST211; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST211); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🗑️",title:"Ikon Material, Lemari Praktis & Tong Sampah (PATCH 211)",where:"Tas, Lemari Penyimpanan, Crafting & Toko (ikon) · panel 🗄️ Lemari (Simpan/Ambil Semua) · panel 🎒 Tas (tombol 🗑️ Buang).",how:"IKON: Bijih Besi kini bongkahan bijih berkilau logam (bukan beliung) dan Jalan Setapak Batu lempeng pijakan berpola (bukan bongkahan batu); semua material & dekorasi lain diaudit agar gambarnya sesuai wujudnya di Tas, Lemari, Crafting & Toko. LEMARI: tombol Simpan Semua memindahkan semua isi tas yang muat ke lemari, Ambil Semua sebaliknya — kapasitas lemari & 12 slot tas dihormati, yang tidak muat tetap di tempat asal, ringkasannya tampil sekali lewat toast. BUANG: pilih barang di Tas, tekan 🗑️ Buang, tentukan jumlahnya, lalu konfirmasi — barang hilang permanen. Pusaka & barang tak tergantikan tidak bisa dibuang.",req:"Lemari: punya Lemari Penyimpanan terpasang di rumah. Buang: barangnya ada di tas dan bukan pusaka/barang tak tergantikan.",goto:"tas"}); }catch(e){}
+try{
+  var _label211=labelVersi122;
+  labelVersi122=function(p){
+    var n=(typeof p==="number")?p:PATCH_VER;
+    if(n===211)return "Versi 2 · Patch 211";
+    return _label211(p);
+  };
+  window.__labelVersi122=labelVersi122;
+}catch(e){}
+try{ var bv211=document.getElementById("bootVer122"); if(bv211&&typeof labelVersi122==="function")bv211.textContent=labelVersi122(); }catch(e){}
+
+/* ---------- BAGIAN A: ikon material & dekorasi ---------- */
+/* g = glif teks (itemName/definisi/toast), k = jenis gambar
+   SVG prosedural, c/v = warna badan/urat. */
+var ICON211={
+  bijih:{g:"🪨✨",k:"ore",c:"#8d99a6",v:"#eef4f9"},
+  emas:{g:"🟡✨",k:"ore",c:"#d9a62e",v:"#fff0a8"},
+  jalan73:{g:"▦",k:"slab"},
+  papan:{g:"🟫",k:"planks"},
+  arang:{g:"⚫🪨",k:"charcoal"},
+  batubara:{g:"⬛✨",k:"coal"},
+  kristal:{g:"🔷✨",k:"crystal"},
+  tepung:{g:"🌾",k:"sack"},
+  kainsutra:{g:"👘",k:"cloth"},
+  serat:{g:"🧵",k:"fiber"},
+  pagarKayu:{g:"🚧",k:"fence",c:"#a06a35",v:"#7c4f24"},
+  pagarBambu:{g:"🎋",k:"bamboo"},
+  pagarBunga73:{g:"🌸",k:"flowerfence"},
+  tembokBatu:{g:"🧱",k:"wall"},
+  lesung:{g:"🥣",k:"mortar"},
+  meja:{g:"🪑",k:"table"},
+  bangku:{g:"🛋️",k:"bench"},
+  bubu73:{g:"🪣",k:"trap"}
+};
+/* bijih forge: bongkahan berwarna khasnya, bukan alat/medali */
+var ORE211={tembaga:"🟤✨",timah:"⚪✨",timbal:"🩶✨",besi:"🪨✨",
+  perak:"🤍✨",tungsten:"⚫✨",emas:"🟡✨",kobalt:"🔵✨",
+  platina:"⬜✨",paladium:"🩶💎",titanium:"🔷✨",mithril:"🩵✨",
+  orikalkum:"🟠✨",adamantit:"💠✨",meteorit:"☄️"};
+try{
+  var st211=document.createElement("style");
+  st211.id="ico211Style";
+  st211.textContent=
+    ".ico211{width:1.2em;height:1.2em;vertical-align:-.22em;flex:none}"+
+    ".slotIco181 .ico211{width:40px;height:40px;vertical-align:middle}"+
+    ".slotIco181{white-space:nowrap}"+
+    "#lemariAll211 .btn{flex:1;min-height:44px}"+
+    "#buangConfirm211{align-items:center;border-color:#b3372a;flex-wrap:wrap}"+
+    "#buangConfirm211 .grow{flex:1 1 190px;min-width:0}"+
+    "#buangConfirm211 .buangAct211{display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:flex-end;flex:1 1 auto}"+
+    "#buangQty211{width:64px;text-align:center;border-radius:9px;border:2px solid var(--wood);padding:8px 4px;font-size:15px;font-weight:900;background:#fffdf4}";
+  document.head.appendChild(st211);
+}catch(e){}
+/* gambar ikon prosedural per jenis (SVG kode, tanpa aset luar) */
+function svg211(k,c,v){
+  c=c||"#8d99a6"; v=v||"#eef4f9";
+  var b="";
+  if(k==="ore")b='<polygon points="6,26 10,12 20,5 30,11 33,24 26,31 13,31" fill="'+c+'" stroke="#4c4238" stroke-width="2" stroke-linejoin="round"/><polygon points="10,12 20,5 24,16 14,20" fill="'+v+'" opacity=".55"/><circle cx="15" cy="24" r="2.4" fill="'+v+'"/><circle cx="24" cy="20" r="2" fill="'+v+'"/><circle cx="27" cy="27" r="1.6" fill="'+v+'"/><path d="M31 3l1.2 3.4L35.6 7.6 32.2 8.8 31 12.2 29.8 8.8 26.4 7.6 29.8 6.4z" fill="#ffd94d"/>';
+  else if(k==="slab")b='<rect x="4" y="7" width="32" height="26" rx="4" fill="#9aa0a3" stroke="#5d5648" stroke-width="2"/><path d="M20 7v26M4 20h32" stroke="#6e675a" stroke-width="2.4"/><rect x="7" y="10" width="10" height="7" rx="2" fill="#b7bcbe"/><rect x="23" y="23" width="10" height="7" rx="2" fill="#b7bcbe"/><circle cx="12" cy="27" r="1.4" fill="#7d8385"/><circle cx="28" cy="14" r="1.4" fill="#7d8385"/><circle cx="26" cy="28" r="1.1" fill="#8b9092"/>';
+  else if(k==="planks")b='<g stroke="#6e4423" stroke-width="1.8"><rect x="4" y="8" width="32" height="7" rx="2" fill="#c08b4e"/><rect x="4" y="17" width="32" height="7" rx="2" fill="#a8743a"/><rect x="4" y="26" width="32" height="7" rx="2" fill="#c08b4e"/></g><path d="M8 11.5h20M12 20.5h18M8 29.5h22" stroke="#7c4f24" stroke-width="1.4" stroke-linecap="round"/>';
+  else if(k==="charcoal")b='<polygon points="5,28 9,16 18,20 17,30" fill="#2e2a28" stroke="#141210" stroke-width="1.8" stroke-linejoin="round"/><polygon points="16,30 21,13 31,18 32,30" fill="#3d3835" stroke="#141210" stroke-width="1.8" stroke-linejoin="round"/><path d="M22 18l5 3M11 21l4 2" stroke="#6b625c" stroke-width="1.6" stroke-linecap="round"/>';
+  else if(k==="coal")b='<polygon points="7,27 11,13 22,7 32,15 31,28 18,32" fill="#232126" stroke="#0f0e12" stroke-width="2" stroke-linejoin="round"/><polygon points="11,13 22,7 25,17 15,20" fill="#4a4654"/><path d="M15 24l7-3" stroke="#8f8aa3" stroke-width="2" stroke-linecap="round"/>';
+  else if(k==="crystal")b='<polygon points="20,4 26,16 23,32 16,32 14,15" fill="#7ac7e8" stroke="#3a6d8c" stroke-width="1.8" stroke-linejoin="round"/><polygon points="10,13 15,19 13,32 7,32 6,20" fill="#a8dcf2" stroke="#3a6d8c" stroke-width="1.6" stroke-linejoin="round"/><polygon points="29,12 34,20 33,32 26,32 26,18" fill="#5fb2dd" stroke="#3a6d8c" stroke-width="1.6" stroke-linejoin="round"/><path d="M20 4v28" stroke="#eaf7ff" stroke-width="1.6"/>';
+  else if(k==="gem")b='<polygon points="9,9 31,9 36,17 20,34 4,17" fill="'+c+'" stroke="#4c4238" stroke-width="1.8" stroke-linejoin="round"/><path d="M4 17h32M9 9l6 8 5-8 5 8 6-8M15 17l5 17 5-17" fill="none" stroke="#ffffff" stroke-opacity=".65" stroke-width="1.5"/>';
+  else if(k==="sack")b='<path d="M15 8h10l-1.5 5c5 2.4 8 6.6 8 11.4 0 5-4.9 8.6-11.5 8.6S8.5 29.4 8.5 24.4c0-4.8 3-9 8-11.4z" fill="#e8dcc0" stroke="#8a6d3f" stroke-width="2" stroke-linejoin="round"/><path d="M14 13.5h12" stroke="#8a6d3f" stroke-width="2.2" stroke-linecap="round"/><path d="M20 28v-8M20 22c-2.6 0-4-1.6-4.2-4 2.6 0 4 1.6 4.2 4M20 22c2.6 0 4-1.6 4.2-4-2.6 0-4 1.6-4.2 4" stroke="#c9a227" stroke-width="1.8" fill="none" stroke-linecap="round"/>';
+  else if(k==="cloth")b='<path d="M6 13c5-3 9 2 14 0s9-3 14 0v7c-5 3-9-2-14 0s-9 3-14 0z" fill="#d96a7a" stroke="#8c3542" stroke-width="1.8" stroke-linejoin="round"/><path d="M6 22c5-3 9 2 14 0s9-3 14 0v7c-5 3-9-2-14 0s-9 3-14 0z" fill="#e88a97" stroke="#8c3542" stroke-width="1.8" stroke-linejoin="round"/><path d="M10 16.5h20M10 25.5h20" stroke="#f6c3cb" stroke-width="1.6" stroke-linecap="round"/>';
+  else if(k==="fiber")b='<path d="M13 33c-1-8 0-17 3-25M20 33c0-9 0-18 0-27M27 33c1-8 0-17-3-25" stroke="#c9b078" stroke-width="3" fill="none" stroke-linecap="round"/><rect x="10" y="21" width="20" height="5" rx="2.5" fill="#8a6d3f"/><path d="M16 8c1.4-2 6.6-2 8 0" stroke="#a8894f" stroke-width="2" fill="none" stroke-linecap="round"/>';
+  else if(k==="fence"||k==="flowerfence"){
+    b='<g fill="'+c+'" stroke="'+v+'" stroke-width="1.7" stroke-linejoin="round"><path d="M7 33V13l3-4 3 4v20z"/><path d="M17 33V13l3-4 3 4v20z"/><path d="M27 33V13l3-4 3 4v20z"/></g><rect x="4" y="17" width="32" height="4" rx="1.6" fill="'+v+'"/><rect x="4" y="26" width="32" height="4" rx="1.6" fill="'+v+'"/>';
+    if(k==="flowerfence")b+='<g><circle cx="10" cy="13" r="3.4" fill="#f28bb4"/><circle cx="20" cy="10" r="3.8" fill="#f6a8c6"/><circle cx="30" cy="13" r="3.4" fill="#f28bb4"/><circle cx="10" cy="13" r="1.3" fill="#ffd94d"/><circle cx="20" cy="10" r="1.5" fill="#ffd94d"/><circle cx="30" cy="13" r="1.3" fill="#ffd94d"/></g>';
+  }
+  else if(k==="bamboo")b='<g fill="#7fae4c" stroke="#4e7a3a" stroke-width="1.7"><rect x="7" y="7" width="5" height="26" rx="2.4"/><rect x="17" y="5" width="5" height="28" rx="2.4"/><rect x="27" y="7" width="5" height="26" rx="2.4"/></g><path d="M7 15h5M7 24h5M17 13h5M17 22h5M27 15h5M27 24h5" stroke="#4e7a3a" stroke-width="1.8"/><rect x="4" y="18" width="32" height="3.6" rx="1.8" fill="#5d8a3c"/>';
+  else if(k==="wall")b='<rect x="4" y="9" width="32" height="22" rx="2" fill="#b9b0a4" stroke="#6e675a" stroke-width="2"/><path d="M4 16.5h32M4 24h32M14 9v7.5M26 9v7.5M9 16.5V24M20 16.5V24M31 16.5V24M14 24v7M26 24v7" stroke="#6e675a" stroke-width="1.8"/>';
+  else if(k==="mortar")b='<ellipse cx="20" cy="13" rx="13" ry="4.4" fill="#8d8578" stroke="#57503f" stroke-width="2"/><path d="M7 13c1 9 5.4 15 13 15s12-6 13-15c-3.4 2.6-7.8 4-13 4s-9.6-1.4-13-4z" fill="#6e675a" stroke="#57503f" stroke-width="2" stroke-linejoin="round"/><ellipse cx="20" cy="13" rx="8.6" ry="2.6" fill="#4c4636"/>';
+  else if(k==="table")b='<rect x="4" y="12" width="32" height="5" rx="2" fill="#a8743a" stroke="#6e4423" stroke-width="1.8"/><path d="M9 17v15M31 17v15M9 26h22" stroke="#7c4f24" stroke-width="3.4" stroke-linecap="round"/>';
+  else if(k==="bench")b='<g fill="#b5a642" stroke="#7a6d24" stroke-width="1.6"><rect x="4" y="15" width="32" height="4.4" rx="2"/><rect x="4" y="21" width="32" height="4.4" rx="2"/></g><path d="M9 25.4V33M31 25.4V33" stroke="#7a6d24" stroke-width="3.4" stroke-linecap="round"/>';
+  else if(k==="trap")b='<path d="M20 5l13 26H7z" fill="#c9b078" fill-opacity=".45" stroke="#8a6d3f" stroke-width="2" stroke-linejoin="round"/><path d="M13.5 18h13M10 25h20M20 5v26M15 11l-4 20M25 11l4 20" stroke="#8a6d3f" stroke-width="1.5" fill="none"/><ellipse cx="20" cy="31" rx="13" ry="2.6" fill="none" stroke="#8a6d3f" stroke-width="1.8"/>';
+  return '<svg class="ico211" viewBox="0 0 40 40" aria-hidden="true" focusable="false">'+b+"</svg>";
+}
+/* glif teks itemName diluruskan di semua tempat (toast,
+   kebutuhan resep, etalase, pencarian) */
+try{
+  var _itemName211=itemName;
+  itemName=function(id){
+    var base=_itemName211.apply(null,arguments);
+    var d=ICON211[id];
+    if(!d)return base;
+    var m=String(base).match(/^\S+\s+([\s\S]+)$/);
+    return d.g+" "+(m?m[1]:base);
+  };
+}catch(e){}
+/* definisi ikon ikut diperbaiki (bukan sekadar label) */
+try{ if(typeof CRAFT60!=="undefined")CRAFT60.forEach(function(c){ if(ICON211[c.out])c.icon=ICON211[c.out].g; }); }catch(e){}
+try{ if(typeof GD_DEFS73!=="undefined")for(var gd211 in GD_DEFS73)if(ICON211[gd211])GD_DEFS73[gd211].icon=ICON211[gd211].g; }catch(e){}
+try{ if(typeof FF_DEFS60!=="undefined")for(var ff211 in FF_DEFS60)if(ICON211[ff211])FF_DEFS60[ff211].icon=ICON211[ff211].g; }catch(e){}
+try{ if(typeof ORES!=="undefined")ORES.forEach(function(o){ if(ORE211[o.id])o.icon=ORE211[o.id]; }); }catch(e){}
+try{ if(typeof GEMS!=="undefined")GEMS.forEach(function(g){ g.icon="💎"; }); }catch(e){}
+/* pola teks "glif Nama" -> gambar SVG di panel */
+function iconPatterns211(){
+  var pats=[], seen={};
+  function add(txt,name,svg){
+    if(!txt||seen[txt])return; seen[txt]=1;
+    pats.push({txt:txt,name:name,svg:svg});
+  }
+  for(var id in ICON211){
+    var nm=itemName(id), m=String(nm).match(/^\S+\s+([\s\S]+)$/);
+    if(m)add(nm,m[1],svg211(ICON211[id].k,ICON211[id].c,ICON211[id].v));
+  }
+  try{ if(typeof ORES!=="undefined")ORES.forEach(function(o){
+    var s=svg211("ore",o.col,"#ffffff");
+    add(o.icon+" Bijih "+o.name,"Bijih "+o.name,s);
+    add(o.icon+" "+o.name,o.name,s);
+  }); }catch(e){}
+  try{ if(typeof GEMS!=="undefined")GEMS.forEach(function(g){
+    add(g.icon+" "+g.name,g.name,svg211("gem",g.col));
+  }); }catch(e){}
+  pats.sort(function(a,b){ return b.txt.length-a.txt.length; });
+  return pats;
+}
+var ICON_PAT211=null;
+/* ganti glif material/dekorasi jadi gambar SVG di dalam panel
+   (slot Tas/Lemari + baris Crafting/Toko/Bengkel) */
+function paintIcons211(root){
+  if(!root||typeof document==="undefined")return 0;
+  var count=0;
+  try{
+    root.querySelectorAll(".slot181").forEach(function(btn){
+      var id=btn.getAttribute("data-slot181")||btn.getAttribute("data-lembag201")||btn.getAttribute("data-lemstore201");
+      var d=id&&ICON211[id]; if(!d)return;
+      var ico=btn.querySelector(".slotIco181");
+      if(ico&&!ico.querySelector("svg")){
+        ico.innerHTML=svg211(d.k,d.c,d.v);
+        ico.setAttribute("data-ico211",id); count++;
+      }
+    });
+    if(!ICON_PAT211)ICON_PAT211=iconPatterns211();
+    var walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+    var nodes=[]; while(walker.nextNode())nodes.push(walker.currentNode);
+    nodes.forEach(function(node){
+      var guard=0;
+      while(node&&node.parentNode&&guard++<8){
+        var pe=node.parentElement;
+        if(!pe||pe.closest("svg,script,style,button"))break;
+        var val=node.nodeValue, best=null, bestAt=-1;
+        for(var i=0;i<ICON_PAT211.length;i++){
+          var at=val.indexOf(ICON_PAT211[i].txt);
+          if(at>=0&&(bestAt<0||at<bestAt)){ best=ICON_PAT211[i]; bestAt=at; }
+        }
+        if(!best)break;
+        var frag=document.createDocumentFragment();
+        if(bestAt>0)frag.appendChild(document.createTextNode(val.slice(0,bestAt)));
+        var span=document.createElement("span");
+        span.innerHTML=best.svg;
+        frag.appendChild(span);
+        var rest=document.createTextNode(" "+best.name+val.slice(bestAt+best.txt.length));
+        frag.appendChild(rest);
+        node.parentNode.replaceChild(frag,node);
+        count++; node=rest;
+      }
+    });
+  }catch(e){}
+  return count;
+}
+
+/* ---------- BAGIAN B: Lemari Simpan/Ambil Semua ---------- */
+var LEM211={lastStore:null,lastTake:null};
+function bagTotal211(){ var n=0; try{ for(var k in S.bag)if(S.bag[k]>0)n+=S.bag[k]; }catch(e){} return n; }
+function storeTotal211(){ try{ return storageTotal(); }catch(e){ return 0; } }
+function simpanSemua211(){
+  var res={moved:0,left:0};
+  try{
+    ensureHome();
+    var ids=Object.keys(S.bag||{}).filter(function(id){ return S.bag[id]>0; });
+    if(!ids.length){ toast("🎒 Tasmu kosong — tidak ada yang disimpan."); LEM211.lastStore=res; return res; }
+    ids.forEach(function(id){
+      var before=S.bag[id]||0;
+      moveToStorage(id,before);
+      var after=(S.bag&&S.bag[id])||0;
+      res.moved+=before-after; res.left+=after;
+    });
+    try{ sfx("pop"); }catch(e){}
+    queueSave(); openSheet("gudang");
+    toast(res.left>0
+      ?"🗄️ Disimpan "+res.moved+" barang ke lemari ("+res.left+" tidak muat, tetap di tas)."
+      :"🗄️ Disimpan "+res.moved+" barang ke lemari.",3600);
+  }catch(e){}
+  LEM211.lastStore=res;
+  return res;
+}
+function ambilSemua211(){
+  var res={moved:0,left:0};
+  try{
+    ensureHome();
+    var ids=Object.keys((S.home&&S.home.storage)||{}).filter(function(id){ return S.home.storage[id]>0; });
+    if(!ids.length){ toast("🗄️ Lemari masih kosong — tidak ada yang diambil."); LEM211.lastTake=res; return res; }
+    /* jenis yang sudah ada di tas selalu muat — dahulukan */
+    ids.sort(function(a,b){
+      return ((S.bag[b]>0)?1:0)-((S.bag[a]>0)?1:0);
+    });
+    ids.forEach(function(id){
+      var before=S.home.storage[id]||0;
+      moveToBag(id,before);
+      var after=(S.home.storage&&S.home.storage[id])||0;
+      res.moved+=before-after; res.left+=after;
+    });
+    try{ sfx("pop"); }catch(e){}
+    queueSave(); openSheet("gudang");
+    toast(res.left>0
+      ?"🎒 Diambil "+res.moved+" barang dari lemari ("+res.left+" tidak muat, tetap di lemari)."
+      :"🎒 Diambil "+res.moved+" barang dari lemari.",3600);
+  }catch(e){}
+  LEM211.lastTake=res;
+  return res;
+}
+function lemariButtons211(){
+  try{
+    var B=$("sheetBody");
+    if(!B||typeof curSheet==="undefined"||curSheet!=="gudang")return false;
+    var bar=B.querySelector("#lemariAll211");
+    if(!bar){
+      var h2=B.querySelector("h2");
+      if(!h2||h2.textContent.indexOf("Lemari")<0)return false;
+      bar=document.createElement("div");
+      bar.id="lemariAll211";
+      bar.style.cssText="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px";
+      bar.innerHTML='<button class="btn jade" data-simpan-semua211="1">🗄️ Simpan Semua</button>'+
+        '<button class="btn" data-ambil-semua211="1">🎒 Ambil Semua</button>';
+      h2.insertAdjacentElement("afterend",bar);
+    }
+    var bs=bar.querySelector("[data-simpan-semua211]"),
+        ba=bar.querySelector("[data-ambil-semua211]");
+    if(bs)bs.disabled=bagTotal211()<=0;
+    if(ba)ba.disabled=storeTotal211()<=0;
+    return true;
+  }catch(e){ return false; }
+}
+
+/* ---------- BAGIAN C: Tong sampah Tas ---------- */
+var BUANG211={id:null,last:null};
+/* pusaka & barang tak tergantikan tidak pernah bisa dibuang */
+function protected211(id){
+  try{
+    if(!id)return true;
+    if(/pusaka/i.test(String(id)))return true;
+    if(typeof ITEMS132!=="undefined"&&ITEMS132[id])return true;
+    if(id==="cincingiok"||id==="lentera41")return true;
+    if(window.NON_STACK_IDS&&window.NON_STACK_IDS[id])return true;
+    if(typeof WEAPONS!=="undefined"&&WEAPONS.some(function(w){ return w.id===id; }))return true;
+  }catch(e){}
+  return false;
+}
+function buang211(id,qty){
+  var res={ok:false,id:id,qty:0};
+  try{
+    if(protected211(id)){
+      toast("🔒 "+itemName(id)+" adalah pusaka/barang tak tergantikan — tidak bisa dibuang.",3800);
+      try{ sfx("error"); }catch(e){}
+      BUANG211.last=res; return false;
+    }
+    var have=(typeof S!=="undefined"&&S&&S.bag)?(S.bag[id]||0):0;
+    var n=Math.max(0,Math.min(have,Math.floor(+qty||0)));
+    if(have<=0||n<=0){
+      toast("🎒 Barang itu tidak ada di tasmu.");
+      BUANG211.last=res; return false;
+    }
+    addBag(id,-n);
+    res.ok=true; res.qty=n;
+    try{ sfx("pop"); }catch(e){}
+    queueSave();
+    toast("🗑️ Dibuang: "+itemName(id)+" ×"+n+" — hilang permanen.",3400);
+  }catch(e){}
+  BUANG211.last=res;
+  return res.ok;
+}
+function hideBuang211(){
+  BUANG211.id=null;
+  try{ var el=document.getElementById("buangConfirm211"); if(el)el.remove(); }catch(e){}
+}
+function showBuang211(id){
+  if(protected211(id)){
+    toast("🔒 "+itemName(id)+" adalah pusaka/barang tak tergantikan — tidak bisa dibuang.",3800);
+    try{ sfx("error"); }catch(e){}
+    return false;
+  }
+  var have=(typeof S!=="undefined"&&S&&S.bag)?(S.bag[id]||0):0;
+  if(have<=0){ toast("🎒 Barang itu tidak ada di tasmu."); return false; }
+  hideBuang211();
+  BUANG211.id=id;
+  var det=document.getElementById("tasDetail181");
+  var box=document.createElement("div");
+  box.id="buangConfirm211"; box.className="row";
+  box.innerHTML='<div class="grow"><div class="t">🗑️ Buang '+esc(itemName(id))+'?</div>'+
+    '<div class="d">Punya ×'+have+'. Barang yang dibuang <b>hilang permanen</b> — tidak bisa dikembalikan.</div></div>'+
+    '<div class="buangAct211"><button class="btn" data-buang-minus211="1" aria-label="Kurangi jumlah">−</button>'+
+    '<input id="buangQty211" type="number" inputmode="numeric" min="1" max="'+have+'" value="1" aria-label="Jumlah dibuang">'+
+    '<button class="btn" data-buang-plus211="1" aria-label="Tambah jumlah">+</button>'+
+    '<button class="btn red" data-buang-ya211="'+esc(id)+'">🗑️ Ya, Buang</button>'+
+    '<button class="btn" data-buang-batal211="1">Batal</button></div>';
+  if(det)det.insertAdjacentElement("afterend",box);
+  else $("sheetBody").appendChild(box);
+  paintIcons211(box);
+  return true;
+}
+/* tombol Buang di strip detail Tas (di atas aksi PATCH 210) */
+try{
+  var _tasAct211=tas181Actions;
+  tas181Actions=function(id){
+    var h=_tasAct211(id);
+    if(protected211(id))
+      h+='<button class="btn red" data-buang211="'+esc(id)+'" disabled title="Pusaka/barang tak tergantikan tidak bisa dibuang">🗑️ Buang</button>';
+    else
+      h+='<button class="btn red" data-buang211="'+esc(id)+'">🗑️ Buang</button>';
+    return h;
+  };
+  var _tasDesc211=tas181Desc;
+  tas181Desc=function(id){
+    var base=_tasDesc211(id);
+    if(protected211(id))return base+" · 🔒 Pusaka/barang tak tergantikan — tidak bisa dibuang";
+    return base;
+  };
+}catch(e){}
+
+/* ---------- kait render: ikon + tombol lemari ---------- */
+try{
+  var _tasPaint211=tas181Paint;
+  tas181Paint=function(){
+    var r=_tasPaint211.apply(null,arguments);
+    try{ paintIcons211($("sheetBody")); }catch(e){}
+    return r;
+  };
+}catch(e){}
+try{
+  var _lemPaint211=lemariPaint201;
+  lemariPaint201=function(){
+    var r=_lemPaint211.apply(null,arguments);
+    try{ lemariButtons211(); paintIcons211($("sheetBody")); }catch(e){}
+    return r;
+  };
+}catch(e){}
+var SHEET211_ICON={tas:1,gudang:1,pasar:1,bengkel:1,crafting60:1,toko:1,toko_rupiah:1,mebel:1,tata:1,tata60:1,tata90:1};
+try{
+  var _os211=openSheet;
+  openSheet=function(kind){
+    var r=_os211.apply(null,arguments);
+    try{
+      if(SHEET211_ICON[kind]){
+        if(kind==="gudang")lemariButtons211();
+        paintIcons211($("sheetBody"));
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+try{
+  if(typeof sheet124RunJob==="function"){
+    var _run124_211=sheet124RunJob;
+    sheet124RunJob=function(job){
+      var r=_run124_211.apply(null,arguments);
+      try{
+        if(job&&SHEET211_ICON[job.kind]){
+          if(job.kind==="gudang")lemariButtons211();
+          paintIcons211($("sheetBody"));
+        }
+      }catch(e){}
+      return r;
+    };
+    window.__sheet124RunJob=sheet124RunJob;
+  }
+}catch(e){}
+document.addEventListener("click",function(e){
+  var t=(e.target&&e.target.closest)?e.target:null;
+  if(!t)return;
+  var b;
+  if((b=t.closest("[data-simpan-semua211]"))){ e.preventDefault(); if(!b.disabled)simpanSemua211(); return; }
+  if((b=t.closest("[data-ambil-semua211]"))){ e.preventDefault(); if(!b.disabled)ambilSemua211(); return; }
+  if((b=t.closest("[data-buang211]"))){ e.preventDefault(); if(!b.disabled)showBuang211(b.getAttribute("data-buang211")); return; }
+  if(t.closest("[data-buang-batal211]")){ e.preventDefault(); hideBuang211(); return; }
+  if(t.closest("[data-buang-minus211]")||t.closest("[data-buang-plus211]")){
+    e.preventDefault();
+    var inp=document.getElementById("buangQty211");
+    if(inp){
+      var have=(BUANG211.id&&S&&S.bag)?(S.bag[BUANG211.id]||1):1;
+      var cur=Math.floor(+inp.value||1)+(t.closest("[data-buang-plus211]")?1:-1);
+      inp.value=Math.max(1,Math.min(have,cur));
+    }
+    return;
+  }
+  if((b=t.closest("[data-buang-ya211]"))){
+    e.preventDefault();
+    var id=b.getAttribute("data-buang-ya211");
+    var inp2=document.getElementById("buangQty211");
+    var qty=inp2?Math.floor(+inp2.value||0):0;
+    hideBuang211();
+    if(buang211(id,qty)){
+      try{ tas181Paint(); }catch(x){}
+    }
+    return;
+  }
+},false);
+
+window.__patch211={icons:ICON211,ores:ORE211,svg:svg211,
+  paintIcons:paintIcons211,simpanSemua:simpanSemua211,
+  ambilSemua:ambilSemua211,lemariButtons:lemariButtons211,
+  buang:buang211,showBuang:showBuang211,protected:protected211,
+  state:BUANG211,lemari:LEM211};
+window.__p211Proof={
+  ver:PATCH_VER,
+  label:typeof labelVersi122==="function"&&labelVersi122()==="Versi 2 · Patch 211",
+  notes:PATCH_NOTES_LATEST211.length,
+  ikon:itemName("bijih").indexOf("⛏️")<0&&
+    itemName("bijih").indexOf("Bijih Besi")>0&&
+    itemName("jalan73").indexOf("🪨")<0&&
+    itemName("jalan73").indexOf("Jalan Setapak Batu")>0&&
+    typeof svg211==="function"&&svg211("ore").indexOf("<svg")===0&&
+    svg211("slab").indexOf("<svg")===0&&
+    String(tas181Paint).indexOf("paintIcons211")>=0&&
+    String(lemariPaint201).indexOf("paintIcons211")>=0,
+  lemari:typeof simpanSemua211==="function"&&
+    typeof ambilSemua211==="function"&&
+    String(openSheet).indexOf("lemariButtons211")>=0,
+  buang:typeof buang211==="function"&&
+    tas181Actions("kayu").indexOf("data-buang211")>=0&&
+    tas181Actions("kompas132").indexOf("disabled")>=0&&
+    protected211("kompas132")===true&&protected211("kayu")===false,
+  regresi210:!!window.__p210Proof&&window.__p210Proof.ver===210,
+  regresi209:!!window.__p209Proof&&window.__p209Proof.ver===209,
+  regresi208:!!window.__p208Proof&&window.__p208Proof.ver===208,
+  regresi207:!!window.__p207Proof&&window.__p207Proof.ver===207,
+  regresi206:!!window.__p206Proof&&window.__p206Proof.ver===206&&
+    window.__p206Proof.rumahSakit===true,
+  regresi205:!!window.__p205Proof&&window.__p205Proof.ver===205,
+  regresi204:window.__p204Proof===true,
+  regresi203:window.__p203Proof===true,
+  regresi202:!!window.__p202Proof&&window.__p202Proof.ver===202,
+  regresi201:!!window.__p201Proof&&window.__p201Proof.ver===201,
+  regresi200:!!window.__p200Proof&&window.__p200Proof.ver===200,
+  guards52:typeof window.__suite52Gate==="function"&&
+    typeof SUITE52!=="undefined"&&
+    (SUITE52.dbGuard===true||typeof db==="undefined"||!db),
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 211 — uji offline (gerbang ganda PATCH 52, db palsu
+   selama uji, fbOk mati, state contoh dipulihkan sesudahnya,
+   tidak pernah menulis ke Firebase asli): (a) ikon bijih
+   besi & Jalan Setapak Batu benar di Tas/Lemari/Crafting/
+   Toko dan tidak ada material/dekorasi berikon alat;
+   (b) Simpan Semua/Ambil Semua termasuk batas kapasitas
+   lemari & 12 slot tas + toast ringkasan sekali;
+   (c) Buang permanen dengan konfirmasi jumlah, pusaka/
+   barang tak tergantikan ditolak; (d) regresi marker
+   200-210 + __REGRESI + rantai 56-104. Suite produksi
+   tetap mati. */
+window.__patch211TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch211Test={skipped:true,reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={};
+  function finish211(){
+    try{
+      hideBuang211();
+      var sh=$("sheet"); if(sh)sh.classList.remove("open");
+      if(prev.sheetHtml!==undefined)$("sheetBody").innerHTML=prev.sheetHtml;
+      if(prev.S!==undefined)S=prev.S;
+      if(prev.fbOk!==undefined)fbOk=prev.fbOk;
+      if(prev.started!==undefined)started=prev.started;
+      if(prev.curSheet!==undefined)curSheet=prev.curSheet;
+      if(prev.toast!==undefined)toast=prev.toast;
+      if(prev.db!==undefined)db=prev.db;
+      if(prev.tasSel!==undefined&&typeof TAS181!=="undefined")TAS181.sel=prev.tasSel;
+      if(prev.lemSelBag!==undefined&&typeof LEM201!=="undefined"){ LEM201.selBag=prev.lemSelBag; LEM201.selStore=prev.lemSelStore; }
+      if(prev.storageCap!==undefined&&typeof STORAGE_CAP!=="undefined")STORAGE_CAP=prev.storageCap;
+      try{ clearTimeout(saveTimer); }catch(e){}
+    }catch(e){}
+    window.__patch211Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 211 (Ikon Material, Lemari Praktis & Tong Sampah): "+
+      (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch211Test;
+  }
+  try{
+    prev.S=S; prev.fbOk=fbOk; prev.started=started; prev.curSheet=curSheet;
+    prev.toast=toast; prev.db=db;
+    prev.sheetHtml=$("sheetBody").innerHTML;
+    prev.tasSel=(typeof TAS181!=="undefined")?TAS181.sel:undefined;
+    if(typeof LEM201!=="undefined"){ prev.lemSelBag=LEM201.selBag; prev.lemSelStore=LEM201.selStore; }
+    prev.storageCap=(typeof STORAGE_CAP!=="undefined")?STORAGE_CAP:undefined;
+
+    var writes211=[];
+    db={ref:function(path){
+      var r={
+        update:function(v){ writes211.push({path:path,v:v}); },
+        set:function(v){ writes211.push({path:path,v:v}); },
+        push:function(v){ writes211.push({path:path,v:v}); return {key:"uji211"}; },
+        remove:function(){},
+        on:function(){}, off:function(){},
+        once:function(){ return Promise.resolve({val:function(){ return null; }}); },
+        transaction:function(){ return Promise.resolve({committed:false}); },
+        limitToLast:function(){ return r; },
+        orderByChild:function(){ return r; },
+        equalTo:function(){ return r; },
+        onDisconnect:function(){ return {remove:function(){} }; }
+      };
+      return r;
+    }};
+    fbOk=false;
+    var toastLog211=[];
+    toast=function(m){ toastLog211.push(String(m)); };
+    started=true;
+    curSheet="";
+    var sh0=$("sheet"); if(sh0)sh0.classList.remove("open");
+
+    function fixture211(){
+      var s=defaultState();
+      s.name="Petani211"; s.title="Warga211"; s.faction="Shu";
+      s.coins=1000; s.energy=100; s.level=5; s._loaded=true; s.bag={};
+      s.cult={qi:0,realm:0,medTotal:0};
+      s.inHome=false; s.inDun=false; s.inAula=false; s.inScene=null;
+      s.sleeping=false; s.g100={}; s.dir="right"; s.plots={};
+      s.home={furn:[{i:"lemariSimpan",x:3,y:3,r:0}],owned:{},storage:{}};
+      return s;
+    }
+    S=fixture211();
+
+    ck("versi-211",PATCH_VER===211);
+    ck("label-versi-211",labelVersi122()==="Versi 2 · Patch 211");
+    ck("bukti-211",!!window.__p211Proof&&window.__p211Proof.ver===211&&
+      window.__p211Proof.label===true&&window.__p211Proof.ikon===true&&
+      window.__p211Proof.lemari===true&&window.__p211Proof.buang===true);
+    ck("catatan-patch-211",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST211&&
+      PATCH_NOTES_LATEST211.join(" ").indexOf("Simpan Semua")>=0);
+
+    /* (a) ikon: glif & definisi tidak lagi tertukar alat */
+    ck("ikon-bijih-bukan-beliung",
+      itemName("bijih").indexOf("⛏️")<0&&itemName("bijih").indexOf("Bijih Besi")>0);
+    ck("ikon-jalan-bukan-bongkahan",
+      itemName("jalan73").indexOf("🪨")<0&&
+      itemName("jalan73").indexOf("Jalan Setapak Batu")>0&&
+      itemName("jalan73").split(" ")[0]!==itemName("batu").split(" ")[0]);
+    ck("ikon-batu-kayu-tetap-benar",
+      itemName("batu")==="🪨 Batu"&&itemName("kayu")==="🪵 Kayu");
+    var toolIcons211=["⛏️","🪓","🔨","🔧","🔩","🥇","🥈","🗿"];
+    var bad211=[];
+    Object.keys(ICON211).forEach(function(id){
+      if(toolIcons211.indexOf(ICON211[id].g)>=0)bad211.push(id);
+    });
+    ORES.forEach(function(o){ if(toolIcons211.indexOf(o.icon)>=0)bad211.push("ore:"+o.id); });
+    GEMS.forEach(function(g){ if(g.icon!=="💎")bad211.push("gem:"+g.id); });
+    CRAFT60.forEach(function(c){
+      if(ICON211[c.out]&&c.icon!==ICON211[c.out].g)bad211.push("craft:"+c.out);
+    });
+    ck("audit-ikon-tidak-ada-alat",bad211.length===0);
+    ck("ikon-definisi-jalan",GD_DEFS73.jalan73.icon===ICON211.jalan73.g&&
+      CRAFT60.some(function(c){ return c.out==="jalan73"&&c.icon===ICON211.jalan73.g; }));
+    ck("ikon-svg-prosedural",svg211("ore").indexOf("<svg")===0&&
+      svg211("slab").indexOf("<rect")>0&&svg211("ore")!==svg211("slab"));
+
+    /* (a2) Tas: slot & detail bergambar SVG */
+    S.bag={bijih:3,jalan73:2,kayu:5,kompas132:1};
+    openSheet("tas");
+    try{ if(typeof sheet124Flush==="function")sheet124Flush(); }catch(e){}
+    try{ tas181Decorate(); }catch(e){}
+    var slotBijih=document.querySelector('[data-slot181="bijih"]');
+    var slotJalan=document.querySelector('[data-slot181="jalan73"]');
+    ck("tas-slot-bijih-svg",!!slotBijih&&!!slotBijih.querySelector(".slotIco181 svg"));
+    ck("tas-slot-jalan-svg",!!slotJalan&&!!slotJalan.querySelector(".slotIco181 svg"));
+    TAS181.sel="jalan73"; tas181Paint();
+    var det211=document.getElementById("tasDetail181");
+    ck("tas-detail-jalan-svg-buang",!!det211&&!!det211.querySelector("svg")&&
+      !!det211.querySelector('[data-buang211="jalan73"]')&&
+      det211.textContent.indexOf("Jalan Setapak Batu")>=0);
+
+    /* (a3) Crafting & Toko: baris bergambar, tanpa beliung */
+    var craftHtml211=craft60Html();
+    ck("crafting-ikon-benar",
+      craftHtml211.indexOf(ICON211.jalan73.g+" Jalan Setapak Batu")>=0&&
+      craftHtml211.indexOf("⛏️ Bijih")<0);
+    openSheet("crafting60");
+    try{ if(typeof sheet124Flush==="function")sheet124Flush(); }catch(e){}
+    ck("crafting-panel-svg",
+      $("sheetBody").querySelectorAll("svg.ico211").length>0&&
+      $("sheetBody").textContent.indexOf("⛏️ Bijih")<0);
+    ck("toko-ikon-bijih-forge",
+      typeof shopMatName!=="function"||
+      (shopMatName("besi").indexOf("⛏️")<0&&shopMatName("besi").indexOf("Bijih Besi")>0));
+    openSheet("pasar");
+    try{ if(typeof sheet124Flush==="function")sheet124Flush(); }catch(e){}
+    ck("toko-panel-tanpa-beliung-bijih",
+      $("sheetBody").textContent.indexOf("⛏️ Bijih")<0);
+
+    /* (b) Lemari: tombol + Simpan Semua (klik tombol asli) */
+    S.bag={bijih:3,jalan73:2,kayu:5,kompas132:1};
+    S.home.storage={batu:4};
+    openSheet("gudang");
+    try{ if(typeof sheet124Flush==="function")sheet124Flush(); }catch(e){}
+    try{ lemariDecorate201(); }catch(e){}
+    var btnSimpan=document.querySelector("[data-simpan-semua211]");
+    var btnAmbil=document.querySelector("[data-ambil-semua211]");
+    ck("lemari-tombol-semua",!!btnSimpan&&!!btnAmbil&&
+      btnSimpan.textContent.indexOf("Simpan Semua")>=0&&
+      btnAmbil.textContent.indexOf("Ambil Semua")>=0);
+    var lemSlot=document.querySelector('[data-lembag201="bijih"]');
+    ck("lemari-slot-bijih-svg",!!lemSlot&&!!lemSlot.querySelector(".slotIco181 svg"));
+    toastLog211.length=0;
+    if(btnSimpan)btnSimpan.click();
+    ck("simpan-semua-pindah",
+      Object.keys(S.bag).length===0&&S.home.storage.bijih===3&&
+      S.home.storage.jalan73===2&&S.home.storage.kayu===5&&
+      S.home.storage.kompas132===1&&S.home.storage.batu===4);
+    ck("simpan-semua-toast-sekali",
+      toastLog211.length===1&&toastLog211[0].indexOf("Disimpan 11 barang")>=0);
+
+    /* (b2) kapasitas lemari: yang tidak muat tetap di tas */
+    S.bag={kayu:30,batu:5};
+    S.home.storage={herba:15}; /* 1 lemari = kapasitas 20 */
+    toastLog211.length=0;
+    var rStore=simpanSemua211();
+    ck("simpan-semua-kapasitas",
+      rStore.moved===5&&rStore.left===30&&storageTotal()===20&&
+      bagTotal211()===30);
+    ck("simpan-semua-toast-tidak-muat",
+      toastLog211.length===1&&toastLog211[0].indexOf("tidak muat")>=0);
+
+    /* (b3) Ambil Semua: 12 slot tas dihormati */
+    S.bag={kayu:1,batu:1,bijih:1,emas:1,herba:1,bunga:1,jamur:1,
+      beri:1,madu:1,susu:1,telur:1,umpan:1};
+    S.home.storage={kayu:5,jalan73:3,papan:2};
+    toastLog211.length=0;
+    var rTake=ambilSemua211();
+    ck("ambil-semua-slot-tas",
+      rTake.moved===5&&rTake.left===5&&S.bag.kayu===6&&
+      S.home.storage.jalan73===3&&S.home.storage.papan===2&&
+      bagCount()===12);
+    ck("ambil-semua-toast-sekali",
+      toastLog211.length===1&&toastLog211[0].indexOf("Diambil 5 barang")>=0&&
+      toastLog211[0].indexOf("tidak muat")>=0);
+    /* kosongkan 2 slot -> sisanya ikut terambil (klik tombol) */
+    delete S.bag.umpan; delete S.bag.telur;
+    openSheet("gudang");
+    try{ if(typeof sheet124Flush==="function")sheet124Flush(); }catch(e){}
+    try{ lemariDecorate201(); }catch(e){}
+    btnAmbil=document.querySelector("[data-ambil-semua211]");
+    toastLog211.length=0;
+    if(btnAmbil)btnAmbil.click();
+    ck("ambil-semua-sisa-pindah",
+      S.bag.jalan73===3&&S.bag.papan===2&&
+      Object.keys(S.home.storage).length===0&&
+      toastLog211.length===1&&toastLog211[0].indexOf("Diambil 5 barang")>=0);
+    /* satuan lama tetap jalan */
+    ck("lemari-satuan-utuh",moveToStorage("kayu",2)===true&&
+      moveToBag("kayu",1)===true);
+
+    /* (c) Buang: konfirmasi jumlah lalu hilang permanen */
+    S.bag={kayu:7,kompas132:1};
+    openSheet("tas");
+    try{ if(typeof sheet124Flush==="function")sheet124Flush(); }catch(e){}
+    try{ tas181Decorate(); }catch(e){}
+    TAS181.sel="kayu"; tas181Paint();
+    var btnBuang=document.querySelector('#tasDetail181 [data-buang211="kayu"]');
+    ck("tas-tombol-buang",!!btnBuang&&!btnBuang.disabled);
+    if(btnBuang)btnBuang.click();
+    var confirm211=document.getElementById("buangConfirm211");
+    var qty211=document.getElementById("buangQty211");
+    ck("buang-konfirmasi-jumlah",!!confirm211&&!!qty211&&
+      confirm211.textContent.indexOf("hilang permanen")>=0&&
+      S.bag.kayu===7);
+    if(qty211)qty211.value="3";
+    toastLog211.length=0;
+    var btnYa=document.querySelector("[data-buang-ya211]");
+    if(btnYa)btnYa.click();
+    ck("buang-sebagian-persis",S.bag.kayu===4&&
+      !document.getElementById("buangConfirm211")&&
+      toastLog211.some(function(m){ return m.indexOf("Dibuang")>=0&&m.indexOf("×3")>=0; }));
+    ck("buang-habis-slot-hilang",buang211("kayu",99)===true&&
+      S.bag.kayu===undefined);
+    /* batal tidak membuang apa pun */
+    S.bag.batu=2; TAS181.sel="batu"; tas181Paint();
+    showBuang211("batu");
+    var btnBatal=document.querySelector("[data-buang-batal211]");
+    if(btnBatal)btnBatal.click();
+    ck("buang-batal-aman",S.bag.batu===2&&
+      !document.getElementById("buangConfirm211"));
+
+    /* (c2) pusaka & tak tergantikan ditolak */
+    TAS181.sel="kompas132"; tas181Paint();
+    var btnProt=document.querySelector('#tasDetail181 [data-buang211="kompas132"]');
+    ck("buang-terlindungi-nonaktif",!!btnProt&&btnProt.disabled===true&&
+      tas181Desc("kompas132").indexOf("tidak bisa dibuang")>=0);
+    toastLog211.length=0;
+    ck("buang-terlindungi-ditolak",buang211("kompas132",1)===false&&
+      S.bag.kompas132===1&&
+      toastLog211.some(function(m){ return m.indexOf("tidak bisa dibuang")>=0; }));
+    S.bag.el_petir1=1;
+    ck("buang-pusaka-elemen-ditolak",protected211("el_petir1")===true&&
+      buang211("el_petir1",1)===false&&S.bag.el_petir1===1);
+    delete S.bag.el_petir1;
+
+    /* regresi */
+    ck("regresi-210",!!window.__p210Proof&&window.__p210Proof.ver===210);
+    ck("regresi-209",!!window.__p209Proof&&window.__p209Proof.ver===209);
+    ck("regresi-208",!!window.__p208Proof&&window.__p208Proof.ver===208);
+    ck("regresi-207",!!window.__p207Proof&&window.__p207Proof.ver===207);
+    ck("regresi-206",!!window.__p206Proof&&window.__p206Proof.ver===206&&
+      window.__p206Proof.rumahSakit===true);
+    ck("regresi-205",!!window.__p205Proof&&window.__p205Proof.ver===205);
+    ck("regresi-204",window.__p204Proof===true);
+    ck("regresi-203",window.__p203Proof===true);
+    ck("regresi-202",!!window.__p202Proof&&window.__p202Proof.ver===202);
+    ck("regresi-201",!!window.__p201Proof&&window.__p201Proof.ver===201);
+    ck("regresi-200",!!window.__p200Proof&&window.__p200Proof.ver===200);
+    ck("regresi-blok-utuh",typeof window.__REGRESI==="object"&&
+      !!window.__REGRESI);
+    ck("regresi-52-gerbang-utuh",typeof window.__suite52Gate==="function"&&
+      typeof SUITE52!=="undefined"&&
+      (SUITE52.dbGuard===true||!prev.db));
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    return finish211();
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    return finish211();
+  }
+};
+</script>
 </body>
 </html>
