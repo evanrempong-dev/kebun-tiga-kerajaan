@@ -120176,5 +120176,844 @@ window.__patch217TestRun=function(){
 };
 try{ if(typeof suite52Wrap==="function")suite52Wrap("__patch217TestRun"); }catch(e){}
 </script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 218 — IKATAN PERANGKAT TERCATAT BENERAN
+   (perbaikan ikatan anti-cheat PATCH 215, mode catat saja)
+   ------------------------------------------------------------
+   Akar masalah 215: rules yang live sekarang (v2) belum punya
+   node playerUids/linkCodes/grace215, jadi bind215() selalu
+   ditolak diam-diam saat membaca playerUids — .set() tidak
+   pernah tercapai, AUTH215.bound tidak pernah true, dan
+   snapshot() tidak pernah menstempel authUid215 ke save.
+   Hasilnya cakupan ikatan 0% walau login anonim sehat.
+   Perbaikan 218 (tetap record-only, rules v3 TIDAK ditempel):
+   (1) authUid215 distempel ke save SEGERA begitu uid diketahui
+       dan canBind215 lolos (adopt215 + PID berganti) — tulis
+       save diizinkan rules v2, dan rules v3 memang mengakui
+       jalur penyembuhan-diri ini (saves.$pid.authUid215).
+       snapshot() menstempel dari uid yang diketahui & bisa
+       diikat, bukan menunggu tulis playerUids berhasil.
+       Stempel dikonfirmasi lewat baca-balik saves/$pid/
+       authUid215; panel Profil hanya menampilkan ✓ sesudah
+       baca-balik itu cocok.
+   (2) Catatan ikatan {uid,ts,via:"save",patch:218} digabung
+       (update, bukan set) ke saveMeta/$pid supaya cap versi
+       save {u,e,s,lvl} tidak tertimpa; karena cap save memang
+       menulis ulang node itu tiap simpan, catatan ditegaskan
+       ulang sesudah simpan berhasil (SAVE20.lastAt berubah)
+       agar cakupan ikatan tetap bisa diukur murah.
+   (3) playerUids/$pid/$uid tetap dicoba (perlu untuk v3)
+       dengan retry backoff + verifikasi baca-balik; penolakan
+       dicatat persis di AUTH218.lastErr (mis.
+       PERMISSION_DENIED) dan dicoba lagi diam-diam. Tidak ada
+       pemain yang dikunci; ✓ server tidak pernah ditampilkan
+       sebelum baca-balik playerUids mengonfirmasi.
+   (4) Panel Profil jujur tiga keadaan (terikat ✓ / mengikat… /
+       belum terikat + tombol Coba ikat lagi); Buat Kode Tautan
+       yang ditolak server menampilkan toast alasannya.
+   Rules v3 tidak diubah (teks sama persis dengan 215),
+   gameplay/ekonomi/save tidak berubah selain authUid215 +
+   catatan saveMeta, jalur antrean WA wa156/wa157 utuh.
+   Suite produksi tetap mati (gerbang ganda PATCH 52); selama
+   gerbang uji aktif auth ditangguhkan seperti 215.
+   ============================================================ */
+PATCH_VER=218;
+PATCH_SUBTITLE="Ikatan Perangkat Tercatat Beneran";
+var PATCH_NOTES_LATEST218=[
+  "🔐 <b>Keamanan akun:</b> perangkatmu kini terikat beneran dan tercatat — ikatan otomatisnya kini benar-benar tersimpan."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST218; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST218); }catch(e){}
+try{
+  var _label218=labelVersi122;
+  labelVersi122=function(p){
+    var n=(typeof p==="number")?p:PATCH_VER;
+    if(n===218)return "Versi 2 · Patch 218";
+    return _label218(p);
+  };
+  window.__labelVersi122=labelVersi122;
+}catch(e){}
+try{ var bv218=document.getElementById("bootVer122"); if(bv218&&typeof labelVersi122==="function")bv218.textContent=labelVersi122(); }catch(e){}
+
+/* ---------- diagnostik ikatan 218 ---------- */
+var AUTH218={uid:null,anon:false,pid:null,boundVia:null,
+  playerUidsOk:false,saveMetaOk:false,saveStampOk:false,
+  stampPending:false,lastErr:null,lastMetaErr:null,
+  lastStampErr:null,lastLinkErr:null,authErr:null,
+  stampRetries:0,nextStampAt:0,nextConfirmAt:0,lastStampQueueAt:0,
+  metaRetries:0,nextMetaAt:0,lastMetaWriteAt:0,lastSaveAtSeen:0,
+  puRetries:0,puRetryAt:0,mode:"record-only",ts:Date.now()};
+window.AUTH218=AUTH218;
+var WAITS218=[5000,15000,30000,60000,120000,300000];
+var _puInflight218=null,_metaInflight218=null,_confirmInflight218=null;
+var _panelSig218="";
+
+function errStr218(e){
+  if(!e)return "tidak diketahui";
+  var code=e.code||"",msg=e.message||String(e);
+  if(code)return code+(msg&&msg.indexOf(code)<0?": "+msg:"");
+  if(/permission denied/i.test(msg))return "PERMISSION_DENIED: "+msg;
+  return msg;
+}
+function ctx218(){
+  var pid=null,gameAcc=null;
+  try{ pid=PID; }catch(e){}
+  try{ gameAcc=GAME_ACC; }catch(e){}
+  return {uid:(typeof AUTH215!=="undefined"&&AUTH215)?AUTH215.uid:null,
+    pid:pid,gameAcc:gameAcc};
+}
+function sync218(){
+  try{
+    AUTH218.uid=(typeof AUTH215!=="undefined"&&AUTH215&&AUTH215.uid)||null;
+    AUTH218.anon=!!(typeof AUTH215!=="undefined"&&AUTH215&&AUTH215.anon);
+    AUTH218.boundVia=AUTH218.playerUidsOk?"playerUids":
+      ((AUTH218.saveStampOk||AUTH218.saveMetaOk)?"save":null);
+    AUTH218.ts=Date.now();
+  }catch(e){}
+}
+function panelSig218(){
+  sync218();
+  if(!AUTH218.uid)return "c";
+  if(AUTH218.saveStampOk||AUTH218.playerUidsOk)
+    return "a"+(AUTH218.playerUidsOk?"1":"0");
+  return "b";
+}
+function refresh218Box(force){
+  try{
+    var sig=panelSig218();
+    if(!force&&sig===_panelSig218)return;
+    _panelSig218=sig;
+    if(typeof refreshAuth215Box==="function")refreshAuth215Box();
+  }catch(e){}
+}
+function resetPid218(pid){
+  AUTH218.pid=pid;
+  AUTH218.saveStampOk=false; AUTH218.saveMetaOk=false;
+  AUTH218.playerUidsOk=false; AUTH218.stampPending=false;
+  AUTH218.lastErr=null; AUTH218.lastMetaErr=null;
+  AUTH218.lastStampErr=null;
+  AUTH218.stampRetries=0; AUTH218.nextStampAt=0;
+  AUTH218.nextConfirmAt=0; AUTH218.lastStampQueueAt=0;
+  AUTH218.metaRetries=0; AUTH218.nextMetaAt=0;
+  AUTH218.lastMetaWriteAt=0;
+  AUTH218.puRetries=0; AUTH218.puRetryAt=0;
+  try{ AUTH218.lastSaveAtSeen=
+    (typeof SAVE20!=="undefined"&&SAVE20&&SAVE20.lastAt)||0; }catch(e){}
+  try{ AUTH215.pid=pid; AUTH215.bound=false;
+    AUTH215.blockedByOthers=false; }catch(e){}
+  sync218();
+}
+
+/* ---------- (1) stempel authUid215 ke save ---------- */
+function stampSave218(force){
+  if(typeof AUTH215!=="undefined"&&AUTH215&&AUTH215.suspended)return false;
+  var c=ctx218();
+  if(!c.uid||!c.pid||!canBind215(c.uid,c.pid,c.gameAcc))return false;
+  if(AUTH218.pid!==c.pid)resetPid218(c.pid);
+  var changed=false;
+  try{
+    if(typeof S!=="undefined"&&S&&S.name&&S.authUid215!==c.uid){
+      S.authUid215=c.uid; changed=true;
+    }
+  }catch(e){}
+  AUTH218.stampPending=!AUTH218.saveStampOk;
+  var now=Date.now();
+  try{
+    if(typeof started!=="undefined"&&started&&
+      typeof S!=="undefined"&&S&&S.name&&typeof queueSave==="function"&&
+      (changed||force||now-AUTH218.lastStampQueueAt>10000)){
+      queueSave(); AUTH218.lastStampQueueAt=now;
+    }
+  }catch(e){}
+  if(AUTH218.stampPending&&(force||changed||!AUTH218.nextConfirmAt))
+    AUTH218.nextConfirmAt=now+3500;
+  sync218();
+  return true;
+}
+function confirmStamp218(){
+  if(_confirmInflight218)return _confirmInflight218;
+  var c=ctx218();
+  if(!c.uid||!c.pid||typeof db==="undefined"||!db)
+    return Promise.resolve(false);
+  var uid=c.uid,pid=c.pid;
+  _confirmInflight218=db.ref("saves/"+pid+"/authUid215").once("value")
+    .then(function(snap){
+      _confirmInflight218=null;
+      var val=snap?snap.val():null;
+      if(val===uid){
+        if(AUTH218.pid===pid&&AUTH215.uid===uid){
+          AUTH218.saveStampOk=true; AUTH218.stampPending=false;
+          AUTH218.stampRetries=0; AUTH218.nextStampAt=0;
+          AUTH218.nextConfirmAt=0; AUTH218.lastStampErr=null;
+          try{ AUTH215.bound=true; AUTH215.pid=pid; }catch(e){}
+          sync218(); refresh218Box();
+        }
+        return true;
+      }
+      if(AUTH218.pid===pid){
+        AUTH218.stampRetries++;
+        AUTH218.nextStampAt=Date.now()+
+          WAITS218[Math.min(AUTH218.stampRetries-1,WAITS218.length-1)];
+        AUTH218.nextConfirmAt=0;
+      }
+      sync218();
+      return false;
+    }).catch(function(err){
+      _confirmInflight218=null;
+      if(AUTH218.pid===pid){
+        AUTH218.lastStampErr=errStr218(err);
+        AUTH218.stampRetries++;
+        AUTH218.nextStampAt=Date.now()+
+          WAITS218[Math.min(AUTH218.stampRetries-1,WAITS218.length-1)];
+        AUTH218.nextConfirmAt=0;
+      }
+      sync218();
+      return false;
+    });
+  return _confirmInflight218;
+}
+
+/* ---------- (2) catatan ikatan di saveMeta ---------- */
+function writeSaveMeta218(force){
+  if(_metaInflight218)return _metaInflight218;
+  if(typeof AUTH215!=="undefined"&&AUTH215&&AUTH215.suspended)
+    return Promise.resolve(false);
+  var c=ctx218();
+  if(!c.uid||!c.pid||!canBind215(c.uid,c.pid,c.gameAcc)||
+    typeof db==="undefined"||!db)return Promise.resolve(false);
+  if(!force&&AUTH218.saveMetaOk)return Promise.resolve(true);
+  if(!force&&Date.now()<AUTH218.nextMetaAt)return Promise.resolve(false);
+  var uid=c.uid,pid=c.pid;
+  var rec={uid:uid,ts:Date.now(),via:"save",patch:218};
+  /* update = gabung: cap versi save {u,e,s,lvl} tetap utuh */
+  _metaInflight218=db.ref("saveMeta/"+pid).update(rec).then(function(){
+    return db.ref("saveMeta/"+pid).once("value");
+  }).then(function(snap){
+    _metaInflight218=null;
+    var val=snap?snap.val():null;
+    var ok=!!(val&&val.uid===uid&&val.patch===218);
+    if(AUTH218.pid===pid&&AUTH215.uid===uid){
+      AUTH218.saveMetaOk=ok;
+      AUTH218.lastMetaWriteAt=Date.now();
+      if(ok){ AUTH218.metaRetries=0; AUTH218.nextMetaAt=0;
+        AUTH218.lastMetaErr=null; }
+      else{
+        AUTH218.metaRetries++;
+        AUTH218.nextMetaAt=Date.now()+
+          WAITS218[Math.min(AUTH218.metaRetries-1,WAITS218.length-1)];
+      }
+      sync218(); refresh218Box();
+    }
+    return ok;
+  }).catch(function(err){
+    _metaInflight218=null;
+    if(AUTH218.pid===pid){
+      AUTH218.saveMetaOk=false;
+      AUTH218.lastMetaErr=errStr218(err);
+      AUTH218.metaRetries++;
+      AUTH218.nextMetaAt=Date.now()+
+        WAITS218[Math.min(AUTH218.metaRetries-1,WAITS218.length-1)];
+    }
+    sync218();
+    return false;
+  });
+  return _metaInflight218;
+}
+
+/* ---------- (3) playerUids: coba + backoff + baca-balik ---------- */
+function tryPlayerUids218(force){
+  if(_puInflight218)return _puInflight218;
+  if(typeof AUTH215!=="undefined"&&AUTH215&&AUTH215.suspended)
+    return Promise.resolve(false);
+  var c=ctx218();
+  if(!c.uid||!c.pid||!canBind215(c.uid,c.pid,c.gameAcc)||
+    typeof db==="undefined"||!db)return Promise.resolve(false);
+  if(AUTH218.playerUidsOk)return Promise.resolve(true);
+  if(!force&&Date.now()<AUTH218.puRetryAt)return Promise.resolve(false);
+  var uid=c.uid,pid=c.pid;
+  /* tulis langsung tanpa baca-dulu: baca playerUids ditolak
+     rules v2 (akar kegagalan 215); rules v3 menjaga klaim
+     pertama di sisi server, jadi tulis ini tidak bisa merebut */
+  _puInflight218=db.ref("playerUids/"+pid+"/"+uid).set({ts:Date.now()})
+    .then(function(){
+      return db.ref("playerUids/"+pid+"/"+uid).once("value");
+    }).then(function(snap){
+      _puInflight218=null;
+      var val=snap?snap.val():null;
+      var ok=!!(val&&typeof val.ts==="number");
+      if(AUTH218.pid===pid&&AUTH215.uid===uid){
+        AUTH218.playerUidsOk=ok;
+        if(ok){
+          AUTH218.puRetries=0; AUTH218.puRetryAt=0;
+          AUTH218.lastErr=null;
+          try{ AUTH215.bound=true; AUTH215.pid=pid;
+            AUTH215.blockedByOthers=false; }catch(e){}
+        }else{
+          AUTH218.lastErr="baca-balik playerUids tidak cocok";
+          AUTH218.puRetries++;
+          AUTH218.puRetryAt=Date.now()+
+            WAITS218[Math.min(AUTH218.puRetries-1,WAITS218.length-1)];
+        }
+        sync218(); refresh218Box();
+      }
+      return ok;
+    }).catch(function(err){
+      _puInflight218=null;
+      if(AUTH218.pid===pid){
+        AUTH218.playerUidsOk=false;
+        AUTH218.lastErr=errStr218(err);
+        AUTH218.puRetries++;
+        AUTH218.puRetryAt=Date.now()+
+          WAITS218[Math.min(AUTH218.puRetries-1,WAITS218.length-1)];
+      }
+      sync218(); refresh218Box();
+      return false;
+    });
+  return _puInflight218;
+}
+
+/* ---------- pengikat utama 218 ---------- */
+function bind218(force){
+  if(typeof AUTH215!=="undefined"&&AUTH215&&AUTH215.suspended)
+    return Promise.resolve(false);
+  sync218();
+  var c=ctx218();
+  if(!c.uid){ refresh218Box(); return Promise.resolve(false); }
+  if(!c.pid||!canBind215(c.uid,c.pid,c.gameAcc)){
+    refresh218Box(); return Promise.resolve(false);
+  }
+  var pidChanged=(AUTH218.pid!==c.pid);
+  if(pidChanged)resetPid218(c.pid);
+  var jobs=[];
+  stampSave218(pidChanged||!!force);
+  if(AUTH218.stampPending&&AUTH218.nextConfirmAt&&
+    Date.now()>=AUTH218.nextConfirmAt)
+    jobs.push(confirmStamp218());
+  else if(AUTH218.stampPending&&AUTH218.nextStampAt&&
+    Date.now()>=AUTH218.nextStampAt&&!AUTH218.nextConfirmAt)
+    stampSave218(true);
+  if(!AUTH218.saveMetaOk)jobs.push(writeSaveMeta218(false));
+  else{
+    /* cap save menulis ulang saveMeta tiap simpan: tegaskan
+       ulang catatan ikatan sesudah simpan berhasil */
+    try{
+      var lastAt=(typeof SAVE20!=="undefined"&&SAVE20&&SAVE20.lastAt)||0;
+      if(lastAt&&lastAt!==AUTH218.lastSaveAtSeen){
+        if(AUTH218.lastMetaWriteAt>=lastAt)
+          AUTH218.lastSaveAtSeen=lastAt;
+        else if(Date.now()-AUTH218.lastMetaWriteAt>1500){
+          AUTH218.lastSaveAtSeen=lastAt;
+          jobs.push(writeSaveMeta218(true));
+        }
+      }
+    }catch(e){}
+  }
+  jobs.push(tryPlayerUids218(!!force));
+  refresh218Box();
+  return Promise.all(jobs).then(function(){ sync218(); return true; });
+}
+
+/* snapshot() menstempel dari uid yang diketahui & bisa diikat,
+   bukan hanya bila tulis playerUids berhasil (akar bug 215) */
+try{
+  var _snap218=snapshot;
+  snapshot=function(){
+    var s=_snap218();
+    try{
+      var c=ctx218();
+      if(c.uid&&c.pid&&canBind215(c.uid,c.pid,c.gameAcc))
+        s.authUid215=c.uid;
+      else if(typeof S!=="undefined"&&S&&S.authUid215)
+        s.authUid215=S.authUid215;
+    }catch(e){}
+    return s;
+  };
+}catch(e){}
+
+/* adopt215 + pemantau interval 215 kini masuk jalur 218 */
+try{
+  var _adopt215=adopt215;
+  adopt215=function(user){
+    var r=_adopt215(user);
+    try{ bind218(); }catch(e){}
+    return r;
+  };
+}catch(e){}
+try{
+  var _bind215orig=bind215;
+  bind215=function(){ return bind218(); };
+}catch(e){}
+try{
+  var _onAnonFail215=onAnonFail215;
+  onAnonFail215=function(err){
+    var r=_onAnonFail215(err);
+    try{ AUTH218.authErr=errStr218(err); sync218(); refresh218Box(true); }catch(e){}
+    return r;
+  };
+}catch(e){}
+/* pemantau 218: PID berganti, konfirmasi stempel, retry
+   backoff, dan penegasan ulang saveMeta sesudah simpan */
+try{
+  setInterval(function(){
+    try{
+      if(typeof AUTH215!=="undefined"&&AUTH215&&AUTH215.suspended)return;
+      bind218();
+    }catch(e){}
+  },2000);
+}catch(e){}
+try{
+  window.addEventListener("online",function(){
+    try{ AUTH218.puRetryAt=0; AUTH218.nextMetaAt=0; bind218(); }catch(e){}
+  });
+}catch(e){}
+try{ if(typeof AUTH215!=="undefined"&&AUTH215&&AUTH215.uid)bind218(); }catch(e){}
+
+/* ---------- kode tautan: penolakan ditampilkan, bukan diam ---------- */
+function createLinkCode218(done){
+  var c=ctx218();
+  function gagal(alasan){
+    AUTH218.lastLinkErr=alasan;
+    try{ toast("Kode tautan belum bisa dibuat — "+alasan+
+      " Ikatan perangkatmu tetap tercatat; coba lagi sesudah aturan server diperbarui."); }catch(e){}
+    if(done)done(null,alasan);
+    return Promise.resolve(null);
+  }
+  if(!c.uid||!c.pid||!(AUTH218.saveStampOk||AUTH218.playerUidsOk))
+    return gagal("perangkat ini belum terikat.");
+  if(typeof db==="undefined"||!db)
+    return gagal("tidak ada sambungan ke server.");
+  var pid=c.pid,uid=c.uid,code=makeCode215();
+  var rec={pid:pid,byUid:uid,exp:Date.now()+10*60000,ts:Date.now()};
+  return db.ref("linkCodes/"+code).set(rec).then(function(){
+    try{ AUTH215.lastCode=code; }catch(e){}
+    AUTH218.lastLinkErr=null;
+    if(done)done(code);
+    return code;
+  }).catch(function(err){
+    return gagal("server menolak ("+errStr218(err)+").");
+  });
+}
+try{ createLinkCode215=createLinkCode218; }catch(e){}
+
+/* ---------- panel Profil: tiga keadaan jujur ---------- */
+function auth218Html(){
+  sync218();
+  var redeem='<div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">'+
+    '<input id="auth215Input" maxlength="12" placeholder="Kode tautan" style="flex:1;min-width:120px;padding:9px;border-radius:8px;border:1px solid var(--line)">'+
+    '<button class="btn jade" data-auth215="taut">Tautkan</button></div>';
+  if(AUTH218.uid&&(AUTH218.saveStampOk||AUTH218.playerUidsOk)){
+    var sub=AUTH218.playerUidsOk?
+      '<div style="font-size:12px;opacity:.75;margin-top:2px">Ikatan server terkonfirmasi ✓</div>':
+      '<div style="font-size:12px;opacity:.75;margin-top:2px">Ikatan server menyusul sesudah aturan diperbarui</div>';
+    return '<div class="row"><div class="grow"><div class="t">🔐 Perangkat terikat ✓</div>'+
+      '<div class="d">Akunmu terikat otomatis ke perangkat ini. Mau main di perangkat lain? Buat kode tautan di sini, lalu masukkan di perangkat itu (berlaku 10 menit, sekali pakai).</div>'+
+      sub+
+      '<div id="auth215Code" style="font-weight:800;letter-spacing:2px;margin-top:4px">'+
+      ((typeof AUTH215!=="undefined"&&AUTH215&&AUTH215.lastCode)?esc(AUTH215.lastCode):"")+'</div></div>'+
+      '<button class="btn" data-auth215="buat">Buat Kode Tautan</button></div>';
+  }
+  if(AUTH218.uid){
+    return '<div class="row"><div class="grow"><div class="t">🔐 Mengikat perangkat…</div>'+
+      '<div class="d">Pengikatan berjalan otomatis di latar, kamu tetap bisa main seperti biasa. Punya kode tautan dari perangkat lain? Masukkan di sini.</div>'+
+      redeem+'</div></div>';
+  }
+  return '<div class="row"><div class="grow"><div class="t">🔐 Perangkat belum terikat — kamu tetap bisa main; dicoba lagi otomatis saat online</div>'+
+    '<div class="d">Belum ada sesi keamanan di perangkat ini. Tekan Coba ikat lagi untuk mencoba sekarang, atau masukkan kode tautan dari perangkat lain di sini.</div>'+
+    redeem+'</div>'+
+    '<button class="btn" data-auth215="coba">Coba ikat lagi</button></div>';
+}
+try{ auth215Html=auth218Html; }catch(e){}
+try{
+  document.addEventListener("click",function(e){
+    var t=e.target;
+    if(!t||!t.dataset||t.dataset.auth215!=="coba")return;
+    try{
+      AUTH215.retryAt=0;
+      if(typeof fbAuth!=="undefined"&&fbAuth&&fbAuth.currentUser)
+        adopt215(fbAuth.currentUser);
+      else if(typeof tryAnon215==="function")tryAnon215();
+      toast("Mencoba mengikat perangkat lagi…");
+      setTimeout(function(){ try{ bind218(true); refresh218Box(true); }catch(e2){} },1500);
+    }catch(e3){}
+  });
+}catch(e){}
+
+window.__patch218={state:AUTH218,bind:bind218,stamp:stampSave218,
+  confirm:confirmStamp218,saveMeta:writeSaveMeta218,
+  playerUids:tryPlayerUids218,html:auth218Html,
+  createCode:createLinkCode218,errStr:errStr218,mode:"record-only"};
+try{
+  if(window.__patch215){
+    window.__patch215.bind=bind218;
+    window.__patch215.html=auth218Html;
+    window.__patch215.createCode=createLinkCode218;
+  }
+}catch(e){}
+window.__p218Proof={
+  ver:PATCH_VER,
+  label:typeof labelVersi122==="function"&&labelVersi122()==="Versi 2 · Patch 218",
+  mode:"record-only",
+  notes:PATCH_NOTES_LATEST218.length,
+  rulesV3:(typeof RULES215_TEXT!=="undefined"?RULES215_TEXT:""),
+  bind218:{
+    stampSave:typeof stampSave218==="function"&&
+      String(snapshot).indexOf("canBind215")>=0,
+    saveMeta:typeof writeSaveMeta218==="function",
+    playerUidsRetry:typeof tryPlayerUids218==="function",
+    confirmReadBack:typeof confirmStamp218==="function",
+    panelStates:typeof auth218Html==="function",
+    linkCodeToast:typeof createLinkCode218==="function",
+    diagnostics:typeof window.AUTH218==="object"&&!!window.AUTH218&&
+      "boundVia" in window.AUTH218&&"playerUidsOk" in window.AUTH218&&
+      "saveMetaOk" in window.AUTH218&&"lastErr" in window.AUTH218
+  },
+  waUtuh:typeof WA157_ACTIONS!=="undefined"&&WA157_ACTIONS.length===8&&
+    WA157_ACTIONS.indexOf("jual_semua")>=0&&
+    WA157_ACTIONS.indexOf("bank_nabung")>=0&&
+    WA157_ACTIONS.indexOf("warung_tutup")>=0,
+  regresi217:!!window.__p217Proof&&window.__p217Proof.ver===217,
+  regresi216:!!window.__p216Proof&&window.__p216Proof.ver===216,
+  regresi215:!!window.__p215Proof&&window.__p215Proof.ver===215,
+  regresi214:!!window.__p214Proof&&window.__p214Proof.ver===214,
+  regresi213:!!window.__p213Proof&&window.__p213Proof.ver===213,
+  regresi212:!!window.__p212Proof&&window.__p212Proof.ver===212,
+  regresi211:!!window.__p211Proof&&window.__p211Proof.ver===211,
+  regresi210:!!window.__p210Proof&&window.__p210Proof.ver===210,
+  regresi209:!!window.__p209Proof&&window.__p209Proof.ver===209,
+  regresi208:!!window.__p208Proof&&window.__p208Proof.ver===208,
+  regresi207:!!window.__p207Proof&&window.__p207Proof.ver===207,
+  regresi206:!!window.__p206Proof&&window.__p206Proof.ver===206,
+  regresi205:!!window.__p205Proof&&window.__p205Proof.ver===205,
+  regresi204:window.__p204Proof===true,
+  regresi203:window.__p203Proof===true,
+  regresi202:!!window.__p202Proof&&window.__p202Proof.ver===202,
+  regresi201:!!window.__p201Proof&&window.__p201Proof.ver===201,
+  regresi200:!!window.__p200Proof&&window.__p200Proof.ver===200,
+  guards52:typeof window.__suite52Gate==="function"&&
+    typeof SUITE52!=="undefined"&&
+    (SUITE52.dbGuard===true||typeof db==="undefined"||!db),
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 218 — harness offline (gerbang ganda PATCH 52, db mock
+   penolak ala-rules-v2, tidak pernah menyentuh Firebase
+   produksi): playerUids/linkCodes ditolak PERMISSION_DENIED
+   sementara stempel save + catatan saveMeta BERHASIL; auth
+   gagal tidak mengunci; ganti PID menstempel ulang; panel
+   tiga keadaan; kode tautan ditolak = toast alasan; jalur
+   playerUids sukses (simulasi v3) hanya ✓ sesudah baca-balik;
+   regresi bukti 200–217 + rantai 56–104 + WA 8 aksi utuh. */
+window.__patch218TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch218Test={skipped:true,
+      reason:"PATCH 52: gerbang ganda pengembang tidak aktif",
+      ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={},toastLog=[];
+  function wait218(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+  function finish218(){
+    try{
+      try{ clearTimeout(saveTimer); }catch(e){}
+      if(prev.auth215){
+        AUTH215.uid=prev.auth215.uid; AUTH215.anon=prev.auth215.anon;
+        AUTH215.bound=prev.auth215.bound; AUTH215.pid=prev.auth215.pid;
+        AUTH215.token=prev.auth215.token;
+        AUTH215.suspended=prev.auth215.suspended;
+        AUTH215.retries=prev.auth215.retries;
+        AUTH215.retryAt=prev.auth215.retryAt;
+        AUTH215.lastCode=prev.auth215.lastCode;
+        AUTH215.blockedByOthers=prev.auth215.blockedByOthers;
+      }
+      if(prev.auth218)Object.keys(prev.auth218).forEach(function(k){
+        AUTH218[k]=prev.auth218[k]; });
+      if(prev.S!==undefined)S=prev.S;
+      if(prev.PID!==undefined)PID=prev.PID;
+      if(prev.GAME_ACC!==undefined)GAME_ACC=prev.GAME_ACC;
+      if(prev.db!==undefined)db=prev.db;
+      if(prev.fbOk!==undefined)fbOk=prev.fbOk;
+      if(prev.started!==undefined)started=prev.started;
+      if(prev.toast!==undefined)toast=prev.toast;
+      if(prev.curSheet!==undefined)curSheet=prev.curSheet;
+      try{ if(typeof SAVE20!=="undefined"&&SAVE20&&
+        prev.save20LastAt!==undefined)SAVE20.lastAt=prev.save20LastAt; }catch(e){}
+      var sh=$("sheet"); if(sh)sh.classList.remove("open");
+    }catch(e){}
+    window.__patch218Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log(
+      "[Kebun] Uji PATCH 218 (Ikatan Perangkat Tercatat Beneran): "+
+      (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch218Test;
+  }
+  return (async function(){
+    try{
+      prev.S=S; prev.PID=PID; prev.GAME_ACC=GAME_ACC; prev.db=db;
+      prev.fbOk=fbOk; prev.started=started; prev.toast=toast;
+      prev.curSheet=curSheet;
+      try{ prev.save20LastAt=(typeof SAVE20!=="undefined"&&SAVE20)?
+        SAVE20.lastAt:undefined; }catch(e){}
+      prev.auth215={uid:AUTH215.uid,anon:AUTH215.anon,bound:AUTH215.bound,
+        pid:AUTH215.pid,token:AUTH215.token,suspended:AUTH215.suspended,
+        retries:AUTH215.retries,retryAt:AUTH215.retryAt,
+        lastCode:AUTH215.lastCode,blockedByOthers:AUTH215.blockedByOthers};
+      prev.auth218={}; Object.keys(AUTH218).forEach(function(k){
+        prev.auth218[k]=AUTH218[k]; });
+
+      /* mock db ala rules v2: playerUids/linkCodes belum ada */
+      var store={saves:{},saveMeta:{},playerUids:{},linkCodes:{}};
+      var writes218=[],deny218={playerUids:true,linkCodes:true};
+      function denied218(path){
+        return (deny218.playerUids&&path.indexOf("playerUids/")===0)||
+          (deny218.linkCodes&&path.indexOf("linkCodes/")===0);
+      }
+      function errMock218(){
+        var e=new Error("PERMISSION_DENIED: Permission denied");
+        e.code="PERMISSION_DENIED"; return e;
+      }
+      function get218(path){
+        var cur=store,seg=path.split("/");
+        for(var i=0;i<seg.length;i++){
+          if(cur===null||typeof cur!=="object")return null;
+          cur=cur[seg[i]]; if(cur===undefined)return null;
+        }
+        return cur===undefined?null:JSON.parse(JSON.stringify(cur));
+      }
+      function set218(path,val){
+        var seg=path.split("/"),cur=store;
+        for(var i=0;i<seg.length-1;i++){
+          if(!cur[seg[i]]||typeof cur[seg[i]]!=="object")cur[seg[i]]={};
+          cur=cur[seg[i]];
+        }
+        if(val===null)delete cur[seg[seg.length-1]];
+        else cur[seg[seg.length-1]]=JSON.parse(JSON.stringify(val));
+      }
+      db={ref:function(path){
+        path=String(path||"");
+        return {
+          set:function(v){
+            writes218.push({op:"set",path:path,v:v});
+            if(denied218(path))return Promise.reject(errMock218());
+            set218(path,v); return Promise.resolve();
+          },
+          update:function(v){
+            writes218.push({op:"update",path:path,v:v});
+            if(denied218(path))return Promise.reject(errMock218());
+            if(path===""){ Object.keys(v||{}).forEach(function(k){
+              set218(k,v[k]); }); }
+            else{
+              var cur=get218(path)||{};
+              Object.keys(v||{}).forEach(function(k){ cur[k]=v[k]; });
+              set218(path,cur);
+            }
+            return Promise.resolve();
+          },
+          once:function(){
+            if(denied218(path))return Promise.reject(errMock218());
+            var val=get218(path);
+            return Promise.resolve({val:function(){ return val; },
+              key:path.split("/").pop()});
+          },
+          push:function(v){ writes218.push({op:"push",path:path,v:v});
+            return {key:"uji218"}; },
+          remove:function(){ writes218.push({op:"remove",path:path});
+            set218(path,null); return Promise.resolve(); },
+          on:function(){},off:function(){},
+          transaction:function(){ return Promise.resolve({committed:false}); },
+          onDisconnect:function(){ return {remove:function(){}}; }
+        };
+      }};
+      fbOk=true; started=true;
+      toast=function(m){ toastLog.push(String(m)); };
+      PID="pUji218"; GAME_ACC=null;
+      S=defaultState(); S.name="Uji218"; S.faction="Shu";
+      S.coins=100; S._loaded=true;
+      store.saves[PID]={name:"Uji218",coins:100};
+      store.saveMeta[PID]={u:111,e:"etag218",s:10,lvl:1};
+      AUTH215.suspended=false; AUTH215.uid=null; AUTH215.anon=false;
+      AUTH215.bound=false; AUTH215.pid=null; AUTH215.lastCode="";
+      AUTH215.blockedByOthers=false;
+      resetPid218(null); AUTH218.pid=null;
+
+      ck("versi-218",PATCH_VER===218);
+      ck("label-versi-218",labelVersi122()==="Versi 2 · Patch 218"&&
+        labelVersi122(217)==="Versi 2 · Patch 217");
+      ck("catatan-satu-baris",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST218&&
+        PATCH_NOTES_LATEST218.length===1&&
+        PATCH_NOTES_LATEST218[0].indexOf("terikat beneran dan tercatat")>=0);
+      ck("bukti-218",!!window.__p218Proof&&window.__p218Proof.ver===218&&
+        window.__p218Proof.label===true&&
+        window.__p218Proof.mode==="record-only"&&
+        window.__p218Proof.bind218.stampSave===true&&
+        window.__p218Proof.bind218.diagnostics===true);
+      ck("rulesv3-sama-persis-215",
+        window.__p218Proof.rulesV3===window.__p215Proof.rulesV3&&
+        window.__p218Proof.rulesV3.length>1000);
+      var rulesObj218=null;
+      try{ rulesObj218=JSON.parse(window.__p218Proof.rulesV3); }catch(e){}
+      ck("rulesv3-node-utuh",!!rulesObj218&&!!rulesObj218.rules.playerUids&&
+        !!rulesObj218.rules.linkCodes&&!!rulesObj218.rules.saveMeta&&
+        !!rulesObj218.rules.grace215);
+      ck("wa-8-aksi-utuh",typeof WA157_ACTIONS!=="undefined"&&
+        WA157_ACTIONS.length===8&&
+        WA157_ACTIONS.join(",")==="jual,jual_semua,beli,klaim_harian,"+
+          "bank_nabung,bank_tarik,warung_buka,warung_tutup");
+
+      /* keadaan (c): belum ada uid */
+      var htmlC=auth218Html();
+      ck("panel-belum-terikat",htmlC.indexOf(
+        "🔐 Perangkat belum terikat — kamu tetap bisa main; dicoba lagi otomatis saat online")>=0&&
+        htmlC.indexOf("Coba ikat lagi")>=0);
+      var failRes=onAnonFail215(new Error("offline"));
+      ck("auth-gagal-tidak-mengunci",failRes.locked===false&&
+        !!snapshot()&&snapshot().name==="Uji218");
+
+      /* uid diketahui: stempel + saveMeta jalan walau
+         playerUids ditolak ala v2 */
+      adopt215({uid:"uid218",isAnonymous:true,
+        getIdToken:function(){ return Promise.resolve("tok218"); }});
+      await wait218(80);
+      ck("stempel-segera-di-state",S.authUid215==="uid218");
+      ck("snapshot-menstempel-tanpa-playeruids",
+        snapshot().authUid215==="uid218"&&AUTH218.playerUidsOk===false);
+      ck("savemeta-tercatat-cap-utuh",
+        !!store.saveMeta[PID]&&store.saveMeta[PID].uid==="uid218"&&
+        store.saveMeta[PID].via==="save"&&store.saveMeta[PID].patch===218&&
+        typeof store.saveMeta[PID].ts==="number"&&
+        store.saveMeta[PID].e==="etag218"&&store.saveMeta[PID].u===111);
+      ck("playeruids-ditolak-tercatat",
+        AUTH218.playerUidsOk===false&&
+        /PERMISSION_DENIED/.test(String(AUTH218.lastErr))&&
+        AUTH218.boundVia!=="playerUids"&&AUTH218.puRetryAt>Date.now());
+      ck("diagnostik-auth218",window.AUTH218===AUTH218&&
+        AUTH218.uid==="uid218"&&AUTH218.anon===true&&
+        AUTH218.saveMetaOk===true&&"boundVia" in AUTH218&&
+        "lastErr" in AUTH218&&typeof AUTH218.ts==="number");
+
+      /* keadaan (b): uid ada, stempel belum terkonfirmasi */
+      var htmlB=auth218Html();
+      ck("panel-mengikat",htmlB.indexOf("🔐 Mengikat perangkat…")>=0&&
+        htmlB.indexOf("Perangkat terikat ✓")<0);
+
+      /* save mendarat di server -> baca-balik mengonfirmasi */
+      store.saves[PID].authUid215=snapshot().authUid215;
+      var confOk=await confirmStamp218();
+      ck("stempel-terkonfirmasi-baca-balik",confOk===true&&
+        AUTH218.saveStampOk===true&&AUTH218.boundVia==="save"&&
+        AUTH215.bound===true);
+      var htmlA=auth218Html();
+      ck("panel-terikat-jujur",htmlA.indexOf("🔐 Perangkat terikat ✓")>=0&&
+        htmlA.indexOf("Ikatan server menyusul sesudah aturan diperbarui")>=0&&
+        htmlA.indexOf("Buat Kode Tautan")>=0&&
+        htmlA.indexOf("Ikatan server terkonfirmasi")<0);
+
+      /* kode tautan ditolak v2: toast alasan, bukan diam */
+      toastLog.length=0;
+      var codeRes=await createLinkCode218(function(){});
+      ck("kode-tautan-ditolak-toast",codeRes===null&&
+        toastLog.some(function(m){
+          return m.indexOf("Kode tautan belum bisa dibuat")>=0&&
+            m.indexOf("PERMISSION_DENIED")>=0; }));
+
+      /* ganti PID: stempel + catatan diulang untuk pid baru */
+      PID="pUji218b"; delete S.authUid215;
+      store.saves[PID]={name:"Uji218",coins:100};
+      store.saveMeta[PID]={u:222,e:"etagB",s:5,lvl:1};
+      await bind218();
+      ck("ganti-pid-menstempel-ulang",S.authUid215==="uid218"&&
+        snapshot().authUid215==="uid218"&&AUTH218.pid==="pUji218b"&&
+        AUTH218.saveStampOk===false&&
+        !!store.saveMeta[PID]&&store.saveMeta[PID].uid==="uid218"&&
+        store.saveMeta[PID].e==="etagB"&&
+        writes218.some(function(w){
+          return w.path==="playerUids/pUji218b/uid218"; }));
+      store.saves[PID].authUid215=snapshot().authUid215;
+      ck("ganti-pid-terkonfirmasi",(await confirmStamp218())===true&&
+        AUTH218.boundVia==="save");
+
+      /* cap save menimpa saveMeta -> catatan ditegaskan ulang */
+      store.saveMeta[PID]={u:333,e:"etagBaru",s:9,lvl:2};
+      AUTH218.lastMetaWriteAt=0;
+      try{ if(typeof SAVE20!=="undefined"&&SAVE20)
+        SAVE20.lastAt=Date.now(); }catch(e){}
+      await bind218();
+      ck("savemeta-ditegaskan-sesudah-simpan",
+        !!store.saveMeta[PID]&&store.saveMeta[PID].uid==="uid218"&&
+        store.saveMeta[PID].patch===218&&
+        store.saveMeta[PID].e==="etagBaru");
+
+      /* simulasi v3: playerUids diterima, ✓ hanya sesudah
+         baca-balik; kode tautan lalu bisa dibuat */
+      deny218.playerUids=false; deny218.linkCodes=false;
+      var puOk=await tryPlayerUids218(true);
+      ck("playeruids-sukses-baca-balik",puOk===true&&
+        AUTH218.playerUidsOk===true&&AUTH218.boundVia==="playerUids"&&
+        !!store.playerUids[PID]&&!!store.playerUids[PID].uid218&&
+        typeof store.playerUids[PID].uid218.ts==="number"&&
+        AUTH218.lastErr===null);
+      var htmlA2=auth218Html();
+      ck("panel-server-terkonfirmasi",
+        htmlA2.indexOf("Ikatan server terkonfirmasi ✓")>=0&&
+        htmlA2.indexOf("menyusul")<0);
+      var codeOk=await createLinkCode218(function(){});
+      ck("kode-tautan-sukses-v3",typeof codeOk==="string"&&
+        codeOk.length===8&&!!store.linkCodes[codeOk]&&
+        store.linkCodes[codeOk].pid===PID);
+
+      /* sesi anonim tidak mengklaim pid Google orang */
+      PID="g_uidLain"; GAME_ACC={google:true,uid:"uidLain"};
+      S.authUid215=null;
+      ck("anonim-tidak-stempel-pid-google",
+        snapshot().authUid215!=="uid218"&&
+        canBind215("uid218",PID,GAME_ACC)===false);
+      PID="pUji218b"; GAME_ACC=null;
+
+      ck("tanpa-tulis-save-langsung",!writes218.some(function(w){
+        return w.path.indexOf("saves/")===0; }));
+
+      /* regresi */
+      ck("regresi-217",!!window.__p217Proof&&window.__p217Proof.ver===217&&
+        window.__p217Proof.realmBaru===true);
+      ck("regresi-216",!!window.__p216Proof&&window.__p216Proof.ver===216&&
+        window.__p216Proof.wilayahBaru===true);
+      ck("regresi-215",!!window.__p215Proof&&window.__p215Proof.ver===215&&
+        window.__p215Proof.mode==="record-only");
+      ck("regresi-214",!!window.__p214Proof&&window.__p214Proof.ver===214&&
+        window.__p214Proof.chunkDuaLapis===true);
+      ck("regresi-213",!!window.__p213Proof&&window.__p213Proof.ver===213);
+      ck("regresi-212",!!window.__p212Proof&&window.__p212Proof.ver===212);
+      ck("regresi-211",!!window.__p211Proof&&window.__p211Proof.ver===211);
+      ck("regresi-210",!!window.__p210Proof&&window.__p210Proof.ver===210);
+      ck("regresi-209",!!window.__p209Proof&&window.__p209Proof.ver===209);
+      ck("regresi-208",!!window.__p208Proof&&window.__p208Proof.ver===208);
+      ck("regresi-207",!!window.__p207Proof&&window.__p207Proof.ver===207);
+      ck("regresi-206",!!window.__p206Proof&&window.__p206Proof.ver===206);
+      ck("regresi-205",!!window.__p205Proof&&window.__p205Proof.ver===205);
+      ck("regresi-204-event-51",window.__p204Proof===true);
+      ck("regresi-203",window.__p203Proof===true);
+      ck("regresi-202",!!window.__p202Proof&&window.__p202Proof.ver===202);
+      ck("regresi-201",!!window.__p201Proof&&window.__p201Proof.ver===201);
+      ck("regresi-200",!!window.__p200Proof&&window.__p200Proof.ver===200);
+      ck("regresi-blok-utuh",typeof window.__REGRESI==="object"&&
+        !!window.__REGRESI);
+      ck("gerbang-52-utuh",typeof window.__suite52Gate==="function"&&
+        typeof SUITE52!=="undefined"&&
+        (SUITE52.dbGuard===true||!prev.db));
+      if(typeof window.__regresiChain==="function")
+        window.__regresiChain(ck);
+      return finish218();
+    }catch(err){
+      parts.push("error:"+(err&&err.message)); ok=false;
+      return finish218();
+    }
+  })();
+};
+try{ if(typeof suite52Wrap==="function")suite52Wrap("__patch218TestRun"); }catch(e){}
+</script>
 </body>
 </html>
