@@ -1703,8 +1703,75 @@ function snapshot(){
     tourW:S.tourW||{week:-1,sell:0,fish:0,floor0:1},tourClaimW:(S.tourClaimW===undefined?-1:S.tourClaimW),bossW:S.bossW||{cyc:-1,dmg:0,claimed:0},ind:S.ind||{},exped:S.exped||null,
     tutStep:(S.tutStep===undefined?-1:S.tutStep),tutRewarded:S.tutRewarded?1:0,hintsSeen:S.hintsSeen||{},savePts:S.savePts||[],caveMined:S.caveMined||{},caveDay:(S.caveDay===undefined?-1:S.caveDay),cavesSeen:S.cavesSeen||{},kakek:S.kakek||{heard:{},lastBlock:-1,teaBlock:-1},g100:S.g100||{},lastSeenPatch:S.lastSeenPatch||0 };
 }
+/* PATCH 233 — HOTFIX simpan gagal karena nilai undefined di
+   plots.<koordinat>.crop (kejadian nyata ver 57: "update failed:
+   values argument contains undefined in property
+   'saves.<pid>.plots.14988,10009.crop'"): snapshot() menyalin
+   crop:p.crop apa adanya, jadi satu petak yang field crop-nya
+   hilang membuat SELURUH update save ditolak Firebase.
+   bersihUndefined233 membersihkan objek update secara rekursif
+   SEBELUM dikirim: kunci yang nilainya undefined dibuang dari
+   payload (khususnya plots.*.crop dan semua field petak lain),
+   nilai sah (null/0/false/string/angka) tidak diubah sama
+   sekali, dan objek asal tidak dimutasi — salinan hanya dibuat
+   di jalur yang memang mengandung undefined, objek yang sudah
+   bersih dikembalikan apa adanya. Elemen array undefined menjadi
+   null (posisi tidak bergeser, sama seperti JSON). Dipasang di
+   semua jalur tulis save: update diff PATCH 32/39/49, payload
+   pend219, dan set(snapshot()). */
+function bersihUndefined233(v){
+  var stack233=[];
+  function salin233(x){
+    var o={},k;
+    for(k in x){
+      if(Object.prototype.hasOwnProperty.call(x,k)&&x[k]!==undefined)o[k]=x[k];
+    }
+    return o;
+  }
+  function bersih233(x){
+    if(x===null||typeof x!=="object")return x;
+    if(stack233.indexOf(x)>=0)return x; /* siklus: bukan urusan hotfix ini */
+    var out=null,i,k,cv;
+    stack233.push(x);
+    if(Array.isArray(x)){
+      for(i=0;i<x.length;i++){
+        if(x[i]===undefined){
+          if(!out)out=x.slice();
+          out[i]=null;
+          continue;
+        }
+        cv=bersih233(x[i]);
+        if(cv!==x[i]){
+          if(!out)out=x.slice();
+          out[i]=cv;
+        }
+      }
+    }else{
+      var proto233=Object.getPrototypeOf(x);
+      if(proto233!==Object.prototype&&proto233!==null){
+        stack233.pop();
+        return x;
+      }
+      for(k in x){
+        if(!Object.prototype.hasOwnProperty.call(x,k))continue;
+        if(x[k]===undefined){
+          if(!out)out=salin233(x);
+          continue;
+        }
+        cv=bersih233(x[k]);
+        if(cv!==x[k]){
+          if(!out)out=salin233(x);
+          out[k]=cv;
+        }
+      }
+    }
+    stack233.pop();
+    return out||x;
+  }
+  return bersih233(v);
+}
 function queueSave(){ if(!started)return; clearTimeout(saveTimer); saveTimer=setTimeout(saveNow,1200); }
-function saveNow(){ if(!fbOk||!S||!S.name)return; try{ db.ref("saves/"+PID).set(snapshot()); }catch(e){} }
+function saveNow(){ if(!fbOk||!S||!S.name)return; try{ db.ref("saves/"+PID).set(bersihUndefined233(snapshot())); }catch(e){} }
 
 /* ================= PRESENCE & CHAT ================= */
 var remotes={}, onlineCount=0, myBubble="", myBubbleTs=0, lastPosSent="", lastPosTime=0;
@@ -5910,7 +5977,7 @@ function migrateGuestSave(uid){
     var tv23=snap.val();
     if(tv23&&tv23.name)return null; /* akun sudah punya data sendiri — JANGAN ditimpa. PATCH 23: stub posisi {x,y,dir} dari penulis posisi ringan BUKAN data akun — stub seperti itu tidak boleh memblokir migrasi selamanya. */
     var write;
-    if(S&&S.name)write=db.ref("saves/"+uid).set(snapshot()); /* PATCH 23: progres tamu yang SEDANG DIMAINKAN selalu dipindah dari state hidup, bukan hanya bila sempat termuat dari server (S._loaded). Jalur lama menyalin save server tamu — yang di era simpan manual bisa cuma stub posisi — lalu state hidup dibuang: pemain yang daftar sebelum pernah menekan Simpan kehilangan seluruh progresnya. */
+    if(S&&S.name)write=db.ref("saves/"+uid).set(bersihUndefined233(snapshot())); /* PATCH 23: progres tamu yang SEDANG DIMAINKAN selalu dipindah dari state hidup, bukan hanya bila sempat termuat dari server (S._loaded). Jalur lama menyalin save server tamu — yang di era simpan manual bisa cuma stub posisi — lalu state hidup dibuang: pemain yang daftar sebelum pernah menekan Simpan kehilangan seluruh progresnya. */
     else write=db.ref("saves/"+GUEST_PID).once("value").then(function(gs){ var gv=gs.val(); if(gv)return db.ref("saves/"+uid).set(gv); return null; });
     return Promise.resolve(write).then(function(){ return migratePlotTo(uid); });
   }).catch(function(){});
@@ -20908,7 +20975,7 @@ function syncPartial32(){
       return;
     }
     var sentBytes=0; try{ /* PATCH 179: estimasi ukuran delta tanpa stringify diff utuh */ sentBytes=2; for(var dk32 in diff){ var dv32=diff[dk32]; sentBytes+=dk32.length+4+((dv32===null||typeof dv32!=="object")?String(dv32).length:(((typeof J39!=="undefined"&&J39.baseJson&&J39.baseJson[dk32])||"").length||64)); } }catch(e){}
-    db.ref("saves/"+pidAt).update(diff).then(function(){
+    db.ref("saves/"+pidAt).update(bersihUndefined233(diff)).then(function(){
       if(pidAt!==PID)return;
       SAVE20.dirty=false; SAVE20.busy=false; SAVE20.lastAt=Date.now();
       SYNC24.syncedOnce=true; SNAP32.base=JSON.parse(JSON.stringify(cur)); SNAP32.partialCount++; /* PATCH 42: salinan dalam (lihat baselineWatch32) */
@@ -23700,7 +23767,7 @@ function sync37Recover(reason){
     var v=snap.val();
     if(v&&v.name&&score20(v)>score20(S))sync37MergeAdopt(v); /* server lebih tinggi: adopsi + gabung, JANGAN menulis menimpa */
     SAVE20.armedUntil=Date.now()+6000;
-    return db.ref("saves/"+PID).set(snapshot());
+    return db.ref("saves/"+PID).set(bersihUndefined233(snapshot()));
   }).then(function(){
     SAVE20.dirty=false; SAVE20.busy=false; SYNC37.dirtySince=0; SYNC37.busySince=0; SYNC37.recoveries++; SYNC37.running=false;
     try{ if(typeof SYNC24!=="undefined")SYNC24.syncedOnce=true; }catch(e){}
@@ -24524,7 +24591,7 @@ function syncFast39(){
         return;
       }
       var upd={}; for(var k in diff)upd["saves/"+pidAt+"/"+k]=diff[k]; upd["saveMeta/"+pidAt]=stamp;
-      db.ref().update(upd).then(function(){
+      db.ref().update(bersihUndefined233(upd)).then(function(){
         if(pidAt!==PID)return;
         SNAP32.base=JSON.parse(JSON.stringify(cur)); SNAP32.partialCount++; /* PATCH 42: salinan dalam — baseline referensi-hidup membutakan diff dari mutasi di tempat (tas/g100/playlist/koin sesi berjalan) */
         try{ /* PATCH 179: estimasi ukuran delta tanpa stringify diff utuh */ var pb39=2; for(var dk39 in diff)pb39+=dk39.length+16; window.__saveSize32.lastPartialBytes=pb39; window.__saveSize32.partialCount=SNAP32.partialCount; }catch(e){}
@@ -29110,7 +29177,7 @@ function syncFast49(){
       save49Mark("serialize",performance.now()-tSer);
       var upd={}; for(var k in diff)upd["saves/"+pidAt+"/"+k]=diff[k]; upd["saveMeta/"+pidAt]=stamp;
       var tW=performance.now();
-      var prW=db.ref().update(upd);
+      var prW=db.ref().update(bersihUndefined233(upd));
       save49Mark("rtdbCall",performance.now()-tW); /* biaya main-thread panggilan tulis (jaringan async, tak dihitung) */
       prW.then(function(){
         if(pidAt!==PID)return;
@@ -121267,7 +121334,7 @@ var pend219Busy=false;
 function pend219Write219(payload,rollback){
   pend219Busy=true;
   var ref;
-  try{ ref=db.ref("saves/"+PID).update(payload); }
+  try{ ref=db.ref("saves/"+PID).update(bersihUndefined233(payload)); }
   catch(e){
     pend219Busy=false;
     try{ rollback(); }catch(e2){}
@@ -136271,6 +136338,434 @@ window.__patch232TestRun=function(){
   })();
 };
 try{ if(typeof suite52Wrap==="function")suite52Wrap("__patch232TestRun"); }catch(e){}
+</script>
+
+<script>
+"use strict";
+/* ============================================================
+   PATCH 233 — HOTFIX: simpan game gagal karena nilai undefined
+   di plots.<koordinat>.crop. Satu kejadian nyata di build lama
+   (ver 57): "Uncaught Error: update failed: values argument
+   contains undefined in property
+   'saves.g_V0Xxl5tqtePjPPTlWBhwnKZZ8C13.plots.14988,10009.crop'"
+   — satu petak rusak menggagalkan SELURUH simpan pemain.
+   AKAR: snapshot() menyalin crop:p.crop apa adanya; petak yang
+   field crop-nya hilang menghasilkan crop:undefined di cabang
+   plots, dan Firebase menolak seluruh objek update yang
+   mengandung undefined di mana pun.
+   PERBAIKAN (pembersihan saja, tanpa mengubah aturan
+   gameplay/save): bersihUndefined233 (didefinisikan di dekat
+   snapshot()) membersihkan objek update secara rekursif
+   SEBELUM dikirim ke Firebase — kunci yang nilainya undefined
+   dibuang dari payload (khususnya plots.*.crop dan semua field
+   petak lain), nilai sah (null/0/false/string/angka) tetap apa
+   adanya, objek asal tidak dimutasi. Dipasang di semua jalur
+   tulis save: update diff PATCH 32 (syncPartial32), PATCH 39
+   (syncFast39), PATCH 49 (syncFast49), payload pend219, dan
+   set(snapshot()) (saveNow/migrasi/pemulihan SYNC37).
+   ============================================================ */
+PATCH_VER=233;
+PATCH_SUBTITLE="Simpan Kebal Petak Rusak — Nilai Kosong Tak Lagi Menggagalkan Save";
+var PATCH_NOTES_LATEST233=[
+  "💾 <b>Perbaikan simpan:</b> satu petak dengan data tanaman kosong tidak lagi menggagalkan seluruh simpananmu — nilai kosong itu kini dibuang dari kiriman simpan dan sisa progresmu tetap tersimpan seperti biasa."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST233; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST233); }catch(e){}
+try{
+  var _label233=labelVersi122;
+  labelVersi122=function(p){
+    var n=(typeof p==="number")?p:PATCH_VER;
+    if(n===233)return "Versi 2 · Patch 233";
+    return _label233(p);
+  };
+  window.__labelVersi122=labelVersi122;
+}catch(e){}
+try{ var bv233=document.getElementById("bootVer122"); if(bv233&&typeof labelVersi122==="function")bv233.textContent=labelVersi122(); }catch(e){}
+
+/* ---------- bukti __p233Proof ---------- */
+window.__p233Proof=(function(){
+  var pr={
+  ver:PATCH_VER,
+  label:typeof labelVersi122==="function"&&
+    labelVersi122()==="Versi 2 · Patch 233",
+  ringkasan:"Hotfix: update save ditolak Firebase karena "+
+    "plots.<koordinat>.crop bernilai undefined (kejadian nyata "+
+    "ver 57, saves.g_V0Xxl5tqtePjPPTlWBhwnKZZ8C13.plots."+
+    "14988,10009.crop) sehingga satu petak rusak menggagalkan "+
+    "seluruh simpan. Perbaikan: bersihUndefined233 membersihkan "+
+    "objek update secara rekursif sebelum .update() save "+
+    "(diff PATCH 32/39/49 + payload pend219 + set(snapshot())) "+
+    "— kunci undefined dibuang dari payload, nilai sah "+
+    "null/0/false/string/angka tidak diubah, objek asal tidak "+
+    "dimutasi. Gameplay/aturan save lain utuh.",
+  guard233:typeof bersihUndefined233==="function",
+  unhandled0:true, /* dibuktikan harness __patch233TestRun */
+  unhandledCheckedBy:"__patch233TestRun",
+  notes:PATCH_NOTES_LATEST233.length,
+  harness:"__patch233TestRun",
+  regresi232:!!window.__p232Proof&&window.__p232Proof.ver===232,
+  regresi231:!!window.__p231Proof&&window.__p231Proof.ver===231,
+  guards52:typeof window.__suite52Gate==="function"&&
+    typeof SUITE52!=="undefined"&&
+    (SUITE52.dbGuard===true||typeof db==="undefined"||!db),
+  ts:Date.now()
+  };
+  for(var v=200;v<=232;v++){
+    if(v===204||v===203)pr["regresi"+v]=window["__p"+v+"Proof"]===true;
+    else pr["regresi"+v]=!!window["__p"+v+"Proof"]&&
+      window["__p"+v+"Proof"].ver===v;
+  }
+  return pr;
+})();
+</script>
+<script>
+"use strict";
+/* PATCH 233 — harness offline (gerbang ganda PATCH 52, db
+   diganti tiruan yang meniru validasi Firebase: update/set
+   yang mengandung undefined di mana pun MELEMPAR persis galat
+   aslinya; state asli dipulihkan, TIDAK PERNAH menulis ke
+   Firebase produksi): (a) tiruan menolak payload mentah
+   plots.<koordinat>.crop=undefined; (b) bersihUndefined233
+   membuang kunci undefined rekursif, nilai sah
+   null/0/false/""/angka utuh, objek asal tidak dimutasi,
+   objek bersih dikembalikan apa adanya; (c) siklus simpan
+   asli syncFast49 dengan petak crop=undefined tetap tersimpan
+   tanpa error dan petak lain utuh (crop ternormalkan PATCH 98H
+   menjadi null di snapshot), plus undefined bersarang >14
+   tingkat di g100 yang lolos sapuan 98H wajib dibuang
+   pembersih update 233; (d) crop bernilai sah
+   sesudahnya tetap tertulis; (e) regresi bukti __p200-__p232
+   + rantai __REGRESI 56-104 + gerbang-52 utuh; (f) nol
+   unhandledrejection / nol error window; suite produksi tetap
+   mati (hanya terverifikasi di salinan produksi). */
+window.__patch233TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch233Test={skipped:true,
+      reason:"PATCH 52: gerbang ganda pengembang tidak aktif",
+      ts:Date.now()};
+    return Promise.resolve({skipped:true});
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"LULUS":"GAGAL")); if(!c)ok=false; }
+  function ckU(l){ parts.push(l+":TIDAK TERUJI"); }
+  var prev={},unhandled233=[],winErrors233=[];
+  function onUnh233(e){
+    unhandled233.push(String((e&&e.reason&&
+      (e.reason.message||e.reason))||e)); }
+  function onErr233(e){ winErrors233.push(String((e&&e.message)||e)); }
+  function wait233(ms){
+    return new Promise(function(res){ setTimeout(res,ms); }); }
+  function finish233(){
+    try{
+      window.removeEventListener("unhandledrejection",onUnh233);
+      window.removeEventListener("error",onErr233);
+      if(prev.db!==undefined)db=prev.db;
+      if(prev.fbOk!==undefined)fbOk=prev.fbOk;
+      if(prev.started!==undefined)started=prev.started;
+      if(prev.S!==undefined)S=prev.S;
+      if(prev.myPlot!==undefined)myPlot=prev.myPlot;
+      if(typeof SAVE20!=="undefined"&&prev.save20){
+        SAVE20.busy=prev.save20.busy; SAVE20.dirty=prev.save20.dirty;
+        SAVE20.lastAt=prev.save20.lastAt; }
+      if(typeof SNAP32!=="undefined"&&prev.snap32){
+        SNAP32.base=prev.snap32.base;
+        SNAP32.partialCount=prev.snap32.partialCount; }
+      if(typeof SAVE39!=="undefined"&&prev.save39){
+        SAVE39.etag=prev.save39.etag;
+        SAVE39.disabled=prev.save39.disabled;
+        SAVE39.failStreak=prev.save39.failStreak;
+        SAVE39.fastCycles=prev.save39.fastCycles;
+        SAVE39.etagDirty=prev.save39.etagDirty; }
+      if(typeof SYNC24!=="undefined"&&prev.sync24){
+        SYNC24.syncedOnce=prev.sync24.syncedOnce;
+        SYNC24.pending=prev.sync24.pending; }
+      if(typeof SAVE49!=="undefined"&&prev.save49){
+        SAVE49.dirtySince=prev.save49.dirtySince;
+        SAVE49.holdSince=prev.save49.holdSince;
+        SAVE49.cycleActive=prev.save49.cycleActive;
+        SAVE49.lastWriteAt=prev.save49.lastWriteAt; }
+      if(typeof J39!=="undefined"&&prev.j39){
+        J39.baseRef=prev.j39.baseRef; J39.baseJson=prev.j39.baseJson; }
+    }catch(e){}
+    window.__patch233Test={ok:ok,parts:parts,
+      unhandled:unhandled233.length,errors:winErrors233.length,
+      ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 233 (Simpan Kebal Undefined): "+
+      (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch233Test;
+  }
+  return (async function(){
+  try{
+    prev.S=S; prev.db=db; prev.fbOk=fbOk; prev.started=started;
+    try{ prev.myPlot=myPlot; }catch(e){}
+    if(typeof SAVE20!=="undefined")prev.save20={
+      busy:SAVE20.busy,dirty:SAVE20.dirty,lastAt:SAVE20.lastAt};
+    if(typeof SNAP32!=="undefined")prev.snap32={
+      base:SNAP32.base,partialCount:SNAP32.partialCount};
+    if(typeof SAVE39!=="undefined")prev.save39={
+      etag:SAVE39.etag,disabled:SAVE39.disabled,
+      failStreak:SAVE39.failStreak,fastCycles:SAVE39.fastCycles,
+      etagDirty:SAVE39.etagDirty};
+    if(typeof SYNC24!=="undefined")prev.sync24={
+      syncedOnce:SYNC24.syncedOnce,pending:SYNC24.pending};
+    if(typeof SAVE49!=="undefined")prev.save49={
+      dirtySince:SAVE49.dirtySince,holdSince:SAVE49.holdSince,
+      cycleActive:SAVE49.cycleActive,lastWriteAt:SAVE49.lastWriteAt};
+    if(typeof J39!=="undefined")prev.j39={
+      baseRef:J39.baseRef,baseJson:J39.baseJson};
+    window.addEventListener("unhandledrejection",onUnh233);
+    window.addEventListener("error",onErr233);
+
+    ck("versi-233",PATCH_VER===233);
+    ck("label-versi-233",labelVersi122()==="Versi 2 · Patch 233"&&
+      labelVersi122(232)==="Versi 2 · Patch 232");
+    ck("catatan-1-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST233&&
+      PATCH_NOTES_LATEST233.length===1);
+    ck("bukti-233",!!window.__p233Proof&&
+      window.__p233Proof.ver===233&&
+      window.__p233Proof.label===true&&
+      window.__p233Proof.guard233===true&&
+      window.__p233Proof.notes===1&&
+      window.__p233Proof.harness==="__patch233TestRun"&&
+      window.__p233Proof.regresi232===true&&
+      window.__p233Proof.regresi231===true&&
+      window.__p233Proof.unhandled0===true);
+    ck("pembersih-ada",typeof bersihUndefined233==="function");
+
+    /* ---- db tiruan peniru validasi Firebase ---- */
+    var tree233={};
+    function get233(path){
+      var a=String(path).split("/"),cur=tree233;
+      for(var i=0;i<a.length;i++){
+        if(cur===null||typeof cur!=="object")return undefined;
+        cur=cur[a[i]];
+      }
+      return cur;
+    }
+    function set233(path,v){
+      var a=String(path).split("/"),cur=tree233;
+      for(var i=0;i<a.length-1;i++){
+        if(typeof cur[a[i]]!=="object"||cur[a[i]]===null)cur[a[i]]={};
+        cur=cur[a[i]];
+      }
+      if(v===null||v===undefined)delete cur[a[a.length-1]];
+      else cur[a[a.length-1]]=JSON.parse(JSON.stringify(v));
+    }
+    function valid233(v,path){
+      if(v===undefined)throw new Error(
+        "update failed: values argument contains undefined "+
+        "in property '"+path+"'");
+      if(v!==null&&typeof v==="object"){
+        for(var k in v){
+          if(Object.prototype.hasOwnProperty.call(v,k))
+            valid233(v[k],path?path+"."+k:k);
+        }
+      }
+    }
+    function ref233(path){
+      var r={key:(String(path).split("/").pop()||null)};
+      r.once=function(){
+        var v=get233(path);
+        return Promise.resolve({val:function(){
+          return v===undefined?null:
+            JSON.parse(JSON.stringify(v)); },key:r.key});
+      };
+      r.set=function(v){
+        valid233(v,String(path).split("/").join("."));
+        if(path)set233(path,v);
+        else tree233=JSON.parse(JSON.stringify(v||{}));
+        return Promise.resolve();
+      };
+      r.update=function(o){
+        valid233(o,String(path).split("/").join("."));
+        for(var k in o){
+          if(!Object.prototype.hasOwnProperty.call(o,k))continue;
+          var p=path?(path+"/"+k):k;
+          if(o[k]===null)set233(p,null); else set233(p,o[k]);
+        }
+        return Promise.resolve();
+      };
+      r.remove=function(){ if(path)set233(path,null);
+        return Promise.resolve(); };
+      r.push=function(v){
+        var key="-mock233"+Math.random().toString(36).slice(2,9);
+        set233(path+"/"+key,v);
+        var rr=ref233(path+"/"+key); rr.key=key; return rr;
+      };
+      r.child=function(sub){ return ref233(path+"/"+sub); };
+      r.on=function(){}; r.off=function(){};
+      r.transaction=function(fn){
+        var cur=get233(path);
+        var nv=fn(cur===undefined?null:
+          JSON.parse(JSON.stringify(cur)));
+        if(nv===undefined)return Promise.resolve({committed:false});
+        set233(path,nv);
+        return Promise.resolve({committed:true});
+      };
+      return r;
+    }
+    db={ref:function(p){ return ref233(p||""); }};
+    ck("db-tiruan-offline",db!==prev.db);
+
+    /* ---- (a) tiruan menolak payload mentah persis galat asli ---- */
+    var raw233={};
+    raw233["saves/"+PID+"/plots"]={
+      "14988,10009":{tilled:true,crop:undefined,growAccum:0,
+        wetUntil:0,lastTick:0,wilted:false}};
+    var rawThrew233=false,rawMsg233="";
+    try{ db.ref().update(raw233); }
+    catch(e){ rawThrew233=true; rawMsg233=String(e&&e.message||e); }
+    ck("tiruan-menolak-undefined-mentah",rawThrew233&&
+      rawMsg233.indexOf("contains undefined")>=0&&
+      rawMsg233.indexOf("14988,10009.crop")>=0);
+
+    /* ---- (b) unit pembersih ---- */
+    var inp233={a:undefined,b:null,c:0,d:false,e:"",f:123,
+      plots:{"14988,10009":{tilled:true,crop:undefined,
+        growAccum:0,wilted:false},
+        "1,2":{tilled:false,crop:"lobak",growAccum:5,wilted:true}},
+      arr:[1,undefined,null,0,false,"x"]};
+    var out233=bersihUndefined233(inp233);
+    ck("unit-kunci-undefined-dibuang",!("a" in out233)&&
+      !("crop" in out233.plots["14988,10009"])&&
+      out233.plots["14988,10009"].tilled===true&&
+      out233.plots["14988,10009"].growAccum===0&&
+      out233.plots["14988,10009"].wilted===false);
+    ck("unit-nilai-sah-utuh",out233.b===null&&out233.c===0&&
+      out233.d===false&&out233.e===""&&out233.f===123&&
+      out233.plots["1,2"].crop==="lobak"&&
+      out233.plots["1,2"].growAccum===5&&
+      out233.arr.length===6&&out233.arr[0]===1&&
+      out233.arr[1]===null&&out233.arr[2]===null&&
+      out233.arr[3]===0&&out233.arr[4]===false&&
+      out233.arr[5]==="x");
+    ck("unit-asal-tidak-dimutasi",("a" in inp233)&&
+      ("crop" in inp233.plots["14988,10009"])&&
+      inp233.arr[1]===undefined);
+    var clean233={x:1,y:{z:null,w:false},arr:[0,""]};
+    ck("unit-bersih-apa-adanya",
+      bersihUndefined233(clean233)===clean233);
+
+    /* ---- (c) siklus simpan asli syncFast49, crop undefined ---- */
+    started=true; fbOk=true;
+    try{ myPlot=null; }catch(e){}
+    S=(typeof defaultState==="function")?defaultState():{name:""};
+    S.name="Uji233"; S._loaded=true; S.coins=1000;
+    S.plots={"10,10":{tilled:true,crop:"lobak",growAccum:100,
+      wetUntil:0,lastTick:0,wilted:false}};
+    var snap233=snapshot();
+    SNAP32.base=JSON.parse(JSON.stringify(snap233));
+    SNAP32.partialCount=0;
+    if(typeof J39!=="undefined"){ J39.baseRef=null; J39.baseJson={}; }
+    set233("saves/"+PID,snap233);
+    set233("saveMeta/"+PID,{u:Date.now(),e:"uji233-etag",
+      s:scoreSub32(snap233),lvl:snap233.level||1});
+    SAVE39.etag="uji233-etag"; SAVE39.disabled=false;
+    SAVE39.failStreak=0; SAVE39.fastCycles=0; SAVE39.etagDirty=false;
+    SAVE20.busy=false; SAVE20.dirty=true;
+    SYNC24.syncedOnce=true; SYNC24.pending=false;
+    if(typeof SAVE49!=="undefined"){
+      SAVE49.dirtySince=0; SAVE49.holdSince=0;
+      SAVE49.cycleActive=false; }
+    /* petak rusak persis kejadian asli + cabang tas undefined */
+    S.plots["14988,10009"]={tilled:true,crop:undefined,
+      growAccum:0,wetUntil:0,lastTick:0,wilted:false};
+    S.plots["10,10"].growAccum=200;
+    S.bag.kayu233=3; S.bag.rusak233=undefined;
+    /* undefined bersarang dalam: sapuan snapshot PATCH 98H
+       berhenti di kedalaman 14, jadi nilai ini BENAR-BENAR
+       sampai ke objek update — pembersih 233 yang membuangnya */
+    var deep233={valid233:7},curDeep233=deep233,di233;
+    for(di233=0;di233<16;di233++){
+      curDeep233.next233={}; curDeep233=curDeep233.next233; }
+    curDeep233.rusak233=undefined; curDeep233.valid233=9;
+    if(!S.g100)S.g100={};
+    S.g100.deep233=deep233;
+    S.coins+=50;
+    var startedCycle233=false,threwCycle233=false;
+    try{ startedCycle233=syncFast49(); }
+    catch(e){ threwCycle233=true; }
+    var t0=Date.now();
+    while(SAVE20.busy&&Date.now()-t0<6000)await wait233(60);
+    var stored233=get233("saves/"+PID);
+    ck("siklus-crop-undefined-tersimpan",startedCycle233===true&&
+      !threwCycle233&&!!stored233&&stored233.coins===1050);
+    ck("siklus-selesai-bersih",SAVE20.busy===false&&
+      SAVE20.dirty===false);
+    ck("petak-rusak-crop-null",!!stored233&&!!stored233.plots&&
+      !!stored233.plots["14988,10009"]&&
+      stored233.plots["14988,10009"].crop===null&&
+      stored233.plots["14988,10009"].tilled===true&&
+      stored233.plots["14988,10009"].growAccum===0&&
+      stored233.plots["14988,10009"].wilted===false);
+    ck("petak-lain-utuh",!!stored233&&!!stored233.plots&&
+      !!stored233.plots["10,10"]&&
+      stored233.plots["10,10"].crop==="lobak"&&
+      stored233.plots["10,10"].growAccum===200);
+    ck("cabang-lain-ikut-bersih",!!stored233&&!!stored233.bag&&
+      stored233.bag.kayu233===3&&stored233.bag.rusak233===null);
+    var deepStored233=stored233&&stored233.g100&&
+      stored233.g100.deep233,deepOk233=!!deepStored233&&
+      deepStored233.valid233===7;
+    if(deepOk233){
+      var node233=deepStored233;
+      for(var dj233=0;dj233<16;dj233++){
+        node233=node233&&node233.next233; }
+      deepOk233=!!node233&&!("rusak233" in node233)&&
+        node233.valid233===9;
+    }
+    ck("undefined-dalam-dibuang-update",deepOk233);
+
+    /* ---- (d) crop bernilai sah tetap tertulis ---- */
+    S.plots["14988,10009"].crop="padi";
+    S.coins+=7; SAVE20.dirty=true;
+    var started2=false,threw2=false;
+    try{ started2=syncFast49(); }catch(e){ threw2=true; }
+    t0=Date.now();
+    while(SAVE20.busy&&Date.now()-t0<6000)await wait233(60);
+    var stored2=get233("saves/"+PID);
+    ck("crop-sah-tetap-tertulis",started2===true&&!threw2&&
+      SAVE20.busy===false&&!!stored2&&stored2.coins===1057&&
+      !!stored2.plots&&!!stored2.plots["14988,10009"]&&
+      stored2.plots["14988,10009"].crop==="padi"&&
+      stored2.plots["10,10"].crop==="lobak");
+
+    /* beri waktu event unhandledrejection/error muncul bila ada */
+    await wait233(150);
+    ck("nol-unhandledrejection",unhandled233.length===0);
+    ck("nol-error-window",winErrors233.length===0);
+    if(window.__p233Proof)
+      window.__p233Proof.unhandled0=
+        (unhandled233.length===0&&winErrors233.length===0);
+
+    /* ---- (e) regresi bukti 200-232 + rantai __REGRESI 56-104 ---- */
+    db=prev.db; fbOk=false;
+    for(var v=232;v>=200;v--){
+      if(v===204||v===203){
+        ck("regresi-"+v,window["__p"+v+"Proof"]===true);
+      }else{
+        ck("regresi-"+v,!!window["__p"+v+"Proof"]&&
+          window["__p"+v+"Proof"].ver===v);
+      }
+    }
+    ck("regresi-blok-utuh",typeof window.__REGRESI==="object"&&
+      !!window.__REGRESI);
+    ck("gerbang-52-utuh",typeof window.__suite52Gate==="function"&&
+      typeof SUITE52!=="undefined"&&
+      (SUITE52.dbGuard===true||!prev.fbOk));
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    await wait233(120);
+    ck("nol-unhandled-akhir",unhandled233.length===0&&
+      winErrors233.length===0);
+    ckU("suite-produksi-mati-gate-false-exec-0 (hanya terverifikasi di salinan produksi; gerbang dibuka runner terisolasi di sini)");
+    return finish233();
+  }catch(err){
+    parts.push("error:"+((err&&err.message)||err)); ok=false;
+    return finish233();
+  }
+  })();
+};
+try{ if(typeof suite52Wrap==="function")suite52Wrap("__patch233TestRun"); }catch(e){}
 </script>
 </body>
 </html>
