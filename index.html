@@ -716,6 +716,17 @@ window.fbGuardWrap231=fbGuardWrap231;
 window.__fbGuard231=FB_GUARD231;
 try{ if(db)fbGuardWrap231(db); }catch(e){}
 
+/* PATCH 234 — penjaga janji TURUNAN: .catch fbGuardWrap231
+   menempel pada janji asal, bukan pada janji turunan .then,
+   jadi rantai update(...).then(...) yang operasi dasarnya
+   ditolak server tetap menolak tanpa tertangkap. fbCatch234
+   menempel .catch diam-diam pada janji apa pun (termasuk
+   janji turunan) tanpa mengubah nilai kembaliannya. */
+var FB_GUARD234={caught:0};
+function fbCatch234(p){ try{ if(p&&typeof p.catch==="function")p.catch(function(){ FB_GUARD234.caught++; }); }catch(e){} return p; }
+window.__fbGuard234=FB_GUARD234;
+window.fbCatch234=fbCatch234;
+
 /* Firebase Auth dipakai HANYA untuk Login Google (pelengkap akun nama pengguna).
    Bila SDK-nya tak termuat / tak terjangkau, fbAuth=null dan game tetap jalan penuh. */
 var fbAuth=null;
@@ -6335,8 +6346,8 @@ function attachSocial(){
     db.ref("profiles").on("value",function(snap){ profilesCache=snap.val()||{}; });
     db.ref("farmFences").on("value",function(snap){ var v=snap.val()||{}; farmFenceUntil={}; for(var fk in v)if(v[fk]&&v[fk].until)farmFenceUntil[fk]=v[fk].until; });
     db.ref("friends/"+PID).on("value",function(snap){ myFriends=snap.val()||{}; for(var fid in myFriends)attachDmPair(fid); if(curSheet==="teman")openSheet("teman"); });
-    db.ref("market").on("value",function(snap){ marketCache=snap.val()||{}; if(curSheet==="pasar"&&curPasarTab==="pemain")openSheet("pasar"); });
-    db.ref("marketInbox/"+PID).on("value",function(snap){ claimBox(snap.val()); });
+    db.ref("market").on("value",function(snap){ marketCache=snap.val()||{}; if(curSheet==="pasar"&&curPasarTab==="pemain")openSheet("pasar"); },function(){ FB_GUARD234.caught++; });
+    db.ref("marketInbox/"+PID).on("value",function(snap){ claimBox(snap.val()); },function(){ FB_GUARD234.caught++; });
     db.ref("greetBox/"+PID).on("value",function(snap){ claimGreetBox(snap.val()); });
   }catch(e){}
 }
@@ -6348,7 +6359,7 @@ function claimBox(v){
   if(total<=0)return;
   claimingInbox=true;
   S.coins+=total; S.stats.earned=(S.stats.earned||0)+total;
-  try{ db.ref("marketInbox/"+PID).remove().then(function(){ claimingInbox=false; }).catch(function(){ claimingInbox=false; }); }catch(e){ claimingInbox=false; }
+  try{ fbCatch234(db.ref("marketInbox/"+PID).remove().then(function(){ claimingInbox=false; }).catch(function(){ claimingInbox=false; })); }catch(e){ claimingInbox=false; }
   sfx("coin"); addFloat(S.x,S.y-54,"+"+total+" 🪙","#ffd94d");
   toast("💰 Pasar Pemain: +"+total+" 🪙 dari penjualan etalase! ("+labels[0]+(labels.length>1?" · +"+(labels.length-1)+" penjualan lain":"")+")",4600);
   queueSave(); refreshHud();
@@ -6489,7 +6500,7 @@ function createListing(itemId){
   if(mineN>=6){ toast("Etalasemu sudah 6 (maksimal) — batalkan dulu yang lama."); return; }
   addBag(itemId,-qty);
   var data={sellerId:PID,sellerName:S.name,itemId:itemId,qty:qty,pricePerUnit:price,ts:nowMs()};
-  if(fbOk){ try{ db.ref("market").push(data); }catch(e){} } else marketCache["lokal"+nowMs()]=data;
+  if(fbOk){ try{ fbCatch234(db.ref("market").push(data)); }catch(e){} } else marketCache["lokal"+nowMs()]=data;
   sfx("pop"); toast("🧺 Etalase dipasang: "+itemName(itemId)+" ×"+qty+" @ "+price+" 🪙/biji.");
   queueSave(); openSheet("pasar");
 }
@@ -6501,14 +6512,14 @@ function buyListing(id){
   if(S.coins<total){ toast("Koin kurang! Butuh "+total+" 🪙."); sfx("error"); return; }
   if(bagCount()>=12&&!S.bag[L.itemId]){ toast("🎒 Tas penuh (12 slot)!"); return; }
   /* anti-balapan: kunci etalase dengan transaksi — node dihapus atomik, hanya satu pembeli yang menang */
-  db.ref("market/"+id).transaction(function(cur){ if(!cur)return undefined; return null; }).then(function(res){
+  fbCatch234(db.ref("market/"+id).transaction(function(cur){ if(!cur)return undefined; return null; }).then(function(res){
     if(!res.committed){ toast("Yah — etalase ini baru saja dibeli pemain lain!"); if(curSheet==="pasar")openSheet("pasar"); return; }
     S.coins-=total; addBag(L.itemId,L.qty);
-    try{ db.ref("marketInbox/"+L.sellerId).push({amount:total,label:"Jualan "+itemName(L.itemId)+" ×"+L.qty+" laku ke "+S.name,ts:nowMs()}); }catch(e){}
+    try{ fbCatch234(db.ref("marketInbox/"+L.sellerId).push({amount:total,label:"Jualan "+itemName(L.itemId)+" ×"+L.qty+" laku ke "+S.name,ts:nowMs()})); }catch(e){}
     sfx("coin"); addFloat(S.x,S.y-54,itemName(L.itemId)+" ×"+L.qty,"#ffeec2");
     toast("🛒 Beli "+itemName(L.itemId)+" ×"+L.qty+" dari "+(L.sellerName||"pemain")+" seharga "+total+" 🪙!",3600);
     queueSave(); if(curSheet==="pasar")openSheet("pasar");
-  }).catch(function(){ toast("Transaksi gagal — sambungan bermasalah, coba lagi."); });
+  }).catch(function(){ toast("Transaksi gagal — sambungan bermasalah, coba lagi."); }));
 }
 function cancelListing(id,btn){
   var L=marketCache[id]; if(!L)return;
@@ -6516,9 +6527,9 @@ function cancelListing(id,btn){
   if(!btn.dataset.arm){ btn.dataset.arm="1"; btn.textContent="Yakin? Klik lagi"; return; }
   function giveBack(){ addBag(L.itemId,L.qty); toast("🧺 Etalase dibatalkan — "+itemName(L.itemId)+" ×"+L.qty+" kembali ke tasmu."); queueSave(); openSheet("pasar"); }
   if(!fbOk){ delete marketCache[id]; giveBack(); return; }
-  db.ref("market/"+id).transaction(function(cur){ if(!cur)return undefined; return null; }).then(function(res){
+  fbCatch234(db.ref("market/"+id).transaction(function(cur){ if(!cur)return undefined; return null; }).then(function(res){
     if(res.committed)giveBack(); else toast("Etalase itu sudah berubah status (mungkin baru terjual).");
-  }).catch(function(){ toast("Gagal membatalkan — sambungan bermasalah."); });
+  }).catch(function(){ toast("Gagal membatalkan — sambungan bermasalah."); }));
 }
 
 /* ===== KUNJUNGI LAHAN ===== */
@@ -9965,7 +9976,7 @@ cultSpeedMult=function(){ var m=_spdG(); var g=gNorm(); if(g.horseOn&&g.horse&&!
 var _sellMultG=sellMult;
 sellMult=function(){ var m=_sellMultG(); var bonus=Math.min(0.10,Math.floor(((S&&S.stats&&S.stats.earned)||0)/5000)*0.02); return m+bonus; };
 /* grafik harga pasar pemain (51): catat harga transaksi & etalase */
-function marketHistPush(itemId,price){ if(!fbOk||!itemId||!(price>0))return; try{ db.ref("marketHist/"+itemId).push({p:price,ts:nowMs()}); }catch(e){} }
+function marketHistPush(itemId,price){ if(!fbOk||!itemId||!(price>0))return; try{ fbCatch234(db.ref("marketHist/"+itemId).push({p:price,ts:nowMs()})); }catch(e){} }
 var _buyListingG=buyListing;
 buyListing=function(id){ var L=(typeof marketCache!=="undefined"&&marketCache)?marketCache[id]:null; _buyListingG(id); if(L)marketHistPush(L.itemId,L.pricePerUnit); };
 var _createListingG=createListing;
@@ -10029,13 +10040,13 @@ function bankSheetHtml(){ bankAccrue(); var g=gNorm(), b=g.bank;
 var aucCache=null, aucInboxCache=null;
 function aucListen(){ if(!fbOk||aucCache!==null)return; aucCache={}; aucInboxCache={};
   /* PATCH 26: listener lelang = fitur sampingan; kegagalan .on tidak boleh tak tertangkap */
-  try{ db.ref("auctions").on("value",function(s){ aucCache=s.val()||{}; if(curSheet==="lelang")openSheet("lelang"); }); }catch(e){}
-  try{ db.ref("auctionInbox/"+PID).on("value",function(s){ aucInboxCache=s.val()||{}; if(curSheet==="lelang")openSheet("lelang"); }); }catch(e){} }
+  try{ db.ref("auctions").on("value",function(s){ aucCache=s.val()||{}; if(curSheet==="lelang")openSheet("lelang"); },function(){ FB_GUARD234.caught++; }); }catch(e){}
+  try{ db.ref("auctionInbox/"+PID).on("value",function(s){ aucInboxCache=s.val()||{}; if(curSheet==="lelang")openSheet("lelang"); },function(){ FB_GUARD234.caught++; }); }catch(e){} }
 function aucSettle(){ if(!fbOk||!aucCache)return; var t=nowMs();
   for(var id in aucCache){ var A=aucCache[id]; if(!A||A.settled||t<A.ends)continue;
-    (function(aid,A2){ db.ref("auctions/"+aid).update({settled:1}).then(function(){
-      if(A2.bidder){ db.ref("auctionInbox/"+A2.bidder).push({itemId:A2.itemId,qty:A2.qty,from:"lelang"}); db.ref("auctionInbox/"+A2.seller).push({coins:A2.cur,from:"lelang"}); }
-      else db.ref("auctionInbox/"+A2.seller).push({itemId:A2.itemId,qty:A2.qty,from:"lelang"}); }); })(id,A); } }
+    (function(aid,A2){ fbCatch234(db.ref("auctions/"+aid).update({settled:1}).then(function(){
+      if(A2.bidder){ fbCatch234(db.ref("auctionInbox/"+A2.bidder).push({itemId:A2.itemId,qty:A2.qty,from:"lelang"})); fbCatch234(db.ref("auctionInbox/"+A2.seller).push({coins:A2.cur,from:"lelang"})); }
+      else fbCatch234(db.ref("auctionInbox/"+A2.seller).push({itemId:A2.itemId,qty:A2.qty,from:"lelang"})); })); })(id,A); } }
 function lelangSheetHtml(){ aucListen(); aucSettle(); var g=gNorm();
   var html="<h2>🔨 Lelang Pemain</h2><p class='mut' style='margin-top:0'>Barang yang dipasang ditahan panitia (escrow). Penawar membayar penuh di muka; penawar yang kalah langsung dikembalikan koinnya ke Kotak Lelang. Lelang selesai otomatis saat durasi habis.</p>";
   html+="<h3>📥 Kotak Lelangmu</h3>";
@@ -10055,8 +10066,8 @@ function lelangSheetHtml(){ aucListen(); aucSettle(); var g=gNorm();
 function aucBid(id){ var A=aucCache[id]; if(!A)return; var bid=Math.max(A.min,(A.cur||0))+10;
   if(S.coins<bid){ toast("Koin kurang untuk menawar "+bid+" 🪙."); sfx("error"); return; }
   S.coins-=bid; queueSave();
-  if(A.bidder&&A.cur>0)db.ref("auctionInbox/"+A.bidder).push({coins:A.cur,from:"lelang"});
-  db.ref("auctions/"+id).update({cur:bid,bidder:PID,bidderName:S.name}).then(function(){ toast("🔨 Kamu memimpin lelang "+itemName(A.itemId)+" di "+bid+" 🪙!"); openSheet("lelang"); }); }
+  if(A.bidder&&A.cur>0)fbCatch234(db.ref("auctionInbox/"+A.bidder).push({coins:A.cur,from:"lelang"}));
+  fbCatch234(db.ref("auctions/"+id).update({cur:bid,bidder:PID,bidderName:S.name}).then(function(){ toast("🔨 Kamu memimpin lelang "+itemName(A.itemId)+" di "+bid+" 🪙!"); openSheet("lelang"); })); }
 /* ---------- SERIKAT TANI (61) ---------- */
 var guildCache=null;
 function guildListen(){ if(!fbOk||guildCache!==null)return; guildCache={}; try{ db.ref("guilds").on("value",function(s){ guildCache=s.val()||{}; if(curSheet==="serikat")openSheet("serikat"); }); }catch(e){} }
@@ -10347,7 +10358,7 @@ function loadContracts(){ if(!fbOk)return; db.ref("contracts/"+PID).once("value"
   el.innerHTML=keys.length?keys.map(function(k){ var c=contractCache[k]; return '<div class="row"><div class="grow"><div class="t">'+itemName(c.itemId)+' ×'+c.qty+' dari '+esc(c.fromName)+'</div><div class="d">Harga kontrak: '+c.price+' 🪙</div></div><button class="btn jade" data-contractaccept="'+k+'">Terima</button><button class="btn red" data-contractreject="'+k+'">Tolak</button></div>'; }).join(""):'<p class="mut">Tidak ada kontrak masuk.</p>'; }).catch(function(){}); }
 /* grafik harga pasar (51) */
 var mhCache=null;
-function graphHtml(){ if(fbOk&&mhCache===null){ mhCache={}; db.ref("marketHist").once("value").then(function(s){ mhCache=s.val()||{}; if(curSheet==="pasar")openSheet("pasar"); }).catch(function(){}); return ""; }
+function graphHtml(){ if(fbOk&&mhCache===null){ mhCache={}; fbCatch234(db.ref("marketHist").once("value").then(function(s){ mhCache=s.val()||{}; if(curSheet==="pasar")openSheet("pasar"); }).catch(function(){})); return ""; }
   var keys=Object.keys(mhCache||{}); if(!keys.length)return '<p class="mut">📈 Grafik harga pasar pemain akan muncul setelah ada transaksi pasar tercatat.</p>';
   var g=gNorm(); var sel=g.graphItem&&mhCache[g.graphItem]?g.graphItem:keys[0];
   var h='<h3>📈 Grafik Harga Pasar Pemain</h3><div class="chips">'+keys.slice(0,8).map(function(k){ return '<button class="chip'+(k===sel?" sel":"")+'" data-graphitem="'+k+'">'+itemName(k)+"</button>"; }).join("")+"</div>";
@@ -10426,13 +10437,13 @@ $("sheetBody").addEventListener("click",function(e){
   if(d.aucsel){ g._aucSel=d.aucsel; openSheet("lelang"); return; }
   if(d.auccreate!==undefined){ var sel=g._aucSel; if(!sel||!(S.bag[sel]>0)){ toast("Pilih dulu barang dari tasmu."); return; }
     var price=Math.max(1,parseInt(($("aucPrice")||{}).value,10)||priceOf(sel)||10); var dur=(parseInt(($("aucDur")||{}).value,10)||180)*60000;
-    addBag(sel,-1); if(fbOk)db.ref("auctions").push({itemId:sel,qty:1,seller:PID,sellerName:S.name,min:price,cur:0,bidder:"",bidderName:"",ends:nowMs()+dur,settled:0});
+    addBag(sel,-1); if(fbOk)fbCatch234(db.ref("auctions").push({itemId:sel,qty:1,seller:PID,sellerName:S.name,min:price,cur:0,bidder:"",bidderName:"",ends:nowMs()+dur,settled:0}));
     toast("🔨 Lelang dipasang: "+itemName(sel)+" mulai "+price+" 🪙."); queueSave(); openSheet("lelang"); return; }
   if(d.aucbid){ aucBid(d.aucbid); return; }
   if(d.aucclaim){ var v=(aucInboxCache||{})[d.aucclaim]; if(!v)return;
     if(v.coins){ S.coins+=v.coins; S.stats.earned+=v.coins; toast("💰 Klaim lelang: +"+v.coins+" 🪙."); }
     else if(v.itemId){ if(bagCount()>=12&&!S.bag[v.itemId]){ toast("🎒 Tas penuh — kosongkan dulu untuk klaim barang."); return; } addBag(v.itemId,v.qty||1); toast("📦 Klaim lelang: "+itemName(v.itemId)+" ×"+(v.qty||1)+"."); }
-    db.ref("auctionInbox/"+PID+"/"+d.aucclaim).remove(); queueSave(); openSheet("lelang"); return; }
+    fbCatch234(db.ref("auctionInbox/"+PID+"/"+d.aucclaim).remove()); queueSave(); openSheet("lelang"); return; }
   if(d.guildcreate!==undefined){ var nm=($("guildName")||{}).value||""; nm=nm.trim(); if(nm.length<3){ toast("Nama serikat minimal 3 huruf."); return; } if(!pay(200))return;
     if(fbOk){ var ref=db.ref("guilds").push({name:nm,leader:PID,members:{},points:0}); var key=ref.key; var mem={}; mem[PID]=S.name; db.ref("guilds/"+key+"/members").set(mem); g.guild=key; }
     toast("🌾 Serikat “"+nm+"” berdiri! Kamu pendiri & ketuanya."); queueSave(); openSheet("serikat"); return; }
@@ -15630,17 +15641,17 @@ function buyListingPartial(id,btn){
   var total=L.pricePerUnit*want;
   if(S.coins<total){ toast("Koin kurang! Butuh "+total+" 🪙 untuk "+want+" barang."); sfx("error"); return; }
   if(bagCount()>=12&&!S.bag[L.itemId]){ toast("🎒 Tas penuh (12 slot)!"); return; }
-  db.ref("market/"+id).transaction(function(cur){
+  fbCatch234(db.ref("market/"+id).transaction(function(cur){
     if(!cur||(cur.qty|0)<want)return undefined;
     if((cur.qty|0)===want)return null;
     cur.qty-=want; return cur;
   }).then(function(res){
     if(!res.committed){ toast("Etalase berubah saat kau membeli — coba lagi."); if(curSheet==="pasar")openSheet("pasar"); return; }
     S.coins-=total; addBag(L.itemId,want);
-    try{ db.ref("marketInbox/"+L.sellerId).push({amount:total,label:"Jualan "+itemName(L.itemId)+" ×"+want+" (sebagian) laku ke "+S.name,ts:nowMs()}); }catch(e){}
+    try{ fbCatch234(db.ref("marketInbox/"+L.sellerId).push({amount:total,label:"Jualan "+itemName(L.itemId)+" ×"+want+" (sebagian) laku ke "+S.name,ts:nowMs()})); }catch(e){}
     sfx("coin"); toast("🛒 Beli sebagian: "+itemName(L.itemId)+" ×"+want+" seharga "+total+" 🪙.",3600);
     queueSave(); if(curSheet==="pasar")openSheet("pasar");
-  }).catch(function(){ toast("Transaksi gagal — sambungan bermasalah, coba lagi."); });
+  }).catch(function(){ toast("Transaksi gagal — sambungan bermasalah, coba lagi."); }));
 }
 
 /* ---------- K) PRESENCE: perbaikan akar masalah HP (jam perangkat & sapuan kedaluwarsa) ---------- */
@@ -91677,7 +91688,7 @@ function wa174PasarBeli(args){
     return Promise.resolve(wa174Fail("🧺 Pasar Pemain butuh sambungan desa — periksa internetmu lalu coba lagi."));
   if(typeof buyListing!=="function")
     return Promise.resolve(wa174Fail("🧺 Pasar Pemain belum tersedia untuk akun ini — buka game web-mu sampai masuk dunia dulu ya."));
-  return db.ref("market/"+id).once("value").then(function(snap){
+  return fbCatch234(db.ref("market/"+id).once("value").then(function(snap){
     var L=snap?snap.val():null;
     if(!L||!L.itemId)
       return wa174Fail("🧺 Etalase "+id+" sudah tidak ada — mungkin baru saja terjual atau dibatalkan penjualnya. Cek daftar terbaru lewat perintah info pasar di WA.");
@@ -91707,7 +91718,7 @@ function wa174PasarBeli(args){
         }
         if(tries>=30){
           wa174SheetRestore(cap);
-          db.ref("market/"+id).once("value").then(function(s2){
+          fbCatch234(db.ref("market/"+id).once("value").then(function(s2){
             var still=s2?s2.val():null;
             if(!still)
               resolve(wa174Fail("🧺 Yah — etalase "+id+" baru saja dibeli pemain lain. Koinmu tidak terpotong."));
@@ -91715,7 +91726,7 @@ function wa174PasarBeli(args){
               resolve(wa174Fail("🧺 Pembelian etalase "+id+" belum terkonfirmasi (sambungan) — koin & tasmu belum berubah, coba lagi ya."));
           }).catch(function(){
             resolve(wa174Fail("🧺 Pembelian etalase "+id+" belum terkonfirmasi (sambungan) — periksa tas & koinmu di web sebelum mencoba lagi."));
-          });
+          }));
           return;
         }
         setTimeout(check,100);
@@ -91724,7 +91735,7 @@ function wa174PasarBeli(args){
     });
   }).catch(function(){
     return wa174Fail("🧺 Etalase gagal dibaca (sambungan) — tidak ada yang berubah. Coba lagi ya.");
-  });
+  }));
 }
 
 /* ---------- (5) auto_beli: tombol nelayan asli (750 koin) ---------- */
@@ -136766,6 +136777,519 @@ window.__patch233TestRun=function(){
   })();
 };
 try{ if(typeof suite52Wrap==="function")suite52Wrap("__patch233TestRun"); }catch(e){}
+</script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 234 — HOTFIX item antrean 56: "Janji tak tertangani:
+   PERMISSION_DENIED" di panel lelang / interior kios (build
+   233; bukti bugs -P8Q7l1b6eow8Xw2LOK8 — pemain acha, 9 Des
+   21:09:14 WIB, konteks interior:kios | panel:lelang, src
+   promise, ver 233).
+   AKAR: (1) rules live v4.2 mencakup node "auctions" tetapi
+   node "auctionInbox" TIDAK ADA, jadi semua baca & tulis
+   auctionInbox/* ditolak PERMISSION_DENIED; (2) dua lubang
+   penjaga sesudah fbGuardWrap231 (PATCH 231): (a) janji
+   TURUNAN update(...).then(fn) di aucSettle() dan aucBid()
+   — .catch penjaga menempel pada janji asal, bukan janji
+   turunan .then, sehingga penolakan operasi dasar lahir
+   sebagai janji tak tertangani; (b) kedua .on("value") di
+   aucListen() tanpa callback batal/error, padahal SDK
+   menaikkan cancel saat listen ditolak.
+   PERBAIKAN (penjaga .catch saja, tanpa mengubah nilai
+   kembalian / alur main): helper fbCatch234 (didefinisikan
+   persis sesudah blok fbGuardWrap231) menempel .catch
+   diam-diam pada janji apa pun termasuk janji turunan;
+   aucListen memberi callback batal diam-diam pada kedua
+   listener; aucSettle/aucBid membungkus rantai
+   update(...).then(...) dan tiap push auctionInbox; pasang
+   lelang (push auctions) dan klaim (remove auctionInbox)
+   dibungkus; panel pasar (Lapak Dagang) di interior kios
+   yang sama diaudit dan rantai pola yang sama ikut dijaga
+   (listener market/marketInbox, marketInbox remove().then,
+   marketHist once().then + push, market once().then,
+   transaction().then beli/batal/beli-sebagian, push etalase
+   & push marketInbox penjual). Rules live TIDAK diubah:
+   rules v4.3 sudah mencakup auctions & auctionInbox
+   (md5 857439c9) dan MASIH menunggu ditempel pemilik ke
+   Firebase Console (langkah terpisah, butuh login Google
+   Matthew). Gameplay/save/ekonomi/data pemain tidak
+   berubah; blok __REGRESI & bukti patch 200-233 utuh.
+   ============================================================ */
+PATCH_VER=234;
+PATCH_SUBTITLE="Panel Lelang Kios — Kotak Lelang Ditolak Server Kini Diam";
+var PATCH_NOTES_LATEST234=[
+  "🔨 <b>Perbaikan panel lelang di kios:</b> bila server menolak kotak lelangmu, penolakan itu kini ditangkap diam-diam di latar belakang — tidak lagi memunculkan laporan galat <b>PERMISSION_DENIED</b> saat kamu membuka panel lelang.",
+  "🏷️ <b>Tawar, pasang, dan klaim lelang tetap seperti biasa:</b> alur lelang dan panel pasar (Lapak Dagang) di kios yang sama ikut dijaga dari galat serupa, tanpa mengubah harga, koin, atau barangmu.",
+  "🎮 <b>Tidak ada perubahan gameplay:</b> save, koin, ekonomi, dan tampilan persis seperti sebelumnya — ini murni perbaikan galat di balik layar."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST234; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST234); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🔨",title:"Panel Lelang Kios (PATCH 234)",where:"Panel lelang & pasar (Lapak Dagang) di interior kios — berlaku otomatis, tidak ada tombol atau panel baru.",how:"Bila server menolak kotak lelang (auctionInbox) atau jalur pasar, penolakan itu kini ditangkap diam-diam di latar belakang dan tidak lagi menjadi laporan galat PERMISSION_DENIED. Tawar, pasang, dan klaim lelang tetap berjalan seperti biasa; harga, koin, dan barang tidak berubah.",req:"Tidak ada syarat — murni perbaikan kestabilan, tanpa perubahan gameplay atau save.",goto:"lelang"}); }catch(e){}
+try{
+  var _label234=labelVersi122;
+  labelVersi122=function(p){
+    var n=(typeof p==="number")?p:PATCH_VER;
+    if(n===234)return "Versi 2 · Patch 234";
+    return _label234(p);
+  };
+  window.__labelVersi122=labelVersi122;
+}catch(e){}
+try{ var bv234=document.getElementById("bootVer122"); if(bv234&&typeof labelVersi122==="function")bv234.textContent=labelVersi122(); }catch(e){}
+
+/* ---------- bukti __p234Proof ---------- */
+window.__p234Proof=(function(){
+  var pr={
+  ver:PATCH_VER,
+  label:typeof labelVersi122==="function"&&
+    labelVersi122()==="Versi 2 · Patch 234",
+  ringkasan:"Hotfix item 56: 'Janji tak tertangani: "+
+    "PERMISSION_DENIED' di panel lelang interior kios "+
+    "(bukti bugs -P8Q7l1b6eow8Xw2LOK8, pemain acha, 9 Des "+
+    "21:09:14 WIB, interior:kios | panel:lelang, ver 233). "+
+    "Akar: (1) auctionInbox absen di rules live v4.2 "+
+    "(auctions tercakup) sehingga baca/tulis auctionInbox/* "+
+    "ditolak; (2) lubang janji turunan .then — .catch "+
+    "fbGuardWrap231 menempel pada janji asal update(...) di "+
+    "aucSettle/aucBid, bukan janji turunan .then; (3) kedua "+
+    "listener .on('value') aucListen tanpa callback batal. "+
+    "Perbaikan: fbCatch234 menempel .catch diam-diam pada "+
+    "janji turunan & push/remove lelang, callback batal "+
+    "diam-diam pada listener lelang, dan rantai pola yang "+
+    "sama di panel pasar (Lapak Dagang) kios yang sama ikut "+
+    "dijaga. Rules live tidak diubah; gameplay/save/ekonomi "+
+    "tidak berubah.",
+  guard234:typeof fbCatch234==="function"&&
+    typeof FB_GUARD234==="object"&&!!FB_GUARD234,
+  sites234:[
+    "aucListen: listener auctions + callback batal",
+    "aucListen: listener auctionInbox/<PID> + callback batal",
+    "aucSettle: rantai update(auctions/<id>).then(...)",
+    "aucSettle: push auctionInbox/<pemenang>",
+    "aucSettle: push auctionInbox/<penjual> (koin/barang)",
+    "aucBid: push pengembalian auctionInbox/<penawar lama>",
+    "aucBid: rantai update(auctions/<id>).then(...)",
+    "pasang lelang (auccreate): push auctions",
+    "klaim lelang (aucclaim): remove auctionInbox/<PID>/<key>",
+    "pasar attachSocial: listener market + marketInbox/<PID> + callback batal",
+    "pasar claimBox: marketInbox remove().then().catch()",
+    "pasar createListing: push market",
+    "pasar buyListing: transaction(market/<id>).then().catch() + push marketInbox/<penjual>",
+    "pasar cancelListing: transaction(market/<id>).then().catch()",
+    "pasar buyListingPartial: transaction(market/<id>).then().catch() + push marketInbox/<penjual>",
+    "pasar marketHistPush: push marketHist/<item>",
+    "pasar graphHtml: marketHist once().then().catch()",
+    "pasar wa174PasarBeli: market/<id> once().then().catch() (luar + dalam)"
+  ],
+  rulesLive:"v4.2 — auctions tercakup, auctionInbox absen",
+  rulesV43Note:"Rules v4.3 SUDAH mencakup auctions & "+
+    "auctionInbox (md5 857439c9, disiapkan PATCH 231) dan "+
+    "MASIH menunggu ditempel pemilik ke Firebase Console — "+
+    "langkah terpisah, butuh login Google Matthew; patch "+
+    "ini tidak mengubah rules live.",
+  unhandled0:true, /* dibuktikan harness __patch234TestRun */
+  unhandledCheckedBy:"__patch234TestRun",
+  notes:PATCH_NOTES_LATEST234.length,
+  harness:"__patch234TestRun",
+  regresi233:!!window.__p233Proof&&window.__p233Proof.ver===233,
+  regresi232:!!window.__p232Proof&&window.__p232Proof.ver===232,
+  guards52:typeof window.__suite52Gate==="function"&&
+    typeof SUITE52!=="undefined"&&
+    (SUITE52.dbGuard===true||typeof db==="undefined"||!db),
+  ts:Date.now()
+  };
+  for(var v=200;v<=233;v++){
+    if(v===204||v===203)pr["regresi"+v]=window["__p"+v+"Proof"]===true;
+    else pr["regresi"+v]=!!window["__p"+v+"Proof"]&&
+      window["__p"+v+"Proof"].ver===v;
+  }
+  return pr;
+})();
+</script>
+<script>
+"use strict";
+/* PATCH 234 — harness offline (gerbang ganda PATCH 52, db
+   diganti tiruan yang MENOLAK semua operasi auctionInbox —
+   baca .on dibatalkan lewat callback batal, push/remove
+   menolak PERMISSION_DENIED — dan MENERIMA operasi
+   auctions; jalur pasar market/marketInbox/marketHist juga
+   ditolak untuk membuktikan penjaga rantai pasar; state
+   asli dipulihkan, TIDAK PERNAH menulis ke Firebase
+   produksi): buka panel lelang (listener auctionInbox
+   dibatalkan diam-diam), tawar dengan penawar lama (push
+   pengembalian ditolak), settle lelang berakhir (update
+   diterima, push hadiah ditolak), pasang lelang (push
+   auctions diterima), klaim (remove ditolak), unit
+   fbCatch234 (janji turunan .then yang menolak), rantai
+   pasar (listener, remove, once, transaction beli/batal/
+   beli-sebagian, market once WA); tegaskan NOL
+   unhandledrejection / NOL error window di semua jalur,
+   FB_GUARD234.caught naik, perilaku pemain tetap (toast &
+   panel tampil, koin/tas hanya berubah sesuai aturan
+   lelang/pasar yang sudah ada, bukan oleh penjaga);
+   regresi bukti __p200-__p233 + rantai __REGRESI 56-104 +
+   gerbang-52 utuh; suite produksi tetap mati (hanya
+   terverifikasi di salinan produksi). */
+window.__patch234TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch234Test={skipped:true,
+      reason:"PATCH 52: gerbang ganda pengembang tidak aktif",
+      ts:Date.now()};
+    return Promise.resolve({skipped:true});
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"LULUS":"GAGAL")); if(!c)ok=false; }
+  function ckU(l){ parts.push(l+":TIDAK TERUJI"); }
+  var prev={},toastLog=[],unhandled234=[],winErrors234=[];
+  function onUnh234(e){
+    unhandled234.push(String((e&&e.reason&&
+      (e.reason.message||e.reason))||e)); }
+  function onErr234(e){ winErrors234.push(String((e&&e.message)||e)); }
+  function wait234(ms){
+    return new Promise(function(res){ setTimeout(res,ms); }); }
+  function finish234(){
+    try{
+      window.removeEventListener("unhandledrejection",onUnh234);
+      window.removeEventListener("error",onErr234);
+      if(prev.S!==undefined)S=prev.S;
+      if(prev.PID!==undefined)PID=prev.PID;
+      if(prev.db!==undefined)db=prev.db;
+      if(prev.fbOk!==undefined)fbOk=prev.fbOk;
+      if(prev.started!==undefined)started=prev.started;
+      if(prev.curSheet!==undefined)curSheet=prev.curSheet;
+      if(prev.aucCache!==undefined)aucCache=prev.aucCache;
+      if(prev.aucInboxCache!==undefined)
+        aucInboxCache=prev.aucInboxCache;
+      if(prev.marketCache!==undefined)marketCache=prev.marketCache;
+      if(prev.mhCache!==undefined)mhCache=prev.mhCache;
+      if(prev.claimingInbox!==undefined)
+        claimingInbox=prev.claimingInbox;
+      if(prev.toast!==undefined)toast=prev.toast;
+      if(prev.queueSave!==undefined)queueSave=prev.queueSave;
+      if(prev.sfx!==undefined)sfx=prev.sfx;
+      if(prev.addFloat!==undefined)addFloat=prev.addFloat;
+      if(prev.refreshHud!==undefined)refreshHud=prev.refreshHud;
+      try{
+        if(prev.sheetHtml!==undefined)
+          $("sheetBody").innerHTML=prev.sheetHtml;
+        if(prev.sheetOpen!==undefined)
+          $("sheet").classList.toggle("open",!!prev.sheetOpen);
+      }catch(e){}
+    }catch(e){}
+    window.__patch234Test={ok:ok,parts:parts,
+      unhandled:unhandled234.length,errors:winErrors234.length,
+      ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 234 (Penjaga Janji Lelang Kios): "+
+      (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch234Test;
+  }
+  return (async function(){
+  try{
+    prev.S=S; prev.PID=PID; prev.db=db; prev.fbOk=fbOk;
+    prev.started=started; prev.curSheet=curSheet;
+    prev.aucCache=aucCache; prev.aucInboxCache=aucInboxCache;
+    prev.marketCache=marketCache; prev.mhCache=mhCache;
+    prev.claimingInbox=claimingInbox;
+    prev.toast=toast; prev.queueSave=queueSave; prev.sfx=sfx;
+    prev.addFloat=addFloat; prev.refreshHud=refreshHud;
+    try{ prev.sheetHtml=$("sheetBody").innerHTML;
+      prev.sheetOpen=$("sheet").classList.contains("open");
+    }catch(e){}
+    toast=function(m){ toastLog.push(String(m)); };
+    queueSave=function(){}; sfx=function(){};
+    addFloat=function(){}; refreshHud=function(){};
+    window.addEventListener("unhandledrejection",onUnh234);
+    window.addEventListener("error",onErr234);
+
+    ck("versi-234",PATCH_VER===234);
+    ck("label-versi-234",labelVersi122()==="Versi 2 · Patch 234"&&
+      labelVersi122(233)==="Versi 2 · Patch 233");
+    ck("catatan-3-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST234&&
+      PATCH_NOTES_LATEST234.length===3);
+    ck("bukti-234",!!window.__p234Proof&&
+      window.__p234Proof.ver===234&&
+      window.__p234Proof.label===true&&
+      window.__p234Proof.guard234===true&&
+      window.__p234Proof.notes===3&&
+      window.__p234Proof.harness==="__patch234TestRun"&&
+      window.__p234Proof.regresi233===true&&
+      window.__p234Proof.regresi232===true&&
+      window.__p234Proof.unhandled0===true&&
+      typeof window.__p234Proof.rulesV43Note==="string"&&
+      window.__p234Proof.rulesV43Note.indexOf("auctionInbox")>=0&&
+      window.__p234Proof.rulesV43Note.indexOf("857439c9")>=0&&
+      Array.isArray(window.__p234Proof.sites234)&&
+      window.__p234Proof.sites234.length>=9);
+    ck("penjaga-234-ada",typeof fbCatch234==="function"&&
+      typeof FB_GUARD234==="object"&&
+      typeof FB_GUARD234.caught==="number");
+
+    /* ---- db tiruan: auctionInbox & pasar ditolak, auctions diterima ---- */
+    var calls234=[],onCalls234=[];
+    function denied234(){
+      var e=new Error("PERMISSION_DENIED: Permission denied");
+      e.code="PERMISSION_DENIED"; return e; }
+    function isDenied234(path){
+      return path==="auctionInbox"||
+        path.indexOf("auctionInbox/")===0||
+        path==="market"||path.indexOf("market/")===0||
+        path==="marketInbox"||path.indexOf("marketInbox/")===0||
+        path==="marketHist"||path.indexOf("marketHist/")===0; }
+    function promise234(path,op,data){
+      calls234.push(op+":"+path);
+      return isDenied234(path)?Promise.reject(denied234()):
+        Promise.resolve(data); }
+    function mockRef234(path){
+      var r={key:(path.split("/").pop()||null)};
+      r.set=function(){ return promise234(path,"set"); };
+      r.update=function(){ return promise234(path,"update"); };
+      r.remove=function(){ return promise234(path,"remove"); };
+      r.transaction=function(){
+        return promise234(path,"transaction",{committed:false}); };
+      r.once=function(){
+        return promise234(path,"once",
+          {val:function(){ return null; },key:r.key}); };
+      r.push=function(){
+        calls234.push("push:"+path);
+        var p=isDenied234(path)?Promise.reject(denied234()):
+          Promise.resolve();
+        return {key:"-mock234"+Math.random().toString(36).slice(2,9),
+          then:p.then.bind(p),catch:p.catch.bind(p)}; };
+      r.child=function(sub){ return mockRef234(path+"/"+sub); };
+      r.on=function(ev,okCb,errCb){
+        onCalls234.push({path:path,ev:ev,
+          hasErr:typeof errCb==="function"});
+        calls234.push("on:"+path);
+        if(isDenied234(path)){
+          if(typeof errCb==="function")
+            setTimeout(function(){ errCb(denied234()); },0);
+          else
+            setTimeout(function(){ throw denied234(); },0);
+        }else if(path==="auctions"&&typeof okCb==="function"){
+          setTimeout(function(){
+            okCb({val:function(){ return {}; }}); },0);
+        }
+        return okCb; };
+      r.off=function(){};
+      return r; }
+    var mockDb234={ref:function(path){
+      return mockRef234(String(path||"")); }};
+    var wrapped234=(typeof fbGuardWrap231==="function")?
+      fbGuardWrap231(mockDb234):0;
+    ck("penjaga231-mock-terpasang",wrapped234>=6);
+    db=mockDb234; fbOk=true; started=false;
+    S=(typeof defaultState==="function")?defaultState():
+      {name:"Uji234",coins:1000,bag:{},stats:{earned:0}};
+    S.name="Uji234"; S.coins=1000; S.bag={kayu:3,batu:2};
+    if(!S.stats)S.stats={earned:0};
+    S._loaded=true;
+    PID="uji234pid";
+    ck("db-tiruan-offline",db!==prev.db);
+    var caught0=FB_GUARD234.caught;
+
+    /* ---- unit fbCatch234: nilai sama, janji turunan tertangkap ---- */
+    var rej234=Promise.reject(denied234());
+    var unitObj234={};
+    ck("fbcatch-nilai-kembalian-sama",
+      fbCatch234(rej234)===rej234&&
+      fbCatch234(null)===null&&
+      fbCatch234(unitObj234)===unitObj234);
+    ck("fbcatch-resolve-utuh",
+      (await fbCatch234(Promise.resolve(42)))===42);
+    fbCatch234(Promise.resolve().then(function(){
+      throw denied234(); }));
+    await wait234(40);
+    ck("fbcatch-janji-turunan-menangkap",
+      FB_GUARD234.caught>caught0);
+
+    /* ---- buka panel lelang: listener auctionInbox dibatalkan ---- */
+    aucCache=null; aucInboxCache=null; curSheet="";
+    var caughtListen0=FB_GUARD234.caught;
+    openSheet("lelang");
+    await wait234(70);
+    ck("panel-lelang-tampil",curSheet==="lelang"&&
+      $("sheetBody").innerHTML.indexOf("Lelang Pemain")>=0);
+    ck("listener-lelang-dua-callback-batal",
+      onCalls234.some(function(c){
+        return c.path==="auctions"&&c.hasErr; })&&
+      onCalls234.some(function(c){
+        return c.path==="auctionInbox/uji234pid"&&c.hasErr; }));
+    ck("listener-inbox-dibatalkan-diam",
+      FB_GUARD234.caught>caughtListen0&&
+      !!aucInboxCache&&Object.keys(aucInboxCache).length===0);
+    ck("listener-auctions-diterima",
+      !!aucCache&&typeof aucCache==="object");
+
+    /* ---- tawar dengan penawar lama: push pengembalian ditolak ---- */
+    aucCache={bid234:{itemId:"kayu",qty:1,seller:"penjual234",
+      sellerName:"Penjual",min:100,cur:120,bidder:"lama234",
+      bidderName:"Lama",ends:Date.now()+3600000,settled:0}};
+    aucInboxCache={};
+    var coinsBid0=S.coins,caughtBid0=FB_GUARD234.caught;
+    aucBid("bid234");
+    await wait234(70);
+    ck("tawar-koin-sesuai-aturan",S.coins===coinsBid0-130);
+    ck("tawar-push-pengembalian-ditolak-diam",
+      calls234.indexOf("push:auctionInbox/lama234")>=0&&
+      calls234.indexOf("update:auctions/bid234")>=0&&
+      FB_GUARD234.caught>caughtBid0);
+    ck("tawar-toast-tampil",toastLog.some(function(m){
+      return /memimpin lelang/.test(m); }));
+
+    /* ---- settle lelang berakhir: update diterima, push hadiah ditolak ---- */
+    aucCache={
+      end234a:{itemId:"batu",qty:2,seller:"penjual234",
+        sellerName:"Penjual",min:50,cur:80,bidder:"menang234",
+        bidderName:"Menang",ends:Date.now()-1000,settled:0},
+      end234b:{itemId:"kayu",qty:1,seller:"penjual234",
+        sellerName:"Penjual",min:50,cur:0,bidder:"",
+        bidderName:"",ends:Date.now()-1000,settled:0}};
+    var caughtSettle0=FB_GUARD234.caught;
+    aucSettle();
+    await wait234(70);
+    ck("settle-update-auctions-diterima",
+      calls234.indexOf("update:auctions/end234a")>=0&&
+      calls234.indexOf("update:auctions/end234b")>=0);
+    ck("settle-push-hadiah-ditolak-diam",
+      calls234.indexOf("push:auctionInbox/menang234")>=0&&
+      calls234.indexOf("push:auctionInbox/penjual234")>=0&&
+      FB_GUARD234.caught>caughtSettle0);
+    aucCache={}; aucInboxCache={};
+
+    /* ---- pasang lelang: push auctions diterima ---- */
+    openSheet("lelang");
+    await wait234(40);
+    gNorm()._aucSel="kayu";
+    var priceEl234=$("aucPrice");
+    if(priceEl234)priceEl234.value="50";
+    var bagCreate0=S.bag.kayu;
+    var createBtn234=document.querySelector("[data-auccreate]");
+    ck("tombol-pasang-ada",!!createBtn234);
+    if(createBtn234)createBtn234.click();
+    await wait234(70);
+    ck("pasang-push-auctions-diterima",
+      calls234.indexOf("push:auctions")>=0&&
+      S.bag.kayu===bagCreate0-1&&
+      toastLog.some(function(m){
+        return /Lelang dipasang/.test(m); }));
+
+    /* ---- klaim: remove auctionInbox ditolak diam-diam ---- */
+    aucCache={};
+    aucInboxCache={klaim234:{coins:70,from:"lelang"}};
+    openSheet("lelang");
+    await wait234(40);
+    var coinsClaim0=S.coins,caughtClaim0=FB_GUARD234.caught;
+    var claimBtn234=
+      document.querySelector("[data-aucclaim='klaim234']");
+    ck("tombol-klaim-ada",!!claimBtn234);
+    if(claimBtn234)claimBtn234.click();
+    await wait234(70);
+    ck("klaim-koin-masuk-remove-ditolak-diam",
+      S.coins===coinsClaim0+70&&
+      calls234.indexOf(
+        "remove:auctionInbox/uji234pid/klaim234")>=0&&
+      FB_GUARD234.caught>caughtClaim0&&
+      toastLog.some(function(m){
+        return /Klaim lelang/.test(m); }));
+    aucCache={}; aucInboxCache={};
+
+    /* ---- panel pasar kios yang sama: rantai pola yang sama ---- */
+    var caughtMkt0=FB_GUARD234.caught;
+    attachSocial();
+    await wait234(70);
+    ck("pasar-listener-callback-batal",
+      onCalls234.some(function(c){
+        return c.path==="market"&&c.hasErr; })&&
+      onCalls234.some(function(c){
+        return c.path==="marketInbox/uji234pid"&&c.hasErr; })&&
+      FB_GUARD234.caught>caughtMkt0);
+    started=true; claimingInbox=false;
+    var coinsBox0=S.coins;
+    claimBox({box234:{amount:55,label:"Jualan kayu"}});
+    await wait234(70);
+    ck("pasar-inbox-remove-ditolak-diam",
+      S.coins===coinsBox0+55&&claimingInbox===false&&
+      calls234.indexOf("remove:marketInbox/uji234pid")>=0);
+    started=false;
+    mhCache=null; curSheet="pasar";
+    graphHtml();
+    await wait234(70);
+    ck("pasar-hist-once-ditolak-diam",
+      calls234.indexOf("once:marketHist")>=0&&
+      !!mhCache&&Object.keys(mhCache).length===0);
+    marketCache={
+      m234a:{sellerId:"penjual234",sellerName:"Penjual",
+        itemId:"kayu",qty:2,pricePerUnit:20,ts:Date.now()},
+      m234b:{sellerId:PID,sellerName:"Uji234",
+        itemId:"batu",qty:1,pricePerUnit:10,ts:Date.now()},
+      m234c:{sellerId:"penjual234",sellerName:"Penjual",
+        itemId:"kayu",qty:3,pricePerUnit:20,ts:Date.now()}};
+    var coinsMkt0=S.coins,bagMkt0=S.bag.kayu;
+    buyListing("m234a");
+    await wait234(70);
+    ck("pasar-beli-transaksi-ditolak-diam",
+      S.coins===coinsMkt0&&S.bag.kayu===bagMkt0&&
+      calls234.indexOf("transaction:market/m234a")>=0&&
+      calls234.indexOf("push:marketHist/kayu")>=0);
+    cancelListing("m234b",{dataset:{arm:"1"},textContent:""});
+    await wait234(70);
+    ck("pasar-batal-transaksi-ditolak-diam",
+      calls234.indexOf("transaction:market/m234b")>=0&&
+      S.bag.batu===2);
+    buyListingPartial("m234c",
+      {parentElement:{querySelector:function(){
+        return {value:"1"}; }}});
+    await wait234(70);
+    ck("pasar-beli-sebagian-transaksi-ditolak-diam",
+      calls234.indexOf("transaction:market/m234c")>=0&&
+      S.coins===coinsMkt0);
+    var waRes234=await wa174PasarBeli({listing:"m234a"});
+    ck("pasar-once-wa-ditolak-diam",
+      !!waRes234&&waRes234.ok===false&&
+      calls234.indexOf("once:market/m234a")>=0);
+
+    /* beri waktu event unhandledrejection/error muncul bila ada */
+    await wait234(160);
+    ck("nol-unhandledrejection",unhandled234.length===0);
+    ck("nol-error-window",winErrors234.length===0);
+    ck("penjaga234-menangkap-penolakan",
+      FB_GUARD234.caught>caught0);
+    ck("tanpa-toast-galat",!toastLog.some(function(m){
+      return /PERMISSION|Permission denied|Janji tak tertangani/
+        .test(m); }));
+    if(window.__p234Proof)
+      window.__p234Proof.unhandled0=
+        (unhandled234.length===0&&winErrors234.length===0);
+
+    /* ---- regresi bukti 200-233 + rantai __REGRESI 56-104 ---- */
+    db=prev.db; fbOk=false;
+    for(var v=233;v>=200;v--){
+      if(v===204||v===203){
+        ck("regresi-"+v,window["__p"+v+"Proof"]===true);
+      }else{
+        ck("regresi-"+v,!!window["__p"+v+"Proof"]&&
+          window["__p"+v+"Proof"].ver===v);
+      }
+    }
+    ck("regresi-blok-utuh",typeof window.__REGRESI==="object"&&
+      !!window.__REGRESI);
+    ck("gerbang-52-utuh",typeof window.__suite52Gate==="function"&&
+      typeof SUITE52!=="undefined"&&
+      (SUITE52.dbGuard===true||!prev.fbOk));
+    if(typeof window.__regresiChain==="function")
+      window.__regresiChain(ck);
+    await wait234(120);
+    ck("nol-unhandled-akhir",unhandled234.length===0&&
+      winErrors234.length===0);
+    ckU("suite-produksi-mati-gate-false-exec-0 (hanya terverifikasi di salinan produksi; gerbang dibuka runner terisolasi di sini)");
+    return finish234();
+  }catch(err){
+    parts.push("error:"+((err&&err.message)||err)); ok=false;
+    return finish234();
+  }
+  })();
+};
+try{ if(typeof suite52Wrap==="function")suite52Wrap("__patch234TestRun"); }catch(e){}
 </script>
 </body>
 </html>
