@@ -8506,7 +8506,13 @@ function adminCheckInbox(){
          (shopSettle). Entri berkode pesanan cukup ditandai claimed agar tak dobel.
          Hadiah manual admin (tanpa kode pesanan) tetap jalan seperti biasa. */
       if(e.orderCode||e.kode||e.shopCode){ try{ db.ref("adminInbox/"+PID+"/"+k).update({claimed:true,claimedAt:nowMs(),viaShop:true}); }catch(err){} return; }
-      if(e.kind==="coin"&&e.amount>0){ S.coins+=e.amount; S.stats.earned+=e.amount; toast("🎁 Hadiah dari Admin: +"+e.amount+" 🪙!",4200); sfx("coin"); changed=true; }
+      if(e.kind==="coin"&&e.amount>0){ S.stats.earned+=e.amount;
+        /* PATCH 219: hadiah koin besar diterapkan bertahap —
+           500.000 langsung, sisanya antre di pend219.coinAdd
+           supaya satu tulisan save tidak meloncat mustahil. */
+        if(e.amount>500000){ S.coins+=500000; var pendInbox219=pend219St(); pendInbox219.coinAdd=(pendInbox219.coinAdd||0)+(e.amount-500000); }
+        else S.coins+=e.amount;
+        toast("🎁 Hadiah dari Admin: +"+e.amount+" 🪙!",4200); sfx("coin"); changed=true; }
       else if(e.kind==="item"&&e.itemId&&e.qty>0){ addBag(e.itemId,e.qty); toast("🎁 Hadiah dari Admin: "+itemName(e.itemId)+" ×"+e.qty+"!",4200); sfx("coin"); changed=true; }
       else return;
       try{ db.ref("adminInbox/"+PID+"/"+k).update({claimed:true,claimedAt:nowMs()}); }catch(err){}
@@ -12740,9 +12746,21 @@ function adminApplyCmd(e){
   if(!S)return null;
   var cmd=e.kind||e.cmd, g=fixG(), amt=(e.amount!==undefined?+e.amount:(e.value!==undefined?+e.value:0))||0, desc="";
   if(cmd==="unlockTeleportAll"){ g.tpAll=1; desc="🌀 Semua titik teleport-mu DIBUKA oleh Admin!"; }
-  else if(cmd==="setCoins"){ S.coins=Math.max(0,Math.floor(amt)); desc="🪙 Admin mengatur koinmu menjadi "+S.coins+" 🪙."; }
-  else if(cmd==="setLevel"){ S.level=clamp(Math.floor(amt)||1,1,200); S.xp=0; desc="⭐ Admin mengatur levelmu menjadi "+S.level+"."; }
-  else if(cmd==="addExp"){ desc="⭐ Admin memberimu +"+amt+" EXP!"; gainXp(amt); }
+  else if(cmd==="setCoins"){ var targetCoins219=Math.max(0,Math.floor(amt));
+    /* PATCH 219: lompatan koin besar (>500.000) bertahap via
+       pend219.coinAdd; selisih kecil langsung seperti biasa. */
+    if(Math.abs(targetCoins219-S.coins)>500000){ pend219St().coinAdd=targetCoins219-S.coins; desc="🪙 Admin mengatur koinmu menjadi "+targetCoins219+" 🪙. (bertahap)"; }
+    else { S.coins=targetCoins219; desc="🪙 Admin mengatur koinmu menjadi "+S.coins+" 🪙."; } }
+  else if(cmd==="setLevel"){ var targetLv219=clamp(Math.floor(amt)||1,1,200);
+    /* PATCH 219: lompatan level besar (>5) bertahap via
+       pend219.lv; selisih <=5 langsung seperti biasa. */
+    if(Math.abs(targetLv219-S.level)>5){ pend219St().lv=targetLv219; desc="⭐ Admin mengatur levelmu menjadi "+targetLv219+". (bertahap)"; }
+    else { S.level=targetLv219; S.xp=0; desc="⭐ Admin mengatur levelmu menjadi "+S.level+"."; } }
+  else if(cmd==="addExp"){ desc="⭐ Admin memberimu +"+amt+" EXP!";
+    /* PATCH 219: EXP besar (>5.000) bertahap via pend219.xp;
+       EXP kecil langsung gainXp seperti biasa. */
+    if(amt>5000){ var pendXp219=pend219St(); pendXp219.xp=(pendXp219.xp||0)+amt; desc+=" (bertahap)"; }
+    else gainXp(amt); }
   else if(cmd==="maxEnergyUp"){ g.enBonus=(g.enBonus||0)+(amt||10); S.energy=maxEnergy(); desc="⚡ Admin menaikkan energi maksimummu +"+(amt||10)+" (kini "+maxEnergy()+") & mengisinya penuh!"; }
   else if(cmd==="grantItem"&&e.itemId){ var q=Math.max(1,+e.qty||1); addBag(e.itemId,q); desc="🎁 Admin mengirim "+itemName(e.itemId)+" ×"+q+" ke tasmu!"; }
   else return null;
@@ -82396,8 +82414,12 @@ function wa156ClaimDynasty(){
         sky172St.max=Math.max(1,Math.min(99,parseInt(sky172St.max,10)||1));
       }
       cv.skyBefore=sky172St.max;
-      sky172St.max=Math.max(sky172St.max,cv.skyFloor);
-      cv.skyRecord=sky172St.max;
+      /* PATCH 219: rekor Tower Langit TIDAK diloncatkan sekali
+         tulis — targetnya antre di pend219.sky dan executor
+         menaikkan sky165.max +1 per langkah. cv.skyRecord
+         tetap nilai akhir untuk tampilan. */
+      cv.skyRecord=Math.max(sky172St.max,cv.skyFloor);
+      pend219St().sky=Math.min(99,cv.skyFloor);
     }catch(e){}
     try{ ensureHome(); S.home.owned.panjiDynasty=(S.home.owned.panjiDynasty||0)+1; }catch(e){}
     var st=wa156St(true); st.veteran=1; st.dynClaimed=num; st.dynTower=cv.tower; st.skyRecord=cv.skyRecord;
@@ -82410,7 +82432,7 @@ function wa156ClaimDynasty(){
     WA156.dyn=dyn; WA156.stats.dynClaims++;
     try{ profileWrite(true); presenceWrite(true); refreshHud(); queueSave(); sfx("levelup"); }catch(e){}
     try{ toast("🏯 TRANSFER DYNASTY BERHASIL! Gelar Veteran Dynasty · +"+wa156Fmt(cv.coins)+" 🪙 · +"+wa156Fmt(cv.qi)+" Qi · 🏯 Panji Dynasty masuk tas mebel."
-      +" Rekor 🗼 Tower Langit "+(cv.skyRecord>cv.skyBefore?"kini":"tetap")+" L"+cv.skyRecord+"/99 (Tower Dynasty Lt."+wa156Fmt(cv.tower)+" ikut pindah)."
+      +" Rekor 🗼 Tower Langit "+(cv.skyRecord>cv.skyBefore?"kini":"tetap")+" L"+cv.skyRecord+"/99"+(cv.skyRecord>cv.skyBefore?" (merambat naik bertahap)":"")+" (Tower Dynasty Lt."+wa156Fmt(cv.tower)+" ikut pindah)."
       +(cv.factionChange?(" Faksi Kebunmu kini "+cv.faction+".")
         :(cv.factionKept?(" Faksi tetap "+cv.locked+" (terkunci permanen)."):"")),5600); }catch(e){}
     wa156Render();
@@ -105383,6 +105405,11 @@ function ensure204(){
   var st=read204();
   if(!st){ st={visited:{},claimed:false,claimedAt:0}; S.g100.ev204=st; }
   if(!st.visited||typeof st.visited!=="object"||Array.isArray(st.visited))st.visited={};
+  /* PATCH 219: penghitung kunjungan ev204.n — migrasi sekali
+     jalan untuk save lama (n belum ada): n = jumlah kunci
+     visited. visited/claimed/claimedAt tidak diubah. Aturan
+     anti-loncat memakai n ini: klaim hanya sah bila n>=51. */
+  if(typeof st.n!=="number")st.n=Object.keys(st.visited).length;
   return st;
 }
 function progress204(){
@@ -105428,6 +105455,10 @@ function record204At(x,y){
     if(!st.visited[k]){ st.visited[k]=now204(); fresh.push(k); }
   });
   if(!fresh.length)return [];
+  /* PATCH 219: n naik tepat sejumlah wilayah BARU, sehingga
+     n selalu sama dengan jumlah kunci visited. */
+  if(typeof st.n!=="number")st.n=Object.keys(st.visited).length;
+  else st.n+=fresh.length;
   EV204.recorded+=fresh.length;
   var pr=progress204();
   try{
@@ -105564,9 +105595,17 @@ try{
 function claim204(){
   if(!ev204Active())return {ok:false,reason:"inactive"};
   if(typeof S==="undefined"||!S||!S.name)return {ok:false,reason:"nosave"};
+  /* PATCH 219: pastikan penghitung n termigrasi dulu sebelum
+     klaim diproses (event nonaktif tetap tidur total: cabang
+     inactive di atas tidak pernah menyentuh save). */
+  var stN219=ensure204();
   var pr=progress204();
   if(pr.claimed)return {ok:false,reason:"claimed",count:pr.count,total:pr.total};
   if(pr.count<pr.total)return {ok:false,reason:"incomplete",count:pr.count,total:pr.total};
+  /* PATCH 219: tolak klaim bila n < total wilayah (51) —
+     claimed tidak pernah ditulis bila n belum tuntas. */
+  if(!stN219||typeof stN219.n!=="number"||stN219.n<pr.total)
+    return {ok:false,reason:"incomplete-n",count:pr.count,total:pr.total};
   if(typeof fbOk==="undefined"||!fbOk||typeof db==="undefined"||!db||
      typeof PID==="undefined"||!PID){
     try{ toast("📡 Klaim butuh sambungan — coba lagi saat koneksimu normal, progres 100%-mu aman tersimpan."); }catch(e){}
@@ -121014,6 +121053,627 @@ window.__patch218TestRun=function(){
   })();
 };
 try{ if(typeof suite52Wrap==="function")suite52Wrap("__patch218TestRun"); }catch(e){}
+</script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 219 — VALIDASI ANTI-LONCAT NILAI (item 41)
+   Akun sendiri pun tidak bisa inject nilai mustahil: aturan
+   Firebase v4 (disiapkan terpisah) menolak tulisan save yang
+   meloncat mustahil dalam satu tulisan (koin total
+   +1.000.000/-5.000.000, level +10 maks 200, XP +10.000,
+   realm +2 maks 8, Qi/medTotal +6.000, dungeon maxFloor +2
+   maks 99, tower sky165.max +2 maks 99, ev204.n +10 maks 51,
+   klaim event hanya bila n>=51). Patch ini menyiapkan dua hal
+   agar alur sah tidak pernah menembus cap itu:
+   (1) penghitung kunjungan ev204.n (ensure204 migrasi sekali
+       jalan dari kunci visited, record204At menaikkan n
+       sejumlah wilayah baru, claim204 menolak n<51 dengan
+       reason "incomplete-n" — penyebut 51 tidak berubah,
+       event tetap tidur total bila tidak aktif);
+   (2) staging lompatan besar yang sah (perintah admin,
+       hadiah koin adminInbox, rekor Tower Transfer Dynasty)
+       lewat antrean S.g100.pend219 = {lv,coinAdd,xp,sky}
+       yang ikut snapshot, diterapkan executor pend219Step
+       satu langkah kecil per tulisan langsung ke saves/$pid
+       (level ±5, koin +500.000/-4.000.000, XP chunk 5.000
+       via gainXp, sky165.max +1) — semua di bawah cap rules.
+   snapshot() dan rantai simpan (queueSave/saveNow/syncFast39)
+   tidak diubah; staging berjalan di sampingnya. Tanpa antrean
+   tertunda executor no-op murni. Gameplay/ekonomi/harga/
+   hadiah bos/aturan klaim lain tidak berubah. Suite produksi
+   tetap mati (gerbang ganda PATCH 52).
+   ============================================================ */
+PATCH_VER=219;
+PATCH_SUBTITLE="Validasi Anti-Loncat Nilai";
+var PATCH_NOTES_LATEST219=[
+  "🛡️ <b>Keamanan progres:</b> pemberian besar dari admin &amp; Transfer Dynasty kini diterapkan bertahap otomatis — nilai mustahil hasil inject tidak bisa masuk save, progres sahmu tetap utuh."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST219; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST219); }catch(e){}
+try{
+  var _label219=labelVersi122;
+  labelVersi122=function(p){
+    var n=(typeof p==="number")?p:PATCH_VER;
+    if(n===219)return "Versi 2 · Patch 219";
+    return _label219(p);
+  };
+  window.__labelVersi122=labelVersi122;
+}catch(e){}
+try{ var bv219=document.getElementById("bootVer122"); if(bv219&&typeof labelVersi122==="function")bv219.textContent=labelVersi122(); }catch(e){}
+
+/* ---------- antrean staging pend219 di S.g100 ----------
+   {lv:targetLevel, coinAdd:sisaKoinBertanda, xp:sisaXp,
+    sky:targetSkyMax}. Ikut snapshot karena g100 ditulis utuh,
+   jadi staging yang terpotong (tab ditutup) berlanjut saat
+   login berikutnya. pend219Read TIDAK membuat field (executor
+   no-op murni tanpa antrean); pend219St membuat bila perlu
+   (hanya dipanggil jalur staging yang memang mengantre). */
+function pend219Read(){
+  try{
+    if(typeof S==="undefined"||!S||!S.g100||typeof S.g100!=="object")
+      return null;
+    var p=S.g100.pend219;
+    return (p&&typeof p==="object"&&!Array.isArray(p))?p:null;
+  }catch(e){ return null; }
+}
+function pend219St(){
+  if(typeof S==="undefined"||!S)return {lv:0,coinAdd:0,xp:0,sky:0};
+  if(!S.g100||typeof S.g100!=="object")S.g100={};
+  var p=pend219Read();
+  if(!p){ p={lv:0,coinAdd:0,xp:0,sky:0}; S.g100.pend219=p; }
+  return p;
+}
+
+/* ---------- executor: satu langkah kecil per tulisan ----------
+   Langkah ditulis LANGSUNG via db.ref("saves/"+PID).update(...)
+   dan ditunggu selesai (flag sibuk: tidak pernah dua langkah
+   sekaligus). Bila tulis gagal, langkah dibatalkan (state &
+   sisa antrean dikembalikan) dan dicoba lagi giliran berikut
+   — tidak pernah maju melewati langkah yang gagal. Diam bila
+   fbOk false / belum login / PID kosong. */
+var pend219Busy=false;
+function pend219Write219(payload,rollback){
+  pend219Busy=true;
+  var ref;
+  try{ ref=db.ref("saves/"+PID).update(payload); }
+  catch(e){
+    pend219Busy=false;
+    try{ rollback(); }catch(e2){}
+    return Promise.resolve(false);
+  }
+  return Promise.resolve(ref).then(function(){
+    pend219Busy=false; return true;
+  },function(){
+    pend219Busy=false;
+    try{ rollback(); }catch(e){}
+    return false;
+  });
+}
+function pend219Step(){
+  if(pend219Busy)return false;
+  if(typeof fbOk==="undefined"||!fbOk||typeof db==="undefined"||!db||
+     typeof PID==="undefined"||!PID||
+     typeof started==="undefined"||!started||
+     typeof S==="undefined"||!S||!S.name)return false;
+  var p=pend219Read(); if(!p)return false;
+  var lv=Math.floor(+p.lv||0),coinAdd=+p.coinAdd||0,
+      xp=+p.xp||0,sky=Math.floor(+p.sky||0);
+  try{
+    /* (1) level: bergerak ±5 menuju target, tulis {level,xp:0} */
+    if(lv>0){
+      var targetLv=Math.max(1,Math.min(200,lv));
+      if(S.level===targetLv){ p.lv=0; return true; }
+      var prevLv=S.level,prevXpLv=S.xp;
+      var stepLv=S.level<targetLv?
+        Math.min(5,targetLv-S.level):-Math.min(5,S.level-targetLv);
+      S.level=prevLv+stepLv; S.xp=0;
+      p.lv=(S.level===targetLv)?0:targetLv;
+      return pend219Write219({level:S.level,xp:0},function(){
+        if(S.level===prevLv+stepLv){ S.level=prevLv; S.xp=prevXpLv; }
+        if(!p.lv||p.lv===targetLv)p.lv=targetLv;
+      });
+    }
+    /* (2) koin: +500.000 (naik) / -4.000.000 (turun), tulis {coins} */
+    if(coinAdd!==0){
+      if(coinAdd<0&&S.coins<=0){ p.coinAdd=0; return true; }
+      var delta=coinAdd>0?Math.min(500000,coinAdd):
+        Math.max(-4000000,coinAdd);
+      if(S.coins+delta<0)delta=-S.coins;
+      S.coins+=delta;
+      p.coinAdd=coinAdd-delta;
+      return pend219Write219({coins:S.coins},function(){
+        S.coins-=delta; p.coinAdd+=delta;
+      });
+    }
+    /* (3) XP: gainXp chunk maks 5.000, tulis {level,xp} */
+    if(xp>0){
+      var chunk=Math.min(xp,5000);
+      var prevLevelXp=S.level,prevXp=S.xp;
+      gainXp(chunk);
+      p.xp=xp-chunk;
+      return pend219Write219({level:S.level,xp:S.xp},function(){
+        S.level=prevLevelXp; S.xp=prevXp; p.xp+=chunk;
+      });
+    }
+    if(xp<0){ p.xp=0; return true; }
+    /* (4) tower: sky165.max naik +1 menuju target */
+    if(sky>0){
+      var targetSky=Math.max(1,Math.min(99,sky));
+      var stSky=(typeof sky165St==="function")?sky165St():null;
+      if(!stSky||stSky.max>=targetSky){ p.sky=0; return true; }
+      var prevMax=stSky.max;
+      stSky.max=prevMax+1;
+      p.sky=(stSky.max>=targetSky)?0:targetSky;
+      return pend219Write219({"g100/sky165/max":stSky.max},function(){
+        if(stSky.max===prevMax+1)stSky.max=prevMax;
+        if(!p.sky||p.sky===targetSky)p.sky=targetSky;
+      });
+    }
+  }catch(e){ return false; }
+  return false;
+}
+try{ setInterval(pend219Step,700); }catch(e){}
+
+window.__patch219={step:pend219Step,st:pend219St,read:pend219Read,
+  busy:function(){ return pend219Busy; }};
+window.__p219Proof={
+  ver:PATCH_VER,
+  label:typeof labelVersi122==="function"&&
+    labelVersi122()==="Versi 2 · Patch 219",
+  ev204n:typeof ensure204==="function"&&
+    typeof record204At==="function"&&typeof claim204==="function"&&
+    String(claim204).indexOf("incomplete-n")>=0,
+  staging:typeof pend219Step==="function"&&
+    typeof pend219St==="function"&&typeof adminApplyCmd==="function"&&
+    String(adminApplyCmd).indexOf("pend219St")>=0,
+  notes:PATCH_NOTES_LATEST219.length,
+  regresi218:!!window.__p218Proof&&window.__p218Proof.ver===218,
+  regresi217:!!window.__p217Proof&&window.__p217Proof.ver===217,
+  regresi216:!!window.__p216Proof&&window.__p216Proof.ver===216,
+  regresi215:!!window.__p215Proof&&window.__p215Proof.ver===215,
+  regresi214:!!window.__p214Proof&&window.__p214Proof.ver===214,
+  regresi213:!!window.__p213Proof&&window.__p213Proof.ver===213,
+  regresi212:!!window.__p212Proof&&window.__p212Proof.ver===212,
+  regresi211:!!window.__p211Proof&&window.__p211Proof.ver===211,
+  regresi210:!!window.__p210Proof&&window.__p210Proof.ver===210,
+  regresi209:!!window.__p209Proof&&window.__p209Proof.ver===209,
+  regresi208:!!window.__p208Proof&&window.__p208Proof.ver===208,
+  regresi207:!!window.__p207Proof&&window.__p207Proof.ver===207,
+  regresi206:!!window.__p206Proof&&window.__p206Proof.ver===206,
+  regresi205:!!window.__p205Proof&&window.__p205Proof.ver===205,
+  regresi204:window.__p204Proof===true,
+  regresi203:window.__p203Proof===true,
+  regresi202:!!window.__p202Proof&&window.__p202Proof.ver===202,
+  regresi201:!!window.__p201Proof&&window.__p201Proof.ver===201,
+  regresi200:!!window.__p200Proof&&window.__p200Proof.ver===200,
+  guards52:typeof window.__suite52Gate==="function"&&
+    typeof SUITE52!=="undefined"&&
+    (SUITE52.dbGuard===true||typeof db==="undefined"||!db),
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 219 — harness offline (gerbang ganda PATCH 52, S/db
+   tiruan lokal, TIDAK PERNAH menulis ke Firebase produksi):
+   (a) ev204.n naik tepat sejumlah wilayah baru, migrasi dari
+       kunci visited benar, klaim ditolak n<51 (incomplete-n,
+       claimed tidak ditulis) dan lolos n=51;
+   (b) staging: setLevel 1→200 langkah +5, setCoins 110jt→0
+       langkah -4jt, addExp besar chunk +5.000, sky 1→99
+       langkah +1 — tiap tulisan di bawah cap rules v4;
+       executor tidak menulis dua langkah sekaligus, gagal
+       tulis tidak maju, diam saat offline, no-op tanpa antrean;
+   (c) alur sah lain utuh: klaim Transfer Dynasty tetap memberi
+       koin/Qi/gelar/Panji (sky merambat bertahap), admin
+       setLevel kecil langsung, hadiah inbox kecil langsung,
+       Paket Maaf tetap;
+   (d) regresi bukti 200–218 + rantai __REGRESI utuh. */
+window.__patch219TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch219Test={skipped:true,
+      reason:"PATCH 52: gerbang ganda pengembang tidak aktif",
+      ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={},toastLog=[];
+  function wait219(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+  function finish219(){
+    try{
+      try{ clearTimeout(saveTimer); }catch(e){}
+      try{ ev125Apply(null); }catch(e){}
+      if(prev.S!==undefined)S=prev.S;
+      if(prev.PID!==undefined)PID=prev.PID;
+      if(prev.db!==undefined)db=prev.db;
+      if(prev.fbOk!==undefined)fbOk=prev.fbOk;
+      if(prev.started!==undefined)started=prev.started;
+      if(prev.toast!==undefined)toast=prev.toast;
+      if(prev.curSheet!==undefined)curSheet=prev.curSheet;
+      if(prev.wa156){
+        WA156.link=prev.wa156.link; WA156.dyn=prev.wa156.dyn;
+        WA156.dynNum=prev.wa156.dynNum;
+        WA156.claimBusy=prev.wa156.claimBusy;
+        WA156.stats.dynClaims=prev.wa156.dynClaims;
+      }
+      if(prev.maaf&&typeof MAAF!=="undefined"){
+        MAAF.claimed=prev.maaf.claimed; MAAF.busy=prev.maaf.busy;
+        MAAF.dismissed=prev.maaf.dismissed;
+      }
+      var sh=$("sheet"); if(sh)sh.classList.remove("open");
+    }catch(e){}
+    window.__patch219Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log(
+      "[Kebun] Uji PATCH 219 (Validasi Anti-Loncat Nilai): "+
+      (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch219Test;
+  }
+  return (async function(){
+    try{
+      prev.S=S; prev.PID=PID; prev.db=db; prev.fbOk=fbOk;
+      prev.started=started; prev.toast=toast; prev.curSheet=curSheet;
+      prev.wa156={link:WA156.link,dyn:WA156.dyn,dynNum:WA156.dynNum,
+        claimBusy:WA156.claimBusy,dynClaims:WA156.stats.dynClaims};
+      try{ prev.maaf=(typeof MAAF!=="undefined")?
+        {claimed:MAAF.claimed,busy:MAAF.busy,
+         dismissed:MAAF.dismissed}:null; }catch(e){}
+
+      /* db tiruan lokal — tidak menyentuh Firebase produksi */
+      var store={saves:{},adminInbox:{},dynastyImport:{}};
+      var writes219=[];
+      function get219(path){
+        var cur=store,seg=path.split("/");
+        for(var i=0;i<seg.length;i++){
+          if(cur===null||typeof cur!=="object")return null;
+          cur=cur[seg[i]]; if(cur===undefined)return null;
+        }
+        return cur===undefined?null:JSON.parse(JSON.stringify(cur));
+      }
+      function set219(path,val){
+        var seg=path.split("/"),cur=store;
+        for(var i=0;i<seg.length-1;i++){
+          if(!cur[seg[i]]||typeof cur[seg[i]]!=="object")cur[seg[i]]={};
+          cur=cur[seg[i]];
+        }
+        if(val===null)delete cur[seg[seg.length-1]];
+        else cur[seg[seg.length-1]]=JSON.parse(JSON.stringify(val));
+      }
+      db={ref:function(path){
+        path=String(path||"");
+        return {
+          update:function(v){
+            writes219.push({op:"update",path:path,v:v});
+            if(path==="")Object.keys(v||{}).forEach(function(k){
+              set219(k,v[k]); });
+            else{
+              var cur=get219(path)||{};
+              Object.keys(v||{}).forEach(function(k){
+                if(k.indexOf("/")>=0)set219(path+"/"+k,v[k]);
+                else cur[k]=v[k];
+              });
+              set219(path,cur);
+            }
+            return Promise.resolve();
+          },
+          set:function(v){ writes219.push({op:"set",path:path,v:v});
+            set219(path,v); return Promise.resolve(); },
+          push:function(v){ writes219.push({op:"push",path:path,v:v});
+            return Promise.resolve({key:"uji219"}); },
+          once:function(){ var val=get219(path);
+            return Promise.resolve({val:function(){ return val; },
+              key:path.split("/").pop()}); },
+          remove:function(){ writes219.push({op:"remove",path:path});
+            set219(path,null); return Promise.resolve(); },
+          on:function(){},off:function(){},
+          transaction:function(fn){
+            var cur=get219(path),out=fn(cur);
+            if(out===undefined)return Promise.resolve(
+              {committed:false,snapshot:{val:function(){ return cur; }}});
+            set219(path,out);
+            return Promise.resolve({committed:true,
+              snapshot:{val:function(){ return out; }}});
+          },
+          onDisconnect:function(){ return {remove:function(){}}; }
+        };
+      }};
+      fbOk=true; started=true; PID="pUji219";
+      toast=function(m){ toastLog.push(String(m)); };
+      function fresh219(){
+        try{ clearTimeout(saveTimer); }catch(e){}
+        S=defaultState(); S.name="Uji219"; S.faction="Shu";
+        S.coins=1000; S.level=1; S.xp=0; S.energy=100;
+        S._loaded=true; S.mute=true;
+        S.sleeping=true; /* tick interval ev204 tidak ikut campur */
+        S.g100={};
+        store.saves[PID]={name:"Uji219",coins:S.coins,level:1,xp:0,g100:{}};
+        writes219.length=0; toastLog.length=0;
+      }
+      function saveWrites219(){
+        return writes219.filter(function(w){
+          return w.path==="saves/"+PID&&w.op==="update"; });
+      }
+      async function drain219(){
+        var n=0,guard=0;
+        while(guard++<600){
+          var p=pend219Read();
+          if(!p||(!p.lv&&!p.coinAdd&&!p.xp&&!p.sky))break;
+          var r=pend219Step();
+          if(r===false){ await wait219(5); continue; }
+          await r; n++;
+        }
+        return n;
+      }
+
+      fresh219();
+      ck("versi-219",PATCH_VER===219);
+      ck("label-versi-219",labelVersi122()==="Versi 2 · Patch 219"&&
+        labelVersi122(218)==="Versi 2 · Patch 218");
+      ck("catatan-satu-baris",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST219&&
+        PATCH_NOTES_LATEST219.length===1);
+      ck("bukti-219",!!window.__p219Proof&&
+        window.__p219Proof.ver===219&&
+        window.__p219Proof.label===true&&
+        window.__p219Proof.ev204n===true&&
+        window.__p219Proof.staging===true);
+      ck("executor-noop-tanpa-antrean",pend219Step()===false&&
+        !S.g100.pend219&&writes219.length===0);
+
+      /* (a) penghitung ev204.n */
+      ev125Apply({jelajah204:{active:true}});
+      ck("ev204-aktif-untuk-uji",ev204Active()===true&&
+        REGIONS204.length===51&&progress204().total===51);
+      S.g100.ev204={visited:{"Tebing Merah":1,"Hutan Pinus Lebat":2},
+        claimed:false,claimedAt:0};
+      var stMig219=ensure204();
+      ck("ev204n-migrasi-save-lama",stMig219.n===2&&
+        stMig219.claimed===false&&
+        Object.keys(stMig219.visited).length===2);
+      var freshRec219=record204At(40000,54400);
+      ck("ev204n-naik-sejumlah-baru",freshRec219.length===2&&
+        S.g100.ev204.n===4&&
+        S.g100.ev204.n===Object.keys(S.g100.ev204.visited).length);
+      var freshRec219b=record204At(40000,54400);
+      ck("ev204n-tidak-naik-wilayah-lama",freshRec219b.length===0&&
+        S.g100.ev204.n===4);
+      REGIONS204.forEach(function(r){
+        S.g100.ev204.visited[r.key]=Date.now(); });
+      S.g100.ev204.n=50;
+      writes219.length=0;
+      var claimBad219=claim204();
+      ck("klaim-ditolak-n-belum-51",claimBad219.ok===false&&
+        claimBad219.reason==="incomplete-n"&&
+        !S.g100.ev204.claimed&&writes219.length===0);
+      S.g100.ev204.n=51;
+      var claimOk219=claim204();
+      ck("klaim-lolos-n-51",claimOk219.ok===true&&
+        S.g100.ev204.claimed===true&&
+        writes219.some(function(w){ return w.op==="push"&&
+          w.path==="adminInbox/"+PID&&w.v.kind==="event204"&&
+          w.v.amount===20000; }));
+      ev125Apply(null);
+      ck("ev204-tidur-lagi",ev204Active()===false);
+
+      /* (b) staging setLevel 1→200 langkah +5 */
+      fresh219();
+      var descLv219=adminApplyCmd({kind:"setLevel",amount:200});
+      ck("setlevel-besar-bertahap",S.level===1&&
+        !!pend219Read()&&pend219Read().lv===200&&
+        /\(bertahap\)$/.test(descLv219)&&
+        snapshot().g100.pend219.lv===200);
+      await drain219();
+      var lvWrites219=saveWrites219(),lvOk219=true,prevLvW219=1;
+      lvWrites219.forEach(function(w){
+        var d=w.v.level-prevLvW219;
+        if(d<=0||d>5||w.v.xp!==0)lvOk219=false;
+        prevLvW219=w.v.level;
+      });
+      ck("setlevel-1-ke-200-langkah-5",S.level===200&&S.xp===0&&
+        pend219Read().lv===0&&lvWrites219.length===40&&lvOk219);
+
+      /* admin setLevel kecil tetap langsung */
+      fresh219(); S.level=10;
+      var descLvKecil219=adminApplyCmd({kind:"setLevel",amount:15});
+      var descLvBatas219=adminApplyCmd({kind:"setLevel",amount:21});
+      ck("setlevel-kecil-langsung-besar-bertahap",S.level===15&&
+        descLvKecil219.indexOf("bertahap")<0&&
+        !!pend219Read()&&pend219Read().lv===21&&
+        /\(bertahap\)$/.test(descLvBatas219));
+
+      /* (b) staging setCoins 110jt→0 langkah -4jt */
+      fresh219(); S.coins=110000000;
+      var descCoin219=adminApplyCmd({kind:"setCoins",amount:0});
+      ck("setcoins-besar-bertahap",S.coins===110000000&&
+        !!pend219Read()&&pend219Read().coinAdd===-110000000&&
+        /\(bertahap\)$/.test(descCoin219));
+      await drain219();
+      var coinWrites219=saveWrites219(),coinOk219=true;
+      var prevCoinW219=110000000;
+      coinWrites219.forEach(function(w){
+        var d=w.v.coins-prevCoinW219;
+        if(d>=0||d<-4000000)coinOk219=false;
+        prevCoinW219=w.v.coins;
+      });
+      ck("setcoins-110jt-ke-0-langkah-4jt",S.coins===0&&
+        pend219Read().coinAdd===0&&coinWrites219.length===28&&
+        coinOk219);
+
+      /* (b) staging addExp besar chunk +5.000; kecil langsung */
+      fresh219();
+      var descXpKecil219=adminApplyCmd({kind:"addExp",amount:50});
+      ck("addexp-kecil-langsung",S.xp===50&&!pend219Read()&&
+        descXpKecil219.indexOf("bertahap")<0);
+      fresh219();
+      var descXp219=adminApplyCmd({kind:"addExp",amount:60000});
+      ck("addexp-besar-bertahap",S.level===1&&S.xp===0&&
+        !!pend219Read()&&pend219Read().xp===60000&&
+        /\(bertahap\)$/.test(descXp219));
+      await drain219();
+      var xpWrites219=saveWrites219(),xpOk219=true;
+      var prevLvX219=1,prevXpX219=0;
+      xpWrites219.forEach(function(w){
+        if(w.v.level-prevLvX219>10)xpOk219=false;
+        if(w.v.xp-prevXpX219>10000)xpOk219=false;
+        prevLvX219=w.v.level; prevXpX219=w.v.xp;
+      });
+      ck("addexp-chunk-5000-lolos-cap",pend219Read().xp===0&&
+        xpWrites219.length===12&&xpOk219&&S.level>1);
+
+      /* (c) hadiah inbox: besar bertahap, kecil langsung */
+      fresh219();
+      set219("adminInbox/"+PID,{
+        hadiahBesar219:{kind:"coin",amount:1200000},
+        hadiahKecil219:{kind:"coin",amount:500}});
+      adminCheckInbox();
+      try{ if(typeof flush161==="function")flush161("adminInbox"); }catch(e){}
+      try{ if(typeof flush148==="function")flush148(); }catch(e){}
+      await wait219(10);
+      ck("inbox-koin-besar-bertahap-kecil-langsung",
+        S.coins===1000+500000+500&&
+        !!pend219Read()&&pend219Read().coinAdd===700000&&
+        toastLog.some(function(m){
+          return m.indexOf("Hadiah dari Admin: +1200000")>=0; })&&
+        writes219.some(function(w){
+          return w.path==="adminInbox/"+PID+"/hadiahBesar219"&&
+            w.v.claimed===true; })&&
+        writes219.some(function(w){
+          return w.path==="adminInbox/"+PID+"/hadiahKecil219"&&
+            w.v.claimed===true; }));
+      await drain219();
+      ck("inbox-sisa-coinadd-tuntas",S.coins===1000+1200000+500&&
+        pend219Read().coinAdd===0);
+
+      /* (b) executor: satu langkah sekaligus, gagal tidak maju,
+         diam saat offline */
+      fresh219(); S.coins=0; pend219St().coinAdd=1000000;
+      var realDb219=db,release219=null;
+      db={ref:function(path){ return {update:function(v){
+        writes219.push({op:"update",path:path,v:v});
+        return new Promise(function(res){ release219=res; });
+      }}; }};
+      var stepA219=pend219Step();
+      var stepB219=pend219Step();
+      ck("executor-satu-langkah-sekaligus",stepB219===false&&
+        saveWrites219().length===1&&pend219Busy===true);
+      release219(); await stepA219;
+      ck("executor-langkah-pertama-mendarat",S.coins===500000&&
+        pend219Read().coinAdd===500000&&pend219Busy===false);
+      db={ref:function(path){ return {update:function(v){
+        writes219.push({op:"update",path:path,v:v});
+        return Promise.reject(new Error("uji gagal tulis 219"));
+      }}; }};
+      var stepFail219=await pend219Step();
+      ck("executor-gagal-tidak-maju",stepFail219===false&&
+        S.coins===500000&&pend219Read().coinAdd===500000&&
+        pend219Busy===false);
+      db=realDb219;
+      await drain219();
+      ck("executor-coba-lagi-berhasil",S.coins===1000000&&
+        pend219Read().coinAdd===0);
+      fresh219(); pend219St().coinAdd=500000; fbOk=false;
+      ck("executor-diam-saat-offline",pend219Step()===false&&
+        writes219.length===0&&S.coins===1000&&
+        pend219Read().coinAdd===500000);
+      fbOk=true;
+      await drain219();
+      ck("executor-lanjut-saat-online",S.coins===501000&&
+        pend219Read().coinAdd===0);
+
+      /* (c) klaim Transfer Dynasty: hadiah utuh, sky bertahap */
+      fresh219(); S.g100.p85={faction:"Shu"};
+      WA156.link={wa:"628123456719",name:S.name};
+      WA156.dynNum="628123456719"; WA156.dyn=null;
+      WA156.claimBusy=false;
+      var dyn219={name:"Veteran Uji219",faction:"Wei",tower:836,
+        realm:2,claimed:false};
+      var cv219=wa156DynConvert(dyn219);
+      set219("dynastyImport/628123456719",dyn219);
+      var claimDyn219=await wa156ClaimDynasty();
+      ck("transfer-tetap-memberi-koin-qi-gelar-panji",
+        claimDyn219===true&&S.coins>=1000+cv219.coins&&
+        S.cult.medTotal===cv219.qi&&
+        S.title==="Veteran Dynasty"&&
+        ((S.home.owned||{}).panjiDynasty||0)===1&&
+        S.faction==="Shu");
+      ck("transfer-sky-bertahap-bukan-loncat",
+        sky165St().max===1&&!!pend219Read()&&
+        pend219Read().sky===99&&
+        toastLog.some(function(m){
+          return m.indexOf("L99/99")>=0&&
+            m.indexOf("merambat naik bertahap")>=0; }));
+      writes219.length=0;
+      await drain219();
+      var skyWrites219=saveWrites219();
+      var skyOk219=skyWrites219.length===98,prevSkyW219=1;
+      skyWrites219.forEach(function(w){
+        var v=w.v["g100/sky165/max"];
+        if(v!==prevSkyW219+1)skyOk219=false;
+        prevSkyW219=v;
+      });
+      ck("sky-1-ke-99-langkah-1",sky165St().max===99&&
+        pend219Read().sky===0&&skyOk219);
+
+      /* (c) Paket Maaf tetap */
+      fresh219();
+      if(typeof MAAF!=="undefined"){ MAAF.claimed=false; MAAF.busy=false; }
+      var coinsMaaf219=S.coins;
+      maafCredit();
+      ck("paket-maaf-tetap",S.coins===coinsMaaf219+500&&
+        S.maaf===1&&(S.bag.pilqi||0)===2&&(S.bag.umpanPro||0)===3);
+
+      /* (d) regresi */
+      ck("regresi-218",!!window.__p218Proof&&
+        window.__p218Proof.ver===218);
+      ck("regresi-217",!!window.__p217Proof&&
+        window.__p217Proof.ver===217);
+      ck("regresi-216",!!window.__p216Proof&&
+        window.__p216Proof.ver===216);
+      ck("regresi-215",!!window.__p215Proof&&
+        window.__p215Proof.ver===215);
+      ck("regresi-214",!!window.__p214Proof&&
+        window.__p214Proof.ver===214);
+      ck("regresi-213",!!window.__p213Proof&&
+        window.__p213Proof.ver===213);
+      ck("regresi-212",!!window.__p212Proof&&
+        window.__p212Proof.ver===212);
+      ck("regresi-211",!!window.__p211Proof&&
+        window.__p211Proof.ver===211);
+      ck("regresi-210",!!window.__p210Proof&&
+        window.__p210Proof.ver===210);
+      ck("regresi-209",!!window.__p209Proof&&
+        window.__p209Proof.ver===209);
+      ck("regresi-208",!!window.__p208Proof&&
+        window.__p208Proof.ver===208);
+      ck("regresi-207",!!window.__p207Proof&&
+        window.__p207Proof.ver===207);
+      ck("regresi-206",!!window.__p206Proof&&
+        window.__p206Proof.ver===206);
+      ck("regresi-205",!!window.__p205Proof&&
+        window.__p205Proof.ver===205);
+      ck("regresi-204-event-51",window.__p204Proof===true);
+      ck("regresi-203",window.__p203Proof===true);
+      ck("regresi-202",!!window.__p202Proof&&
+        window.__p202Proof.ver===202);
+      ck("regresi-201",!!window.__p201Proof&&
+        window.__p201Proof.ver===201);
+      ck("regresi-200",!!window.__p200Proof&&
+        window.__p200Proof.ver===200);
+      ck("regresi-blok-utuh",typeof window.__REGRESI==="object"&&
+        !!window.__REGRESI);
+      ck("gerbang-52-utuh",typeof window.__suite52Gate==="function"&&
+        typeof SUITE52!=="undefined"&&
+        (SUITE52.dbGuard===true||!prev.db));
+      if(typeof window.__regresiChain==="function")
+        window.__regresiChain(ck);
+      return finish219();
+    }catch(err){
+      parts.push("error:"+(err&&err.message)); ok=false;
+      return finish219();
+    }
+  })();
+};
+try{ if(typeof suite52Wrap==="function")suite52Wrap("__patch219TestRun"); }catch(e){}
 </script>
 </body>
 </html>
