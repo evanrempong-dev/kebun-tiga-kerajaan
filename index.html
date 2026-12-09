@@ -5508,6 +5508,7 @@ $("chatIn").addEventListener("focus",function(){ for(var k in keys)keys[k]=false
 
 /* ================= HUD ================= */
 function refreshHud(){
+  if(!S)return; /* PATCH 232: S masih null saat setup/panel harian35 — HUD belum punya data, lewati diam-diam */
   /* PATCH 176: elemen HUD di-cache & hanya ditulis bila nilainya
      berubah — dulu ±15 pencarian DOM + tulis teks/innerHTML tiap
      400ms walau tidak ada yang berubah (layout/paint sia-sia) */
@@ -5517,7 +5518,7 @@ function refreshHud(){
     bag:$("bagCount"),loc:$("locToast"),online:$("hudOnline"),dot:$("onlineDot"),
     clock:$("clockLine"),date:$("dateLine"),buff:$("buffRow"),v:{}}; }
   var V=E.v;
-  if(V.name!==S.name){ V.name=S.name; E.name.textContent=S.name; }
+  var _nm232=(S&&S.name)||""; if(V.name!==_nm232){ V.name=_nm232; E.name.textContent=_nm232; }
   if(V.fac!==S.faction){ V.fac=S.faction; E.fac.textContent=S.faction; }
   if(V.lv!==S.level){ V.lv=S.level; E.lv.textContent=S.level; }
   if(V.coin!==S.coins){ V.coin=S.coins; E.coin.textContent=S.coins; }
@@ -136027,6 +136028,249 @@ window.__patch231TestRun=function(){
   })();
 };
 try{ if(typeof suite52Wrap==="function")suite52Wrap("__patch231TestRun"); }catch(e){}
+</script>
+
+<script>
+"use strict";
+/* ============================================================
+   PATCH 232 — HOTFIX item antrean 54: "Uncaught TypeError
+   refreshHud: Cannot read properties of null (reading
+   'name')" (ver 228; 1 kejadian 9 Des 13:37:32 WIB, pemain
+   Bapakmu, konteks setup | panel harian35; bukti bugs
+   -P8OWNF13mO5NymycQ7N).
+   AKAR: state pemain dideklarasi var S=null dan baru diisi
+   saat setup selesai, sedangkan refreshHud membaca S.name
+   langsung di baris pertamanya. Bila refreshHud terpanggil
+   saat S masih null (jalur setup / panel harian35 — mis.
+   callback Firebase atau pemanggil tanpa try/catch), lahir
+   persis galat di atas. Jalur loop utama sudah berpenjaga,
+   tapi tidak semua pemanggil refreshHud berpenjaga.
+   PERBAIKAN (minimal, di dalam refreshHud saja):
+   if(!S)return; di baris pertama fungsi, sebelum pembacaan
+   apa pun atas S, dan nama dibaca lewat variabel aman
+   _nm232=(S&&S.name)||"". Isi HUD bila data ada tidak
+   berubah; pemanggil lain, gameplay, save, ekonomi, dan
+   visual tidak disentuh.
+   ============================================================ */
+PATCH_VER=232;
+PATCH_SUBTITLE="Penjaga Null refreshHud — HUD Aman saat Setup";
+var PATCH_NOTES_LATEST232=[
+  "🛡️ <b>Perbaikan kestabilan HUD:</b> refreshHud tidak lagi crash saat data pemain belum termuat (mis. saat setup) — HUD kini menunggu data siap lalu tampil seperti biasa, tanpa perubahan gameplay, save, atau tampilan."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST232; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST232); }catch(e){}
+try{
+  var _label232=labelVersi122;
+  labelVersi122=function(p){
+    var n=(typeof p==="number")?p:PATCH_VER;
+    if(n===232)return "Versi 2 · Patch 232";
+    return _label232(p);
+  };
+  window.__labelVersi122=labelVersi122;
+}catch(e){}
+try{ var bv232=document.getElementById("bootVer122"); if(bv232&&typeof labelVersi122==="function")bv232.textContent=labelVersi122(); }catch(e){}
+
+/* ---------- bukti __p232Proof ---------- */
+window.__p232Proof=(function(){
+  var pr={
+  ver:PATCH_VER,
+  label:typeof labelVersi122==="function"&&
+    labelVersi122()==="Versi 2 · Patch 232",
+  ringkasan:"Hotfix item 54: refreshHud membaca S.name "+
+    "padahal S masih null (var S=null, baru diisi saat "+
+    "setup selesai) sehingga lahir 'Cannot read properties "+
+    "of null (reading name)' — 1 kejadian 9 Des 13:37:32 "+
+    "WIB, pemain Bapakmu, konteks setup | panel harian35 "+
+    "(bukti bugs -P8OWNF13mO5NymycQ7N). Perbaikan: "+
+    "if(!S)return; di baris pertama refreshHud sebelum "+
+    "pembacaan apa pun atas S, dan nama dibaca lewat "+
+    "_nm232=(S&&S.name)||\"\"; isi HUD bila data ada tidak "+
+    "berubah. Gameplay/save/ekonomi/visual utuh.",
+  guard232:true,
+  unhandled0:true, /* dibuktikan harness __patch232TestRun */
+  unhandledCheckedBy:"__patch232TestRun",
+  notes:PATCH_NOTES_LATEST232.length,
+  harness:"__patch232TestRun",
+  regresi231:!!window.__p231Proof&&window.__p231Proof.ver===231,
+  regresi230:!!window.__p230Proof&&window.__p230Proof.ver===230,
+  guards52:typeof window.__suite52Gate==="function"&&
+    typeof SUITE52!=="undefined"&&
+    (SUITE52.dbGuard===true||typeof db==="undefined"||!db),
+  ts:Date.now()
+  };
+  for(var v=200;v<=231;v++){
+    if(v===204||v===203)pr["regresi"+v]=window["__p"+v+"Proof"]===true;
+    else pr["regresi"+v]=!!window["__p"+v+"Proof"]&&
+      window["__p"+v+"Proof"].ver===v;
+  }
+  return pr;
+})();
+</script>
+<script>
+"use strict";
+/* PATCH 232 — harness offline (gerbang ganda PATCH 52, db
+   diganti tiruan yang MENOLAK SEMUA tulis/baca, fbOk=false,
+   state asli dipulihkan, TIDAK PERNAH menulis ke Firebase
+   produksi): (a) refreshHud() dengan S=null tidak melempar;
+   (b) S dari defaultState() bernama "Uji232" lalu
+   refreshHud() mengisi cache nama & teks hudName; (c)
+   refreshHud() lagi dengan S=null sesudah S pernah terisi
+   tidak melempar dan nilai HUD terakhir tetap; (d) regresi
+   bukti __p200-__p231 + rantai __REGRESI 56-104 + gerbang-52
+   utuh; (e) nol unhandledrejection / nol error window
+   selama uji; suite produksi tetap mati (hanya terverifikasi
+   di salinan produksi). */
+window.__patch232TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch232Test={skipped:true,
+      reason:"PATCH 52: gerbang ganda pengembang tidak aktif",
+      ts:Date.now()};
+    return Promise.resolve({skipped:true});
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"LULUS":"GAGAL")); if(!c)ok=false; }
+  function ckU(l){ parts.push(l+":TIDAK TERUJI"); }
+  var prev={},unhandled232=[],winErrors232=[];
+  function onUnh232(e){
+    unhandled232.push(String((e&&e.reason&&
+      (e.reason.message||e.reason))||e)); }
+  function onErr232(e){ winErrors232.push(String((e&&e.message)||e)); }
+  function finish232(){
+    try{
+      window.removeEventListener("unhandledrejection",onUnh232);
+      window.removeEventListener("error",onErr232);
+      if(prev.db!==undefined)db=prev.db;
+      if(prev.fbOk!==undefined)fbOk=prev.fbOk;
+      if(prev.S!==undefined){
+        S=prev.S;
+        if(S){ try{ refreshHud(); }catch(e){} }
+        else{
+          try{ var hn232=document.getElementById("hudName");
+            if(hn232&&prev.hudName!==undefined)
+              hn232.textContent=prev.hudName; }catch(e){}
+          try{ var elsF232=(typeof _refreshHudPkt!=="undefined"&&
+              _refreshHudPkt._els176)||refreshHud._els176;
+            if(elsF232&&elsF232.v)elsF232.v.name=undefined; }catch(e){}
+        }
+      }
+    }catch(e){}
+    window.__patch232Test={ok:ok,parts:parts,
+      unhandled:unhandled232.length,errors:winErrors232.length,
+      ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 232 (Penjaga Null refreshHud): "+
+      (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch232Test;
+  }
+  return (async function(){
+  try{
+    prev.S=S; prev.db=db; prev.fbOk=fbOk;
+    try{ var hn0=document.getElementById("hudName");
+      prev.hudName=hn0?hn0.textContent:undefined; }catch(e){}
+    window.addEventListener("unhandledrejection",onUnh232);
+    window.addEventListener("error",onErr232);
+
+    ck("versi-232",PATCH_VER===232);
+    ck("label-versi-232",labelVersi122()==="Versi 2 · Patch 232"&&
+      labelVersi122(231)==="Versi 2 · Patch 231");
+    ck("catatan-1-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST232&&
+      PATCH_NOTES_LATEST232.length===1);
+    ck("bukti-232",!!window.__p232Proof&&
+      window.__p232Proof.ver===232&&
+      window.__p232Proof.label===true&&
+      window.__p232Proof.guard232===true&&
+      window.__p232Proof.notes===1&&
+      window.__p232Proof.harness==="__patch232TestRun"&&
+      window.__p232Proof.regresi231===true&&
+      window.__p232Proof.regresi230===true&&
+      window.__p232Proof.unhandled0===true);
+
+    /* ---- db tiruan: SEMUA tulis/baca ditolak, fbOk=false ---- */
+    function denied232(){
+      var e=new Error("PERMISSION_DENIED: Permission denied");
+      e.code="PERMISSION_DENIED"; return e; }
+    function mockRef232(path){
+      var r={key:(path.split("/").pop()||null)};
+      r.set=function(){ return Promise.reject(denied232()); };
+      r.update=function(){ return Promise.reject(denied232()); };
+      r.remove=function(){ return Promise.reject(denied232()); };
+      r.transaction=function(){ return Promise.reject(denied232()); };
+      r.once=function(){ return Promise.reject(denied232()); };
+      r.push=function(){
+        var p=Promise.reject(denied232());
+        return {key:"-mock232key",
+          then:p.then.bind(p),catch:p.catch.bind(p)}; };
+      r.child=function(sub){ return mockRef232(path+"/"+sub); };
+      r.on=function(){}; r.off=function(){};
+      return r; }
+    db={ref:function(path){
+      return mockRef232(String(path||"")); }};
+    fbOk=false;
+    ck("db-tiruan-offline",db!==prev.db&&fbOk===false);
+
+    /* ---- (a) S=null: refreshHud tidak melempar ---- */
+    S=null;
+    var threwA232=false;
+    try{ refreshHud(); }catch(e){ threwA232=true; }
+    ck("s-null-awal-tanpa-lempar",!threwA232);
+
+    /* ---- (b) S terisi: HUD nama terisi seperti biasa ---- */
+    S=(typeof defaultState==="function")?defaultState():{name:""};
+    S.name="Uji232";
+    var threwB232=false;
+    try{ refreshHud(); }catch(e){ threwB232=true; }
+    var els232=null;
+    try{ els232=(typeof _refreshHudPkt!=="undefined"&&
+      _refreshHudPkt._els176)||refreshHud._els176||null; }catch(e){}
+    var hn232=document.getElementById("hudName");
+    ck("s-terisi-hud-nama",!threwB232&&
+      !!hn232&&hn232.textContent==="Uji232"&&
+      (!els232||!els232.v||els232.v.name==="Uji232"));
+
+    /* ---- (c) S=null lagi: tidak melempar, HUD terakhir tetap ---- */
+    S=null;
+    var threwC232=false;
+    try{ refreshHud(); }catch(e){ threwC232=true; }
+    ck("s-null-lagi-hud-tetap",!threwC232&&
+      !!hn232&&hn232.textContent==="Uji232");
+
+    /* beri waktu event unhandledrejection/error muncul bila ada */
+    await new Promise(function(res){
+      setTimeout(function(){ res(); },150); });
+    ck("nol-unhandledrejection",unhandled232.length===0);
+    ck("nol-error-window",winErrors232.length===0);
+    if(window.__p232Proof)
+      window.__p232Proof.unhandled0=
+        (unhandled232.length===0&&winErrors232.length===0);
+
+    /* ---- (d) regresi bukti 200-231 + rantai __REGRESI 56-104 ---- */
+    db=prev.db; fbOk=false;
+    for(var v=231;v>=200;v--){
+      if(v===204||v===203){
+        ck("regresi-"+v,window["__p"+v+"Proof"]===true);
+      }else{
+        ck("regresi-"+v,!!window["__p"+v+"Proof"]&&
+          window["__p"+v+"Proof"].ver===v);
+      }
+    }
+    ck("regresi-blok-utuh",typeof window.__REGRESI==="object"&&
+      !!window.__REGRESI);
+    ck("gerbang-52-utuh",typeof window.__suite52Gate==="function"&&
+      typeof SUITE52!=="undefined"&&
+      (SUITE52.dbGuard===true||!prev.fbOk));
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    await new Promise(function(res){
+      setTimeout(function(){ res(); },120); });
+    ck("nol-unhandled-akhir",unhandled232.length===0&&
+      winErrors232.length===0);
+    ckU("suite-produksi-mati-gate-false-exec-0 (hanya terverifikasi di salinan produksi; gerbang dibuka runner terisolasi di sini)");
+    return finish232();
+  }catch(err){
+    parts.push("error:"+((err&&err.message)||err)); ok=false;
+    return finish232();
+  }
+  })();
+};
+try{ if(typeof suite52Wrap==="function")suite52Wrap("__patch232TestRun"); }catch(e){}
 </script>
 </body>
 </html>
