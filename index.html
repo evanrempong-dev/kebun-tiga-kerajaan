@@ -129520,5 +129520,1317 @@ window.__patch225TestRun=function(){
 };
 try{ if(typeof suite52Wrap==="function")suite52Wrap("__patch225TestRun"); }catch(e){}
 </script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 226 — KEDIAMAN DEWA TERSEBAR (item antrean 48;
+   keluhan Matthew 9 Des 11:20: "Dewa nya kan banyak tpi
+   tempat nya kok cuma 10?")
+   MASALAH PATCH 223: 92 kediaman memang ada, tapi tiap
+   distrik menaruh dewanya dalam GRID seragam berjarak persis
+   64 petak mengelilingi pusat distrik, sehingga di Peta
+   Realm hanya terbaca ±10 gugus distrik, dan semua kediaman
+   memakai petak templat ±15x13 yang bedanya cuma warna/ikon.
+   PERBAIKAN:
+   (1) SEBAR: 92 kediaman disebar merata memenuhi SELURUH
+       persegi Realm REALM217 (2.000.000 x 5.000.000 petak;
+       angka 10jt x 15jt Matthew = skala TOTAL Realm).
+       Penempatan deterministik seed/hash2 yang sama untuk
+       semua pemain: strata 6x16 sel, tiap dewa menempati
+       sel berbeda dengan jitter organik di dalam selnya,
+       berkelompok LONGGAR per distrik pantheon di banyak
+       titik berbeda antar & di dalam 6 wilayah, memakai
+       ruang kosong antar-wilayah + spot perantara. Jarak
+       antar kediaman bervariasi organik, BUKAN kelipatan 64
+       seragam (residu posisi mod 64 unik per dewa). Jarak
+       aman deterministik dijaga dari 66 destinasi DEST220
+       (>=42.000 petak), pusat 6 wilayah + portal Pulau Awan
+       Emas (>=92.000), Gerbang Dewa dunia, dan antar
+       kediaman sendiri (>=72.000, tidak tumpang tindih).
+   (2) UKURAN BEBAS sesuai dewanya (perintah Matthew 11:24,
+       patokan tetap 10x15 dicabut): kepala pantheon (dewa
+       pertama tiap roster distrik) + Mahadewa Kalandra =
+       kediaman MEGAH; dewa kecil = sederhana; sisanya
+       sedang menurut hash seed. Ukuran tersimpan di
+       g.w226/g.h226/g.layout226/g.scale226 dan fungsi
+       inPlot223/inFootprint223/godTile223/guardianTile223/
+       gateTile223 kini sadar-ukuran per dewa (tanda tangan
+       sama, semua pemanggil lama tetap jalan). Indeks ruang
+       PLOT_GRID223 dibangun ulang sel 32 petak (muat petak
+       terbesar 31x25) agar lookup per petak tetap murah.
+   (3) TATA LETAK BERVARIASI dari seed tiap dewa: bentuk
+       halaman, taman sudut, kolam/parit khas domain &
+       simbol, lebar & lengkung jalan gerbang, sayap
+       paviliun, gaya pagar, ornamen — tanda tangan tata
+       letak unik, tidak ada dua kediaman sama persis.
+       ground223 diganti ground226 yang menggambar tata
+       letak variabel itu (tapak bangunan utama padat,
+       gerbang di selatan, halaman berpaving, taman/air);
+       sprite kediaman diskalakan per dewa + menara samping
+       untuk yang megah. Kualitas ronde 3 (225: jernih,
+       palet jenuh) & disiplin cache chunk 214 dipertahankan.
+   (4) PETA REALM: 92 penanda bernama tersebar di seluruh
+       peta (bukan 10 titik pusat distrik), bisa dicari di
+       daftar Pantheon peta & diteleport 25 koin; daftar
+       panel Realm tetap memuat ke-92 nama.
+   TIDAK BERUBAH: roster 223 (nama/domain/kediaman/penjaga/
+   ikon/warna/simbol), alur ujian penjaga -> bertemu dewa ->
+   berkah/misi, penjaga bangkit ±12 jam, dewa tidak bisa
+   dilawan, gerbang global 221, teleport 224, biaya &
+   hadiah, format save (tanpa field save baru), koordinat
+   save & kavling Realm pemain tidak bergeser (yang pindah
+   hanya konten dunia kediaman). Suite produksi tetap mati
+   (gerbang ganda PATCH 52).
+   ============================================================ */
+PATCH_VER=226;
+PATCH_SUBTITLE="Kediaman Dewa Tersebar — 92 Destinasi di Seluruh Realm";
+var PATCH_NOTES_LATEST226=[
+  "🏛️ <b>92 KEDIAMAN DEWA KINI TERSEBAR DI SELURUH REALM!</b> Tidak lagi menumpuk di 10 gugus distrik — tiap dewa sekarang punya <b>destinasi sendiri yang bernama</b> di Peta Realm, tersebar merata antar &amp; di dalam enam wilayah surgawi, termasuk ruang kosong antar-pulau. Buka <b>Peta Realm</b>, cari nama dewa/kediamannya, lalu teleport <b>25 🪙</b> langsung ke gerbangnya.",
+  "🏯 <b>Ukuran bangunan sesuai dewanya.</b> Kepala pantheon seperti Zeus, Odin, Ra, Amaterasu, Brahma, Shangdi, Anu, Quetzalcoatl, Sang Hyang Widhi, Allah/Yahweh, dan Mahadewa Kalandra tinggal di kediaman <b>megah</b> bertaman luas; dewa lain sedang atau sederhana. Tata letaknya pun beda-beda: bentuk halaman, taman sudut, kolam, jalan gerbang, sayap paviliun, dan pagar khas tiap dewa.",
+  "🛡️ <b>Aturan lain tetap sama:</b> penjaga selalu berdiri di gerbang selatan tiap kediaman, lolos ujiannya dulu baru bertemu dewa untuk berkah &amp; misi, penjaga bangkit lagi ±12 jam, dan dewa tetap tidak bisa dilawan. Save, kavling Realm, dan progresmu tidak bergeser sedikit pun."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST226; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST226); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🏛️",title:"Kediaman Dewa Tersebar (PATCH 226)",where:"Di dalam Realm Para Dewa — Peta Realm & panel Realm (Pantheon Bumi).",how:"92 kediaman dewa kini tersebar merata di seluruh Realm, bukan menumpuk di 10 distrik. Di Peta Realm tiap kediaman tampil sebagai penanda bernama; pakai kolom cari untuk menemukan dewa/kediaman, ketuk penandanya, lalu teleport 25 koin ke gerbangnya. Kepala pantheon & Mahadewa Kalandra berkediaman megah, dewa lain sedang/sederhana dengan tata letak berbeda-beda. Penjaga tetap di gerbang: lolos ujian dulu, baru bertemu dewa.",req:"Masuk Realm: gerbang global Gila Kamu sedang terbuka.",goto:"peta"}); }catch(e){}
+try{
+  var _label226=labelVersi122;
+  labelVersi122=function(p){
+    var n=(typeof p==="number")?p:PATCH_VER;
+    if(n===226)return "Versi 2 · Patch 226";
+    return _label226(p);
+  };
+  window.__labelVersi122=labelVersi122;
+}catch(e){}
+try{ var bv226=document.getElementById("bootVer122"); if(bv226&&typeof labelVersi122==="function")bv226.textContent=labelVersi122(); }catch(e){}
+
+var EXP226={fallbacks:0,placed:0,mapMarkers:0,searches:0,perf:null};
+window.__exp226=EXP226;
+
+/* ---------- (1) penempatan deterministik tersebar ---------- */
+var COLS226=6,ROWS226=16,CELL226=32;
+var ANCHOR226={ /* titik longgar distrik (pecahan persegi Realm) */
+  abrahamik:[0.55,0.94],hindu:[0.78,0.16],tiongkok:[0.20,0.88],
+  shinto:[0.22,0.14],olympus:[0.85,0.82],nordik:[0.16,0.30],
+  mesir:[0.20,0.52],mesopotamia:[0.72,0.46],amerika:[0.84,0.62],
+  nusantara:[0.66,0.28]};
+function tierLabel226(god){
+  var t=god.layout226?god.layout226.tier:"sedang";
+  return t==="megah"?"🏯 Megah":(t==="kecil"?"🛖 Sederhana":"🏠 Sedang");
+}
+(function place226(){
+  var cellW=REALM217.w/COLS226,cellH=REALM217.h/ROWS226;
+  var cells=[];
+  for(var r=0;r<ROWS226;r++)for(var c=0;c<COLS226;c++)
+    cells.push({c:c,r:r,cx:REALM217.x0+(c+0.5)*cellW,
+      cy:REALM217.y0+(r+0.5)*cellH,used:false});
+  /* indeks roster per distrik + kepala pantheon */
+  var counter={},heads={};
+  GODS223.forEach(function(g){
+    g.regionAsal226=g.region;
+    var idx=counter[g.district]||0; counter[g.district]=idx+1;
+    g.rosterIdx226=idx;
+    if(idx===0&&g.district!=="tuanRumah")heads[g.id]=1;
+  });
+  heads["kalandra"]=1; /* Mahadewa Kalandra ikut megah */
+  /* antrean: tuan rumah dulu (dekat wilayahnya), lalu
+     bergiliran per distrik besar->kecil agar ruang berbagi */
+  var queue=GODS223.filter(function(g){ return g.district==="tuanRumah"; });
+  var dorder=["hindu","olympus","mesir","amerika","tiongkok",
+    "nordik","shinto","mesopotamia","nusantara","abrahamik"];
+  for(var i=0;i<15;i++)dorder.forEach(function(d){
+    GODS223.forEach(function(g){
+      if(g.district===d&&g.rosterIdx226===i)queue.push(g);
+    });
+  });
+  var placed=[],residues={};
+  queue.forEach(function(g){
+    var anchor;
+    if(g.district==="tuanRumah"){
+      var reg=region217ById(g.regionAsal226);
+      anchor=[(reg.cx-REALM217.x0)/REALM217.w,
+              (reg.cy-REALM217.y0)/REALM217.h];
+    }else anchor=ANCHOR226[g.district];
+    var ax=REALM217.x0+anchor[0]*REALM217.w;
+    var ay=REALM217.y0+anchor[1]*REALM217.h;
+    var best=null,bestScore=1e18;
+    cells.forEach(function(cell,ci){
+      if(cell.used)return;
+      var score=Math.hypot(cell.cx-ax,cell.cy-ay)+
+        hash2(g.seed,ci*7+226)*220000;
+      if(score<bestScore){ bestScore=score; best=cell; }
+    });
+    best.used=true;
+    g.cell226=[best.c,best.r];
+    var ok=false;
+    for(var attempt=0;attempt<240&&!ok;attempt++){
+      var shrink=attempt<70?1:(attempt<150?0.72:0.48);
+      var jx=(hash2(g.seed*3+attempt,2261)-0.5)*0.76*cellW*shrink;
+      var jy=(hash2(2263,g.seed*5+attempt)-0.5)*0.76*cellH*shrink;
+      var x=Math.round(best.cx+jx),y=Math.round(best.cy+jy);
+      if(x<REALM217.x0+40||x>=REALM217.x0+REALM217.w-40||
+         y<REALM217.y0+40||y>=REALM217.y0+REALM217.h-40)continue;
+      if(residues[(x%64)+","+(y%64)])continue; /* bukan grid 64 */
+      var bad=false,k;
+      for(k=0;k<placed.length&&!bad;k++)
+        if(Math.hypot(x-placed[k][0],y-placed[k][1])<72000)bad=true;
+      for(k=0;k<DEST220.length&&!bad;k++)
+        if(Math.hypot(x-DEST220[k].x,y-DEST220[k].y)<42000)bad=true;
+      for(k=0;k<REGIONS217.length&&!bad;k++)
+        if(Math.hypot(x-REGIONS217[k].cx,y-REGIONS217[k].cy)<92000)
+          bad=true; /* pusat wilayah + portal Awan Emas */
+      if(bad)continue;
+      g.x=x; g.y=y; ok=true;
+    }
+    if(!ok){ /* tidak pernah terjadi pada seed roster ini */
+      EXP226.fallbacks++;
+      g.x=Math.round(best.cx); g.y=Math.round(best.cy);
+    }
+    placed.push([g.x,g.y]);
+    residues[(g.x%64)+","+(g.y%64)]=1;
+    EXP226.placed++;
+    /* wilayah terdekat = palet tanah, item ujian & label dialog
+       mengikuti letak fisik kediaman yang baru */
+    var nearReg=null,nearVal=1e18;
+    REGIONS217.forEach(function(reg2){
+      var v=ellipse217(g.x,g.y,reg2);
+      if(v<nearVal){ nearVal=v; nearReg=reg2; }
+    });
+    g.region=nearReg.id;
+  });
+
+  /* ---------- (2)+(3) ukuran & tata letak per dewa ---------- */
+  var sigs={};
+  GODS223.forEach(function(g){
+    var h1=hash2(g.seed,226),h2=hash2(226,g.seed*7+1),
+        h3=hash2(g.seed*11+3,2265);
+    var tier=heads[g.id]?"megah":(h1<0.34?"kecil":"sedang");
+    if(g.district==="tuanRumah"&&tier==="kecil")tier="sedang";
+    var w,h;
+    if(tier==="megah"){ w=27+2*Math.floor(h2*3); h=21+2*Math.floor(h3*3); }
+    else if(tier==="sedang"){ w=17+2*Math.floor(h2*4); h=15+2*Math.floor(h3*3); }
+    else{ w=11+2*Math.floor(h2*3); h=11+2*Math.floor(h3*2); }
+    g.w226=w; g.h226=h;
+    g.scale226=Math.round(Math.max(0.68,Math.min(1.68,
+      w/18.5+(h1-0.5)*0.08))*1000)/1000;
+    var layout=null;
+    for(var attempt=0;attempt<64&&!layout;attempt++){
+      var s=g.seed+attempt*7919;
+      var water=Math.floor(hash2(s*5,22603)*5);
+      if(g.symbol==="air"&&water===0)water=1+(g.seed%2);
+      if(g.symbol==="api"&&(water===1||water===2))water=0;
+      var ornMap={api:3,bintang:1,bulan:1,pedang:2,perisai:2,mata:2};
+      var cand={
+        tier:tier,w:w,h:h,halfW:(w-1)/2,
+        topDy:Math.floor(h*0.36),bottomDy:h-1-Math.floor(h*0.36),
+        court:Math.floor(hash2(s,22601)*4),
+        garden:1+Math.floor(hash2(s*3,22602)*15),
+        water:water,
+        pathHalf:Math.floor(hash2(s*7,22604)*3),
+        curve:Math.floor(hash2(s*11,22605)*5)-2,
+        wing:tier==="kecil"?0:Math.floor(hash2(s*13,22606)*4),
+        fence:Math.floor(hash2(s*17,22607)*4),
+        orn:(ornMap[g.symbol]!==undefined)?ornMap[g.symbol]
+          :Math.floor(hash2(s*19,22608)*4)
+      };
+      cand.gateDy=cand.bottomDy-1;
+      cand.guardDy=cand.gateDy-2;
+      cand.footHalf=Math.max(2,Math.min(7,Math.round(w*0.23)));
+      cand.footRows=Math.max(2,Math.min(6,Math.round(h*0.24)));
+      cand.sig=[tier,w+"x"+h,cand.court,cand.garden,cand.water,
+        cand.pathHalf,cand.curve,cand.wing,cand.fence,cand.orn]
+        .join("|");
+      if(!sigs[cand.sig]){ sigs[cand.sig]=1; layout=cand; }
+    }
+    g.layout226=layout;
+  });
+})();
+
+/* geometri kediaman sadar-ukuran (tanda tangan lama sama) */
+inPlot223=function(g,x,y){
+  var L=g.layout226;
+  if(!L)return x>=g.x-7&&x<=g.x+7&&y>=g.y-4&&y<=g.y+8;
+  return x>=g.x-L.halfW&&x<=g.x+L.halfW&&
+    y>=g.y-L.topDy&&y<=g.y+L.bottomDy;
+};
+inFootprint223=function(g,x,y){
+  var L=g.layout226,dx=x-g.x,dy=y-g.y;
+  if(!L)return dx>=-3&&dx<=3&&dy>=-3&&dy<=-1;
+  if(Math.abs(dx)<=L.footHalf&&dy>=-L.footRows&&dy<=-1)return true;
+  if(L.wing===1||L.wing===3) /* sayap paviliun barat */
+    if(dx>=-L.halfW+1&&dx<=-L.halfW+3&&dy>=-1&&dy<=1)return true;
+  if(L.wing===2||L.wing===3) /* sayap paviliun timur */
+    if(dx>=L.halfW-3&&dx<=L.halfW-1&&dy>=-1&&dy<=1)return true;
+  return false;
+};
+godTile223=function(g){ return {x:g.x,y:g.y+1}; };
+guardianTile223=function(g){
+  return {x:g.x,y:g.y+(g.layout226?g.layout226.guardDy:5)};
+};
+gateTile223=function(g){
+  return {x:g.x,y:g.y+(g.layout226?g.layout226.gateDy:7)};
+};
+/* indeks ruang dibangun ulang: sel 32 memuat petak terbesar */
+PLOT_GRID223={};
+RESIDENCES223.forEach(function(g){
+  var L=g.layout226;
+  for(var gy=Math.floor((g.y-L.topDy)/CELL226);
+      gy<=Math.floor((g.y+L.bottomDy)/CELL226);gy++)
+  for(var gx=Math.floor((g.x-L.halfW)/CELL226);
+      gx<=Math.floor((g.x+L.halfW)/CELL226);gx++){
+    var k=gx+","+gy;
+    (PLOT_GRID223[k]=PLOT_GRID223[k]||[]).push(g);
+  }
+});
+residenceAt223=function(x,y){
+  var list=PLOT_GRID223[Math.floor(x/CELL226)+","+
+    Math.floor(y/CELL226)];
+  if(!list)return null;
+  for(var i=0;i<list.length;i++)
+    if(inPlot223(list[i],x,y))return list[i];
+  return null;
+};
+nearGod223=function(x,y,rad){
+  var best=null,bd=rad||1e9;
+  for(var i=0;i<GODS223.length;i++){
+    var g=GODS223[i];
+    if(Math.abs(g.x-x)>bd+18||Math.abs(g.y-y)>bd+18)continue;
+    var gt=godTile223(g),gr=guardianTile223(g);
+    var dGod=Math.hypot(gt.x-x,gt.y-y),
+        dGuard=Math.hypot(gr.x-x,gr.y-y);
+    var d=Math.min(dGod,dGuard);
+    if(d<bd)best={god:g,dist:d,who:dGuard<=dGod?"penjaga":"dewa"};
+  }
+  return best;
+};
+/* tanah pelataran selalu bisa diinjak kecuali tapak bangunan
+   (kind220 sudah memberi kind dasar di petak kediaman; air/
+   menara prosedural lama tidak lagi menutup gerbang) */
+try{
+  var _solid217_226=solid217;
+  solid217=function(x,y){
+    try{
+      if(inRect217(x,y)){
+        var g=residenceAt223(x,y);
+        if(g){
+          if(inFootprint223(g,x,y))return true;
+          var kv=kavling217();
+          if(kv&&inKavling217(x,y)){
+            if(kv.stage>=2){ var hr=houseRect217(kv);
+              if(x>=hr.x&&x<hr.x+hr.w&&y>=hr.y&&y<hr.y+hr.h)
+                return true; }
+            if(kv.stage>=5&&((x===kv.x||x===kv.x+kv.w-1)||
+               (y===kv.y||y===kv.y+kv.h-1)))return true;
+          }
+          return false;
+        }
+      }
+    }catch(e){}
+    return _solid217_226.apply(null,arguments);
+  };
+}catch(e){}
+/* nama tempat di seluruh petak kediaman (termasuk yang megah) */
+try{
+  var _regionAt226=regionAt;
+  regionAt=function(x,y){
+    try{
+      if(inRect217(x,y)){
+        var g=residenceAt223(x,y);
+        if(g){
+          var dist=district223ById(g.district);
+          return g.icon+" "+g.home+" · "+dist.name+
+            " · Realm Para Dewa";
+        }
+      }
+    }catch(e){}
+    return _regionAt226.apply(null,arguments);
+  };
+}catch(e){}
+</script>
+<script>
+"use strict";
+/* PATCH 226 (lanjutan) — tanah pelataran tata letak variabel:
+   halaman berpaving (medali/persegi/salib/teras), jalan
+   gerbang melengkung ke selatan, taman sudut, kolam/parit
+   khas domain, sayap paviliun, pagar khas, ornamen simbol.
+   Palet jenuh ronde 3 (GROUND225) per wilayah terdekat,
+   dipanggang ke chunk 214 lewat pipa detail220 yang sama. */
+function ground226(g,x,y,sx,sy,god,lite){
+  var L=god.layout226,pal=GROUND225[god.region];
+  var dx=x-god.x,dy=y-god.y;
+  var cxp=sx+TS/2,cyp=sy+TS/2;
+  var n=noise222(x,y,5,(god.seed%97)+226);
+  g.fillStyle=n<0.38?pal.mid:(n<0.74?pal.light:pal.dark);
+  g.fillRect(sx-1,sy-1,TS+2,TS+2);
+  var h=hash2(x*31+226,y*37+13);
+  if(h>0.55)ell220(g,cxp+(h-0.5)*18,cyp+8,17,8,
+    h>0.8?pal.grass:pal.light);
+  /* zona tata letak */
+  var pathCx=Math.round(Math.sin(dy*0.45+god.seed)*L.curve*0.8);
+  var isPath=dy>=-1&&dy<=L.bottomDy&&
+    Math.abs(dx-pathCx)<=L.pathHalf;
+  var court=false;
+  if(L.court===0){
+    var ex=dx/Math.max(3,L.halfW*0.58),
+        ey=(dy-3)/Math.max(2.4,L.guardDy*0.8);
+    court=ex*ex+ey*ey<1;
+  }else if(L.court===1){
+    court=Math.abs(dx)<=L.halfW-3&&dy>=0&&dy<=L.guardDy;
+  }else if(L.court===2){
+    court=(Math.abs(dx)<=L.pathHalf+1&&dy>=-1&&dy<=L.bottomDy)||
+      ((dy===2||dy===3)&&Math.abs(dx)<=L.halfW-2);
+  }else{
+    court=dy>=0&&dy<=L.guardDy&&
+      Math.abs(dx)<=L.halfW-2-Math.floor((L.guardDy-dy)/3);
+  }
+  var garden=false;
+  if(dx<-L.footHalf-1&&dy<0&&(L.garden&1))garden=true;
+  if(dx>L.footHalf+1&&dy<0&&(L.garden&2))garden=true;
+  if(dx<-L.pathHalf-2&&dy>2&&(L.garden&4))garden=true;
+  if(dx>L.pathHalf+2&&dy>2&&(L.garden&8))garden=true;
+  var water=false;
+  function pond(px,py){
+    var qx=(dx-px)/3.1,qy=(dy-py)/2.1;
+    return qx*qx+qy*qy<1;
+  }
+  if(L.water===1)water=pond(-L.halfW+3,L.guardDy-1);
+  else if(L.water===2)water=pond(L.halfW-3,L.guardDy-1);
+  else if(L.water===3)water=dy===L.bottomDy&&!isPath;
+  else if(L.water===4)
+    water=pond(-L.halfW+3,L.guardDy-1)||pond(L.halfW-3,L.guardDy-1);
+  var foot=Math.abs(dx)<=L.footHalf&&dy>=-L.footRows&&dy<=-1;
+  var wingW=(L.wing===1||L.wing===3)&&
+    dx>=-L.halfW+1&&dx<=-L.halfW+3&&dy>=-1&&dy<=1;
+  var wingE=(L.wing===2||L.wing===3)&&
+    dx>=L.halfW-3&&dx<=L.halfW-1&&dy>=-1&&dy<=1;
+  if(garden&&!court&&!isPath&&h>0.14){
+    ell220(g,cxp+(h-0.5)*12,cyp+7+(h-0.5)*6,
+      15+h*7,9+h*4,pal.grass);
+    ell220(g,cxp-5+(h-0.5)*8,cyp+3,10+h*5,6+h*3,pal.grass2);
+    var nf=lite?2:5;
+    for(var fi=0;fi<nf;fi++){
+      var fh=hash2(x*17+fi*31,y*19+226);
+      if(fh<0.3)continue;
+      ell220(g,sx+6+fh*28,sy+10+hash2(x+fi,y+226)*22,4.4,4.4,
+        fi%2?god.c1:"#ffffff");
+      ell220(g,sx+6+fh*28,sy+10+hash2(x+fi,y+226)*22,1.9,1.9,
+        "#fff6c9");
+    }
+  }
+  if(court&&!isPath){
+    /* paving halaman terang organik, bukan papan grid */
+    g.fillStyle=pal.light; g.fillRect(sx-1,sy-1,TS+2,TS+2);
+    if(h>0.62)ell220(g,cxp+(h-0.5)*14,cyp+6,11,5.4,
+      shade223(god.c1,1.02));
+    if(h>0.86)ell220(g,cxp,cyp+10,4.6,2.8,pal.pathEdge);
+  }
+  if(water&&!isPath){
+    ell220(g,cxp,cyp+5,20,13,"#1e7fc4");
+    ell220(g,cxp,cyp+3,17,10,"#3fa8d8");
+    ell220(g,cxp-4,cyp,11,6,"#7fd4dc");
+    if(h>0.45){
+      ell220(g,cxp+7,cyp+8,6,3.4,"#2f7a4a");
+      ell220(g,cxp+7,cyp+5,3.4,3,"#f7c9de");
+    }
+  }
+  if(foot){ /* fondasi tapak bangunan utama */
+    g.fillStyle=shade223(god.c1,0.9); g.fillRect(sx,sy,TS,TS);
+    g.fillStyle=shade223(god.c2,1.15);
+    g.fillRect(sx,sy+TS-5,TS,5);
+  }
+  if(dy===0&&Math.abs(dx)<=L.footHalf){ /* tangga depan */
+    g.fillStyle=shade223(god.c1,0.82);
+    g.fillRect(sx,sy+8,TS,9);
+    g.fillStyle=shade223(god.c1,0.95);
+    g.fillRect(sx,sy+20,TS,9);
+  }
+  if(wingW||wingE){ /* atap sayap paviliun */
+    g.fillStyle=shade223(god.c2,0.92); g.fillRect(sx,sy+4,TS,TS-4);
+    g.fillStyle=shade223(god.c2,0.72);
+    g.fillRect(sx,sy+TS-8,TS,8);
+    g.fillStyle="#ffd94d"; g.fillRect(sx,sy+4,TS,3);
+    if(dy===1){
+      g.fillStyle=shade223(god.c1,1.02);
+      g.fillRect(sx+3,sy+16,6,TS-16);
+      g.fillRect(sx+TS-9,sy+16,6,TS-16);
+    }
+  }
+  if(isPath&&!foot){
+    g.fillStyle=pal.path; g.fillRect(sx-1,sy-1,TS+2,TS+2);
+    g.fillStyle=pal.pathEdge;
+    if(dx-pathCx===-L.pathHalf)g.fillRect(sx,sy,3,TS);
+    if(dx-pathCx===L.pathHalf)g.fillRect(sx+TS-3,sy,3,TS);
+    if(h>0.8)ell220(g,cxp,cyp+8,5,2.6,shade223(god.c1,1.05));
+    if(dy===L.guardDy&&dx===pathCx)
+      medallion223(g,god,cxp,cyp,12);
+  }
+  /* pohon taman di sudut yang bertaman */
+  var treeSpot=(Math.abs(dx)===L.halfW-2)&&
+    (dy===-L.topDy+2||dy===L.bottomDy-2)&&garden;
+  if(treeSpot)
+    drawTree220(g,god.region,cxp,sy+TS-2,
+      L.tier==="megah"?1.15:0.92,dx<0?-1:1,god.seed%89);
+  /* ornamen simbol mengapit jalan di dekat gerbang */
+  if(dy===L.guardDy&&Math.abs(dx)===L.pathHalf+2){
+    var ornTypes=["lentera","kristal","patung","altar"];
+    drawProp220(g,ornTypes[L.orn],cxp,sy+TS-3,
+      L.tier==="megah"?1.15:0.95,god.seed%71);
+  }
+  /* gerbang lengkung selatan (penjaga berdiri di utaranya) */
+  if(dy===L.gateDy&&dx===0)
+    drawProp220(g,"gerbangMini",cxp,sy+TS-2,
+      L.tier==="megah"?1.5:(L.tier==="kecil"?0.95:1.2),god.seed%53);
+  /* pagar keliling petak, terbuka di jalan selatan */
+  var border=(Math.abs(dx)===L.halfW||dy===-L.topDy||
+    dy===L.bottomDy)&&!isPath;
+  if(border){
+    if(L.fence===0){
+      if(((x+y)%3)===0)drawProp220(g,"lentera",cxp,sy+TS-2,0.8,
+        god.seed%61);
+      else ell220(g,cxp,cyp+12,13,6,pal.grass2);
+    }else if(L.fence===1){
+      g.fillStyle="#8d8578"; g.fillRect(sx+2,sy+TS-13,TS-4,11);
+      g.fillStyle="#a89a84"; g.fillRect(sx+2,sy+TS-13,TS-4,4);
+      if(((x+y)&1)===0){
+        g.fillStyle="#6e675c"; g.fillRect(cxp-2,sy+TS-22,4,10);
+        ell220(g,cxp,sy+TS-24,4,4,"#ffd94d");
+      }
+    }else if(L.fence===2){
+      ell220(g,cxp,cyp+11,19,10,pal.grass);
+      ell220(g,cxp-7,cyp+6,11,7,pal.grass2);
+      if(h>0.4)ell220(g,cxp+6,cyp+5,3.6,3.6,god.c1);
+    }else{ /* lengkung: hanya tiang sudut */
+      if(Math.abs(dx)===L.halfW&&(dy===-L.topDy||dy===L.bottomDy))
+        drawProp220(g,"pilar",cxp,sy+TS-2,0.9,god.seed%47);
+    }
+  }
+  return true;
+}
+try{ ground223=ground226; }catch(e){}
+
+/* sprite kediaman diskalakan ukuran dewanya; yang megah
+   mendapat menara samping + panji tambahan */
+try{ RES_SPR223={}; }catch(e){}
+residenceSprite223=function(god){
+  var spr=RES_SPR223[god.id];
+  if(spr)return spr;
+  var scale=god.scale226||1;
+  var cv=document.createElement("canvas");
+  cv.width=Math.round(480*scale); cv.height=Math.round(360*scale);
+  var g=cv.getContext("2d");
+  g.scale(scale,scale);
+  paintResidence223(g,god);
+  var L=god.layout226,baseY=336;
+  if(L&&L.tier==="megah"){
+    [-1,1].forEach(function(side){
+      var x=240+side*202;
+      g.fillStyle=shade223(god.c1,1.02);
+      g.fillRect(x-24,baseY-168,48,168);
+      g.fillStyle=shade223(god.c1,0.8);
+      g.fillRect(x+8,baseY-168,16,168);
+      poly220(g,[[x-38,baseY-162],[x+38,baseY-162],
+        [x,baseY-226]],shade223(god.c2,0.92));
+      line220(g,x,baseY-226,x,baseY-248,"#c9962e",4);
+      ell220(g,x,baseY-254,7,7,"#ffd94d");
+      medallion223(g,god,x,baseY-118,15);
+      g.fillStyle=shade223(god.c2,0.55);
+      g.fillRect(x-9,baseY-58,18,58);
+    });
+  }else if(L&&L.tier==="sedang"&&L.wing!==0){
+    var side2=L.wing===2?1:-1,x2=240+side2*196;
+    g.fillStyle=shade223(god.c1,1.0);
+    g.fillRect(x2-20,baseY-104,40,104);
+    poly220(g,[[x2-32,baseY-100],[x2+32,baseY-100],
+      [x2,baseY-152]],shade223(god.c2,0.92));
+    ell220(g,x2,baseY-158,6,6,"#ffd94d");
+    medallion223(g,god,x2,baseY-70,12);
+  }
+  spr={cv:cv,w:cv.width,h:cv.height,
+    anchorX:240*scale,anchorY:344*scale};
+  RES_SPR223[god.id]=spr;
+  EXP223.residenceBakes++;
+  return spr;
+};
+/* chunk jauh di atas kediaman megah tetap menerima irisan
+   sprite-nya (prefilter lama 223 hanya ±14 petak) */
+try{
+  var _bakeChunk214_226=bakeChunk214;
+  bakeChunk214=function(cx,cy,sig){
+    var ch=_bakeChunk214_226.apply(null,arguments);
+    try{
+      if(ch&&(ch.cv||ch.cvOver)&&cx*8<REALM217.x0+REALM217.w&&
+         (cx+1)*8>REALM217.x0&&cy*8<REALM217.y0+REALM217.h&&
+         (cy+1)*8>REALM217.y0){
+        var touching226=[];
+        for(var i=0;i<RESIDENCES223.length;i++){
+          var god=RESIDENCES223[i];
+          if(Math.abs(god.x-(cx*8+4))<=14&&
+             Math.abs(god.y-(cy*8+4))<=14)continue;
+          if(Math.abs(god.x-(cx*8+4))>24||
+             Math.abs(god.y-(cy*8+4))>26)continue;
+          var rr=residenceRect223(god);
+          var ox=rr.x-cx*8*TS,oy=rr.y-cy*8*TS;
+          if(ox+rr.w>0&&oy+rr.h>0&&ox<8*TS&&oy<8*TS)
+            touching226.push({rr:rr,ox:ox,oy:oy});
+        }
+        if(touching226.length){
+          [ch.cvOver,ch.cv].forEach(function(cv){
+            if(!cv)return;
+            var g=cv.getContext("2d");
+            var sc=cv.width/(8*TS);
+            g.setTransform(sc,0,0,sc,0,0);
+            touching226.forEach(function(tch){
+              g.drawImage(tch.rr.spr.cv,tch.ox,tch.oy);
+            });
+            g.setTransform(1,0,0,1,0,0);
+          });
+        }
+      }
+    }catch(e){}
+    return ch;
+  };
+}catch(e){}
+try{ if(typeof KIND_CACHE220!=="undefined"&&KIND_CACHE220)
+  KIND_CACHE220.clear(); }catch(e){}
+try{ clearChunks220(); }catch(e){}
+</script>
+<script>
+"use strict";
+/* PATCH 226 (lanjutan) — panel & Peta Realm: 92 kediaman
+   bernama tersebar, bisa dicari & diteleport 25 koin. */
+function pantheonHtml226(){
+  var inside=inRealm217();
+  var metCount=GODS223.filter(function(g){
+    return godState223(g.id).met; }).length;
+  var passCount=GODS223.filter(function(g){
+    return guardianState223(g.id).passActive; }).length;
+  var h='<h3 style="margin:14px 0 6px">🏛️ Pantheon Bumi ('+
+    GODS223.length+" dewa · bertemu "+metCount+
+    " · gerbang terbuka "+passCount+")</h3>";
+  h+='<p class="mut" style="margin-top:0">86 sosok pantheon Bumi + 6 tuan rumah orisinal kini <b>tersebar di seluruh Realm</b> — tiap dewa destinasi sendiri di Peta Realm, berkelompok longgar per distrik. Teleport 25 🪙 ke gerbang kediamannya, lolos ujian penjaga, lalu temui dewanya untuk cerita, berkah &amp; misi. Dewa bukan bos.</p>';
+  DISTRICTS223.forEach(function(dist){
+    var list=gods223InDistrict(dist.id);
+    h+='<details style="margin:6px 0"><summary style="cursor:pointer;font-weight:800">'+
+      dist.icon+" "+esc(dist.name)+" ("+list.length+
+      " dewa · tersebar di Realm)</summary>";
+    list.forEach(function(g){
+      var gs=guardianState223(g.id);
+      var state=godState223(g.id);
+      var region=region217ById(g.region);
+      h+='<div class="row"><div class="grow"><div class="t">'+
+        (state.met?"✅":(gs.passActive?"🛡️":"⬜"))+" "+g.icon+" "+
+        esc(g.name)+' <span class="mut">· '+esc(g.domain)+
+        "</span></div>"+
+        '<div class="d">'+esc(g.home)+" · "+tierLabel226(g)+
+        " · dekat "+region.icon+" "+esc(region.name)+
+        " · penjaga: "+esc(g.guardian)+
+        (gs.passActive?" · ✔ gerbang terbuka (bangkit "+
+          fmtMs223(gs.msLeft)+")":"")+
+        "</div></div>"+
+        (inside?'<button class="btn jade" data-exp223="tp:'+g.id+
+          '">🌀 25 🪙</button>'
+               :'<span class="mut">🔒 di dalam Realm</span>')+"</div>";
+    });
+    h+="</details>";
+  });
+  return h;
+}
+try{ pantheonHtml223=pantheonHtml226; }catch(e){}
+
+function pantheonMapHtml226(){
+  var inside=inRealm217();
+  var h='<h3 style="margin:14px 0 6px">🏛️ Kediaman Dewa Pantheon Bumi ('+
+    GODS223.length+')</h3>';
+  h+='<p class="mut" style="margin-top:0">Titik berwarna bernama di peta = <b>kediaman tiap dewa</b>, tersebar di seluruh Realm (bukan lagi 10 pusat distrik). Ketuk penandanya di peta, atau cari nama dewa/kediaman/distrik di bawah, lalu teleport <b>25 🪙</b> ke gerbangnya.</p>';
+  h+='<input id="pantheonSearch226" type="search" '+
+    'placeholder="🔍 Cari dewa / kediaman / distrik…" '+
+    'style="width:100%;padding:10px;border-radius:10px;'+
+    'border:2px solid #c9962e;margin:4px 0 2px">';
+  h+='<p class="mut" id="pantheonCount226" style="margin:2px 0 6px">'+
+    GODS223.length+" kediaman dewa</p>";
+  h+='<div id="pantheonList226" style="max-height:430px;'+
+    'overflow-y:auto;padding-right:2px">';
+  DISTRICTS223.forEach(function(dist){
+    gods223InDistrict(dist.id).forEach(function(g){
+      var region=region217ById(g.region);
+      var search=(g.name+" "+g.home+" "+dist.name+" "+g.domain+
+        " "+region.name).toLowerCase();
+      h+='<div class="row" data-search226="'+esc(search)+'">'+
+        '<div class="grow"><div class="t">'+g.icon+" "+esc(g.name)+
+        ' <span class="mut">· '+esc(dist.name)+"</span></div>"+
+        '<div class="d">'+esc(g.home)+" · "+tierLabel226(g)+
+        " · dekat "+region.icon+" "+esc(region.name)+"</div></div>"+
+        (inside?'<button class="btn jade" data-exp223="tp:'+g.id+
+          '">🌀 25 🪙</button>'
+               :'<span class="mut">🔒</span>')+"</div>";
+    });
+  });
+  h+="</div>";
+  return h;
+}
+try{ pantheonMapHtml223=pantheonMapHtml226; }catch(e){}
+try{
+  document.addEventListener("input",function(e){
+    try{
+      if(!e.target||e.target.id!=="pantheonSearch226")return;
+      var q=String(e.target.value||"").toLowerCase().trim();
+      EXP226.searches++;
+      var rows=document.querySelectorAll(
+        "#pantheonList226 [data-search226]");
+      var shown=0;
+      rows.forEach(function(row){
+        var hit=!q||row.getAttribute("data-search226")
+          .indexOf(q)>=0;
+        row.style.display=hit?"":"none";
+        if(hit)shown++;
+      });
+      var cnt=document.getElementById("pantheonCount226");
+      if(cnt)cnt.textContent=shown+" dari "+GODS223.length+
+        " kediaman dewa";
+    }catch(err){}
+  });
+}catch(e){}
+
+/* 92 penanda bernama di kanvas Peta Realm; label digeser
+   serakah agar tidak saling menutup */
+var SEL226=null;
+function drawGodMarkers226(g,W,H){
+  function toPx(x,y){
+    return [(x-REALM217.x0)/REALM217.w*W,
+            (y-REALM217.y0)/REALM217.h*H];
+  }
+  var placed=[];
+  var sorted=GODS223.slice().sort(function(a,b){
+    return a.y-b.y||a.x-b.x; });
+  EXP226.mapMarkers=0;
+  sorted.forEach(function(god){
+    var p=toPx(god.x,god.y);
+    var tier=god.layout226.tier;
+    var rad=tier==="megah"?6.5:(tier==="kecil"?3.6:4.8);
+    if(SEL226===god.id){
+      g.strokeStyle="#c0392b"; g.lineWidth=2.6;
+      g.beginPath(); g.arc(p[0],p[1],rad+5,0,7); g.stroke();
+    }
+    g.fillStyle=god.c2;
+    g.beginPath(); g.arc(p[0],p[1],rad,0,7); g.fill();
+    g.strokeStyle=tier==="megah"?"#ffd94d":"#ffffff";
+    g.lineWidth=tier==="megah"?2.4:1.6; g.stroke();
+    g.fillStyle="#ffffff";
+    g.beginPath(); g.arc(p[0],p[1],rad*0.38,0,7); g.fill();
+    EXP226.mapMarkers++;
+    /* label nama kediaman */
+    g.font=(tier==="megah"?"800 8.5px":"700 7.5px")+
+      " Trebuchet MS";
+    var label=god.home;
+    var tw=g.measureText(label).width+7,th=11;
+    var cands=[
+      [p[0]-tw/2,p[1]+rad+2],[p[0]-tw/2,p[1]-rad-th-2],
+      [p[0]+rad+2,p[1]-th/2],[p[0]-rad-tw-2,p[1]-th/2],
+      [p[0]-tw+rad,p[1]+rad+2],[p[0]-rad,p[1]+rad+2],
+      [p[0]-tw+rad,p[1]-rad-th-2],[p[0]-rad,p[1]-rad-th-2]];
+    var bestRect=null,bestOverlap=1e18;
+    for(var ci=0;ci<cands.length;ci++){
+      var rx=Math.max(1,Math.min(W-tw-1,cands[ci][0]));
+      var ry=Math.max(1,Math.min(H-th-1,cands[ci][1]));
+      var overlap=0;
+      for(var pi=0;pi<placed.length;pi++){
+        var q=placed[pi];
+        var ox=Math.min(rx+tw,q[0]+q[2])-Math.max(rx,q[0]);
+        var oy=Math.min(ry+th,q[1]+q[3])-Math.max(ry,q[1]);
+        if(ox>0&&oy>0)overlap+=ox*oy;
+      }
+      if(overlap<bestOverlap){
+        bestOverlap=overlap; bestRect=[rx,ry,tw,th];
+        if(overlap===0)break;
+      }
+    }
+    placed.push(bestRect);
+    g.fillStyle=tier==="megah"?"rgba(122,82,4,.88)"
+      :"rgba(58,36,4,.72)";
+    g.fillRect(bestRect[0],bestRect[1],tw,th);
+    g.fillStyle="#fff8e6"; g.textAlign="center";
+    g.fillText(label,bestRect[0]+tw/2,bestRect[1]+8.6);
+  });
+}
+try{
+  /* lewati lapisan pusat distrik 223: peta kini 92 kediaman */
+  var _drawRealmMapBase226=
+    (typeof _drawRealmMap220_223==="function")
+      ?_drawRealmMap220_223:drawRealmMap220;
+  drawRealmMap220=function(){
+    var r=_drawRealmMapBase226.apply(null,arguments);
+    try{
+      var c=document.getElementById("mapRealmCv220");
+      if(c)drawGodMarkers226(c.getContext("2d"),c.width,c.height);
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+/* ketuk penanda kediaman di peta = pilih + tombol teleport */
+try{
+  var _renderRealmMap226=renderRealmMap220;
+  renderRealmMap220=function(){
+    var r=_renderRealmMap226.apply(null,arguments);
+    try{
+      var c=document.getElementById("mapRealmCv220");
+      if(c)c.addEventListener("click",function(e){
+        try{
+          var rect=c.getBoundingClientRect();
+          if(!rect.width)return;
+          var px=(e.clientX-rect.left)/rect.width*c.width;
+          var py=(e.clientY-rect.top)/rect.height*c.height;
+          var best=null,bd=1e9;
+          GODS223.forEach(function(god){
+            var dx=(god.x-REALM217.x0)/REALM217.w*c.width-px;
+            var dy=(god.y-REALM217.y0)/REALM217.h*c.height-py;
+            var dist=Math.hypot(dx,dy);
+            if(dist<bd){ bd=dist; best=god; }
+          });
+          var destBest=1e9;
+          DEST220.forEach(function(d){
+            var dx=(d.x-REALM217.x0)/REALM217.w*c.width-px;
+            var dy=(d.y-REALM217.y0)/REALM217.h*c.height-py;
+            destBest=Math.min(destBest,Math.hypot(dx,dy));
+          });
+          if(best&&bd<36&&bd<=destBest+8){
+            SEL226=best.id;
+            if(typeof sfx==="function")sfx("click");
+            drawRealmMap220();
+            var info=document.getElementById("mapRealmInfo220");
+            if(info){
+              var dist=district223ById(best.district);
+              var region=region217ById(best.region);
+              info.innerHTML='<div class="row"><div class="grow">'+
+                '<div class="t">'+best.icon+" "+esc(best.home)+
+                '</div><div class="d">'+esc(best.name)+" · "+
+                esc(dist.name)+" · "+tierLabel226(best)+
+                " · dekat "+region.icon+" "+esc(region.name)+
+                " · penjaga: "+esc(best.guardian)+
+                '</div></div><button class="btn jade" '+
+                'data-exp223="tp:'+best.id+
+                '">🌀 Teleport 25 🪙</button></div>';
+            }
+          }
+        }catch(err){}
+      });
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+</script>
+<script>
+"use strict";
+/* ---------- bukti __p226Proof ---------- */
+function stats226(){
+  var pos={},residues={},cells={},sigs={},tiers={megah:0,sedang:0,kecil:0};
+  var minPair=1e18,minDest=1e18,minCenter=1e18,nn=[];
+  var left=0,right=0,top=0,bottom=0;
+  var minX=1e18,maxX=-1e18,minY=1e18,maxY=-1e18;
+  var grid64=0,plotIn=true,gateOk=true,guardOk=true;
+  GODS223.forEach(function(g){
+    pos[g.x+","+g.y]=1;
+    residues[(g.x%64)+","+(g.y%64)]=1;
+    cells[g.cell226[0]+","+g.cell226[1]]=1;
+    sigs[g.layout226.sig]=1;
+    tiers[g.layout226.tier]++;
+    if(g.x<REALM217.x0+REALM217.w/2)left++; else right++;
+    if(g.y<REALM217.y0+REALM217.h/2)top++; else bottom++;
+    minX=Math.min(minX,g.x); maxX=Math.max(maxX,g.x);
+    minY=Math.min(minY,g.y); maxY=Math.max(maxY,g.y);
+    var L=g.layout226;
+    if(g.x-L.halfW<REALM217.x0||g.x+L.halfW>=REALM217.x0+REALM217.w||
+       g.y-L.topDy<REALM217.y0||g.y+L.bottomDy>=REALM217.y0+REALM217.h)
+      plotIn=false;
+    var gate=gateTile223(g),guard=guardianTile223(g);
+    if(!inPlot223(g,gate.x,gate.y)||gate.y<=guard.y||
+       inFootprint223(g,gate.x,gate.y)||
+       !tpRealmRect224(gate.x,gate.y))gateOk=false;
+    if(!guardianState223(g.id).present||
+       !inPlot223(g,guard.x,guard.y)||
+       !inFootprint223(g,g.x,g.y-1))
+      guardOk=false;
+    DEST220.forEach(function(d){
+      minDest=Math.min(minDest,Math.hypot(g.x-d.x,g.y-d.y));
+    });
+    REGIONS217.forEach(function(r){
+      minCenter=Math.min(minCenter,Math.hypot(g.x-r.cx,g.y-r.cy));
+    });
+    var best=1e18;
+    GODS223.forEach(function(o){
+      if(o===g)return;
+      var d=Math.hypot(g.x-o.x,g.y-o.y);
+      if(d<best)best=d;
+    });
+    nn.push(best);
+  });
+  for(var i=0;i<GODS223.length;i++)
+    for(var j=i+1;j<GODS223.length;j++){
+      var a=GODS223[i],b=GODS223[j];
+      minPair=Math.min(minPair,Math.hypot(a.x-b.x,a.y-b.y));
+      if((a.x-b.x)%64===0&&(a.y-b.y)%64===0)grid64++;
+    }
+  var nnDistinct={};
+  nn.forEach(function(d){ nnDistinct[Math.round(d/1000)]=1; });
+  return {pos:Object.keys(pos).length,
+    residues:Object.keys(residues).length,
+    cells:Object.keys(cells).length,
+    sigs:Object.keys(sigs).length,tiers:tiers,
+    left:left,right:right,top:top,bottom:bottom,
+    spanX:maxX-minX,spanY:maxY-minY,
+    minPair:Math.round(minPair),minDest:Math.round(minDest),
+    minCenter:Math.round(minCenter),
+    nnDistinct:Object.keys(nnDistinct).length,
+    grid64:grid64,plotIn:plotIn,gateOk:gateOk,guardOk:guardOk};
+}
+window.__patch226={gods:GODS223,state:EXP226,stats:stats226,
+  ground:ground226,markers:drawGodMarkers226,
+  mapHtml:pantheonMapHtml226,panelHtml:pantheonHtml226,
+  cell:CELL226};
+window.__p226Proof=(function(){
+  var st=stats226();
+  var headsOk=DISTRICTS223.every(function(dist){
+    if(dist.id==="tuanRumah")return true;
+    return gods223InDistrict(dist.id)[0].layout226.tier==="megah";
+  })&&god223ById("kalandra").layout226.tier==="megah";
+  var distrikLonggar=DISTRICTS223.every(function(dist){
+    var list=gods223InDistrict(dist.id),maxPair=0,cellSet={};
+    list.forEach(function(g){ cellSet[g.cell226.join(",")]=1; });
+    for(var i=0;i<list.length;i++)
+      for(var j=i+1;j<list.length;j++)
+        maxPair=Math.max(maxPair,Math.hypot(
+          list[i].x-list[j].x,list[i].y-list[j].y));
+    return Object.keys(cellSet).length===list.length&&
+      maxPair>250000;
+  });
+  var layoutVariety=(function(){
+    var court={},water={},fence={};
+    GODS223.forEach(function(g){
+      court[g.layout226.court]=1; water[g.layout226.water]=1;
+      fence[g.layout226.fence]=1;
+    });
+    return Object.keys(court).length>=3&&
+      Object.keys(water).length>=3&&
+      Object.keys(fence).length>=3;
+  })();
+  return {
+  ver:PATCH_VER,
+  label:typeof labelVersi122==="function"&&
+    labelVersi122()==="Versi 2 · Patch 226",
+  kediaman:GODS223.length,
+  posisiUnik:st.pos===92,
+  dalamRealm:st.plotIn&&GODS223.every(function(g){
+    return inRect217(g.x,g.y); }),
+  sebarMerata:st.cells>=88&&st.spanX>1700000&&st.spanY>4400000&&
+    st.left>=35&&st.right>=35&&st.top>=35&&st.bottom>=35,
+  selTerisi:st.cells,
+  distrikLonggar:distrikLonggar,
+  bukanGrid64:st.grid64===0&&st.residues===92&&st.nnDistinct>=40,
+  jarakMinAntar:st.minPair,
+  jarakAman:st.minPair>=72000&&st.minDest>=42000&&
+    st.minCenter>=92000&&GODS223.every(function(g){
+      return Math.hypot(g.x-GATE217.x,g.y-GATE217.y)>1000000; }),
+  ukuranBervariasi:st.tiers.megah>=11&&st.tiers.sedang>0&&
+    st.tiers.kecil>0&&headsOk,
+  tingkatan:st.tiers,
+  tataLetakBervariasi:st.sigs===92&&layoutVariety,
+  teleport92:st.gateOk&&GODS223.every(function(g){
+    var p=poi223(g);
+    return tpRealmRect224(p.x,p.y);
+  })&&String(mapPois).indexOf("poi223")>=0,
+  penjagaGerbang:st.guardOk&&
+    PANTHEON_COOLDOWN223===43200000,
+  petaRealm92:String(drawRealmMap220).indexOf("drawGodMarkers226")>=0&&
+    String(pantheonMapHtml223).indexOf("pantheonSearch226")>=0&&
+    (function(){ var mh=pantheonMapHtml223();
+      return mh.split("data-search226").length-1===92&&
+        GODS223.every(function(g){
+          return mh.indexOf(esc(g.home))>=0; }); })(),
+  panel92:(function(){
+    var html=pantheonHtml223();
+    return GODS223.every(function(g){
+      return html.indexOf(esc(g.name))>=0&&
+        html.indexOf(esc(g.home))>=0; });
+  })(),
+  cacheChunk:String(bakeChunk214).indexOf("touching226")>=0&&
+    String(detail220).indexOf("ground223")>=0&&
+    CELL226>=31,
+  dewaBukanBos:attackGod223("zeus",true).refused===true,
+  gameplayUtuh:DEST220.length===66&&UJIAN220.length===18&&
+    REGIONS204.length===51&&
+    !!window.__p221Proof&&window.__p221Proof.node==="worldBoss/realmGate221"&&
+    origin217("ambrosiaOlympus223")==="realm"&&
+    origin217("kayu")==="world",
+  fallbacks:EXP226.fallbacks,
+  notes:PATCH_NOTES_LATEST226.length,
+  harness:"__patch226TestRun",
+  regresi225:!!window.__p225Proof&&window.__p225Proof.ver===225,
+  regresi224:!!window.__p224Proof&&window.__p224Proof.ver===224,
+  regresi223:!!window.__p223Proof&&window.__p223Proof.ver===223,
+  regresi222:!!window.__p222Proof&&window.__p222Proof.ver===222,
+  regresi221:!!window.__p221Proof&&window.__p221Proof.ver===221,
+  regresi220:!!window.__p220Proof&&window.__p220Proof.ver===220,
+  regresi219:!!window.__p219Proof&&window.__p219Proof.ver===219,
+  regresi218:!!window.__p218Proof&&window.__p218Proof.ver===218,
+  regresi217:!!window.__p217Proof&&window.__p217Proof.ver===217,
+  regresi216:!!window.__p216Proof&&window.__p216Proof.ver===216,
+  regresi215:!!window.__p215Proof&&window.__p215Proof.ver===215,
+  regresi214:!!window.__p214Proof&&window.__p214Proof.ver===214,
+  regresi213:!!window.__p213Proof&&window.__p213Proof.ver===213,
+  regresi212:!!window.__p212Proof&&window.__p212Proof.ver===212,
+  regresi211:!!window.__p211Proof&&window.__p211Proof.ver===211,
+  regresi210:!!window.__p210Proof&&window.__p210Proof.ver===210,
+  regresi209:!!window.__p209Proof&&window.__p209Proof.ver===209,
+  regresi208:!!window.__p208Proof&&window.__p208Proof.ver===208,
+  regresi207:!!window.__p207Proof&&window.__p207Proof.ver===207,
+  regresi206:!!window.__p206Proof&&window.__p206Proof.ver===206,
+  regresi205:!!window.__p205Proof&&window.__p205Proof.ver===205,
+  regresi204:window.__p204Proof===true,
+  regresi203:window.__p203Proof===true,
+  regresi202:!!window.__p202Proof&&window.__p202Proof.ver===202,
+  regresi201:!!window.__p201Proof&&window.__p201Proof.ver===201,
+  regresi200:!!window.__p200Proof&&window.__p200Proof.ver===200,
+  guards52:typeof window.__suite52Gate==="function"&&
+    typeof SUITE52!=="undefined"&&
+    (SUITE52.dbGuard===true||typeof db==="undefined"||!db),
+  ts:Date.now()
+  };
+})();
+</script>
+<script>
+"use strict";
+/* PATCH 226 — harness offline (gerbang ganda PATCH 52, fbOk
+   dipaksa mati, state contoh dipulihkan, TIDAK PERNAH menulis
+   ke Firebase produksi): (a) sebar 92 kediaman merata seluruh
+   Realm, bukan grid 64, jarak aman landmark/pusat/portal/
+   gerbang/antar kediaman; (b) ukuran megah/sedang/kecil +
+   geometri sadar-ukuran + indeks ruang; (c) tata letak unik
+   & tanah/sprite 3 distrik berbeda; (d) sapuan teleport 92
+   tujuan + teleport nyata ke kediaman jauh + peta/panel 92
+   bernama bisa dicari; (e) penjaga di semua gerbang, alur
+   ujian tidak berubah; (f) performa frame Realm tidak lebih
+   berat dari plaza; (g) regresi bukti 200-225 + __REGRESI. */
+window.__patch226TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch226Test={skipped:true,
+      reason:"PATCH 52: gerbang ganda pengembang tidak aktif",
+      ts:Date.now()};
+    return Promise.resolve({skipped:true});
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true,perf226=null;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  function wait(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+  var prev={},toastLog=[];
+  function closeSheet226(){
+    try{ var sh=$("sheet"); if(sh)sh.classList.remove("open"); }catch(e){}
+    try{ curSheet=""; }catch(e){}
+  }
+  function finish226(){
+    try{
+      closeSheet226();
+      if(prev.S!==undefined)S=prev.S;
+      if(prev.myPlot!==undefined)myPlot=prev.myPlot;
+      if(prev.myPlotId!==undefined)myPlotId=prev.myPlotId;
+      if(prev.plotsNear!==undefined)plotsNear=prev.plotsNear;
+      if(prev.fbOk!==undefined)fbOk=prev.fbOk;
+      if(prev.started!==undefined)started=prev.started;
+      if(prev.curSheet!==undefined)curSheet=prev.curSheet;
+      if(prev.toast!==undefined)toast=prev.toast;
+      try{ if(typeof C214!=="undefined"){ C214.force=!!prev.c214force;
+        C214.chunks={}; C214.chunkCount=0; C214.suppress=false; } }catch(e){}
+      try{ if(prev.eff88!==undefined&&typeof EFF88!=="undefined")
+        EFF88=prev.eff88; }catch(e){}
+      try{ if(typeof CAM!=="undefined"){ CAM.x=prev.camX; CAM.y=prev.camY; } }catch(e){}
+    }catch(e){}
+    window.__patch226Test={ok:ok,parts:parts,perf:perf226,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 226 (Kediaman Dewa Tersebar): "+
+      (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+") perf="+
+      JSON.stringify(perf226));
+    return window.__patch226Test;
+  }
+  function alphaHash226(cv){
+    var g=cv.getContext("2d");
+    var img=g.getImageData(0,0,cv.width,cv.height).data;
+    var sum=0,hash=0;
+    for(var i=3;i<img.length;i+=97){ sum+=img[i];
+      hash=(hash*31+img[i])>>>0; }
+    return {sum:sum,hash:hash};
+  }
+  return (async function(){
+  try{
+    prev.S=S; prev.myPlot=myPlot; prev.myPlotId=myPlotId;
+    prev.plotsNear=plotsNear; prev.fbOk=fbOk; prev.started=started;
+    prev.curSheet=curSheet; prev.toast=toast;
+    try{ prev.c214force=(typeof C214!=="undefined")?C214.force:undefined; }catch(e){}
+    try{ prev.eff88=(typeof EFF88!=="undefined")?EFF88:undefined; }catch(e){}
+    try{ if(typeof CAM!=="undefined"){ prev.camX=CAM.x; prev.camY=CAM.y; } }catch(e){}
+    fbOk=false;
+    toast=function(m){ toastLog.push(String(m)); };
+
+    ck("versi-226",PATCH_VER===226);
+    ck("label-versi-226",labelVersi122()==="Versi 2 · Patch 226"&&
+      labelVersi122(225)==="Versi 2 · Patch 225");
+    ck("catatan-3-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST226&&
+      PATCH_NOTES_LATEST226.length===3);
+    ck("bukti-226",!!window.__p226Proof&&window.__p226Proof.ver===226&&
+      window.__p226Proof.label===true&&
+      window.__p226Proof.kediaman===92&&
+      window.__p226Proof.posisiUnik===true&&
+      window.__p226Proof.dalamRealm===true&&
+      window.__p226Proof.sebarMerata===true&&
+      window.__p226Proof.distrikLonggar===true&&
+      window.__p226Proof.bukanGrid64===true&&
+      window.__p226Proof.jarakAman===true&&
+      window.__p226Proof.ukuranBervariasi===true&&
+      window.__p226Proof.tataLetakBervariasi===true&&
+      window.__p226Proof.teleport92===true&&
+      window.__p226Proof.penjagaGerbang===true&&
+      window.__p226Proof.petaRealm92===true&&
+      window.__p226Proof.panel92===true&&
+      window.__p226Proof.cacheChunk===true&&
+      window.__p226Proof.dewaBukanBos===true&&
+      window.__p226Proof.gameplayUtuh===true&&
+      window.__p226Proof.fallbacks===0);
+
+    /* (a) sebar & jarak aman */
+    var st=stats226();
+    ck("92-unik-dalam-realm",st.pos===92&&st.plotIn);
+    ck("sebar-seluruh-realm",st.cells>=88&&st.spanX>1700000&&
+      st.spanY>4400000&&st.left>=35&&st.right>=35&&
+      st.top>=35&&st.bottom>=35);
+    ck("bukan-grid-64",st.grid64===0&&st.residues===92&&
+      st.nnDistinct>=40);
+    ck("jarak-aman-semua",st.minPair>=72000&&st.minDest>=42000&&
+      st.minCenter>=92000);
+    DISTRICTS223.forEach(function(dist){
+      var list=gods223InDistrict(dist.id),cellSet={},maxPair=0;
+      list.forEach(function(g){ cellSet[g.cell226.join(",")]=1; });
+      for(var i=0;i<list.length;i++)
+        for(var j=i+1;j<list.length;j++)
+          maxPair=Math.max(maxPair,Math.hypot(
+            list[i].x-list[j].x,list[i].y-list[j].y));
+      ck("distrik-longgar-"+dist.id,
+        Object.keys(cellSet).length===list.length&&maxPair>250000);
+    });
+
+    /* (b) ukuran & geometri */
+    ck("tingkatan-ada-semua",st.tiers.megah>=11&&
+      st.tiers.sedang>0&&st.tiers.kecil>0);
+    ck("kepala-pantheon-megah",DISTRICTS223.every(function(dist){
+      return dist.id==="tuanRumah"||
+        gods223InDistrict(dist.id)[0].layout226.tier==="megah";
+    })&&god223ById("kalandra").layout226.tier==="megah");
+    var geomOk=true;
+    GODS223.forEach(function(g){
+      var L=g.layout226,gate=gateTile223(g),
+          guard=guardianTile223(g),gt=godTile223(g);
+      if(g.w226!==L.w||g.h226!==L.h||!(g.scale226>0.6))geomOk=false;
+      if(!inPlot223(g,gate.x,gate.y)||
+         !inPlot223(g,guard.x,guard.y)||
+         !inPlot223(g,gt.x,gt.y))geomOk=false;
+      if(!(gate.y>guard.y&&guard.y>gt.y))geomOk=false;
+      if(!inFootprint223(g,g.x,g.y-1))geomOk=false;
+      if(inFootprint223(g,gate.x,gate.y))geomOk=false;
+      if(residenceAt223(gate.x,gate.y)!==g)geomOk=false;
+      if(residenceAt223(g.x,g.y)!==g)geomOk=false;
+    });
+    ck("geometri-sadar-ukuran",geomOk);
+    ck("indeks-ruang-sel-32",CELL226>=31&&
+      String(residenceAt223).indexOf("CELL226")>=0);
+
+    /* (c) tata letak unik & visual berbeda */
+    ck("tata-letak-unik-92",st.sigs===92);
+    var samples=[god223ById("zeus"),god223ById("dewi-sri"),
+      god223ById("amaterasu")];
+    ck("sampel-3-distrik-beda-tata-letak",
+      samples[0].layout226.sig!==samples[1].layout226.sig&&
+      samples[1].layout226.sig!==samples[2].layout226.sig&&
+      samples[0].layout226.sig!==samples[2].layout226.sig);
+    var groundHashes=samples.map(function(god){
+      var cv=document.createElement("canvas");
+      cv.width=god.w226*TS; cv.height=god.h226*TS;
+      var g=cv.getContext("2d");
+      for(var dy=-god.layout226.topDy;dy<=god.layout226.bottomDy;dy++)
+        for(var dx=-god.layout226.halfW;dx<=god.layout226.halfW;dx++)
+          ground226(g,god.x+dx,god.y+dy,
+            (dx+god.layout226.halfW)*TS,
+            (dy+god.layout226.topDy)*TS,god,false);
+      return alphaHash226(cv).hash;
+    });
+    ck("tanah-3-kediaman-berbeda",
+      groundHashes[0]!==groundHashes[1]&&
+      groundHashes[1]!==groundHashes[2]&&
+      groundHashes[0]!==groundHashes[2]);
+    var sprMegah=residenceSprite223(god223ById("zeus"));
+    var kecil=GODS223.filter(function(g){
+      return g.layout226.tier==="kecil"; })[0];
+    var sprKecil=residenceSprite223(kecil);
+    ck("sprite-megah-lebih-besar",sprMegah.w>sprKecil.w*1.4&&
+      sprMegah.h>sprKecil.h*1.4);
+
+    /* state contoh di dalam Realm */
+    started=true;
+    S=defaultState(); S.name="Uji226"; S.faction="Shu"; S.coins=50000;
+    S.energy=9999; S.level=40; S._loaded=true; S.bag={mantou:60,kayu:5};
+    S.cult={qi:0,realm:8,medTotal:0};
+    S.inHome=false; S.inDun=false; S.inAula=false; S.inScene=null;
+    S.sleeping=false; S.hp185=9999;
+    myPlot={x:100,y:100,w:14,h:14,stage:3,ownerId:PID,ownerName:"Uji226"};
+    myPlotId="uji226dunia"; plotsNear={};
+    var awan=region217ById("awanEmas");
+    S.x=awan.cx*TS+20; S.y=awan.cy*TS+14; S.dir="down";
+    ensure217().access=1;
+    ck("di-realm",inRealm217()===true);
+
+    /* (e) penjaga di semua gerbang + tapak padat */
+    var guardOk=true;
+    GODS223.forEach(function(g){
+      var guard=guardianTile223(g),gate=gateTile223(g);
+      if(!guardianState223(g.id).present)guardOk=false;
+      if(solid217(g.x,g.y-1)!==true)guardOk=false;
+      if(solid217(gate.x,gate.y)!==false)guardOk=false;
+      if(solid217(guard.x,guard.y)!==false)guardOk=false;
+      var near=nearGod223(guard.x,guard.y,3.4);
+      if(!near||near.god!==g||near.who!=="penjaga")guardOk=false;
+    });
+    ck("penjaga-semua-gerbang",guardOk&&
+      PANTHEON_COOLDOWN223===43200000);
+    ck("dewa-tidak-bisa-dilawan",
+      attackGod223("zeus",true).refused===true);
+
+    /* (d) sapuan teleport 92 + teleport nyata jauh */
+    var sweepOk=true,sweepN=0;
+    GODS223.forEach(function(g){
+      var p=poi223(g),rr=tpResolve99(p.x,p.y); sweepN++;
+      if(!rr||!tpTileOk99(rr.x,rr.y)||rr.kind==="fallback")
+        sweepOk=false;
+    });
+    ck("sapuan-teleport-92",sweepOk&&sweepN===92);
+    var far=GODS223.slice().sort(function(a,b){
+      return Math.hypot(b.x-awan.cx,b.y-awan.cy)-
+        Math.hypot(a.x-awan.cx,a.y-awan.cy); })[0];
+    var coinsBefore=S.coins;
+    var tpRes=doTeleport(poi223(far));
+    await wait(560); /* animasi teleport selesai mendarat */
+    var pt=playerTile217(),farGate=gateTile223(far);
+    ck("teleport-kediaman-jauh",tpRes!==false&&
+      S.coins===coinsBefore-25&&pt&&
+      Math.abs(pt.x-farGate.x)<=1&&Math.abs(pt.y-farGate.y)<=1&&
+      inRealm217()===true);
+    var pois=mapPois().filter(function(p){
+      return String(p.id).indexOf("exp223_")===0; });
+    ck("map-pois-92",pois.length===92);
+    var mapHtml=pantheonMapHtml223();
+    ck("peta-daftar-92-bernama",
+      mapHtml.split("data-search226").length-1===92&&
+      mapHtml.indexOf("pantheonSearch226")>=0&&
+      GODS223.every(function(g){
+        return mapHtml.indexOf(esc(g.home))>=0; }));
+    var panelHtml=pantheonHtml223();
+    ck("panel-92-bernama",GODS223.every(function(g){
+      return panelHtml.indexOf(esc(g.name))>=0&&
+        panelHtml.indexOf(esc(g.home))>=0; }));
+    ck("peta-realm-render",renderRealmMap220()===true&&
+      EXP226.mapMarkers===92&&
+      !!document.getElementById("pantheonSearch226"));
+    /* cari di peta menyaring daftar */
+    (function(){
+      var input=document.getElementById("pantheonSearch226");
+      input.value="zeus";
+      input.dispatchEvent(new Event("input",{bubbles:true}));
+      var rows=document.querySelectorAll(
+        "#pantheonList226 [data-search226]");
+      var shown=0;
+      rows.forEach(function(row){
+        if(row.style.display!=="none")shown++; });
+      ck("cari-peta-zeus",shown>=1&&shown<92);
+      input.value="";
+      input.dispatchEvent(new Event("input",{bubbles:true}));
+    })();
+    closeSheet226();
+
+    /* chunk kediaman megah terpanggang */
+    try{ if(typeof C214!=="undefined")C214.force=true; }catch(e){}
+    var zeus=god223ById("zeus");
+    var ch=bakeChunk214(Math.floor(zeus.x/8),Math.floor(zeus.y/8));
+    ck("chunk-kediaman-terpanggang",!!ch&&!!ch.cv&&
+      alphaHash226(ch.cv).sum>0);
+
+    /* gameplay utuh */
+    ck("destinasi-66",DEST220.length===66);
+    ck("ujian-18",UJIAN220.length===18);
+    ck("event-51-utuh",REGIONS204.length===51&&progress204().total===51);
+    ck("gerbang-221-utuh",!!window.__p221Proof&&
+      window.__p221Proof.ver===221&&
+      window.__p221Proof.gerbangGlobal===true&&
+      window.__p221Proof.tidakDiusir===true);
+    ck("teleport-224-utuh",!!window.__p224Proof&&
+      window.__p224Proof.ver===224&&
+      window.__p224Proof.jumlahTujuan===164);
+
+    /* (f) performa frame kediaman megah vs plaza */
+    function measure226(tx,ty){
+      started=false;
+      S.x=tx*TS+20; S.y=ty*TS+14; S.dir="down";
+      S.inHome=false; S.inDun=false; S.inAula=false; S.inScene=null;
+      S.sleeping=false; S.energy=9999; S.hp185=9999;
+      try{ if(CAM){ CAM.x=S.x; CAM.y=S.y; } }catch(e){}
+      closeSheet226();
+      for(var w=0;w<25;w++)drawWorld();
+      var best=1e9;
+      for(var b=0;b<3;b++){
+        var t0=performance.now();
+        for(var i=0;i<30;i++)drawWorld();
+        best=Math.min(best,(performance.now()-t0)/30);
+      }
+      return best;
+    }
+    var zeusGate=gateTile223(zeus);
+    try{ if(typeof EFF88!=="undefined")EFF88="full"; }catch(e){}
+    clearChunks220();
+    var realmFull=measure226(zeusGate.x,zeusGate.y);
+    var plazaFull=measure226(SX,SY);
+    realmFull=Math.min(realmFull,measure226(zeusGate.x,zeusGate.y));
+    plazaFull=Math.min(plazaFull,measure226(SX,SY));
+    try{ if(typeof EFF88!=="undefined")EFF88="lite"; }catch(e){}
+    clearChunks220();
+    var realmLite=measure226(zeusGate.x,zeusGate.y);
+    var plazaLite=measure226(SX,SY);
+    realmLite=Math.min(realmLite,measure226(zeusGate.x,zeusGate.y));
+    plazaLite=Math.min(plazaLite,measure226(SX,SY));
+    perf226={realmFullMs:Math.round(realmFull*100)/100,
+      plazaFullMs:Math.round(plazaFull*100)/100,
+      realmLiteMs:Math.round(realmLite*100)/100,
+      plazaLiteMs:Math.round(plazaLite*100)/100,
+      farGod:far.id,minPair:st.minPair,cells:st.cells,
+      tiers:st.tiers};
+    EXP226.perf=perf226;
+    ck("frame-realm-penuh-tidak-lebih-berat",
+      realmFull<=plazaFull*1.15+0.35);
+    ck("frame-realm-lite-tidak-lebih-berat",
+      realmLite<=plazaLite*1.15+0.35);
+    started=true;
+
+    /* (g) regresi bukti 200-225 + rantai __REGRESI */
+    for(var v=225;v>=200;v--){
+      if(v===204||v===203){
+        ck("regresi-"+v,window["__p"+v+"Proof"]===true);
+      }else{
+        ck("regresi-"+v,!!window["__p"+v+"Proof"]&&
+          window["__p"+v+"Proof"].ver===v);
+      }
+    }
+    ck("regresi-blok-utuh",typeof window.__REGRESI==="object"&&
+      !!window.__REGRESI);
+    ck("gerbang-52-utuh",typeof window.__suite52Gate==="function"&&
+      typeof SUITE52!=="undefined"&&(SUITE52.dbGuard===true||!prev.fbOk));
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    return finish226();
+  }catch(err){
+    parts.push("error:"+((err&&err.message)||err)); ok=false;
+    return finish226();
+  }
+  })();
+};
+try{ if(typeof suite52Wrap==="function")suite52Wrap("__patch226TestRun"); }catch(e){}
+</script>
 </body>
 </html>
