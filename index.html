@@ -123693,5 +123693,764 @@ window.__patch220TestRun=function(){
 };
 try{ if(typeof suite52Wrap==="function")suite52Wrap("__patch220TestRun"); }catch(e){}
 </script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 221 — BOS GERBANG REALM GLOBAL + BANGKIT TIAP 12 JAM
+   (desain Matthew 9 Des 06:16, menggantikan akses per-pemain
+   PATCH 217)
+   ------------------------------------------------------------
+   Aturan baru: Bos Gerbang "Gila Kamu" sifatnya GLOBAL. Sekali
+   ia kalah oleh pemain siapa pun, gerbang Realm TERBUKA untuk
+   SEMUA pemain; 12 jam sesudah kekalahan itu ia BANGKIT lagi
+   dan gerbang TERTUTUP sampai ada yang mengalahkannya lagi.
+   Keadaan gerbang disimpan server-global di node bersama pola
+   worldBoss: worldBoss/realmGate221 {defeatedAt, respawnAt,
+   by, byName, ver} — node worldBoss/$cyc sudah ada di rules
+   dasar (".read":true, "$cyc":{".write":true}) sehingga jalur
+   tulis ini lolos rules live v4-delta tanpa mengubah rules;
+   teks pengeras .validate disertakan di __p221Proof.rules221
+   untuk ditempel manual kelak, TIDAK ditempel dari patch ini.
+   Tulisan keadaan global HANYA dari alur pertarungan bos di
+   game (writeGate221FromFight dipanggil dari kemenangan
+   fight217) — panel/gerbang hanya membaca.
+   Pemain yang SUDAH di dalam Realm saat bos bangkit TIDAK
+   diusir: keadaan gerbang hanya mengatur MASUK, jadi
+   inRealm217 kini murni posisi (koordinat Realm), bukan flag.
+   Flag akses pribadi 217 (S.g100.realm217.access) tetap
+   disimpan & tidak dihapus (gelar/kosmetik/progres utuh),
+   tapi tidak lagi jadi syarat masuk dan tidak membuka
+   gerbang yang sedang tertutup; pemenang lama boleh melawan
+   lagi sesudah bos bangkit. Gameplay Realm lain tidak berubah.
+   Suite produksi tetap mati (gerbang ganda PATCH 52).
+   ============================================================ */
+PATCH_VER=221;
+PATCH_SUBTITLE="Bos Gerbang Realm Global — Bangkit Tiap 12 Jam";
+var PATCH_NOTES_LATEST221=[
+  "👾 <b>BOS GERBANG REALM JADI GLOBAL!</b> Gila Kamu sekarang penjaga bersama satu server: sekali ia kalah oleh pemain siapa pun, <b>gerbang Realm Para Dewa terbuka untuk SEMUA pemain</b> — tidak perlu menang sendiri dulu. Tapi ia <b>bangkit lagi 12 jam</b> sesudah kalah, dan gerbang tertutup lagi sampai ada yang mengalahkannya kembali.",
+  "🌅 <b>Status gerbang tampil jelas</b> di Gerbang Dewa plaza Desa Awal &amp; panel Realm: “Gerbang Terbuka — bos bangkit lagi dalam HH:MM” atau “Gerbang Tertutup — kalahkan 👾 Gila Kamu”. Pemenang lama boleh melawan lagi sesudah ia bangkit untuk membuka gerbang bagi semua orang.",
+  "🏯 <b>Yang sudah di dalam Realm tidak diusir</b> saat bos bangkit — gerbang hanya mengatur masuk. Kemenangan, gelar, kosmetik &amp; progres Realm lamamu tetap tersimpan utuh; barang Realm tetap otomatis terjual saat pulang, Event Jelajah 51 wilayah tidak berubah."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST221; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST221); }catch(e){}
+try{ SYS_GUIDE.push({icon:"👾",title:"Bos Gerbang Realm Global (PATCH 221)",where:"Gerbang Dewa di plaza Desa Awal (utara plaza, dekat Gerbang Langit) · statusnya juga di panel Realm Para Dewa.",how:"Gila Kamu adalah bos global satu server: sekali kalah oleh siapa pun, gerbang Realm terbuka untuk semua pemain selama 12 jam, lalu ia bangkit dan gerbang tertutup lagi sampai ada yang mengalahkannya kembali (syarat tantang Lv.27 + alam kultivasi 8). Status & hitung mundur bangkitnya tampil di gerbang plaza dan panel Realm. Yang sudah di dalam Realm saat bos bangkit tidak diusir — gerbang hanya mengatur masuk.",req:"Masuk: gerbang global sedang terbuka. Melawan bos: Lv.27 + alam kultivasi 8.",goto:"peta"}); }catch(e){}
+try{
+  var _label221=labelVersi122;
+  labelVersi122=function(p){
+    var n=(typeof p==="number")?p:PATCH_VER;
+    if(n===221)return "Versi 2 · Patch 221";
+    return _label221(p);
+  };
+  window.__labelVersi122=labelVersi122;
+}catch(e){}
+try{ var bv221=document.getElementById("bootVer122"); if(bv221&&typeof labelVersi122==="function")bv221.textContent=labelVersi122(); }catch(e){}
+
+/* ---------- keadaan gerbang global ---------- */
+var GATE221={node:"worldBoss/realmGate221",respawnMs:12*60*60*1000,
+  cache:null,loaded:false,listening:false,lastFetch:0,wasOpen:null,
+  writeCalls:0,dbWrites:0,lastWriteFrom:null,lastErr:null,denied:0};
+window.__gate221=GATE221;
+var RULES221_OBJ={"worldBoss":{".read":true,
+  "realmGate221":{".read":true,".write":true,
+    ".validate":"newData.hasChildren(['defeatedAt','respawnAt','by','byName','ver']) && newData.child('defeatedAt').isNumber() && newData.child('respawnAt').isNumber() && newData.child('respawnAt').val() === newData.child('defeatedAt').val() + 43200000 && newData.child('defeatedAt').val() <= now + 60000 && newData.child('defeatedAt').val() >= now - 300000 && newData.child('ver').val() === 221 && (!data.exists() || !data.hasChild('respawnAt') || data.child('respawnAt').val() <= now)"},
+  "$cyc":{".write":true}}};
+var RULES221_TEXT=JSON.stringify(RULES221_OBJ);
+function gateNow221(){
+  try{ if(typeof serverNowMs==="function")return serverNowMs(); }catch(e){}
+  return Date.now();
+}
+function normGate221(v){
+  if(!v||typeof v!=="object")return null;
+  var d=+v.defeatedAt,r=+v.respawnAt;
+  if(!isFinite(d)||!isFinite(r)||d<=0||r<=d)return null;
+  return {defeatedAt:d,respawnAt:r,by:String(v.by||""),
+    byName:String(v.byName||""),ver:+v.ver||221};
+}
+function gateOpenAt221(st,now){
+  var s=normGate221(st);
+  return !!(s&&s.respawnAt>(typeof now==="number"?now:gateNow221()));
+}
+function gateOpen221(){ return gateOpenAt221(GATE221.cache); }
+function fmtGate221(ms){
+  var m=Math.max(0,Math.ceil(ms/60000));
+  var h=Math.floor(m/60),mm=m%60;
+  return (h<10?"0":"")+h+":"+(mm<10?"0":"")+mm;
+}
+function gateStatusText221(st,now){
+  var s=(st===undefined)?GATE221.cache:normGate221(st);
+  var t=(typeof now==="number")?now:gateNow221();
+  if(gateOpenAt221(s,t))
+    return "🌅 Gerbang Terbuka — bos bangkit lagi dalam "+fmtGate221(s.respawnAt-t);
+  return "🔒 Gerbang Tertutup — kalahkan 👾 Gila Kamu";
+}
+function gateState221(){
+  var s=normGate221(GATE221.cache),t=gateNow221();
+  return {known:GATE221.loaded,open:gateOpenAt221(s,t),
+    defeatedAt:s?s.defeatedAt:0,respawnAt:s?s.respawnAt:0,
+    by:s?s.by:"",byName:s?s.byName:"",
+    remainMs:(s&&s.respawnAt>t)?s.respawnAt-t:0,
+    text:gateStatusText221(s,t)};
+}
+function gateApply221(v,fromServer){
+  var prevKnown=GATE221.loaded,prevOpen=gateOpen221();
+  GATE221.cache=normGate221(v);
+  if(fromServer)GATE221.loaded=true;
+  var nowOpen=gateOpen221();
+  GATE221.wasOpen=nowOpen;
+  try{
+    if(prevKnown&&!prevOpen&&nowOpen&&typeof started!=="undefined"&&started&&
+       typeof S!=="undefined"&&S&&S.name&&
+       (!GATE221.cache||GATE221.cache.by!==String(typeof PID!=="undefined"?PID:"")))
+      toast("🌅 GERBANG REALM PARA DEWA TERBUKA untuk semua pemain"+
+        (GATE221.cache&&GATE221.cache.byName?(" — Gila Kamu dikalahkan "+GATE221.cache.byName):"")+
+        "! Bos bangkit lagi dalam "+fmtGate221(gateState221().remainMs)+".",6200);
+    if(typeof curSheet!=="undefined"&&curSheet==="exp217"&&
+       typeof render217==="function")render217();
+  }catch(e){}
+}
+function ensureGate221(){
+  try{
+    if(typeof fbOk==="undefined"||!fbOk||typeof db==="undefined"||!db||
+       typeof db.ref!=="function")return false;
+    if(!GATE221.listening){
+      GATE221.listening=true;
+      db.ref(GATE221.node).on("value",function(snap){
+        gateApply221(snap?snap.val():null,true);
+      },function(err){ GATE221.listening=false; GATE221.lastErr=String(err&&err.message||err); });
+    }
+    var t=Date.now();
+    if(!GATE221.loaded&&t-GATE221.lastFetch>5000){
+      GATE221.lastFetch=t;
+      db.ref(GATE221.node).once("value").then(function(snap){
+        gateApply221(snap?snap.val():null,true);
+      }).catch(function(err){ GATE221.lastErr=String(err&&err.message||err); });
+    }
+    return true;
+  }catch(e){ return false; }
+}
+/* SATU-SATUNYA jalur tulis keadaan global: kemenangan bos di
+   fight217. Transaksi menolak menimpa gerbang yang masih
+   terbuka (pemenang pertama yang berlaku untuk semua). */
+function writeGate221FromFight(){
+  GATE221.writeCalls++;
+  GATE221.lastWriteFrom="fight217-win";
+  var now=gateNow221();
+  var payload={defeatedAt:now,respawnAt:now+GATE221.respawnMs,
+    by:String(typeof PID!=="undefined"?PID:""),
+    byName:String((typeof S!=="undefined"&&S&&S.name)||""),ver:221};
+  gateApply221(payload,false);
+  try{
+    if(typeof suite52Quarantine==="function"&&suite52Quarantine())return payload;
+    if(typeof fbOk==="undefined"||!fbOk||typeof db==="undefined"||!db||
+       typeof db.ref!=="function")return payload;
+    GATE221.dbWrites++;
+    db.ref(GATE221.node).transaction(function(cur){
+      var c=normGate221(cur);
+      if(c&&c.respawnAt>now)return undefined;
+      return payload;
+    }).then(function(res){
+      if(res&&res.snapshot)gateApply221(res.snapshot.val(),true);
+    }).catch(function(err){ GATE221.lastErr=String(err&&err.message||err); });
+  }catch(e){ GATE221.lastErr=String(e&&e.message||e); }
+  return payload;
+}
+/* hitung mundur panel + kabar bos bangkit (tanpa mengusir) */
+try{
+  setInterval(function(){
+    try{
+      var open=gateOpen221();
+      if(GATE221.wasOpen===true&&!open&&GATE221.loaded&&
+         typeof started!=="undefined"&&started&&typeof S!=="undefined"&&S&&S.name)
+        toast("👾 Gila Kamu BANGKIT LAGI — Gerbang Realm Para Dewa tertutup sampai ada yang mengalahkannya kembali."+
+          (coordsInRealm217()?" Kamu sudah di dalam Realm, jadi tidak diusir.":""),6200);
+      GATE221.wasOpen=open;
+      var el=document.getElementById("gateStatus221");
+      if(el)el.textContent=gateStatusText221();
+    }catch(e){}
+  },20000);
+}catch(e){}
+
+/* ---------- di dalam Realm = posisi, bukan flag/gerbang ---------- */
+try{
+  var _inRealm221=inRealm217;
+  inRealm217=function(){ return coordsInRealm217(); };
+}catch(e){}
+try{
+  var _posValid20_221=posValid20;
+  posValid20=function(x,y){
+    var tx=Math.floor(x/TS),ty=Math.floor(y/TS);
+    if(inRect217(tx,ty))return !solid217(tx,ty);
+    return _posValid20_221.apply(null,arguments);
+  };
+  if(typeof posValid38==="function"){
+    var _posValid38_221=posValid38;
+    posValid38=function(x,y){
+      var tx=Math.floor(x/TS),ty=Math.floor((y+6)/TS);
+      if(inRect217(tx,ty))return !solid217(tx,ty);
+      return _posValid38_221.apply(null,arguments);
+    };
+  }
+}catch(e){}
+/* progres bab: wilayah tercatat untuk siapa pun yang masuk
+   lewat gerbang global, flag pribadi tidak disyaratkan */
+function record217At221(x,y){
+  var r=region217At(x,y);
+  if(!r)return [];
+  if(typeof S==="undefined"||!S)return [];
+  var st=ensure217(); if(!st)return [];
+  if(st.visited[r.id])return [];
+  st.visited[r.id]=Date.now();
+  var pr=progress217();
+  try{
+    if(typeof started!=="undefined"&&started&&S.name){
+      EXP217.visitedToasts++;
+      toast("✅ "+r.icon+" "+r.name+" terjelajahi! Bab Realm Para Dewa: "+
+        pr.count+"/"+pr.total+" ("+pr.pct+"%)",4200);
+    }
+  }catch(e){}
+  try{ if(typeof queueSave==="function")queueSave(); }catch(e){}
+  return [r.id];
+}
+try{ record217At=record217At221; }catch(e){}
+try{
+  var _progress221=progress217;
+  progress217=function(){
+    var st=read217(),count=0;
+    var visited=(st&&st.visited&&typeof st.visited==="object")?st.visited:{};
+    if(st&&(st.access||st.inRealm||Object.keys(visited).length>0))count++;
+    REGIONS217.forEach(function(r){ if(visited[r.id])count++; });
+    Object.keys(BOSSES217).forEach(function(id){
+      if(id!=="gilaKamu"&&st&&st.gods&&st.gods[id])count++;
+    });
+    var total=1+REGIONS217.length+6;
+    return {count:count,total:total,pct:Math.floor(count*100/total)};
+  };
+}catch(e){}
+/* pingsan di Realm tetap menjual barang Realm walau masuk
+   lewat gerbang global tanpa flag pribadi */
+try{
+  if(typeof wakeAtRS206==="function"){
+    var _wake221=wakeAtRS206;
+    wakeAtRS206=function(){
+      var wasRealmNoFlag=coordsInRealm217()&&!access217();
+      var r=_wake221.apply(null,arguments);
+      if(wasRealmNoFlag){
+        var sale=sellRealm217("pingsan");
+        var st=ensure217(); if(st)st.inRealm=0;
+        EXP217.returned++;
+        toast(saleSummary217(sale),7200);
+      }
+      return r;
+    };
+  }
+}catch(e){}
+
+/* ---------- masuk: hanya gerbang global yang mengatur ---------- */
+function withToast221(fn,transform){
+  var prevToast=toast,log=[];
+  toast=function(m,ms){ log.push([String(m),ms]); };
+  var r;
+  try{ r=fn(); }
+  finally{ toast=prevToast; }
+  log.forEach(function(it){
+    var m=transform?transform(it[0]):it[0];
+    if(m)toast(m,it[1]);
+  });
+  return r;
+}
+try{
+  var _enter221=enterRealm217;
+  enterRealm217=function(){
+    ensureGate221();
+    if(typeof S==="undefined"||!S)return {ok:false};
+    if(coordsInRealm217()){
+      toast("🌅 Kamu sudah di dalam Realm Para Dewa.");
+      return {ok:true,already:true,gate:gateState221()};
+    }
+    if(!gateOpen221()){
+      GATE221.denied++; EXP217.denied++;
+      toast(gateStatusText221()+
+        (GATE221.loaded?" (syarat tantang "+reqText217(BOSSES217.gilaKamu)+")."
+                       :" (status gerbang sedang dimuat dari server…)"),5600);
+      if(typeof sfx==="function")sfx("error");
+      return {ok:false,locked:true,gate:gateState221()};
+    }
+    /* jalur masuk lama mensyaratkan flag pribadi: pinjam flag
+       sesaat selama transisi, lalu pulangkan apa adanya —
+       masuk lewat gerbang global tidak mengarang flag pribadi */
+    var st=ensure217(),prevAccess=st?st.access:0;
+    if(st)st.access=1;
+    var r;
+    try{
+      r=withToast221(function(){ return _enter221(); },function(m){
+        return m+" "+gateStatusText221()+".";
+      });
+    }finally{ if(st)st.access=prevAccess; }
+    if(r&&r.ok)r.gate=gateState221();
+    return r;
+  };
+}catch(e){}
+
+/* ---------- tempur gerbang: hidup lagi = boleh dilawan lagi ---------- */
+function fightButtons221(){
+  return '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 10px">'+
+    '<button class="btn red" data-exp217="fight:gilaKamu:serang" style="flex:1">⚔️ Serang 2⚡</button>'+
+    '<button class="btn" data-exp217="fight:gilaKamu:bertahan" style="flex:1">🛡️ Bertahan</button>'+
+    '<button class="btn" data-exp217="fight:gilaKamu:menghindar" style="flex:1">💨 Menghindar</button>'+
+    '<button class="btn jade" data-exp217="fight:gilaKamu:makan" style="flex:1">🍗 Makan Bekal</button></div>';
+}
+try{
+  var _fight221=fight217;
+  fight217=function(id,action){
+    if(id!=="gilaKamu")return _fight221.apply(null,arguments);
+    ensureGate221();
+    if(coordsInRealm217()){
+      toast("🌅 Kamu sudah di dalam Realm — Gila Kamu hanya menjaga gerbang di dunia biasa.");
+      return {ok:false,inside:true,gate:gateState221()};
+    }
+    if(gateOpen221()){
+      EXP217.battle=null;
+      toast(gateStatusText221()+" — Gila Kamu sedang mati, semua pemain bisa masuk Realm.",5200);
+      return {ok:true,already:true,gateOpen:true,gate:gateState221()};
+    }
+    /* bos hidup: pemenang lama pun boleh melawan lagi. Flag
+       pribadi disembunyikan sesaat dari jalur lama (yang
+       menolak tempur ulang) dan dipulangkan bila belum menang;
+       kemenangan menulis keadaan global untuk semua pemain. */
+    var st=ensure217(),prevAccess=st?st.access:0;
+    if(st)st.access=0;
+    var r;
+    try{
+      r=withToast221(function(){ return _fight221(id,action||"serang"); },
+        function(m){
+          return m.replace("🌅 REALM PARA DEWA TERBUKA PERMANEN — masuk lewat Gerbang Dewa!",
+            "🌅 GERBANG REALM TERBUKA UNTUK SEMUA PEMAIN selama 12 jam — masuk lewat Gerbang Dewa!");
+        });
+    }catch(err){
+      if(st)st.access=prevAccess;
+      throw err;
+    }
+    if(r&&r.win){
+      writeGate221FromFight();
+      try{ if(typeof announceWorld==="function")
+        announceWorld("🌅👾 "+S.name+" mengalahkan Gila Kamu — GERBANG REALM PARA DEWA TERBUKA UNTUK SEMUA PEMAIN selama 12 jam!"); }catch(e){}
+      try{ if(typeof curSheet!=="undefined"&&curSheet==="exp217")render217(); }catch(e){}
+      r.gate=gateState221();
+    }else if(st){
+      st.access=prevAccess;
+    }
+    return r;
+  };
+}catch(e){}
+
+/* ---------- status di panel Realm & bab progres ---------- */
+function gateRow221(){
+  var gs=gateState221(),inside=coordsInRealm217();
+  var desc=gs.open?
+    ("Bos gerbang global sedang mati"+(gs.byName?(" — dikalahkan "+esc(gs.byName)):"")+
+     ". Semua pemain bisa masuk Realm; ia bangkit lagi dalam "+fmtGate221(gs.remainMs)+"."):
+    ("Bos gerbang global sedang hidup. Sekali ia kalah oleh siapa pun, gerbang terbuka untuk semua pemain selama 12 jam (syarat tantang "+
+     esc(reqText217(BOSSES217.gilaKamu))+").");
+  if(inside)desc+=" Kamu sudah di dalam Realm — tidak diusir walau bos bangkit.";
+  if(access217())desc+=" Kemenangan pribadimu atas Gila Kamu tetap tercatat.";
+  return '<div class="row"><div class="grow"><div class="t" id="gateStatus221">'+
+    esc(gateStatusText221())+'</div><div class="d">'+desc+"</div></div></div>";
+}
+try{
+  var _panelHtml221=panelHtml217;
+  panelHtml217=function(){
+    ensureGate221();
+    var h=_panelHtml221.apply(null,arguments);
+    var inside=coordsInRealm217(),open=gateOpen221(),acc=access217();
+    h=h.replace("<h2>🌅 Gerbang Dewa &amp; Realm Para Dewa</h2>",
+      "<h2>🌅 Gerbang Dewa &amp; Realm Para Dewa</h2>"+gateRow221());
+    /* lencana & catatan bos gerbang (kemunculan pertama) */
+    h=h.replace("✅ KALAH",open?"✅ KALAH (global)":"👾 HIDUP LAGI");
+    h=h.replace("Sudah kamu kalahkan — gelar &amp; kosmetiknya milikmu selamanya.",
+      "Sudah pernah kamu kalahkan — gelar &amp; kosmetiknya milikmu selamanya."+
+      (open?" Gerbang sedang terbuka untuk semua pemain."
+           :" Ia bangkit lagi: kalahkan dia kembali untuk membuka gerbang bagi semua pemain."));
+    if(!inside&&open){
+      /* bos mati: tidak ada tempur gerbang, tombol masuk untuk semua */
+      var fi=h.indexOf('data-exp217="fight:gilaKamu:serang"');
+      if(fi>=0){
+        var ds=h.lastIndexOf('<div style="display:flex',fi);
+        var de=h.indexOf("</div>",fi);
+        if(ds>=0&&de>fi)h=h.slice(0,ds)+h.slice(de+6);
+      }
+      if(h.indexOf('data-exp217="enter"')<0)
+        h=h.replace('<h3 style="margin:14px 0 6px">🌅 Wilayah &amp; Para Dewa</h3>',
+          '<button class="btn gold" data-exp217="enter" style="width:100%;font-size:16px;padding:12px;margin:8px 0">🌅 MASUK REALM PARA DEWA</button>'+
+          '<h3 style="margin:14px 0 6px">🌅 Wilayah &amp; Para Dewa</h3>');
+    }
+    if(!inside&&!open){
+      /* gerbang tertutup: flag pribadi tidak membuka pintu,
+         tapi pemenang lama boleh melawan lagi */
+      h=h.replace(/<button class="btn gold" data-exp217="enter"[^>]*>.*?<\/button>/,"");
+      if(acc&&reqMet217(BOSSES217.gilaKamu)&&
+         h.indexOf('data-exp217="fight:gilaKamu:serang"')<0)
+        h=h.replace('<h3 style="margin:14px 0 6px">🌅 Wilayah &amp; Para Dewa</h3>',
+          fightButtons221()+
+          '<h3 style="margin:14px 0 6px">🌅 Wilayah &amp; Para Dewa</h3>');
+    }
+    if(open||inside){
+      h=h.split(" 🔒</div>").join(" ✔ TERBUKA</div>");
+      h=h.split("Terkunci — kalahkan Gila Kamu dulu.").join(
+        inside?"Titik teleport aktif — padang tengah wilayah boleh diklaim jadi kavling Realm."
+              :"Gerbang terbuka — masuk Realm dulu untuk teleport ke sini.");
+    }else{
+      h=h.split("Masuk Realm dulu untuk teleport ke sini.").join(
+        "Terkunci — kalahkan Gila Kamu dulu.");
+    }
+    return h;
+  };
+}catch(e){}
+try{
+  var _babHtml221=babHtml217;
+  babHtml217=function(){
+    ensureGate221();
+    var h=_babHtml221.apply(null,arguments);
+    var inside=coordsInRealm217(),open=gateOpen221();
+    h=h.replace('<h3 style="margin:14px 0 6px">🌅 Bab Baru: Realm Para Dewa</h3>',
+      '<h3 style="margin:14px 0 6px">🌅 Bab Baru: Realm Para Dewa</h3>'+gateRow221());
+    h=h.replace("Sudah dikalahkan — akses Realm permanen",
+      esc(gateStatusText221())+" · kemenangan pribadimu tercatat");
+    if(open||inside)
+      h=h.split("🔒 Terkunci — kalahkan Gila Kamu dulu").join(
+        inside?"Sudah terbuka di dalam Realm":"🌅 Gerbang terbuka — masuk Realm untuk menjelajah");
+    else
+      h=h.split("Sudah terbuka di dalam Realm").join(
+        "🔒 Gerbang tertutup — kalahkan Gila Kamu lagi");
+    return h;
+  };
+}catch(e){}
+
+/* ---------- status di gerbang plaza ---------- */
+try{
+  var _currentAction221=currentAction;
+  currentAction=function(){
+    try{
+      ensureGate221();
+      var g=gateNear217();
+      if(g){
+        return {id:"exp217",
+          label:gateOpen221()?"🌅 Gerbang Dewa":"👾 Gila Kamu",
+          hint:"🌅 Gerbang Dewa · plaza Desa Awal dekat Gerbang Langit — "+
+            gateStatusText221(),
+          fn:function(){ openSheet("exp217"); }};
+      }
+    }catch(e){}
+    return _currentAction221.apply(null,arguments);
+  };
+}catch(e){}
+try{
+  var _drawMarkers221=drawMarkers217;
+  drawMarkers217=function(){
+    var r=_drawMarkers221.apply(null,arguments);
+    try{
+      if(typeof S==="undefined"||!S||S.inDun||S.inHome||S.inAula||S.inScene)return r;
+      if(coordsInRealm217())return r;
+      if(typeof ctx==="undefined"||typeof lastCam==="undefined")return r;
+      var sx=GATE217.x*TS+20-lastCam.x,sy=GATE217.y*TS+20-lastCam.y;
+      if(sx<-180||sy<-80||sx>VWv+180||sy>VHv+80)return r;
+      var label=gateStatusText221();
+      ctx.textAlign="center";
+      ctx.font="800 11px Trebuchet MS";
+      var w=ctx.measureText(label).width+16;
+      ctx.fillStyle=gateOpen221()?"rgba(38,92,52,.82)":"rgba(92,38,38,.82)";
+      ctx.fillRect(sx-w/2,sy-46,w,19);
+      ctx.fillStyle="#fff8e6";
+      ctx.fillText(label,sx,sy-33);
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+
+try{ ensureGate221(); }catch(e){}
+try{
+  if(window.__patch217){
+    window.__patch217.enter=enterRealm217;
+    window.__patch217.fight=fight217;
+    window.__patch217.inRealm=inRealm217;
+    window.__patch217.recordAt=record217At;
+    window.__patch217.progress=progress217;
+  }
+}catch(e){}
+window.__patch221={state:GATE221,node:GATE221.node,respawnMs:GATE221.respawnMs,
+  gateState:gateState221,gateOpen:gateOpen221,statusText:gateStatusText221,
+  fmt:fmtGate221,ensure:ensureGate221,rules221:RULES221_TEXT};
+window.__p221Proof={
+  ver:PATCH_VER,
+  label:typeof labelVersi122==="function"&&labelVersi122()==="Versi 2 · Patch 221",
+  node:GATE221.node,
+  respawnMs:GATE221.respawnMs,
+  gerbangGlobal:typeof gateOpen221==="function"&&
+    String(enterRealm217).indexOf("gateOpen221")>=0&&
+    String(enterRealm217).indexOf("coordsInRealm217")>=0,
+  tulisHanyaDariTempur:String(fight217).indexOf("writeGate221FromFight")>=0&&
+    String(panelHtml217).indexOf("db.ref")<0&&
+    String(babHtml217).indexOf("db.ref")<0,
+  statusTampil:String(panelHtml217).indexOf("gateRow221")>=0&&
+    String(babHtml217).indexOf("gateRow221")>=0&&
+    String(gateRow221).indexOf("gateStatusText221")>=0&&
+    String(currentAction).indexOf("gateStatusText221")>=0&&
+    String(drawMarkers217).indexOf("gateStatusText221")>=0,
+  tidakDiusir:String(inRealm217).indexOf("coordsInRealm217")>=0&&
+    String(inRealm217).indexOf("access217")<0,
+  flag217Tetap:typeof access217==="function"&&
+    String(enterRealm217).indexOf("prevAccess")>=0,
+  rules221:RULES221_TEXT,
+  rulesCatatan:"Node worldBoss/realmGate221 memakai pola worldBoss/$cyc yang sudah ada di rules dasar, jadi jalur tulis lolos rules live v4-delta tanpa mengubah rules; rules221 adalah teks pengeras .validate untuk ditempel manual kelak dan tidak ditempel dari patch ini.",
+  notes:PATCH_NOTES_LATEST221.length,
+  regresi220:!!window.__p220Proof&&window.__p220Proof.ver===220,
+  regresi219:!!window.__p219Proof&&window.__p219Proof.ver===219,
+  regresi218:!!window.__p218Proof&&window.__p218Proof.ver===218,
+  regresi217:!!window.__p217Proof&&window.__p217Proof.ver===217,
+  regresi216:!!window.__p216Proof&&window.__p216Proof.ver===216,
+  regresi215:!!window.__p215Proof&&window.__p215Proof.ver===215,
+  regresi214:!!window.__p214Proof&&window.__p214Proof.ver===214,
+  regresi213:!!window.__p213Proof&&window.__p213Proof.ver===213,
+  regresi212:!!window.__p212Proof&&window.__p212Proof.ver===212,
+  regresi211:!!window.__p211Proof&&window.__p211Proof.ver===211,
+  regresi210:!!window.__p210Proof&&window.__p210Proof.ver===210,
+  regresi209:!!window.__p209Proof&&window.__p209Proof.ver===209,
+  regresi208:!!window.__p208Proof&&window.__p208Proof.ver===208,
+  regresi207:!!window.__p207Proof&&window.__p207Proof.ver===207,
+  regresi206:!!window.__p206Proof&&window.__p206Proof.ver===206,
+  regresi205:!!window.__p205Proof&&window.__p205Proof.ver===205,
+  regresi204:window.__p204Proof===true,
+  regresi203:window.__p203Proof===true,
+  regresi202:!!window.__p202Proof&&window.__p202Proof.ver===202,
+  regresi201:!!window.__p201Proof&&window.__p201Proof.ver===201,
+  regresi200:!!window.__p200Proof&&window.__p200Proof.ver===200,
+  guards52:typeof window.__suite52Gate==="function"&&
+    typeof SUITE52!=="undefined"&&
+    (SUITE52.dbGuard===true||typeof db==="undefined"||!db),
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 221 — harness offline (gerbang ganda PATCH 52, fbOk
+   dipaksa mati, keadaan gerbang & state contoh dipulihkan,
+   TIDAK PERNAH menulis ke Firebase produksi): (a) satu akun
+   mengalahkan Gila Kamu → akun lain yang belum pernah menang
+   bisa masuk; (b) sesudah 12 jam gerbang tertutup lagi sampai
+   ada yang menang (pemenang lama boleh melawan lagi);
+   (c) yang sudah di dalam saat bos bangkit tidak diusir;
+   (d) status gerbang + hitung mundur HH:MM tampil di gerbang
+   plaza & panel Realm; (e) flag pribadi 217 tetap tersimpan
+   dan tidak jadi syarat/bypass masuk; (f) regresi bukti
+   200–220 + rantai __REGRESI 56–104. */
+window.__patch221TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch221Test={skipped:true,
+      reason:"PATCH 52: gerbang ganda pengembang tidak aktif",ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={},toastLog=[];
+  function closeSheet221(){
+    try{ var sh=$("sheet"); if(sh)sh.classList.remove("open"); }catch(e){}
+    try{ curSheet=""; }catch(e){}
+  }
+  function finish221(){
+    try{
+      closeSheet221();
+      EXP217.battle=null;
+      GATE221.cache=prev.gateCache; GATE221.loaded=prev.gateLoaded;
+      GATE221.wasOpen=prev.gateWasOpen;
+      GATE221.writeCalls=prev.gateWriteCalls; GATE221.dbWrites=prev.gateDbWrites;
+      GATE221.lastWriteFrom=prev.gateLastWriteFrom;
+      if(prev.S!==undefined)S=prev.S;
+      if(prev.myPlot!==undefined)myPlot=prev.myPlot;
+      if(prev.myPlotId!==undefined)myPlotId=prev.myPlotId;
+      if(prev.plotsNear!==undefined)plotsNear=prev.plotsNear;
+      if(prev.fbOk!==undefined)fbOk=prev.fbOk;
+      if(prev.started!==undefined)started=prev.started;
+      if(prev.curSheet!==undefined)curSheet=prev.curSheet;
+      if(prev.toast!==undefined)toast=prev.toast;
+    }catch(e){}
+    window.__patch221Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 221 (Bos Gerbang Global): "+
+      (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch221Test;
+  }
+  function make221(name){
+    var s=defaultState();
+    s.name=name; s.faction="Shu"; s.coins=50000; s.energy=9999;
+    s.level=40; s._loaded=true; s.bag={mantou:60,kayu:5};
+    s.cult={qi:0,realm:8,medTotal:0};
+    s.inHome=false; s.inDun=false; s.inAula=false; s.inScene=null;
+    s.sleeping=false; s.hp185=9999;
+    s.x=GATE217.x*TS+20; s.y=(GATE217.y+2)*TS+14; s.dir="up";
+    return s;
+  }
+  function winGate221(){
+    var res=null,guard=0;
+    while(guard++<300){
+      S.energy=9999; S.hp185=9999;
+      var mv=nextMove217("gilaKamu");
+      res=fight217("gilaKamu",mv&&mv.kind==="hindar"?"menghindar":"serang");
+      if(res&&res.win)break;
+      if(!res||!res.ok)break;
+    }
+    return res;
+  }
+  try{
+    prev.S=S; prev.myPlot=myPlot; prev.myPlotId=myPlotId; prev.plotsNear=plotsNear;
+    prev.fbOk=fbOk; prev.started=started; prev.curSheet=curSheet; prev.toast=toast;
+    prev.gateCache=GATE221.cache; prev.gateLoaded=GATE221.loaded;
+    prev.gateWasOpen=GATE221.wasOpen; prev.gateWriteCalls=GATE221.writeCalls;
+    prev.gateDbWrites=GATE221.dbWrites; prev.gateLastWriteFrom=GATE221.lastWriteFrom;
+    fbOk=false;
+    toast=function(m){ toastLog.push(String(m)); };
+    started=true;
+    myPlot={x:100,y:100,w:14,h:14,stage:3,ownerId:PID,ownerName:"Uji221"};
+    myPlotId="uji221dunia"; plotsNear={};
+
+    ck("versi-221",PATCH_VER===221);
+    ck("label-versi-221",labelVersi122()==="Versi 2 · Patch 221"&&
+      labelVersi122(220)==="Versi 2 · Patch 220");
+    ck("catatan-3-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST221&&
+      PATCH_NOTES_LATEST221.length===3);
+    ck("bukti-221",!!window.__p221Proof&&window.__p221Proof.ver===221&&
+      window.__p221Proof.label===true&&
+      window.__p221Proof.node==="worldBoss/realmGate221"&&
+      window.__p221Proof.respawnMs===43200000&&
+      window.__p221Proof.gerbangGlobal===true&&
+      window.__p221Proof.tulisHanyaDariTempur===true&&
+      window.__p221Proof.statusTampil===true&&
+      window.__p221Proof.tidakDiusir===true&&
+      window.__p221Proof.flag217Tetap===true);
+    var rulesObj221=null;
+    try{ rulesObj221=JSON.parse(window.__p221Proof.rules221); }catch(e){}
+    ck("rules221-valid",!!rulesObj221&&!!rulesObj221.worldBoss&&
+      !!rulesObj221.worldBoss.realmGate221&&
+      String(rulesObj221.worldBoss.realmGate221[".validate"]).indexOf("43200000")>=0);
+    ck("hitung-mundur-hhmm",
+      gateStatusText221({defeatedAt:1000,respawnAt:1000+90*60000},1000)
+        .indexOf("Gerbang Terbuka — bos bangkit lagi dalam 01:30")>=0&&
+      gateStatusText221({defeatedAt:1000,respawnAt:2000},3000)
+        .indexOf("Gerbang Tertutup — kalahkan 👾 Gila Kamu")>=0);
+
+    /* keadaan awal: gerbang tertutup (diketahui server) */
+    GATE221.cache=null; GATE221.loaded=true; GATE221.wasOpen=false;
+    var akunA=make221("Uji221A"),akunB=make221("Uji221B");
+    S=akunB;
+    ck("masuk-saat-tertutup-ditolak",enterRealm217().ok===false&&!inRealm217());
+    var panelTutup=panelHtml217();
+    ck("panel-status-tertutup",panelTutup.indexOf("Gerbang Tertutup — kalahkan 👾 Gila Kamu")>=0&&
+      panelTutup.indexOf('data-exp217="enter"')<0&&
+      panelTutup.indexOf('data-exp217="fight:gilaKamu:serang"')>=0);
+    var actTutup=currentAction();
+    ck("plaza-status-tertutup",!!actTutup&&actTutup.id==="exp217"&&
+      actTutup.hint.indexOf("Gerbang Tertutup — kalahkan 👾 Gila Kamu")>=0);
+
+    /* (a) akun A mengalahkan bos → gerbang global terbuka */
+    S=akunA;
+    var writes0=GATE221.writeCalls,dbWrites0=GATE221.dbWrites;
+    var winA=winGate221();
+    ck("akun-a-menang",!!winA&&winA.win===true&&access217()===true);
+    ck("keadaan-global-tertulis-dari-tempur",
+      GATE221.writeCalls===writes0+1&&GATE221.dbWrites===dbWrites0&&
+      GATE221.lastWriteFrom==="fight217-win"&&!!GATE221.cache&&
+      GATE221.cache.respawnAt-GATE221.cache.defeatedAt===43200000&&
+      GATE221.cache.byName==="Uji221A"&&gateOpen221()===true);
+    ck("tempur-saat-terbuka-tidak-dobel",
+      fight217("gilaKamu","serang").already===true&&
+      GATE221.writeCalls===writes0+1);
+
+    /* akun B belum pernah menang, flag kosong → tetap bisa masuk */
+    S=akunB;
+    ck("akun-b-tanpa-flag",access217()===false&&!bossWon217("gilaKamu"));
+    var panelBuka=panelHtml217();
+    ck("panel-status-terbuka",/Gerbang Terbuka — bos bangkit lagi dalam \d{2}:\d{2}/.test(panelBuka)&&
+      panelBuka.indexOf('data-exp217="enter"')>=0&&
+      panelBuka.indexOf('data-exp217="fight:gilaKamu:serang"')<0);
+    var actBuka=currentAction();
+    ck("plaza-status-terbuka",!!actBuka&&
+      /Gerbang Terbuka — bos bangkit lagi dalam \d{2}:\d{2}/.test(actBuka.hint));
+    var babBuka=babHtml217();
+    ck("bab-status-terbuka",/Gerbang Terbuka — bos bangkit lagi dalam \d{2}:\d{2}/.test(babBuka));
+    var enterB=enterRealm217();
+    ck("akun-lain-bisa-masuk",enterB.ok===true&&inRealm217()===true&&
+      playerRegion217()&&playerRegion217().id==="awanEmas");
+    ck("flag-b-tidak-dikarang",access217()===false&&
+      !!(read217()&&read217().visited&&read217().visited.awanEmas)&&
+      progress217().count>=2);
+    ck("posisi-realm-sah-tanpa-flag",posValid20(S.x,S.y)===true);
+
+    /* (c) bos bangkit saat B di dalam → B tidak diusir */
+    var now221=gateNow221();
+    GATE221.cache={defeatedAt:now221-43200000-1000,respawnAt:now221-1000,
+      by:"uji221a",byName:"Uji221A",ver:221};
+    GATE221.loaded=true; GATE221.wasOpen=false;
+    ck("gerbang-tertutup-lagi",gateOpen221()===false&&
+      gateStatusText221().indexOf("Gerbang Tertutup")>=0);
+    ck("di-dalam-tidak-diusir",inRealm217()===true&&
+      panelHtml217().indexOf("tidak diusir")>=0);
+    var retB=returnWorld217("pulang");
+    ck("pulang-sendiri-bisa",retB.ok===true&&!inRealm217());
+    ck("masuk-lagi-saat-tertutup-ditolak",enterRealm217().ok===false&&!inRealm217());
+
+    /* (e) flag pribadi A tetap tersimpan, bukan bypass masuk */
+    S=akunA;
+    ck("flag-a-tetap-tersimpan",access217()===true);
+    ck("flag-bukan-bypass",enterRealm217().ok===false&&!inRealm217()&&
+      access217()===true);
+    var panelA=panelHtml217();
+    ck("pemenang-lama-boleh-melawan-lagi",
+      panelA.indexOf('data-exp217="fight:gilaKamu:serang"')>=0&&
+      panelA.indexOf('data-exp217="enter"')<0&&
+      panelA.indexOf("Gerbang Tertutup — kalahkan 👾 Gila Kamu")>=0);
+
+    /* (b) A menang lagi → gerbang terbuka lagi untuk B */
+    var winA2=winGate221();
+    ck("menang-lagi-membuka-gerbang",!!winA2&&winA2.win===true&&
+      gateOpen221()===true&&access217()===true);
+    S=akunB;
+    ck("akun-lain-masuk-lagi",enterRealm217().ok===true&&inRealm217()===true&&
+      access217()===false);
+    ck("pulang-bersih",returnWorld217("pulang").ok===true&&!inRealm217());
+    ck("event-51-utuh",REGIONS204.length===51&&progress204().total===51);
+
+    /* (f) regresi bukti 200–220 + rantai __REGRESI */
+    ck("regresi-220",!!window.__p220Proof&&window.__p220Proof.ver===220);
+    ck("regresi-219",!!window.__p219Proof&&window.__p219Proof.ver===219);
+    ck("regresi-218",!!window.__p218Proof&&window.__p218Proof.ver===218);
+    ck("regresi-217",!!window.__p217Proof&&window.__p217Proof.ver===217&&
+      window.__p217Proof.realmBaru===true);
+    ck("regresi-216",!!window.__p216Proof&&window.__p216Proof.ver===216);
+    ck("regresi-215",!!window.__p215Proof&&window.__p215Proof.ver===215);
+    ck("regresi-214",!!window.__p214Proof&&window.__p214Proof.ver===214&&
+      window.__p214Proof.chunkDuaLapis===true);
+    ck("regresi-213",!!window.__p213Proof&&window.__p213Proof.ver===213);
+    ck("regresi-212",!!window.__p212Proof&&window.__p212Proof.ver===212);
+    ck("regresi-211",!!window.__p211Proof&&window.__p211Proof.ver===211);
+    ck("regresi-210",!!window.__p210Proof&&window.__p210Proof.ver===210);
+    ck("regresi-209",!!window.__p209Proof&&window.__p209Proof.ver===209);
+    ck("regresi-208",!!window.__p208Proof&&window.__p208Proof.ver===208);
+    ck("regresi-207",!!window.__p207Proof&&window.__p207Proof.ver===207);
+    ck("regresi-206",!!window.__p206Proof&&window.__p206Proof.ver===206);
+    ck("regresi-205",!!window.__p205Proof&&window.__p205Proof.ver===205);
+    ck("regresi-204-event-51",window.__p204Proof===true);
+    ck("regresi-203",window.__p203Proof===true);
+    ck("regresi-202",!!window.__p202Proof&&window.__p202Proof.ver===202);
+    ck("regresi-201",!!window.__p201Proof&&window.__p201Proof.ver===201);
+    ck("regresi-200",!!window.__p200Proof&&window.__p200Proof.ver===200);
+    ck("regresi-blok-utuh",typeof window.__REGRESI==="object"&&!!window.__REGRESI);
+    ck("gerbang-52-utuh",typeof window.__suite52Gate==="function"&&
+      typeof SUITE52!=="undefined"&&(SUITE52.dbGuard===true||!prev.fbOk));
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    return finish221();
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    return finish221();
+  }
+};
+try{ if(typeof suite52Wrap==="function")suite52Wrap("__patch221TestRun"); }catch(e){}
+</script>
 </body>
 </html>
