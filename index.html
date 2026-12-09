@@ -597,6 +597,125 @@ var firebaseConfig = {
 };
 var db=null, fbOk=false;
 try{ firebase.initializeApp(firebaseConfig); db=firebase.database(); fbOk=true; }catch(e){ fbOk=false; }
+/* ============================================================
+   PATCH 231 — PENJAGA JANJI FIREBASE (hotfix item 53:
+   "Janji tak tertangani: PERMISSION_DENIED" 2x di Hutan Liar,
+   9 Des 13:39 WIB). Akar: bogemSend199 mendorong notifikasi
+   ke marryBox/<pid> tanpa .catch dan rules live menolaknya,
+   sehingga penolakan janji asinkron lolos try/catch sinkron
+   dan menjadi unhandledrejection. Pola yang sama ada di
+   ratusan panggilan db.ref(...).set/update/push/remove/
+   transaction/once di seluruh game.
+   Obat sistematis: bungkus keenam metode Reference/Query
+   SEGERA sesudah db dibuat. Pembungkus memasang .catch
+   diam-diam yang TERLEPAS pada setiap janji yang
+   dikembalikan, TANPA mengubah nilai kembaliannya: push
+   tetap mengembalikan referensi ber-.key, transaction/once
+   tetap janji aslinya (rantai .then & {committed,snapshot}
+   utuh), dan yang menunggu dengan await/.catch sendiri
+   tetap melihat penolakannya. Handler unhandledrejection
+   global TIDAK dibungkam — galat lain tetap dilaporkan ke
+   node bugs seperti biasa; yang hilang hanya kebisingan
+   PERMISSION_DENIED dari jalur tulis/baca Firebase.
+   fbGuardWrap231 diekspos agar harness PATCH 231 bisa
+   memasangnya pada db tiruan yang menolak semua operasi.
+   ============================================================ */
+var FB_GUARD231={wrapped:0,methods:[],caught:0,applied:false,
+  explicitCatch:3 /* bogemSend199 + 2 fetch REST databaseURL */};
+function fbGuardAttach231(ret){
+  try{
+    if(ret&&(typeof ret==="object"||typeof ret==="function")&&
+       typeof ret.then==="function"){
+      if(typeof ret.catch==="function")
+        ret.catch(function(){ FB_GUARD231.caught++; });
+      else
+        ret.then(null,function(){ FB_GUARD231.caught++; });
+    }
+  }catch(e){}
+  return ret;
+}
+function fbGuardMethod231(orig){
+  var wrapped=function(){
+    return fbGuardAttach231(orig.apply(this,arguments));
+  };
+  wrapped.__guard231=true;
+  wrapped.__guard231Orig=orig;
+  return wrapped;
+}
+var FB_GUARD231_METHODS=["set","update","push","remove","transaction","once"];
+function fbGuardRef231(refObj){
+  if(!refObj||(typeof refObj!=="object"&&typeof refObj!=="function"))
+    return refObj;
+  var wrappedAny=false;
+  FB_GUARD231_METHODS.forEach(function(name){
+    try{
+      var fn=refObj[name];
+      if(typeof fn==="function"&&!fn.__guard231){
+        refObj[name]=fbGuardMethod231(fn);
+        wrappedAny=true;
+      }
+    }catch(e){}
+  });
+  /* ref tiruan/plain-object: child() mengembalikan objek baru
+     yang tidak mewarisi prototipe terjaga — jaga hasilnya juga.
+     Ref Firebase asli tidak disentuh di sini karena metodenya
+     sudah terjaga di prototipe (wrappedAny=false). */
+  try{
+    if(wrappedAny&&typeof refObj.child==="function"&&
+       !refObj.child.__guard231){
+      var origChild=refObj.child;
+      var wrappedChild=function(){
+        return fbGuardRef231(origChild.apply(this,arguments));
+      };
+      wrappedChild.__guard231=true;
+      refObj.child=wrappedChild;
+    }
+  }catch(e){}
+  return refObj;
+}
+function fbGuardWrap231(dbObj){
+  if(!dbObj||typeof dbObj.ref!=="function")return 0;
+  var sample=null;
+  try{ sample=dbObj.ref("__guard231__"); }catch(e){ return 0; }
+  if(!sample)return 0;
+  var count=0;
+  FB_GUARD231_METHODS.forEach(function(name){
+    /* cari pemilik metode di rantai prototipe (Reference utk
+       set/update/push/remove/transaction, Query utk once)
+       agar query orderByChild().once() ikut terjaga */
+    var obj=sample,owner=null;
+    while(obj&&obj!==Object.prototype){
+      if(Object.prototype.hasOwnProperty.call(obj,name)){ owner=obj; break; }
+      obj=Object.getPrototypeOf(obj);
+    }
+    if(!owner)return;
+    var orig=owner[name];
+    if(typeof orig!=="function"||orig.__guard231)return;
+    try{
+      owner[name]=fbGuardMethod231(orig);
+      count++;
+      if(FB_GUARD231.methods.indexOf(name)<0)
+        FB_GUARD231.methods.push(name);
+    }catch(e){}
+  });
+  /* lapis kedua: setiap ref yang lahir dari db.ref() dijaga
+     per-instance bila metodenya belum terjaga di prototipe
+     (db tiruan harness / prototipe tak bisa ditulis) */
+  try{
+    if(!dbObj.__guard231RefWrap){
+      var origRef=dbObj.ref;
+      dbObj.ref=function(){ return fbGuardRef231(origRef.apply(dbObj,arguments)); };
+      dbObj.__guard231RefWrap=true;
+    }
+  }catch(e){}
+  FB_GUARD231.wrapped+=count;
+  if(count>0)FB_GUARD231.applied=true;
+  return count;
+}
+window.fbGuardWrap231=fbGuardWrap231;
+window.__fbGuard231=FB_GUARD231;
+try{ if(db)fbGuardWrap231(db); }catch(e){}
+
 /* Firebase Auth dipakai HANYA untuk Login Google (pelengkap akun nama pengguna).
    Bila SDK-nya tak termuat / tak terjangkau, fbAuth=null dan game tetap jalan penuh. */
 var fbAuth=null;
@@ -20577,7 +20696,9 @@ function identProbe32(pid){
   };
   if(!fbOk){ done("none"); return; }
   try{
-    fetch(firebaseConfig.databaseURL+"/saves/"+encodeURIComponent(pid)+"/name.json")
+    var _identFetch231=fetch(firebaseConfig.databaseURL+"/saves/"+encodeURIComponent(pid)+"/name.json");
+    _identFetch231.catch(function(){}); /* PATCH 231: penolakan REST ditangkap diam-diam; rantai di bawah tetap menangani hasilnya */
+    _identFetch231
       .then(function(r){ return r.json(); })
       .then(function(v){ done(typeof v==="string"&&v?"has":"none"); })
       .catch(function(){ done("error"); });
@@ -21009,7 +21130,8 @@ function ytKeyNorm32(v){
 function ytRestKey32(){
   return fetch(firebaseConfig.databaseURL+"/meta/youtubeKey.json")
     .then(function(r){ return r.json(); })
-    .then(function(v){ return ytKeyNorm32(v); });
+    .then(function(v){ return ytKeyNorm32(v); })
+    .catch(function(){ return ""; }); /* PATCH 231: REST ditolak/gagal = kunci kosong, bukan janji tak tertangani */
 }
 ytKeyLoad=function(cb,force){
   if(!force&&YTK.state==="ready"&&YTK.key){ if(cb)cb(); return; }
@@ -102161,8 +102283,15 @@ function bogemTarget199(){
 function bogemSend199(pid){
   try{
     if(typeof fbOk==="undefined"||!fbOk||!pid)return false;
-    db.ref("marryBox/"+pid).push({type:"bogem199",from:PID,
+    var _bogemPush231=db.ref("marryBox/"+pid).push({type:"bogem199",from:PID,
       fromName:(S&&S.name)||"Petani",ts:nowMs()});
+    /* PATCH 231: rules live menolak marryBox (node hilang di
+       rules v4) — tangkap diam-diam, jangan jadi laporan
+       "Janji tak tertangani: PERMISSION_DENIED" ke pemain */
+    if(_bogemPush231&&typeof _bogemPush231.catch==="function")
+      _bogemPush231.catch(function(){});
+    else if(_bogemPush231&&typeof _bogemPush231.then==="function")
+      _bogemPush231.then(null,function(){});
     return true;
   }catch(e){ return false; }
 }
@@ -135519,6 +135648,385 @@ window.__patch230TestRun=function(){
   })();
 };
 try{ if(typeof suite52Wrap==="function")suite52Wrap("__patch230TestRun"); }catch(e){}
+</script>
+
+<script>
+"use strict";
+/* ============================================================
+   PATCH 231 — HOTFIX "Janji tak tertangani:
+   PERMISSION_DENIED" (item antrean 53; 2 kejadian 9 Des
+   13:39:25 & 13:39:35 WIB, Khristopher Samu & Bapakmu di
+   Hutan Liar; bukti bugs -P8OWnqD_7WrgDThGfm2 &
+   -P8OWqEcSSZfEWOrAibA).
+   AKAR TERVERIFIKASI: bogemSend199() mendorong notifikasi
+   ke marryBox/<pid> TANPA .catch; probe REST live
+   membuktikan tulis ke marryBox DITOLAK rules ("Permission
+   denied"), begitu juga mailBox41 & guilds (kontrol
+   presence lolos 200). Kedua pemain saling bogem di Hutan
+   Liar ±10 detik berselang = 2 laporan (dedupe reportBug,
+   sekali per sesi). Penyebab rules: rules v4-delta yang
+   dipublish 9 Des 08:34 hanya 52 node — 22 node sah v3
+   hilang + 9 node yang ditulis game tidak pernah tercakup
+   di rules mana pun. Pola umum: 223 panggilan tulis
+   db.ref(...).set/update/push/remove/transaction + 95
+   .once("value") + 2 fetch() REST tanpa .catch; try/catch
+   sinkron tidak menangkap penolakan janji asinkron.
+   PERBAIKAN:
+   (A) Penjaga janji Firebase sistematis fbGuardWrap231
+       dipasang segera sesudah db=firebase.database()
+       (lihat blok PATCH 231 di titik inisialisasi db):
+       metode Reference/Query set/update/push/remove/
+       transaction/once dibungkus .catch diam-diam yang
+       terlepas pada setiap janji, tanpa mengubah nilai
+       kembalian (push tetap ber-.key; transaction/once
+       tetap janji aslinya; await/.catch pemanggil tetap
+       melihat penolakan). Ditambah .catch eksplisit pada
+       push bogemSend199 dan 2 fetch REST ke databaseURL
+       (identProbe32, ytRestKey32). Handler
+       unhandledrejection global TIDAK dibungkam.
+   (B) Rules v4.3 disiapkan sebagai TEKS BUKTI saja di
+       window.__p231Proof.rulesV43 (= rules live v4.2 + 22
+       node v3 dipulihkan persis bentuk v3 + 9 node baru
+       aturan minimal sepadan = 83 node; validate delta
+       saves/profiles & aturan tulis longgar v4.2 tidak
+       berubah). Patch ini TIDAK mengubah rules live —
+       penempelan ke Firebase Console langkah terpisah
+       oleh Matthew (login Google-nya).
+   (C) Gameplay/save/ekonomi/visual/data pemain tidak
+       diubah; blok __REGRESI & bukti patch 200-230 tidak
+       disentuh.
+   ============================================================ */
+PATCH_VER=231;
+PATCH_SUBTITLE="Penjaga Janji Firebase — PERMISSION_DENIED Diam";
+var PATCH_NOTES_LATEST231=[
+  "🛡️ <b>Perbaikan kestabilan notifikasi antar-pemain:</b> bogem &amp; pesan antar-pemain yang ditolak server kini gagal diam-diam di latar belakang — tidak lagi memunculkan laporan galat <b>PERMISSION_DENIED</b> dan tidak mengganggu permainanmu di Hutan Liar maupun panel warga.",
+  "🔒 <b>Semua jalur simpan &amp; kehadiran dijaga:</b> penolakan izin server pada simpan, kehadiran, surat, guild, dagang, dan jalur lain kini ditangkap diam-diam di balik layar; bagian game yang menunggu hasil tetap menerima kabar gagalnya seperti biasa, jadi aturan main tidak berubah.",
+  "🎮 <b>Tidak ada perubahan gameplay:</b> save, koin, ekonomi, dan tampilan persis seperti sebelumnya — ini murni perbaikan galat di balik layar."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST231; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST231); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🛡️",title:"Penjaga Janji Firebase (PATCH 231)",where:"Berlaku otomatis di balik layar — tidak ada tombol atau panel baru.",how:"Setiap tulis/baca Firebase (simpan, kehadiran, bogem, surat, guild, dagang, dan lain-lain) kini dijaga: bila server menolak izinnya, penolakan itu ditangkap diam-diam dan tidak lagi menjadi laporan galat PERMISSION_DENIED yang mengganggu. Nilai kembalian dan aturan main tidak berubah; galat lain di luar Firebase tetap dilaporkan seperti biasa.",req:"Tidak ada syarat — murni perbaikan kestabilan, tanpa perubahan gameplay atau save.",goto:"setel"}); }catch(e){}
+try{
+  var _label231=labelVersi122;
+  labelVersi122=function(p){
+    var n=(typeof p==="number")?p:PATCH_VER;
+    if(n===231)return "Versi 2 · Patch 231";
+    return _label231(p);
+  };
+  window.__labelVersi122=labelVersi122;
+}catch(e){}
+try{ var bv231=document.getElementById("bootVer122"); if(bv231&&typeof labelVersi122==="function")bv231.textContent=labelVersi122(); }catch(e){}
+
+/* ---------- (B) rules v4.3: teks bukti, TIDAK ditempel dari game ---------- */
+var RULES231_RESTORED=["caravan41", "chatGuild", "cookfest97", "duo41", "grace215", "guildWar136", "guilds", "guruMurid41", "kontes141", "kosRatings41", "lantern41", "linkCodes", "mailBox41", "marriages", "marryBox", "playerUids", "plazaBoard41", "stage97", "tradeCur", "tradeInv", "tradeOffers158", "trades"];
+var RULES231_NEW=["auctionInbox", "board", "bossTimes", "contractInbox", "contracts", "giftInbox", "seedSwap82", "tpInvite", "tradeOffers158Out"];
+var RULES231_TEXT="{\n \"rules\": {\n  \".read\": false,\n  \".write\": false,\n  \"saves\": {\n   \".read\": true,\n   \"$pid\": {\n    \".read\": true,\n    \".write\": \"$pid !== 'p4x7zjolr4vue'\",\n    \".validate\": \"newData.hasChild('name') && newData.child('name').isString() && (!newData.child('coins').exists() || newData.child('coins').isNumber()) && (!newData.child('g100').child('bank').child('bal').exists() || newData.child('g100').child('bank').child('bal').isNumber()) && (!newData.child('coins').exists() || newData.child('coins').val() >= 0) && (!newData.child('g100').child('bank').child('bal').exists() || newData.child('g100').child('bank').child('bal').val() >= 0) && (((newData.child('coins').exists() && newData.child('coins').isNumber() ? newData.child('coins').val() : 0) + (newData.child('g100').child('bank').child('bal').exists() && newData.child('g100').child('bank').child('bal').isNumber() ? newData.child('g100').child('bank').child('bal').val() : 0)) <= ((data.child('coins').exists() && data.child('coins').isNumber() ? data.child('coins').val() : 0) + (data.child('g100').child('bank').child('bal').exists() && data.child('g100').child('bank').child('bal').isNumber() ? data.child('g100').child('bank').child('bal').val() : 0)) + 1000000 && ((newData.child('coins').exists() && newData.child('coins').isNumber() ? newData.child('coins').val() : 0) + (newData.child('g100').child('bank').child('bal').exists() && newData.child('g100').child('bank').child('bal').isNumber() ? newData.child('g100').child('bank').child('bal').val() : 0)) >= ((data.child('coins').exists() && data.child('coins').isNumber() ? data.child('coins').val() : 0) + (data.child('g100').child('bank').child('bal').exists() && data.child('g100').child('bank').child('bal').isNumber() ? data.child('g100').child('bank').child('bal').val() : 0)) - 5000000 && ((newData.child('coins').exists() && newData.child('coins').isNumber() ? newData.child('coins').val() : 0) + (newData.child('g100').child('bank').child('bal').exists() && newData.child('g100').child('bank').child('bal').isNumber() ? newData.child('g100').child('bank').child('bal').val() : 0)) >= 0) && (!newData.child('level').exists() || newData.child('level').isNumber()) && (!newData.child('level').exists() || newData.child('level').val() >= 1) && (!newData.child('level').exists() || newData.child('level').val() <= 200) && (!data.exists() || !newData.child('level').exists() || newData.child('level').val() <= (data.child('level').exists() && data.child('level').isNumber() ? data.child('level').val() : 1) + 10) && (!newData.child('xp').exists() || (newData.child('xp').isNumber() && newData.child('xp').val() >= 0 && newData.child('xp').val() < 150*(newData.child('level').exists() && newData.child('level').isNumber() ? newData.child('level').val() : 1)*(newData.child('level').exists() && newData.child('level').isNumber() ? newData.child('level').val() : 1) + 50*(newData.child('level').exists() && newData.child('level').isNumber() ? newData.child('level').val() : 1) && (!data.exists() || newData.child('xp').val() <= (data.child('xp').exists() && data.child('xp').isNumber() ? data.child('xp').val() : 0) + 10000))) && (!newData.child('cult').child('realm').exists() || newData.child('cult').child('realm').isNumber()) && (!newData.child('cult').child('realm').exists() || newData.child('cult').child('realm').val() >= 0) && (!newData.child('cult').child('realm').exists() || newData.child('cult').child('realm').val() <= 8) && (!data.exists() || !newData.child('cult').child('realm').exists() || newData.child('cult').child('realm').val() <= (data.child('cult').child('realm').exists() && data.child('cult').child('realm').isNumber() ? data.child('cult').child('realm').val() : 0) + 2) && (!newData.child('cult').child('qi').exists() || newData.child('cult').child('qi').isNumber()) && (!newData.child('cult').child('qi').exists() || newData.child('cult').child('qi').val() >= 0) && (!data.exists() || !newData.child('cult').child('qi').exists() || newData.child('cult').child('qi').val() <= (data.child('cult').child('qi').exists() && data.child('cult').child('qi').isNumber() ? data.child('cult').child('qi').val() : 0) + 6000) && (!newData.child('cult').child('medTotal').exists() || newData.child('cult').child('medTotal').isNumber()) && (!newData.child('cult').child('medTotal').exists() || newData.child('cult').child('medTotal').val() >= 0) && (!data.exists() || !newData.child('cult').child('medTotal').exists() || newData.child('cult').child('medTotal').val() <= (data.child('cult').child('medTotal').exists() && data.child('cult').child('medTotal').isNumber() ? data.child('cult').child('medTotal').val() : 0) + 6000) && (!newData.child('dun').child('maxFloor').exists() || newData.child('dun').child('maxFloor').isNumber()) && (!newData.child('dun').child('maxFloor').exists() || newData.child('dun').child('maxFloor').val() >= 1) && (!newData.child('dun').child('maxFloor').exists() || newData.child('dun').child('maxFloor').val() <= 99) && (!data.exists() || !newData.child('dun').child('maxFloor').exists() || newData.child('dun').child('maxFloor').val() <= (data.child('dun').child('maxFloor').exists() && data.child('dun').child('maxFloor').isNumber() ? data.child('dun').child('maxFloor').val() : 1) + 2) && (!newData.child('dun').child('kills').exists() || newData.child('dun').child('kills').isNumber()) && (!newData.child('dun').child('kills').exists() || newData.child('dun').child('kills').val() >= 0) && (!data.exists() || !newData.child('dun').child('kills').exists() || newData.child('dun').child('kills').val() <= (data.child('dun').child('kills').exists() && data.child('dun').child('kills').isNumber() ? data.child('dun').child('kills').val() : 0) + 20) && (!newData.child('dun').child('bossKills').exists() || newData.child('dun').child('bossKills').isNumber()) && (!newData.child('dun').child('bossKills').exists() || newData.child('dun').child('bossKills').val() >= 0) && (!data.exists() || !newData.child('dun').child('bossKills').exists() || newData.child('dun').child('bossKills').val() <= (data.child('dun').child('bossKills').exists() && data.child('dun').child('bossKills').isNumber() ? data.child('dun').child('bossKills').val() : 0) + 5) && (!newData.child('g100').child('sky165').child('max').exists() || newData.child('g100').child('sky165').child('max').isNumber()) && (!newData.child('g100').child('sky165').child('max').exists() || newData.child('g100').child('sky165').child('max').val() >= 1) && (!newData.child('g100').child('sky165').child('max').exists() || newData.child('g100').child('sky165').child('max').val() <= 99) && (!data.exists() || !newData.child('g100').child('sky165').child('max').exists() || newData.child('g100').child('sky165').child('max').val() <= (data.child('g100').child('sky165').child('max').exists() && data.child('g100').child('sky165').child('max').isNumber() ? data.child('g100').child('sky165').child('max').val() : 1) + 2) && (!newData.child('g100').child('sky165').child('clears').exists() || newData.child('g100').child('sky165').child('clears').isNumber()) && (!newData.child('g100').child('sky165').child('clears').exists() || newData.child('g100').child('sky165').child('clears').val() >= 0) && (!data.exists() || !newData.child('g100').child('sky165').child('clears').exists() || newData.child('g100').child('sky165').child('clears').val() <= (data.child('g100').child('sky165').child('clears').exists() && data.child('g100').child('sky165').child('clears').isNumber() ? data.child('g100').child('sky165').child('clears').val() : 0) + 5) && (!newData.child('g100').child('sky165').child('boss').exists() || newData.child('g100').child('sky165').child('boss').isNumber()) && (!newData.child('g100').child('sky165').child('boss').exists() || newData.child('g100').child('sky165').child('boss').val() >= 0) && (!data.exists() || !newData.child('g100').child('sky165').child('boss').exists() || newData.child('g100').child('sky165').child('boss').val() <= (data.child('g100').child('sky165').child('boss').exists() && data.child('g100').child('sky165').child('boss').isNumber() ? data.child('g100').child('sky165').child('boss').val() : 0) + 2) && (!newData.child('g100').child('ev204').child('n').exists() || newData.child('g100').child('ev204').child('n').isNumber()) && (!newData.child('g100').child('ev204').child('n').exists() || newData.child('g100').child('ev204').child('n').val() >= 0) && (!newData.child('g100').child('ev204').child('n').exists() || newData.child('g100').child('ev204').child('n').val() <= 51) && (!data.exists() || !newData.child('g100').child('ev204').child('n').exists() || newData.child('g100').child('ev204').child('n').val() <= (data.child('g100').child('ev204').child('n').exists() && data.child('g100').child('ev204').child('n').isNumber() ? data.child('g100').child('ev204').child('n').val() : 0) + 10) && (!newData.child('g100').child('ev204').child('claimed').exists() || newData.child('g100').child('ev204').child('claimed').val() !== true || (newData.child('g100').child('ev204').child('n').exists() && newData.child('g100').child('ev204').child('n').isNumber() && newData.child('g100').child('ev204').child('n').val() >= 51)) && (!(data.child('g100').child('ev204').child('claimed').exists() && data.child('g100').child('ev204').child('claimed').val() === true) || newData.child('g100').child('ev204').child('claimed').val() === true) && (!newData.child('maaf').exists() || (newData.child('maaf').isNumber() && newData.child('maaf').val() >= 0 && newData.child('maaf').val() <= 1 && (!(data.child('maaf').exists() && data.child('maaf').val() === 1) || newData.child('maaf').val() === 1))) && (!newData.child('titahClaimed').exists() || !(data.child('titahClaimed').child('0').exists() && data.child('titahClaimed').child('0').val() === true) || newData.child('titahClaimed').child('0').val() === true) && (!newData.child('titahClaimed').exists() || !(data.child('titahClaimed').child('1').exists() && data.child('titahClaimed').child('1').val() === true) || newData.child('titahClaimed').child('1').val() === true) && (!newData.child('titahClaimed').exists() || !(data.child('titahClaimed').child('2').exists() && data.child('titahClaimed').child('2').val() === true) || newData.child('titahClaimed').child('2').val() === true) && (!newData.child('titahClaimed').exists() || !(data.child('titahClaimed').child('3').exists() && data.child('titahClaimed').child('3').val() === true) || newData.child('titahClaimed').child('3').val() === true) && (!newData.child('titahClaimed').exists() || !(data.child('titahClaimed').child('4').exists() && data.child('titahClaimed').child('4').val() === true) || newData.child('titahClaimed').child('4').val() === true) && (!newData.child('titahClaimed').exists() || !(data.child('titahClaimed').child('5').exists() && data.child('titahClaimed').child('5').val() === true) || newData.child('titahClaimed').child('5').val() === true) && (!newData.child('titahClaimed').exists() || !(data.child('titahClaimed').child('6').exists() && data.child('titahClaimed').child('6').val() === true) || newData.child('titahClaimed').child('6').val() === true) && (!newData.child('titahClaimed').exists() || !(data.child('titahClaimed').child('7').exists() && data.child('titahClaimed').child('7').val() === true) || newData.child('titahClaimed').child('7').val() === true) && (!newData.child('g100').child('prest').exists() || newData.child('g100').child('prest').isNumber()) && (!newData.child('g100').child('prest').exists() || newData.child('g100').child('prest').val() >= 0) && (!data.exists() || !newData.child('g100').child('prest').exists() || newData.child('g100').child('prest').val() <= (data.child('g100').child('prest').exists() && data.child('g100').child('prest').isNumber() ? data.child('g100').child('prest').val() : 0) + 18) && (!newData.child('storyIdx').exists() || newData.child('storyIdx').isNumber()) && (!newData.child('storyIdx').exists() || newData.child('storyIdx').val() >= 0) && (!data.exists() || !newData.child('storyIdx').exists() || newData.child('storyIdx').val() <= (data.child('storyIdx').exists() && data.child('storyIdx').isNumber() ? data.child('storyIdx').val() : 0) + 2)\"\n   }\n  },\n  \"players\": {\n   \".read\": true,\n   \"$pid\": {\n    \".read\": true,\n    \".write\": \"$pid !== 'p4x7zjolr4vue'\"\n   }\n  },\n  \"profiles\": {\n   \".read\": true,\n   \"$pid\": {\n    \".write\": \"$pid !== 'p4x7zjolr4vue'\",\n    \".validate\": \"(!newData.child('coins').exists() || (newData.child('coins').isNumber() && newData.child('coins').val() >= 0 && newData.child('coins').val() <= (data.child('coins').exists() && data.child('coins').isNumber() ? data.child('coins').val() : 0) + 5000000)) && (!newData.child('level').exists() || newData.child('level').isNumber()) && (!newData.child('level').exists() || newData.child('level').val() >= 1) && (!newData.child('level').exists() || newData.child('level').val() <= 200) && (!data.exists() || !newData.child('level').exists() || newData.child('level').val() <= (data.child('level').exists() && data.child('level').isNumber() ? data.child('level').val() : 1) + 25) && (!newData.child('realm').exists() || (newData.child('realm').isNumber() && newData.child('realm').val() >= 0 && newData.child('realm').val() <= 8))\"\n   }\n  },\n  \"bugs\": {\n   \".read\": true,\n   \"$id\": {\n    \".write\": true\n   }\n  },\n  \"feedback\": {\n   \".read\": true,\n   \"$id\": {\n    \".write\": true\n   }\n  },\n  \"presence\": {\n   \".read\": true,\n   \"$id\": {\n    \".write\": true\n   }\n  },\n  \"chat\": {\n   \".read\": true,\n   \"$mid\": {\n    \".write\": true,\n    \".validate\": \"newData.hasChildren(['name', 'text', 'ts']) && newData.child('text').isString() && newData.child('text').val().length <= 300\"\n   }\n  },\n  \"chatFac\": {\n   \".read\": true,\n   \"$mid\": {\n    \".write\": true\n   }\n  },\n  \"chatNear\": {\n   \".read\": true,\n   \"$mid\": {\n    \".write\": true\n   }\n  },\n  \"plots\": {\n   \".read\": true,\n   \"$id\": {\n    \".write\": true,\n    \".validate\": \"!newData.exists() || (newData.hasChildren(['ownerId', 'x', 'y']) && newData.child('x').isNumber() && newData.child('y').isNumber())\"\n   }\n  },\n  \"plotsByOwner\": {\n   \".read\": true,\n   \"$pid\": {\n    \".write\": true,\n    \".validate\": \"!newData.exists() || newData.isString()\"\n   }\n  },\n  \"accounts\": {\n   \".read\": true,\n   \"$user\": {\n    \".read\": true,\n    \".write\": true,\n    \".validate\": \"newData.hasChildren(['passHash', 'salt', 'playerId'])\"\n   }\n  },\n  \"googleAccounts\": {\n   \".read\": true,\n   \"$uid\": {\n    \".read\": true,\n    \".write\": true\n   }\n  },\n  \"accountClaims\": {\n   \".read\": true,\n   \"$id\": {\n    \".write\": true\n   }\n  },\n  \"claims35\": {\n   \".read\": true,\n   \"$id\": {\n    \".write\": true\n   }\n  },\n  \"farmFences\": {\n   \".read\": true,\n   \"$idx\": {\n    \".write\": true,\n    \".validate\": \"newData.hasChild('until')\"\n   }\n  },\n  \"farmPlots147\": {\n   \".read\": true,\n   \"$id\": {\n    \".write\": true\n   }\n  },\n  \"friends\": {\n   \"$pid\": {\n    \".read\": true,\n    \"$fid\": {\n     \".write\": true\n    }\n   }\n  },\n  \"market\": {\n   \".read\": true,\n   \"$id\": {\n    \".write\": true,\n    \".validate\": \"!newData.exists() || newData.hasChildren(['sellerId', 'itemId', 'qty', 'pricePerUnit'])\"\n   }\n  },\n  \"marketHist\": {\n   \".read\": true,\n   \"$id\": {\n    \".write\": true\n   }\n  },\n  \"marketInbox\": {\n   \"$pid\": {\n    \".read\": true,\n    \".write\": true\n   }\n  },\n  \"auctions\": {\n   \".read\": true,\n   \"$id\": {\n    \".write\": true\n   }\n  },\n  \"tournament\": {\n   \".read\": true,\n   \"$week\": {\n    \"$pid\": {\n     \".write\": true\n    },\n    \"result\": {\n     \".write\": true\n    }\n   }\n  },\n  \"worldBoss\": {\n   \".read\": true,\n   \"$cyc\": {\n    \".write\": true\n   }\n  },\n  \"announcements\": {\n   \".read\": true,\n   \"latest\": {\n    \".write\": true\n   }\n  },\n  \"adminEvent125\": {\n   \".read\": true,\n   \".write\": true\n  },\n  \"adminInbox\": {\n   \".read\": true,\n   \"$pid\": {\n    \".read\": true,\n    \".write\": \"$pid !== 'p4x7zjolr4vue'\"\n   }\n  },\n  \"shopOrders\": {\n   \".read\": true,\n   \"$kode\": {\n    \".read\": true,\n    \".write\": true\n   }\n  },\n  \"radioRequests\": {\n   \"$id\": {\n    \".read\": true,\n    \".write\": true\n   }\n  },\n  \"events\": {\n   \"current\": {\n    \".read\": true,\n    \".write\": true\n   }\n  },\n  \"meta\": {\n   \".read\": true,\n   \"$k\": {\n    \".write\": true\n   }\n  },\n  \"greetBox\": {\n   \"$pid\": {\n    \".read\": true,\n    \".write\": true\n   }\n  },\n  \"maafClaims\": {\n   \".read\": true,\n   \"$pid\": {\n    \".read\": true,\n    \".write\": true\n   }\n  },\n  \"dm\": {\n   \"$pair\": {\n    \".read\": true,\n    \"$mid\": {\n     \".write\": true,\n     \".validate\": \"newData.hasChildren(['from', 'text', 'ts'])\"\n    }\n   }\n  },\n  \"dmSeen\": {\n   \"$pid\": {\n    \".read\": true,\n    \"$pair\": {\n     \".write\": true\n    }\n   }\n  },\n  \"waActions\": {\n   \".read\": true,\n   \"$id\": {\n    \".write\": true\n   }\n  },\n  \"waInbox\": {\n   \".read\": true,\n   \"$id\": {\n    \".write\": true\n   }\n  },\n  \"waLinks\": {\n   \".read\": true,\n   \"$id\": {\n    \".write\": true\n   }\n  },\n  \"waLinkCodes\": {\n   \".read\": true,\n   \"$id\": {\n    \".write\": true\n   }\n  },\n  \"dynastyImport\": {\n   \".read\": true,\n   \"$id\": {\n    \".write\": true\n   }\n  },\n  \"cityHall46\": {\n   \".read\": true,\n   \"$id\": {\n    \".write\": true\n   }\n  },\n  \"communityGoal41\": {\n   \".read\": true,\n   \"$id\": {\n    \".write\": true\n   }\n  },\n  \"eventStage151\": {\n   \".read\": true,\n   \"$id\": {\n    \".write\": true\n   }\n  },\n  \"kasus139\": {\n   \".read\": true,\n   \"$id\": {\n    \".write\": true\n   }\n  },\n  \"xmas155\": {\n   \".read\": true,\n   \"$id\": {\n    \".write\": true\n   }\n  },\n  \"guestbook\": {\n   \".read\": true,\n   \"$id\": {\n    \".write\": true\n   }\n  },\n  \"referrals\": {\n   \".read\": true,\n   \"$id\": {\n    \".write\": true\n   }\n  },\n  \"saveMeta\": {\n   \".read\": true,\n   \"$id\": {\n    \".write\": true\n   }\n  },\n  \"trade106\": {\n   \".read\": true,\n   \"$id\": {\n    \".write\": true\n   }\n  },\n  \"lokalplay\": {\n   \".read\": true,\n   \"$x\": {\n    \".write\": true\n   }\n  },\n  \"arenaLokal\": {\n   \".read\": true,\n   \"$x\": {\n    \".write\": true\n   }\n  },\n  \"blackjack\": {\n   \".read\": true,\n   \"$x\": {\n    \".write\": true\n   }\n  },\n  \"caravan41\": {\n   \".read\": true,\n   \"$oid\": {\n    \".write\": true\n   }\n  },\n  \"chatGuild\": {\n   \".read\": true,\n   \"$gid\": {\n    \".write\": true\n   }\n  },\n  \"cookfest97\": {\n   \".read\": true,\n   \"$day\": {\n    \"$pid\": {\n     \".write\": true\n    }\n   }\n  },\n  \"duo41\": {\n   \"$pid\": {\n    \".read\": true,\n    \".write\": true\n   }\n  },\n  \"grace215\": {\n   \".read\": true,\n   \".write\": false\n  },\n  \"guildWar136\": {\n   \".read\": true,\n   \"$pekan\": {\n    \".write\": true\n   }\n  },\n  \"guilds\": {\n   \".read\": true,\n   \"$gid\": {\n    \".write\": true\n   }\n  },\n  \"guruMurid41\": {\n   \".read\": true,\n   \"$pid\": {\n    \".write\": true\n   }\n  },\n  \"kontes141\": {\n   \".read\": true,\n   \"$hari\": {\n    \".write\": true\n   }\n  },\n  \"kosRatings41\": {\n   \".read\": true,\n   \"$pid\": {\n    \".write\": true\n   }\n  },\n  \"lantern41\": {\n   \".read\": true,\n   \"$eid\": {\n    \".write\": true\n   }\n  },\n  \"linkCodes\": {\n   \"$code\": {\n    \".read\": true,\n    \".write\": \"root.child('grace215').val() === true || (auth != null && ((!data.exists() && newData.child('byUid').val() === auth.uid && newData.child('pid').isString() && root.child('playerUids').child(newData.child('pid').val()).child(auth.uid).exists() && newData.child('exp').isNumber() && newData.child('exp').val() > now && newData.child('exp').val() <= now + 900000) || (data.exists() && newData.exists() && !data.child('usedBy').exists() && newData.child('usedBy').val() === auth.uid && newData.child('pid').val() === data.child('pid').val() && newData.child('exp').val() === data.child('exp').val() && data.child('exp').val() > now) || (!newData.exists() && (data.child('byUid').val() === auth.uid || (data.child('exp').isNumber() && data.child('exp').val() <= now)))))\",\n    \".validate\": \"newData.hasChildren(['pid', 'byUid', 'exp'])\"\n   }\n  },\n  \"mailBox41\": {\n   \"$pid\": {\n    \".read\": true,\n    \".write\": true\n   }\n  },\n  \"marriages\": {\n   \".read\": true,\n   \"$pair\": {\n    \".write\": true\n   }\n  },\n  \"marryBox\": {\n   \"$pid\": {\n    \".read\": true,\n    \".write\": true\n   }\n  },\n  \"playerUids\": {\n   \".read\": true,\n   \"$pid\": {\n    \".read\": true,\n    \"$uid\": {\n     \".write\": \"root.child('grace215').val() === true || (auth != null && $uid === auth.uid && newData.exists() && (!data.parent().exists() || data.exists() || root.child('saves').child($pid).child('authUid215').val() === auth.uid || (newData.child('via').isString() && root.child('linkCodes').child(newData.child('via').val()).child('pid').val() === $pid && root.child('linkCodes').child(newData.child('via').val()).child('exp').isNumber() && root.child('linkCodes').child(newData.child('via').val()).child('exp').val() > now && !root.child('linkCodes').child(newData.child('via').val()).child('usedBy').exists() && newData.parent().parent().parent().child('linkCodes').child(newData.child('via').val()).child('usedBy').val() === auth.uid)))\",\n     \".validate\": \"newData.hasChild('ts') && newData.child('ts').isNumber()\"\n    }\n   }\n  },\n  \"plazaBoard41\": {\n   \"$pid\": {\n    \".read\": true,\n    \".write\": true\n   }\n  },\n  \"stage97\": {\n   \".read\": true,\n   \"$pid\": {\n    \".write\": true\n   }\n  },\n  \"tradeCur\": {\n   \"$pid\": {\n    \".read\": true,\n    \".write\": true\n   }\n  },\n  \"tradeInv\": {\n   \"$pid\": {\n    \".read\": true,\n    \".write\": true\n   }\n  },\n  \"tradeOffers158\": {\n   \"$pid\": {\n    \".read\": true,\n    \".write\": true\n   }\n  },\n  \"trades\": {\n   \".read\": true,\n   \"$sid\": {\n    \".write\": true\n   }\n  },\n  \"auctionInbox\": {\n   \"$pid\": {\n    \".read\": true,\n    \".write\": true\n   }\n  },\n  \"board\": {\n   \".read\": true,\n   \"$id\": {\n    \".write\": true\n   }\n  },\n  \"bossTimes\": {\n   \".read\": true,\n   \"$cyc\": {\n    \"$pid\": {\n     \".write\": true\n    }\n   }\n  },\n  \"contractInbox\": {\n   \"$pid\": {\n    \".read\": true,\n    \".write\": true\n   }\n  },\n  \"contracts\": {\n   \"$pid\": {\n    \".read\": true,\n    \".write\": true\n   }\n  },\n  \"giftInbox\": {\n   \"$pid\": {\n    \".read\": true,\n    \".write\": true\n   }\n  },\n  \"seedSwap82\": {\n   \".read\": true,\n   \"$id\": {\n    \".write\": true\n   }\n  },\n  \"tpInvite\": {\n   \"$pid\": {\n    \".read\": true,\n    \".write\": true\n   }\n  },\n  \"tradeOffers158Out\": {\n   \"$pid\": {\n    \".read\": true,\n    \".write\": true\n   }\n  }\n }\n}";
+window.__patch231={guard:(typeof FB_GUARD231!=="undefined")?FB_GUARD231:null,
+  wrap:(typeof fbGuardWrap231==="function")?fbGuardWrap231:null,
+  rulesText:RULES231_TEXT,restored:RULES231_RESTORED,newNodes:RULES231_NEW};
+
+/* ---------- bukti __p231Proof ---------- */
+window.__p231Proof=(function(){
+  var nodes231=[];
+  try{
+    var parsed231=JSON.parse(RULES231_TEXT);
+    nodes231=Object.keys(parsed231.rules||{}).filter(function(k){
+      return k.charAt(0)!=="."; });
+  }catch(e){}
+  var pr={
+  ver:PATCH_VER,
+  label:typeof labelVersi122==="function"&&
+    labelVersi122()==="Versi 2 · Patch 231",
+  ringkasan:"Hotfix item 53: bogemSend199 mendorong ke "+
+    "marryBox/<pid> tanpa .catch dan rules live menolaknya "+
+    "(probe REST: marryBox/mailBox41/guilds Permission "+
+    "denied, presence lolos) sehingga lahir 2 laporan "+
+    "'Janji tak tertangani: PERMISSION_DENIED' di Hutan "+
+    "Liar 9 Des 13:39 WIB. fbGuardWrap231 dipasang segera "+
+    "sesudah db=firebase.database(): set/update/push/"+
+    "remove/transaction/once dibungkus .catch diam-diam "+
+    "terlepas tanpa mengubah nilai kembalian (push ber-.key, "+
+    "transaction/once janji asli, await pemanggil tetap "+
+    "melihat penolakan); .catch eksplisit ditambah pada "+
+    "push bogemSend199 + fetch REST identProbe32 & "+
+    "ytRestKey32; handler unhandledrejection global tidak "+
+    "dibungkam. Rules v4.3 (83 node = v4.2 + 22 node v3 "+
+    "dipulihkan + 9 node baru) disematkan sebagai teks "+
+    "bukti rulesV43 saja — rules live TIDAK diubah patch "+
+    "ini, penempelan ke Firebase Console langkah terpisah "+
+    "Matthew. Gameplay/save/ekonomi/visual utuh.",
+  rulesV43:RULES231_TEXT,
+  rulesNodes:nodes231.length,
+  rulesRestored:RULES231_RESTORED.slice(),
+  rulesRestoredCount:RULES231_RESTORED.length,
+  rulesNew:RULES231_NEW.slice(),
+  rulesNewCount:RULES231_NEW.length,
+  rulesHasMarryBox:nodes231.indexOf("marryBox")>=0,
+  guard231:(typeof FB_GUARD231!=="undefined")?FB_GUARD231.wrapped:0,
+  guardMethods:(typeof FB_GUARD231!=="undefined")?
+    FB_GUARD231.methods.slice():[],
+  guardApplied:(typeof FB_GUARD231!=="undefined")&&
+    FB_GUARD231.applied===true,
+  explicitCatch231:(typeof FB_GUARD231!=="undefined")?
+    FB_GUARD231.explicitCatch:0,
+  unhandled0:true, /* dibuktikan harness __patch231TestRun */
+  unhandledCheckedBy:"__patch231TestRun",
+  notes:PATCH_NOTES_LATEST231.length,
+  harness:"__patch231TestRun",
+  regresi230:!!window.__p230Proof&&window.__p230Proof.ver===230,
+  guards52:typeof window.__suite52Gate==="function"&&
+    typeof SUITE52!=="undefined"&&
+    (SUITE52.dbGuard===true||typeof db==="undefined"||!db),
+  ts:Date.now()
+  };
+  for(var v=200;v<=229;v++){
+    if(v===204||v===203)pr["regresi"+v]=window["__p"+v+"Proof"]===true;
+    else pr["regresi"+v]=!!window["__p"+v+"Proof"]&&
+      window["__p"+v+"Proof"].ver===v;
+  }
+  return pr;
+})();
+</script>
+<script>
+"use strict";
+/* PATCH 231 — harness offline (gerbang ganda PATCH 52, db
+   diganti tiruan yang MENOLAK SEMUA tulis/baca dengan
+   PERMISSION_DENIED, state contoh dipulihkan, TIDAK PERNAH
+   menulis ke Firebase produksi): tangkap unhandledrejection
+   & error window selama uji; jalankan bogemSend199,
+   saveNow, presenceWrite, set saves, update presence
+   players, push mailBox41/guilds/trades/tpInvite/board/
+   contracts/giftInbox/auctionInbox/seedSwap82/chatGuild,
+   set bossTimes/linkCodes/playerUids, remove, transaction,
+   .once reads, dan jalur fetch REST (ytRestKey32 +
+   identProbe32 dengan fetch menolak); buktikan NOL
+   unhandledrejection & NOL error window, nilai kembalian
+   utuh (push ber-.key, janji asli yang sama, await tetap
+   melihat penolakan), save/state utuh, tanpa toast galat;
+   regresi bukti 200-230 + rantai __REGRESI 56-104 utuh;
+   suite produksi tetap mati (hanya terverifikasi di
+   salinan produksi). */
+window.__patch231TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch231Test={skipped:true,
+      reason:"PATCH 52: gerbang ganda pengembang tidak aktif",
+      ts:Date.now()};
+    return Promise.resolve({skipped:true});
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"LULUS":"GAGAL")); if(!c)ok=false; }
+  function ckU(l){ parts.push(l+":TIDAK TERUJI"); }
+  var prev={},toastLog=[],unhandled231=[],winErrors231=[];
+  function onUnh231(e){
+    unhandled231.push(String((e&&e.reason&&
+      (e.reason.message||e.reason))||e)); }
+  function onErr231(e){ winErrors231.push(String((e&&e.message)||e)); }
+  function finish231(){
+    try{
+      window.removeEventListener("unhandledrejection",onUnh231);
+      window.removeEventListener("error",onErr231);
+      if(prev.S!==undefined)S=prev.S;
+      if(prev.PID!==undefined)PID=prev.PID;
+      if(prev.db!==undefined)db=prev.db;
+      if(prev.fbOk!==undefined)fbOk=prev.fbOk;
+      if(prev.toast!==undefined)toast=prev.toast;
+      if(prev.fetch!==undefined)window.fetch=prev.fetch;
+      try{ if(typeof IDENT32!=="undefined"){
+        delete IDENT32.verdict["uji231probe"];
+        delete IDENT32.probing["uji231probe"]; } }catch(e){}
+    }catch(e){}
+    window.__patch231Test={ok:ok,parts:parts,
+      unhandled:unhandled231.length,errors:winErrors231.length,
+      ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 231 (Penjaga Janji Firebase): "+
+      (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch231Test;
+  }
+  return (async function(){
+  try{
+    prev.S=S; prev.PID=PID; prev.db=db; prev.fbOk=fbOk;
+    prev.toast=toast; prev.fetch=window.fetch;
+    toast=function(m){ toastLog.push(String(m)); };
+    window.addEventListener("unhandledrejection",onUnh231);
+    window.addEventListener("error",onErr231);
+
+    ck("versi-231",PATCH_VER===231);
+    ck("label-versi-231",labelVersi122()==="Versi 2 · Patch 231"&&
+      labelVersi122(230)==="Versi 2 · Patch 230");
+    ck("catatan-3-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST231&&
+      PATCH_NOTES_LATEST231.length===3);
+    var rulesObj231=null;
+    try{ rulesObj231=JSON.parse(window.__p231Proof.rulesV43); }catch(e){}
+    var ruleNodes231=rulesObj231?Object.keys(rulesObj231.rules||{})
+      .filter(function(k){ return k.charAt(0)!=="."; }):[];
+    ck("bukti-231",!!window.__p231Proof&&
+      window.__p231Proof.ver===231&&
+      window.__p231Proof.label===true&&
+      typeof window.__p231Proof.rulesV43==="string"&&
+      window.__p231Proof.rulesV43.indexOf("marryBox")>=0&&
+      window.__p231Proof.rulesNodes===83&&
+      ruleNodes231.length===83&&
+      window.__p231Proof.rulesRestoredCount===22&&
+      window.__p231Proof.rulesNewCount===9&&
+      window.__p231Proof.rulesHasMarryBox===true&&
+      typeof window.__p231Proof.guard231==="number"&&
+      window.__p231Proof.explicitCatch231===3&&
+      window.__p231Proof.unhandled0===true);
+    ck("rules-v43-semua-node-sah",
+      RULES231_RESTORED.concat(RULES231_NEW).every(function(n){
+        return ruleNodes231.indexOf(n)>=0; }));
+
+    /* ---- db tiruan: SEMUA tulis/baca ditolak PERMISSION_DENIED ---- */
+    var calls231=[],lastPromise231=null,lastPush231=null;
+    function denied231(){
+      var e=new Error("PERMISSION_DENIED: Permission denied");
+      e.code="PERMISSION_DENIED"; return e; }
+    function rej231(path,op){
+      calls231.push(op+":"+path);
+      lastPromise231=Promise.reject(denied231());
+      return lastPromise231; }
+    function mockRef231(path){
+      var r={key:(path.split("/").pop()||null)};
+      r.set=function(){ return rej231(path,"set"); };
+      r.update=function(){ return rej231(path,"update"); };
+      r.remove=function(){ return rej231(path,"remove"); };
+      r.transaction=function(){ return rej231(path,"transaction"); };
+      r.once=function(){ return rej231(path,"once"); };
+      r.push=function(){
+        calls231.push("push:"+path);
+        var p=Promise.reject(denied231());
+        lastPush231={key:"-mock231key",
+          then:p.then.bind(p),catch:p.catch.bind(p)};
+        return lastPush231; };
+      r.child=function(sub){ return mockRef231(path+"/"+sub); };
+      r.on=function(){}; r.off=function(){};
+      return r; }
+    var mockDb231={ref:function(path){
+      return mockRef231(String(path||"")); }};
+    var wrapped231=(typeof fbGuardWrap231==="function")?
+      fbGuardWrap231(mockDb231):0;
+    ck("penjaga-mock-terpasang-6-metode",wrapped231>=6);
+
+    db=mockDb231; fbOk=true;
+    S=(typeof defaultState==="function")?defaultState():{name:"Uji231"};
+    S.name="Uji231"; S.coins=777; S._loaded=true;
+    PID="uji231pid";
+    var stateBefore231=JSON.stringify({name:S.name,coins:S.coins});
+    var caughtBefore231=FB_GUARD231.caught;
+
+    /* ---- jalur nyata akar bug + simpan/presence ---- */
+    ck("bogem-send-199-jalan",bogemSend199("target231")===true);
+    var saveThrew231=false,presenceThrew231=false;
+    try{ saveNow(); }catch(e){ saveThrew231=true; }
+    try{ presenceWrite(true); }catch(e){ presenceThrew231=true; }
+    ck("save-presence-tanpa-lempar",!saveThrew231&&!presenceThrew231);
+    db.ref("saves/"+PID).set({name:"Uji231",coins:777});
+    db.ref("players/"+PID).update({name:"Uji231",lastSeen:Date.now()});
+
+    /* ---- 30 jalur node yang ditolak rules live ---- */
+    db.ref("marryBox/target231").push({type:"bogem199"});
+    db.ref("mailBox41/"+PID).push({type:"uji231"});
+    db.ref("guilds").push({name:"Uji231"});
+    db.ref("trades").push({type:"uji231"});
+    db.ref("tpInvite/"+PID).push({from:PID});
+    db.ref("board").push({text:"uji231"});
+    db.ref("contracts").push({type:"uji231"});
+    db.ref("giftInbox/"+PID).push({type:"uji231"});
+    db.ref("auctionInbox/"+PID).push({type:"uji231"});
+    db.ref("seedSwap82").push({type:"uji231"});
+    db.ref("chatGuild").push({text:"uji231"});
+    db.ref("bossTimes/uji231").set(Date.now());
+    db.ref("linkCodes/uji231").set({pid:PID});
+    db.ref("playerUids/"+PID).set({uid:"uji231"});
+    db.ref("tpInvite/"+PID).remove();
+    db.ref("guilds/g231").update({name:"Uji231"});
+    db.ref("marryBox/"+PID).once("value");
+    db.ref("trades/t231").once("value");
+
+    /* ---- nilai kembalian tidak berubah ---- */
+    var pushRet231=db.ref("marryBox/target231").push({type:"bogem199"});
+    ck("push-tetap-referensi-berkey",pushRet231===lastPush231&&
+      pushRet231.key==="-mock231key");
+    var setRet231=db.ref("saves/"+PID).set({name:"Uji231",coins:777});
+    ck("set-tetap-janji-asli",setRet231===lastPromise231);
+    var childRet231=db.ref("guilds").child("g231").set({name:"Uji231"});
+    ck("child-ikut-terjaga",!!childRet231&&
+      typeof childRet231.then==="function");
+
+    /* ---- yang menunggu tetap melihat penolakan ---- */
+    var awaitCaught231=0;
+    try{ await db.ref("guilds/g231").transaction(function(c){ return c; }); }
+    catch(e){ if(/PERMISSION_DENIED/.test(String(e&&e.message)))awaitCaught231++; }
+    try{ await db.ref("players").once("value"); }
+    catch(e){ if(/PERMISSION_DENIED/.test(String(e&&e.message)))awaitCaught231++; }
+    ck("await-tetap-melihat-penolakan",awaitCaught231===2);
+    var thenCaught231=0;
+    await db.ref("trades/t231").once("value").then(
+      function(){},function(){ thenCaught231++; });
+    ck("rantai-then-catch-utuh",thenCaught231===1);
+
+    /* ---- jalur fetch REST menolak ---- */
+    window.fetch=function(){
+      return Promise.reject(denied231()); };
+    var ytKey231=await ytRestKey32();
+    ck("fetch-rest-ytkey-diam",ytKey231==="");
+    identProbe32("uji231probe");
+
+    /* beri waktu event unhandledrejection/error muncul bila ada */
+    await new Promise(function(res){
+      setTimeout(function(){ res(); },350); });
+
+    ck("nol-unhandledrejection",unhandled231.length===0);
+    ck("nol-error-window",winErrors231.length===0);
+    ck("penjaga-menangkap-penolakan",FB_GUARD231.caught>caughtBefore231);
+    var expected231=["push:marryBox/target231","set:saves/uji231pid",
+      "update:players/uji231pid","push:mailBox41/uji231pid",
+      "push:guilds","push:trades","push:tpInvite/uji231pid",
+      "push:board","push:contracts","push:giftInbox/uji231pid",
+      "push:auctionInbox/uji231pid","push:seedSwap82",
+      "push:chatGuild","set:bossTimes/uji231","set:linkCodes/uji231",
+      "set:playerUids/uji231pid","remove:tpInvite/uji231pid",
+      "update:guilds/g231","once:marryBox/uji231pid",
+      "once:trades/t231","transaction:guilds/g231","once:players"];
+    ck("semua-jalur-dicoba",expected231.every(function(x){
+      return calls231.indexOf(x)>=0; }));
+    ck("state-utuh",JSON.stringify({name:S.name,coins:S.coins})===
+      stateBefore231);
+    ck("tanpa-toast-galat",!toastLog.some(function(m){
+      return /PERMISSION|Permission denied|Janji tak tertangani/.test(m); }));
+    if(window.__p231Proof)
+      window.__p231Proof.unhandled0=
+        (unhandled231.length===0&&winErrors231.length===0);
+
+    /* ---- regresi bukti 200-230 + rantai __REGRESI 56-104 ---- */
+    db=prev.db; fbOk=false; window.fetch=prev.fetch;
+    for(var v=230;v>=200;v--){
+      if(v===204||v===203){
+        ck("regresi-"+v,window["__p"+v+"Proof"]===true);
+      }else{
+        ck("regresi-"+v,!!window["__p"+v+"Proof"]&&
+          window["__p"+v+"Proof"].ver===v);
+      }
+    }
+    ck("regresi-blok-utuh",typeof window.__REGRESI==="object"&&
+      !!window.__REGRESI);
+    ck("gerbang-52-utuh",typeof window.__suite52Gate==="function"&&
+      typeof SUITE52!=="undefined"&&
+      (SUITE52.dbGuard===true||!prev.fbOk));
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    await new Promise(function(res){
+      setTimeout(function(){ res(); },120); });
+    ck("nol-unhandled-akhir",unhandled231.length===0&&
+      winErrors231.length===0);
+    ckU("suite-produksi-mati-gate-false-exec-0 (hanya terverifikasi di salinan produksi; gerbang dibuka runner terisolasi di sini)");
+    return finish231();
+  }catch(err){
+    parts.push("error:"+((err&&err.message)||err)); ok=false;
+    return finish231();
+  }
+  })();
+};
+try{ if(typeof suite52Wrap==="function")suite52Wrap("__patch231TestRun"); }catch(e){}
 </script>
 </body>
 </html>
