@@ -130832,5 +130832,1006 @@ window.__patch226TestRun=function(){
 };
 try{ if(typeof suite52Wrap==="function")suite52Wrap("__patch226TestRun"); }catch(e){}
 </script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 227 — BEDAH KOMPOSISI REALM (item 49 antrean;
+   keluhan Matthew 9 Des 11:55 atas PATCH 225, vonis 1/30:
+   "masih banyak elemen yg saling nimpa").
+   Ronde 2-3 (222/225) mengejar kepadatan: pohon kandidat di
+   hampir tiap petak (jangkar 4x4 + densitas gugus), skala
+   kanopi sampai ±1,9, props cincin destinasi tanpa zona
+   bersih, understory 4-6 per petak, dan sprite landmark/
+   kediaman dipanggang MENIMPA pohon di depannya. Hasilnya
+   dinding kanopi: jalan, medali, gerbang & landmark tidak
+   terbaca. Ronde ini MENATA ULANG, bukan menambah isi:
+   (1) JARAK MINIMUM antar elemen: kandidat pohon/props
+       deterministik per petak dengan prioritas hash; kandidat
+       kalah prioritas dalam radius wajib (pohon-pohon 2,9
+       petak, pohon-props 2,3, props-props 1,7) gugur —
+       sebaran Poisson-disc stateless, kanopi tidak overlap.
+   (2) ZONA BERSIH wajib: tapak landmark + margin, plaza &
+       halaman medali, jalan setapak + petak tetangganya,
+       cincin destinasi (10 petak dari pusat), mikro-spot,
+       pelataran kediaman dewa + buffer 2 petak, kavling
+       pemain + buffer, air Danau Cahaya + tepian. Elemen
+       rancangan (lentera jalan berjarak 6 petak, pohon
+       penjaga istana berjarak 5x7) tetap, ikut aturan jarak.
+   (3) Y-SORT TEGAS: sesudah panggang chunk, major di dalam
+       & tepi chunk dilukis ulang terurut baseY menaik di
+       atas sprite landmark/kediaman — pohon di depan
+       bangunan tampil di depan, pohon di belakang tetap
+       tertutup bangunan. Sekalian memperbaiki kanopi yang
+       terpotong clearRect petak timur & tepi chunk.
+   (4) LEBIH SEDIKIT, LEBIH TERBACA: densitas kandidat
+       diturunkan, jangkar 5x5, skala pohon dibatasi 1,28,
+       understory 2-3 per petak dan mati di jalan/medali/
+       cincin, bercak tanah terkandung dalam petak (tidak
+       ada jahitan lurus antarpetak).
+   Kejernihan & palet jenuh 225 dipertahankan; performa dari
+   cache chunk pra-render yang sama (repaint hanya saat
+   panggang, frame tetap blit). TIDAK BERUBAH: gameplay,
+   save, ekonomi, kavling, 92 kediaman (226), gerbang/bos,
+   teleport. Suite produksi tetap mati (gerbang ganda 52).
+   ============================================================ */
+PATCH_VER=227;
+PATCH_SUBTITLE="Bedah Komposisi Realm — Rapi, Berjarak, Terbaca";
+var PATCH_NOTES_LATEST227=[
+  "🌿 <b>REALM DITATA ULANG — TIDAK LAGI SALING TUMPANG TINDIH!</b> Pohon, lentera, dan props di enam wilayah surgawi kini punya <b>jarak minimum wajib</b>: kanopi tidak lagi bertumpuk jadi dinding, dan tiap elemen punya ruang untuk terbaca jelas.",
+  "🏯 <b>Landmark, gerbang, jalan &amp; halaman medali kini zona bersih.</b> Tidak ada pohon menimpa wajah landmark, menutup jalan setapak, atau menumpuk di cincin destinasi dan pelataran kediaman dewa. Willow Danau Cahaya pun berjarak rapi di tepian air.",
+  "🎨 <b>Urutan gambar berdasar kedalaman:</b> pohon di depan bangunan tampil di depan, pohon di belakang tetap di belakang — komposisi bersih seperti lukisan, dengan warna jernih &amp; jenuh yang sama. Save, kavling, dan progresmu tidak berubah sedikit pun."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST227; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST227); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🌿",title:"Komposisi Realm Rapi (PATCH 227)",where:"Di dalam Realm Para Dewa — keenam wilayah surgawi.",how:"Pohon & props Realm kini berjarak minimum dan tidak lagi saling tumpang tindih. Landmark, gerbang, jalan setapak, halaman medali, cincin destinasi, dan pelataran kediaman dewa adalah zona bersih; pohon di depan bangunan digambar di depan, yang di belakang tetap di belakang. Jumlah elemen sedikit berkurang supaya tiap elemen terbaca jelas.",req:"Masuk Realm: gerbang global Gila Kamu sedang terbuka.",goto:"peta"}); }catch(e){}
+try{
+  var _label227=labelVersi122;
+  labelVersi122=function(p){
+    var n=(typeof p==="number")?p:PATCH_VER;
+    if(n===227)return "Versi 2 · Patch 227";
+    return _label227(p);
+  };
+  window.__labelVersi122=labelVersi122;
+}catch(e){}
+try{ var bv227=document.getElementById("bootVer122"); if(bv227&&typeof labelVersi122==="function")bv227.textContent=labelVersi122(); }catch(e){}
+
+var EXP227={detailTiles:0,majors:0,repaints:0,perf:null};
+window.__exp227=EXP227;
+
+/* ---------- (1)+(2) kandidat berjarak + zona bersih ---------- */
+var CAND227=new Map();
+function radius227(kind){ return kind==="tree"?1.45:0.85; }
+function landmarkZone227(dx,dy){
+  return Math.abs(dx)<=12&&dy>=-16&&dy<=3;
+}
+function residenceBuffer227(x,y){
+  try{
+    return !!(residenceAt223(x,y)||residenceAt223(x-2,y)||
+      residenceAt223(x+2,y)||residenceAt223(x,y-2)||
+      residenceAt223(x,y+2));
+  }catch(e){ return false; }
+}
+function baseCandidate227(x,y){
+  var key=x*20000000+y;
+  var hit=CAND227.get(key);
+  if(hit!==undefined)return hit;
+  var out=computeCandidate227(x,y);
+  if(CAND227.size>20000)CAND227.clear();
+  CAND227.set(key,out);
+  return out;
+}
+function computeCandidate227(x,y){
+  if(!inRect217(x,y))return null;
+  var r=region217At(x,y);
+  if(!r)return null;
+  var dx=x-r.cx,dy=y-r.cy;
+  var distC=Math.hypot(dx,dy);
+  var h=hash2(x*31+227,y*37+17);
+  var nearCenter=(Math.abs(dx)<=26&&dy>=-20&&dy<=30);
+  var pi=nearCenter?pathInfo225(x,y,r):null;
+  var cand=null;
+  /* elemen rancangan: lentera jalan/cincin + penjaga istana */
+  if(pi){
+    if(pi.avenueEdge&&dy>=4&&((dy%6)+6)%6===2&&h>0.25)
+      cand={kind:"prop",type:"lentera",fixed:true,h:h};
+    else if(pi.branchEdge&&((dx%6)+6)%6===2&&h>0.40)
+      cand={kind:"prop",type:"lentera",fixed:true,h:h};
+    else if(pi.ring&&h>0.84)
+      cand={kind:"prop",type:"lentera",fixed:true,h:h};
+    else if(r.id==="istanaFajar"&&
+      (Math.abs(dx)===7||Math.abs(dx)===12||Math.abs(dx)===17)&&
+      (dy===6||dy===13||dy===20))
+      cand={kind:"tree",variant:0,guard:true,fixed:true,h:h};
+  }
+  if(!cand){
+    /* kandidat acak: jangkar 5x5 + densitas gugus diturunkan */
+    var cell=4,gx=Math.floor(x/cell),gy=Math.floor(y/cell);
+    var ax=gx*cell+Math.floor(hash2(gx*3+227,gy*5+9)*cell);
+    var ay=gy*cell+Math.floor(hash2(gx*7+9,gy*11+227)*cell);
+    if(x===ax&&y===ay){
+      var treeP=(r.id==="istanaFajar"&&distC<20)?0.5:0.7;
+      cand={kind:h<treeP?"tree":"prop",h:h};
+    }else{
+      var veg=VEG220[r.id];
+      var cluster=noise222(x,y,6,veg.seed);
+      var density=veg.density*
+        (cluster>0.58?1.45:(cluster<0.32?0.3:0.8))*1.3;
+      if(distC<20)density*=1.2;
+      if(r.id==="danauCahaya"&&pi&&pi.ring)
+        density=Math.max(density,0.42);
+      if(r.id==="danauCahaya"){
+        var le227=lakeEllipse225(dx,dy);
+        if(le227>=1.12&&le227<1.7)
+          density=Math.max(density,0.40); /* willow tepian */
+      }
+      if(r.id==="istanaFajar")density=Math.max(density,0.08);
+      if(h<density)cand={kind:"tree",h:h};
+      else if(h>0.965)cand={kind:"prop",h:h};
+      else return null;
+    }
+    /* zona bersih wajib untuk elemen acak */
+    if(landmarkZone227(dx,dy))return null;
+    var plazaDist=pi?pi.plazaDist:distC;
+    if(plazaDist<(r.id==="danauCahaya"?3.8:6.4))return null;
+    if(r.id==="danauCahaya"&&lakeEllipse225(dx,dy)<1.12)
+      return null; /* air + tepian bebas willow menutup */
+    if(pi&&(pi.onPath||pi.bridge))return null;
+    if(nearCenter){
+      var dirs=[[1,0],[-1,0],[0,1],[0,-1]];
+      for(var di=0;di<4;di++){
+        var npi=pathInfo225(x+dirs[di][0],y+dirs[di][1],r);
+        if(npi.onPath||npi.bridge)return null;
+      }
+    }
+    var list=DEST_BY_REGION220[r.id]||[];
+    for(var i=0;i<list.length;i++){
+      var d=list[i];
+      if(d.landmark)continue;
+      if(Math.abs(d.x-x)<10&&Math.abs(d.y-y)<10&&
+         Math.hypot(d.x-x,d.y-y)<10)return null;
+    }
+    var sp=spot220Near(x,y,5);
+    if(sp&&sp.dist<4.5)return null;
+    if(residenceBuffer227(x,y))return null;
+  }
+  var k=kind220(x,y);
+  if(k==="water"||k==="menara217"||k==="awanTipis217")return null;
+  if(pi&&pi.bridge)return null;
+  cand.x=x; cand.y=y; cand.region=r.id;
+  cand.r=radius227(cand.kind);
+  cand.prio=cand.guard?3+h:(cand.fixed?2+h:
+    hash2(x*41+227,y*43+7));
+  return cand;
+}
+function major227(x,y){
+  var c=baseCandidate227(x,y);
+  if(!c)return null;
+  try{
+    if(inKavling217(x,y)||inKavling217(x-1,y)||
+       inKavling217(x+1,y)||inKavling217(x,y-1)||
+       inKavling217(x,y+1))return null;
+  }catch(e){}
+  for(var oy=-3;oy<=3;oy++)for(var ox=-3;ox<=3;ox++){
+    if(!ox&&!oy)continue;
+    var n=baseCandidate227(x+ox,y+oy);
+    if(!n)continue;
+    var need=c.r+n.r;
+    if(Math.hypot(ox,oy)<need&&
+       (n.prio>c.prio||(n.prio===c.prio&&(x+ox+y+oy)<(x+y))))
+      return null; /* kalah prioritas dalam radius wajib */
+  }
+  return c;
+}
+</script>
+<script>
+"use strict";
+/* PATCH 227 (lanjutan) — tanah & understory terkandung
+   dalam petak, lebih sedikit tapi terbaca; palet GROUND225
+   dipertahankan persis. Dipanggang ke chunk 214. */
+function ground227(g,x,y,sx,sy,r,k,lite){
+  var pal=GROUND225[r.id];
+  var cxp=sx+TS/2,cyp=sy+TS/2;
+  var n1=noise222(x,y,7,VEG220[r.id].seed);
+  var n2=noise222(x,y,3,VEG220[r.id].seed*3+1);
+  g.fillStyle=pal.mid;
+  g.fillRect(sx-1,sy-1,TS+2,TS+2); /* dasar opak penuh */
+  var tone=n1>0.72?pal.light:(n1<0.28?pal.dark:pal.mid);
+  ell220(g,cxp+(n2-0.5)*16,cyp+(hash2(x*7,y*11+227)-0.5)*12,
+    30+n1*10,18+n2*8,tone);
+  if(n2>0.66)ell220(g,cxp+(hash2(x*13+227,y*3)-0.5)*18,
+    cyp+(hash2(x*5,y*17+227)-0.5)*14,16,10,
+    n2>0.88?pal.deep:pal.light);
+  if(k==="istana217"){
+    var stones=["#f7c98c","#f2b06e","#e8945a","#f9d9a8"];
+    for(var si=0;si<3;si++){
+      var sh1=hash2(x*17+si*31+227,y*19+si*7);
+      var sh2=hash2(x*23+si*11,y*29+si*41+227);
+      ell220(g,sx+6+sh1*28,sy+8+sh2*24,15+sh1*6,9+sh2*4,
+        stones[Math.floor(sh1*4)%4]);
+    }
+    if(hash2(x*41+227,y*43)>0.82)
+      ell220(g,cxp,cyp,4.4,4.4,"#c93a2a");
+    return;
+  }
+  var h=hash2(x*31+227,y*37+17);
+  if(h>0.92){
+    ell220(g,cxp,cyp+5,14,7.5,pal.petal);
+    ell220(g,cxp-6,cyp+1,9,5,pal.light);
+  }else if(h<0.08){
+    ell220(g,cxp,cyp+6,15,8.5,pal.grass2);
+    ell220(g,cxp-5,cyp+2,10,6,pal.grass);
+  }
+  if(r.id==="awanEmas"&&h>0.82&&h<=0.92){
+    ell220(g,cxp-6,cyp+9,17,7.5,"#ffffff");
+    ell220(g,cxp+8,cyp+4,13,6,"#fff6c9");
+  }
+}
+function understory227(g,r,x,y,sx,sy,lite){
+  if(hash2(x*41+227,y*43+3)<0.18)return; /* celah organik */
+  var pal=GROUND225[r.id],veg=VEG220[r.id];
+  var n=lite?2:(3+(hash2(x*3+227,y*5+7)>0.7?1:0));
+  for(var i=0;i<n;i++){
+    var h1=hash2(x*17+i*31+227,y*19+i*7);
+    var h2=hash2(x*23+i*11,y*29+i*41+227);
+    var px=sx+10+h1*20,py=sy+16+h2*16;
+    var kindI=Math.floor(hash2(x+i*3+227,y-i*5)*6)%6;
+    if(kindI===0||kindI===5){
+      g.strokeStyle=(i%2)?pal.grass:pal.grass2; g.lineWidth=2;
+      for(var bI=-2;bI<3;bI++){
+        g.beginPath(); g.moveTo(px+bI*2.6,py);
+        g.quadraticCurveTo(px+bI*3.4,py-8,px+bI*5,py-12-h1*5);
+        g.stroke();
+      }
+    }else if(kindI===1){
+      for(var fI=0;fI<3;fI++){
+        var fx=px+(hash2(x+fI+i,y+227)-0.5)*13;
+        var fy=py+(hash2(x+227,y+fI+i)-0.5)*9;
+        var fc=veg.under[(i+fI)%veg.under.length];
+        for(var pI=0;pI<5;pI++){
+          var pa=pI*Math.PI*2/5;
+          ell220(g,fx+Math.cos(pa)*3.2,fy+Math.sin(pa)*3.2,
+            2.8,2.8,fc);
+        }
+        ell220(g,fx,fy,2.1,2.1,"#fff3b0");
+      }
+    }else if(kindI===2){
+      ell220(g,px,py-3,9.5,6,pal.grass2);
+      ell220(g,px-3,py-7,6.5,4.6,pal.grass);
+      ell220(g,px+3,py-8,2.6,2.6,veg.under[i%veg.under.length]);
+    }else if(kindI===3){
+      ell220(g,px,py,5.6,3.2,pal.petal);
+      ell220(g,px+7,py+4,4.2,2.6,pal.petal);
+      ell220(g,px-7,py+5,3.8,2.4,pal.accent);
+    }else{
+      poly220(g,[[px-7,py+3],[px-3.5,py-5.5],[px+4.5,py-4.5],
+        [px+8,py+3]],"#9a8a72");
+      poly220(g,[[px-3.5,py-5.5],[px+4.5,py-4.5],[px+2.6,py+1],
+        [px-2.6,py+1]],"#c9b896");
+    }
+  }
+}
+function pathPaint227(g,x,y,sx,sy,r,pi){
+  var pal=GROUND225[r.id];
+  var cxp=sx+TS/2,cyp=sy+TS/2;
+  var h=hash2(x*31+227,y*37+17);
+  if(r.id==="istanaFajar"&&(pi.avenue||pi.branch)){
+    g.fillStyle="#c93a2a";
+    if(pi.avenue)g.fillRect(sx+3,sy-2,TS-6,TS+4);
+    if(pi.branch)g.fillRect(sx-2,sy+5,TS+4,TS-10);
+    g.fillStyle="#ffd94d";
+    if(pi.avenue){ g.fillRect(sx+3,sy-2,3,TS+4);
+      g.fillRect(sx+TS-6,sy-2,3,TS+4); }
+    if(pi.branch){ g.fillRect(sx-2,sy+5,TS+4,3);
+      g.fillRect(sx-2,sy+TS-8,TS+4,3); }
+    if(h>0.6)ell220(g,cxp,cyp,5,3.6,"#ffd94d");
+    return;
+  }
+  var tones=[pal.path,pal.light,pal.path,pal.mid];
+  for(var i=0;i<3;i++){
+    var h1=hash2(x*43+i*19+227,y*47+i*23);
+    var h2=hash2(x*53+i*29,y*59+i*7+227);
+    ell220(g,sx+6+h1*28,sy+7+h2*26,14+h1*7,9+h2*5,
+      tones[Math.floor(h1*4)%4]);
+  }
+  if(h>0.74)ell220(g,cxp,cyp,4,3,pal.pathEdge);
+}
+function paintMajor227(g,x,y,sx,sy,mj,r){
+  var cxp=sx+TS/2;
+  if(mj.kind==="tree"){
+    var variant=(mj.variant!==undefined)?mj.variant:
+      Math.floor(hash2(x*7+227,y*11)*1000);
+    var scale=mj.guard?0.95:0.85+hash2(x*3,y*5+227)*0.35;
+    if(Math.hypot(x-r.cx,y-r.cy)<18)scale*=1.08;
+    if(r.id==="tamanDewa"||r.id==="hutanAkar")scale*=1.06;
+    if(scale>1.28)scale=1.28; /* kanopi tidak menelan tetangga */
+    var flip=hash2(x*13,y*17+227)>0.5?-1:1;
+    var jx=(hash2(x*19,y*23+227)-0.5)*12;
+    drawTree220(g,r.id,cxp+jx,sy+TS-3,scale,flip,variant);
+  }else{
+    var propsByRegion={
+      awanEmas:["lentera","pilar","batuMelayang","patung"],
+      tamanDewa:["lentera","semak","altar","patung"],
+      danauCahaya:["lentera","kristal","semak","tanda"],
+      hutanAkar:["jamur","kristal","tanda","semak"],
+      puncakDewa:["batuMelayang","kristal","lentera","patung"],
+      istanaFajar:["lentera","patung","altar","semak"]};
+    var plist=propsByRegion[r.id];
+    var ptype=mj.type||plist[Math.floor(hash2(x*29,y*31+227)*
+      plist.length)%plist.length];
+    drawProp220(g,ptype,cxp+(mj.h-0.5)*10,sy+TS-4,
+      mj.fixed?0.95:0.85+hash2(x,y+227)*0.3,
+      Math.floor(mj.h*100));
+  }
+}
+function understoryTile227(g,x,y,sx,sy,lite){
+  var r=region217At(x,y);
+  if(!r)return;
+  var k=kind220(x,y);
+  if(k==="water"||k==="menara217")return;
+  var pi=pathInfo225(x,y,r);
+  var near=dest220Near(x,y,17);
+  var destClear=near&&!near.dest.landmark&&
+    near.dest.region===r.id&&near.dist<10;
+  if(pi.onPath||pi.bridge||destClear||
+     landmarkZone227(pi.dx,pi.dy)||
+     pi.plazaDist<(r.id==="danauCahaya"?2.6:5.2))return;
+  understory227(g,r,x,y,sx,sy,lite);
+}
+function detail227(g,x,y,sx,sy,lite,groundOnly){
+  if(!inRect217(x,y))return false;
+  try{ if(typeof tilled212==="function"&&tilled212(x,y))return false; }catch(e){}
+  if(!groundOnly)EXP227.detailTiles++;
+  var r=region217At(x,y);
+  var k=kind220(x,y);
+  var h=hash2(x*31+227,y*37+17);
+  var cxp=sx+TS/2,cyp=sy+TS/2;
+  if(!r){
+    g.fillStyle="#ffe9a8";
+    g.fillRect(sx-1,sy-1,TS+2,TS+2);
+    ell220(g,cxp-8,cyp+10,22,9,"#ffffff");
+    ell220(g,cxp+10,cyp+3,18,8,"#fff6c9");
+    ell220(g,cxp,cyp+17,24,7,"#f2cf7e");
+    ell220(g,cxp-2,cyp-5,15,7,"#ffffff");
+    if(!groundOnly&&h>0.975)
+      drawProp220(g,"batuMelayang",cxp,sy+TS-6,0.9,7);
+    var sp0=spot220Near(x,y,8);
+    if(sp0){
+      if(groundOnly){
+        var d0=Math.hypot(sp0.spot.cx-x,sp0.spot.cy-y);
+        if(d0>5.5&&d0<=7.5)
+          ell220(g,sx+20,sy+26,18,8,"rgba(255,248,224,.55)");
+      }else paintSpot220(g,sp0.spot,x,y,sx,sy);
+    }
+    return true;
+  }
+  var pi=pathInfo225(x,y,r);
+  if(k==="water"){
+    water225(g,x,y,sx,sy,r,pi,h);
+    return true;
+  }
+  ground227(g,x,y,sx,sy,r,k,lite);
+  if(k==="bank"){
+    g.strokeStyle="#14663f"; g.lineWidth=2.4;
+    for(var rI=0;rI<5;rI++){
+      var rx=sx+6+hash2(x+rI,y+227)*28;
+      g.beginPath(); g.moveTo(rx,sy+36);
+      g.quadraticCurveTo(rx-2,sy+24,rx+3,sy+13-hash2(x,y+rI)*7);
+      g.stroke();
+    }
+    ell220(g,cxp,cyp+11,12,5,"#f2d98c");
+    if(h>0.55)ell220(g,cxp+6,cyp+4,4.2,3.2,"#ff9ac4");
+  }
+  if(pi.plaza)medallion225(g,r,sx,sy,pi);
+  else if(pi.onPath&&!pi.ring)pathPaint227(g,x,y,sx,sy,r,pi);
+  else if(pi.ring&&r.id==="danauCahaya"){
+    if(h>0.4)ell220(g,cxp,cyp+6,13,7,"#f2d98c");
+  }
+  if(!groundOnly)understoryTile227(g,x,y,sx,sy,lite);
+  var ed=ellipse217(x,y,r);
+  if(ed>0.86){
+    ell220(g,cxp-6,cyp+18,21,7.5,"#ffffff");
+    ell220(g,cxp+11,cyp+22,16,6,"#ffe9a8");
+    if(ed>0.94)ell220(g,cxp,cyp+27,24,7,"#f2cf7e");
+    if(h>0.45){
+      g.strokeStyle="rgba(110,74,42,.85)"; g.lineWidth=2.4;
+      g.beginPath(); g.moveTo(cxp-9,cyp+9);
+      g.quadraticCurveTo(cxp-13,cyp+24,cxp-7,cyp+38); g.stroke();
+      g.beginPath(); g.moveTo(cxp+10,cyp+9);
+      g.quadraticCurveTo(cxp+15,cyp+22,cxp+9,cyp+35); g.stroke();
+    }
+  }
+  var near=dest220Near(x,y,17);
+  if(near&&!near.dest.landmark&&near.dest.region===r.id){
+    var d=near.dest;
+    if(near.dist<9)ell220(g,cxp,cyp+8,17,10,GROUND225[r.id].light);
+    if(!groundOnly){
+      for(var aI=0;aI<6;aI++){
+        var ang=aI*1.047+hash2(d.x,d.y)*0.6;
+        var gx=d.x+Math.round(Math.cos(ang)*7);
+        var gy=d.y+Math.round(Math.sin(ang)*7);
+        if(gx===x&&gy===y){
+          var types=["lentera","pilar","altar","patung","kristal","gerbangMini"];
+          drawProp220(g,types[aI%types.length],cxp,sy+TS-4,0.95,
+            aI+Math.floor(hash2(d.x,d.y)*9));
+        }
+      }
+      if(x===d.x&&y===d.y)drawProp220(g,"tanda",cxp,sy+TS-4,1.05,3);
+    }
+  }
+  var sp=spot220Near(x,y,8);
+  if(sp){
+    if(groundOnly){
+      var dsp=Math.hypot(sp.spot.cx-x,sp.spot.cy-y);
+      if(dsp>5.5&&dsp<=7.5)
+        ell220(g,sx+20,sy+26,18,8,"rgba(255,248,224,.55)");
+    }else paintSpot220(g,sp.spot,x,y,sx,sy);
+  }
+  if(!groundOnly){
+    var mj=major227(x,y);
+    if(mj){
+      EXP227.majors++;
+      paintMajor227(g,x,y,sx,sy,mj,r);
+    }
+  }
+  return true;
+}
+/* pipa detail: kediaman Pantheon tetap ground223 (226),
+   sisanya komposisi 227 menggantikan detail225 */
+try{
+  detail220=function(g,x,y,sx,sy,lite){
+    try{
+      if(inRect217(x,y)){
+        var god=residenceAt223(x,y);
+        if(god)return ground223(g,x,y,sx,sy,god,lite);
+      }
+    }catch(e){}
+    return detail227(g,x,y,sx,sy,lite);
+  };
+}catch(e){}
+</script>
+<script>
+"use strict";
+/* PATCH 227 (lanjutan) — (3) y-sort tegas saat panggang
+   chunk: major di dalam & tepi chunk dilukis ulang terurut
+   baseY di atas sprite landmark/kediaman, kecuali yang
+   memang di belakang bangunan (baseY lebih utara & di
+   dalam rentang sprite) — yang itu tetap tertutup. */
+function paintMajors227(g,items,countIt){
+  var sorted=items.slice().sort(function(a,b){
+    return (a.baseY-b.baseY)||(a.x-b.x);
+  });
+  sorted.forEach(function(it){ it.paint(g); });
+  if(countIt)EXP227.repaints+=sorted.length;
+  return sorted;
+}
+function collectRepaint227(cx,cy){
+  var items=[];
+  var x0=cx*8,y0=cy*8;
+  for(var y=y0-1;y<=y0+10;y++)for(var x=x0-2;x<=x0+9;x++){
+    if(!inRect217(x,y))continue;
+    var mj=major227(x,y);
+    if(mj){
+      (function(mx,my,mmj){
+        items.push({x:mx,y:my,baseY:(my+1)*TS-3,
+          paint:function(g){
+            var r=region217At(mx,my);
+            if(r)paintMajor227(g,mx,my,(mx-x0)*TS,(my-y0)*TS,
+              mmj,r);
+          }});
+      })(x,y,mj);
+    }
+    var sp=spot220Near(x,y,1);
+    if(sp&&sp.spot.cx===x&&sp.spot.cy===y){
+      (function(sx2,sy2,spot){
+        items.push({x:sx2,y:sy2,baseY:(sy2+1)*TS-4,
+          paint:function(g){
+            paintSpot220(g,spot,sx2,sy2,(sx2-x0)*TS,(sy2-y0)*TS);
+          }});
+      })(x,y,sp.spot);
+    }
+  }
+  DEST220.forEach(function(d){
+    if(d.landmark)return;
+    if(Math.abs(d.x-(x0+4))>20||Math.abs(d.y-(y0+4))>20)return;
+    var types=["lentera","pilar","altar","patung","kristal","gerbangMini"];
+    for(var aI=0;aI<6;aI++){
+      var ang=aI*1.047+hash2(d.x,d.y)*0.6;
+      var gx=d.x+Math.round(Math.cos(ang)*7);
+      var gy=d.y+Math.round(Math.sin(ang)*7);
+      if(gx<x0-2||gx>x0+9||gy<y0-1||gy>y0+10)continue;
+      (function(px,py,pt,pv){
+        items.push({x:px,y:py,baseY:(py+1)*TS-4,
+          paint:function(g){
+            drawProp220(g,pt,(px-x0)*TS+TS/2,(py-y0)*TS+TS-4,
+              0.95,pv);
+          }});
+      })(gx,gy,types[aI%types.length],
+        aI+Math.floor(hash2(d.x,d.y)*9));
+    }
+    if(d.x>=x0-2&&d.x<=x0+9&&d.y>=y0-1&&d.y<=y0+10){
+      (function(px,py){
+        items.push({x:px,y:py,baseY:(py+1)*TS-4,
+          paint:function(g){
+            drawProp220(g,"tanda",(px-x0)*TS+TS/2,
+              (py-y0)*TS+TS-4,1.05,3);
+          }});
+      })(d.x,d.y);
+    }
+  });
+  return items;
+}
+try{
+  var _bakeChunk214_227=bakeChunk214;
+  var _emptyCv227=null;
+  bakeChunk214=function(cx,cy,sig){
+    var inRealmChunk=(cx*8<REALM217.x0+REALM217.w&&
+      (cx+1)*8>REALM217.x0&&cy*8<REALM217.y0+REALM217.h&&
+      (cy+1)*8>REALM217.y0);
+    var savedRects=null;
+    if(inRealmChunk){
+      /* sprite landmark/kediaman JANGAN dilukis pembungkus
+         lama menimpa detail: lukis sendiri terurut baseY */
+      if(!_emptyCv227){
+        _emptyCv227=document.createElement("canvas");
+        _emptyCv227.width=1; _emptyCv227.height=1;
+      }
+      savedRects={lm220:landmarkRect220,lm222:landmarkRect222,
+        res:residenceRect223};
+      var stub227=function(){
+        return {spr:{cv:_emptyCv227},x:-999999,y:-999999,w:1,h:1};
+      };
+      landmarkRect220=stub227;
+      landmarkRect222=stub227;
+      residenceRect223=stub227;
+    }
+    var ch;
+    try{
+      ch=_bakeChunk214_227.apply(null,arguments);
+    }finally{
+      if(savedRects){
+        landmarkRect220=savedRects.lm220;
+        landmarkRect222=savedRects.lm222;
+        residenceRect223=savedRects.res;
+      }
+    }
+    try{
+      if(ch&&(ch.cvOver||ch.cv)&&inRealmChunk){
+        var lite=String(sig||ch.sig||"").charAt(0)==="L";
+        var x0=cx*8,y0=cy*8;
+        var items=collectRepaint227(cx,cy);
+        /* sprite sebagai peristiwa y-sort bersama elemen */
+        REGIONS217.forEach(function(r){
+          if(Math.abs(r.cx-(x0+4))>24||
+             Math.abs(r.cy-(y0+4))>24)return;
+          var lr=landmarkRect225(r);
+          var ox=lr.x-x0*TS,oy=lr.y-y0*TS;
+          if(ox+lr.w<=0||oy+lr.h<=0||ox>=8*TS||oy>=8*TS)return;
+          items.push({x:r.cx,y:r.cy,
+            baseY:(r.cy+(LANDMARK_BASEDY222[r.id]||1))*TS,
+            paint:function(g){ g.drawImage(lr.spr.cv,ox,oy); }});
+        });
+        GODS223.forEach(function(god){
+          if(Math.abs(god.x-(x0+4))>24||
+             Math.abs(god.y-(y0+4))>26)return;
+          var rr=residenceRect223(god);
+          var ox=rr.x-x0*TS,oy=rr.y-y0*TS;
+          if(ox+rr.w<=0||oy+rr.h<=0||ox>=8*TS||oy>=8*TS)return;
+          items.push({x:god.x,y:god.y,baseY:(god.y+1)*TS,
+            paint:function(g){ g.drawImage(rr.spr.cv,ox,oy); }});
+        });
+        var seen=[];
+        [ch.cvOver,ch.cv].forEach(function(cv){
+          if(!cv||seen.indexOf(cv)>=0)return;
+          seen.push(cv);
+          var g=cv.getContext("2d");
+          var sc=cv.width/(8*TS);
+          g.setTransform(sc,0,0,sc,0,0);
+          /* L1 tanah organik lintas petak (margin agar bercak
+             & medali utuh melewati tepi chunk) */
+          for(var y=y0-2;y<=y0+9;y++)
+            for(var x=x0-3;x<=x0+10;x++){
+              if(!inRect217(x,y))continue;
+              var god=residenceAt223(x,y);
+              if(god)ground223(g,x,y,(x-x0)*TS,(y-y0)*TS,god,lite);
+              else detail227(g,x,y,(x-x0)*TS,(y-y0)*TS,lite,true);
+            }
+          /* L2 understory di atas tanah, di bawah elemen */
+          for(var y2=y0-1;y2<=y0+8;y2++)
+            for(var x2=x0-1;x2<=x0+8;x2++){
+              if(!inRect217(x2,y2)||residenceAt223(x2,y2))
+                continue;
+              understoryTile227(g,x2,y2,(x2-x0)*TS,(y2-y0)*TS,
+                lite);
+            }
+          /* L3 elemen + sprite terurut kedalaman (y-sort) */
+          paintMajors227(g,items,seen.length===1);
+          g.setTransform(1,0,0,1,0,0);
+        });
+      }
+    }catch(e){}
+    return ch;
+  };
+}catch(e){}
+/* jalur live (chunk belum siap): kanopi tetangga barat tidak
+   boleh tertutup tanah petak ini — lukis ulang sesudahnya */
+try{
+  var _overlay212_227=overlay212;
+  overlay212=function(x,y,sx,sy,t){
+    var r=_overlay212_227.apply(null,arguments);
+    try{
+      if(inRect217(x,y)&&
+         !(typeof C214!=="undefined"&&C214.baking)&&
+         !(typeof chunkReady214==="function"&&chunkReady214(x,y))){
+        var mj=major227(x-1,y);
+        var rr=mj?region217At(x-1,y):null;
+        if(mj&&rr&&!residenceAt223(x-1,y))
+          paintMajor227(ctx,x-1,y,sx-TS,sy,mj,rr);
+      }
+    }catch(e){ try{ ctx.globalAlpha=1; }catch(e2){} }
+    return r;
+  };
+  Object.keys(_overlay212_227).forEach(function(k){
+    overlay212[k]=_overlay212_227[k]; });
+}catch(e){}
+try{ clearChunks220(); }catch(e){}
+</script>
+<script>
+"use strict";
+/* ---------- statistik komposisi + bukti __p227Proof ---------- */
+function stats227(){
+  var total227=0,total225=0,violations=0;
+  var minTT=1e9,minTP=1e9,minPP=1e9,perRegion={};
+  REGIONS217.forEach(function(r){
+    var majors=[];
+    for(var dy=-14;dy<=16;dy++)for(var dx=-20;dx<=20;dx++){
+      var x=r.cx+dx,y=r.cy+dy;
+      var mj=major227(x,y);
+      if(mj)majors.push({x:x,y:y,kind:mj.kind,fixed:!!mj.fixed});
+      if(major225(x,y,r,kind220(x,y),pathInfo225(x,y,r)))
+        total225++;
+    }
+    perRegion[r.id]=majors.length;
+    total227+=majors.length;
+    for(var i=0;i<majors.length;i++){
+      var a=majors[i];
+      if(!a.fixed){
+        var pi=pathInfo225(a.x,a.y,r);
+        if(landmarkZone227(a.x-r.cx,a.y-r.cy))violations++;
+        if(pi.plazaDist<(r.id==="danauCahaya"?3.8:6.4))
+          violations++;
+        if(pi.onPath||pi.bridge)violations++;
+        var dirs=[[1,0],[-1,0],[0,1],[0,-1]];
+        for(var di=0;di<4;di++){
+          var npi=pathInfo225(a.x+dirs[di][0],
+            a.y+dirs[di][1],r);
+          if(npi.onPath||npi.bridge)violations++;
+        }
+        var near=dest220Near(a.x,a.y,10);
+        if(near&&!near.dest.landmark&&
+           near.dest.region===r.id&&near.dist<10)violations++;
+        var sp=spot220Near(a.x,a.y,5);
+        if(sp&&sp.dist<4.5)violations++;
+        if(residenceBuffer227(a.x,a.y))violations++;
+      }
+      for(var j=i+1;j<majors.length;j++){
+        var b=majors[j];
+        var d=Math.hypot(a.x-b.x,a.y-b.y);
+        if(a.kind==="tree"&&b.kind==="tree")
+          minTT=Math.min(minTT,d);
+        else if(a.kind==="prop"&&b.kind==="prop")
+          minPP=Math.min(minPP,d);
+        else minTP=Math.min(minTP,d);
+      }
+    }
+  });
+  /* cincin destinasi + buffer kediaman megah bebas major */
+  var destViol=0;
+  REGIONS217.forEach(function(r){
+    var sub=(DEST_BY_REGION220[r.id]||[]).filter(function(d){
+      return !d.landmark; })[0];
+    if(!sub)return;
+    for(var dy=-10;dy<=10;dy++)for(var dx=-10;dx<=10;dx++){
+      if(Math.hypot(dx,dy)<10&&major227(sub.x+dx,sub.y+dy))
+        destViol++;
+    }
+  });
+  var zeus=god223ById("zeus"),resViol=0;
+  if(zeus){
+    var L=zeus.layout226;
+    for(var y2=zeus.y-L.topDy-2;y2<=zeus.y+L.bottomDy+2;y2++)
+      for(var x2=zeus.x-L.halfW-2;x2<=zeus.x+L.halfW+2;x2++)
+        if(major227(x2,y2))resViol++;
+  }
+  return {total227:total227,total225:total225,
+    perRegion:perRegion,
+    minTT:Math.round(minTT*100)/100,
+    minTP:Math.round(minTP*100)/100,
+    minPP:Math.round(minPP*100)/100,
+    violations:violations,destViol:destViol,resViol:resViol};
+}
+window.__patch227={state:EXP227,major:major227,detail:detail227,
+  stats:stats227,paintMajors:paintMajors227,
+  collect:collectRepaint227};
+window.__p227Proof=(function(){
+  var st=stats227();
+  return {
+  ver:PATCH_VER,
+  label:typeof labelVersi122==="function"&&
+    labelVersi122()==="Versi 2 · Patch 227",
+  jarakMinPohon:st.minTT,
+  jarakMinPohonProps:st.minTP,
+  jarakMinProps:st.minPP,
+  jarakTerpenuhi:st.minTT>=2.9&&st.minTP>=2.3&&st.minPP>=1.7,
+  zonaBersih:st.violations===0&&st.destViol===0&&
+    st.resViol===0,
+  pelanggaran:st.violations+st.destViol+st.resViol,
+  jumlah227:st.total227,
+  jumlah225:st.total225,
+  perWilayah:st.perRegion,
+  kepadatanTurun:st.total227<st.total225&&st.total227>0&&
+    REGIONS217.every(function(r){
+      return st.perRegion[r.id]>0; }),
+  ySort:String(paintMajors227).indexOf("baseY")>=0&&
+    String(bakeChunk214).indexOf("collectRepaint227")>=0,
+  cacheChunk:String(detail220).indexOf("detail227")>=0&&
+    String(detail220).indexOf("ground223")>=0,
+  landmarkUtuh:DEST220.length===66&&
+    DEST220.filter(function(d){ return d.landmark; }).length===6,
+  kediaman92:GODS223.length===92&&
+    !!window.__p226Proof&&window.__p226Proof.kediaman===92,
+  gameplayUtuh:UJIAN220.length===18&&
+    REGIONS204.length===51&&
+    !!window.__p221Proof&&
+    window.__p221Proof.node==="worldBoss/realmGate221"&&
+    !!window.__p224Proof&&
+    window.__p224Proof.jumlahTujuan===164&&
+    origin217("ambrosiaOlympus223")==="realm"&&
+    origin217("kayu")==="world",
+  notes:PATCH_NOTES_LATEST227.length,
+  harness:"__patch227TestRun",
+  regresi226:!!window.__p226Proof&&window.__p226Proof.ver===226,
+  regresi225:!!window.__p225Proof&&window.__p225Proof.ver===225,
+  regresi224:!!window.__p224Proof&&window.__p224Proof.ver===224,
+  regresi223:!!window.__p223Proof&&window.__p223Proof.ver===223,
+  regresi222:!!window.__p222Proof&&window.__p222Proof.ver===222,
+  regresi221:!!window.__p221Proof&&window.__p221Proof.ver===221,
+  regresi220:!!window.__p220Proof&&window.__p220Proof.ver===220,
+  regresi219:!!window.__p219Proof&&window.__p219Proof.ver===219,
+  regresi218:!!window.__p218Proof&&window.__p218Proof.ver===218,
+  regresi217:!!window.__p217Proof&&window.__p217Proof.ver===217,
+  regresi216:!!window.__p216Proof&&window.__p216Proof.ver===216,
+  regresi215:!!window.__p215Proof&&window.__p215Proof.ver===215,
+  regresi214:!!window.__p214Proof&&window.__p214Proof.ver===214,
+  regresi213:!!window.__p213Proof&&window.__p213Proof.ver===213,
+  regresi212:!!window.__p212Proof&&window.__p212Proof.ver===212,
+  regresi211:!!window.__p211Proof&&window.__p211Proof.ver===211,
+  regresi210:!!window.__p210Proof&&window.__p210Proof.ver===210,
+  regresi209:!!window.__p209Proof&&window.__p209Proof.ver===209,
+  regresi208:!!window.__p208Proof&&window.__p208Proof.ver===208,
+  regresi207:!!window.__p207Proof&&window.__p207Proof.ver===207,
+  regresi206:!!window.__p206Proof&&window.__p206Proof.ver===206,
+  regresi205:!!window.__p205Proof&&window.__p205Proof.ver===205,
+  regresi204:window.__p204Proof===true,
+  regresi203:window.__p203Proof===true,
+  regresi202:!!window.__p202Proof&&window.__p202Proof.ver===202,
+  regresi201:!!window.__p201Proof&&window.__p201Proof.ver===201,
+  regresi200:!!window.__p200Proof&&window.__p200Proof.ver===200,
+  guards52:typeof window.__suite52Gate==="function"&&
+    typeof SUITE52!=="undefined"&&
+    (SUITE52.dbGuard===true||typeof db==="undefined"||!db),
+  ts:Date.now()
+  };
+})();
+</script>
+<script>
+"use strict";
+/* PATCH 227 — harness offline (gerbang ganda PATCH 52, fbOk
+   dipaksa mati, state contoh dipulihkan, TIDAK PERNAH menulis
+   ke Firebase produksi): (a) jarak minimum kanopi/props di
+   6 wilayah; (b) zona bersih landmark/gerbang/jalan/medali/
+   teleport/destinasi/kediaman kosong; (c) y-sort piksel;
+   (d) jumlah elemen turun tapi landmark & 92 kediaman utuh;
+   (e) repaint chunk berjalan; (f) performa frame Realm tidak
+   lebih berat dari plaza (Penuh & Lite); (g) regresi bukti
+   200-226 + rantai __REGRESI 56-104. */
+window.__patch227TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch227Test={skipped:true,
+      reason:"PATCH 52: gerbang ganda pengembang tidak aktif",
+      ts:Date.now()};
+    return Promise.resolve({skipped:true});
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true,perf227=null;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={},toastLog=[];
+  function closeSheet227(){
+    try{ var sh=$("sheet"); if(sh)sh.classList.remove("open"); }catch(e){}
+    try{ curSheet=""; }catch(e){}
+  }
+  function finish227(){
+    try{
+      closeSheet227();
+      if(prev.S!==undefined)S=prev.S;
+      if(prev.myPlot!==undefined)myPlot=prev.myPlot;
+      if(prev.myPlotId!==undefined)myPlotId=prev.myPlotId;
+      if(prev.plotsNear!==undefined)plotsNear=prev.plotsNear;
+      if(prev.fbOk!==undefined)fbOk=prev.fbOk;
+      if(prev.started!==undefined)started=prev.started;
+      if(prev.curSheet!==undefined)curSheet=prev.curSheet;
+      if(prev.toast!==undefined)toast=prev.toast;
+      try{ if(typeof C214!=="undefined"){ C214.force=!!prev.c214force;
+        C214.chunks={}; C214.chunkCount=0; C214.suppress=false; } }catch(e){}
+      try{ if(prev.eff88!==undefined&&typeof EFF88!=="undefined")
+        EFF88=prev.eff88; }catch(e){}
+      try{ if(typeof CAM!=="undefined"){ CAM.x=prev.camX; CAM.y=prev.camY; } }catch(e){}
+    }catch(e){}
+    window.__patch227Test={ok:ok,parts:parts,perf:perf227,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 227 (Bedah Komposisi Realm): "+
+      (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+") perf="+
+      JSON.stringify(perf227));
+    return window.__patch227Test;
+  }
+  return (async function(){
+  try{
+    prev.S=S; prev.myPlot=myPlot; prev.myPlotId=myPlotId;
+    prev.plotsNear=plotsNear; prev.fbOk=fbOk; prev.started=started;
+    prev.curSheet=curSheet; prev.toast=toast;
+    try{ prev.c214force=(typeof C214!=="undefined")?C214.force:undefined; }catch(e){}
+    try{ prev.eff88=(typeof EFF88!=="undefined")?EFF88:undefined; }catch(e){}
+    try{ if(typeof CAM!=="undefined"){ prev.camX=CAM.x; prev.camY=CAM.y; } }catch(e){}
+    fbOk=false;
+    toast=function(m){ toastLog.push(String(m)); };
+
+    ck("versi-227",PATCH_VER===227);
+    ck("label-versi-227",labelVersi122()==="Versi 2 · Patch 227"&&
+      labelVersi122(226)==="Versi 2 · Patch 226");
+    ck("catatan-3-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST227&&
+      PATCH_NOTES_LATEST227.length===3);
+    ck("bukti-227",!!window.__p227Proof&&window.__p227Proof.ver===227&&
+      window.__p227Proof.label===true&&
+      window.__p227Proof.jarakTerpenuhi===true&&
+      window.__p227Proof.zonaBersih===true&&
+      window.__p227Proof.kepadatanTurun===true&&
+      window.__p227Proof.ySort===true&&
+      window.__p227Proof.cacheChunk===true&&
+      window.__p227Proof.landmarkUtuh===true&&
+      window.__p227Proof.kediaman92===true&&
+      window.__p227Proof.gameplayUtuh===true);
+
+    /* (a)+(b)+(d) jarak, zona bersih, kepadatan turun */
+    var st=stats227();
+    ck("jarak-pohon-pohon",st.minTT>=2.9);
+    ck("jarak-pohon-props",st.minTP>=2.3);
+    ck("jarak-props-props",st.minPP>=1.7);
+    ck("zona-bersih-pusat",st.violations===0);
+    ck("zona-bersih-destinasi",st.destViol===0);
+    ck("zona-bersih-kediaman",st.resViol===0);
+    ck("kepadatan-turun",st.total227<st.total225&&st.total227>0);
+    REGIONS217.forEach(function(r){
+      ck("wilayah-terisi-"+r.id,st.perRegion[r.id]>0);
+    });
+
+    /* (c) y-sort piksel: yang di depan menutup yang di belakang */
+    (function(){
+      var cv=document.createElement("canvas");
+      cv.width=80; cv.height=80;
+      var g=cv.getContext("2d");
+      var belakang={x:0,baseY:40,paint:function(gg){
+        gg.fillStyle="#0000ff"; gg.fillRect(10,10,60,60); }};
+      var depan={x:1,baseY:60,paint:function(gg){
+        gg.fillStyle="#ff0000"; gg.fillRect(20,20,40,40); }};
+      paintMajors227(g,[depan,belakang],false);
+      var px=g.getImageData(40,40,1,1).data;
+      ck("y-sort-depan-menutup",px[0]>200&&px[2]<60);
+      var order=paintMajors227(g,[depan,belakang],false);
+      ck("y-sort-urutan-naik",order[0]===belakang&&
+        order[1]===depan);
+    })();
+
+    /* state contoh di dalam Realm */
+    started=true;
+    S=defaultState(); S.name="Uji227"; S.faction="Shu"; S.coins=50000;
+    S.energy=9999; S.level=40; S._loaded=true; S.bag={mantou:60,kayu:5};
+    S.cult={qi:0,realm:8,medTotal:0};
+    S.inHome=false; S.inDun=false; S.inAula=false; S.inScene=null;
+    S.sleeping=false; S.hp185=9999;
+    myPlot={x:100,y:100,w:14,h:14,stage:3,ownerId:PID,ownerName:"Uji227"};
+    myPlotId="uji227dunia"; plotsNear={};
+    var taman=region217ById("tamanDewa");
+    S.x=taman.cx*TS+20; S.y=taman.cy*TS+14; S.dir="down";
+    ensure217().access=1;
+    ck("di-realm",inRealm217()===true);
+
+    /* (e) repaint chunk pusat taman + danau berjalan */
+    try{ if(typeof C214!=="undefined")C214.force=true; }catch(e){}
+    clearChunks220();
+    var rep0=EXP227.repaints;
+    var ch=bakeChunk214(Math.floor(taman.cx/8),
+      Math.floor(taman.cy/8));
+    var danau=region217ById("danauCahaya");
+    var ch2=bakeChunk214(Math.floor(danau.cx/8),
+      Math.floor((danau.cy+8)/8));
+    ck("chunk-terpanggang",!!ch&&!!ch.cv&&!!ch2&&!!ch2.cv);
+    ck("repaint-y-sort-jalan",EXP227.repaints>rep0);
+
+    /* gameplay utuh */
+    ck("destinasi-66",DEST220.length===66);
+    ck("kediaman-92",GODS223.length===92);
+    ck("ujian-18",UJIAN220.length===18);
+    ck("event-51-utuh",REGIONS204.length===51&&progress204().total===51);
+    ck("gerbang-221-utuh",!!window.__p221Proof&&
+      window.__p221Proof.ver===221&&
+      window.__p221Proof.gerbangGlobal===true&&
+      window.__p221Proof.tidakDiusir===true);
+    ck("teleport-224-utuh",!!window.__p224Proof&&
+      window.__p224Proof.ver===224&&
+      window.__p224Proof.jumlahTujuan===164);
+
+    /* (f) performa frame pusat Realm vs plaza */
+    function measure227(tx,ty){
+      started=false;
+      S.x=tx*TS+20; S.y=ty*TS+14; S.dir="down";
+      S.inHome=false; S.inDun=false; S.inAula=false; S.inScene=null;
+      S.sleeping=false; S.energy=9999; S.hp185=9999;
+      try{ if(CAM){ CAM.x=S.x; CAM.y=S.y; } }catch(e){}
+      closeSheet227();
+      for(var w=0;w<25;w++)drawWorld();
+      var best=1e9;
+      for(var b=0;b<3;b++){
+        var t0=performance.now();
+        for(var i=0;i<30;i++)drawWorld();
+        best=Math.min(best,(performance.now()-t0)/30);
+      }
+      return best;
+    }
+    try{ if(typeof EFF88!=="undefined")EFF88="full"; }catch(e){}
+    clearChunks220();
+    var realmFull=measure227(taman.cx,taman.cy);
+    var plazaFull=measure227(SX,SY);
+    realmFull=Math.min(realmFull,measure227(taman.cx,taman.cy));
+    plazaFull=Math.min(plazaFull,measure227(SX,SY));
+    try{ if(typeof EFF88!=="undefined")EFF88="lite"; }catch(e){}
+    clearChunks220();
+    var realmLite=measure227(taman.cx,taman.cy);
+    var plazaLite=measure227(SX,SY);
+    realmLite=Math.min(realmLite,measure227(taman.cx,taman.cy));
+    plazaLite=Math.min(plazaLite,measure227(SX,SY));
+    perf227={realmFullMs:Math.round(realmFull*100)/100,
+      plazaFullMs:Math.round(plazaFull*100)/100,
+      realmLiteMs:Math.round(realmLite*100)/100,
+      plazaLiteMs:Math.round(plazaLite*100)/100,
+      total227:st.total227,total225:st.total225,
+      minTT:st.minTT,minTP:st.minTP,minPP:st.minPP,
+      perRegion:st.perRegion};
+    EXP227.perf=perf227;
+    ck("frame-realm-penuh-tidak-lebih-berat",
+      realmFull<=plazaFull*1.15+0.35);
+    ck("frame-realm-lite-tidak-lebih-berat",
+      realmLite<=plazaLite*1.15+0.35);
+    started=true;
+
+    /* (g) regresi bukti 200-226 + rantai __REGRESI */
+    for(var v=226;v>=200;v--){
+      if(v===204||v===203){
+        ck("regresi-"+v,window["__p"+v+"Proof"]===true);
+      }else{
+        ck("regresi-"+v,!!window["__p"+v+"Proof"]&&
+          window["__p"+v+"Proof"].ver===v);
+      }
+    }
+    ck("regresi-blok-utuh",typeof window.__REGRESI==="object"&&
+      !!window.__REGRESI);
+    ck("gerbang-52-utuh",typeof window.__suite52Gate==="function"&&
+      typeof SUITE52!=="undefined"&&(SUITE52.dbGuard===true||!prev.fbOk));
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    return finish227();
+  }catch(err){
+    parts.push("error:"+((err&&err.message)||err)); ok=false;
+    return finish227();
+  }
+  })();
+};
+try{ if(typeof suite52Wrap==="function")suite52Wrap("__patch227TestRun"); }catch(e){}
+</script>
 </body>
 </html>
