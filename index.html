@@ -125667,5 +125667,1936 @@ window.__patch222TestRun=function(){
 };
 try{ if(typeof suite52Wrap==="function")suite52Wrap("__patch222TestRun"); }catch(e){}
 </script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 223 — PANTHEON BUMI MENGHUNI REALM (item 44;
+   keputusan Matthew 9 Des 07:06 & 07:13)
+   86 sosok pantheon Bumi dari daftar Matthew + 6 dewa
+   orisinal Kebun (tuan rumah 6 wilayah inti) = 92 penghuni
+   Realm yang bisa ditemui sebagai NPC bercahaya di kediaman
+   uniknya, berkelompok per distrik pantheon di dalam enam
+   wilayah inti PATCH 217. Tiap kediaman dijaga 1 penjaga
+   bernama di gerbangnya: lolos UJIAN penjaga (tempur
+   bertelegraf / tugas serah bahan) dulu, baru bertemu dewa.
+   Dewa BUKAN bos — tidak bisa diserang; ia pemberi cerita,
+   berkah, misi & hadiah. Penjaga yang kalah tetap hadir di
+   gerbang, bangkit penuh sesudah cooldown ±12 jam nyata
+   (pola item 43), lalu ujian bisa ditantang lagi.
+   Visual: kediaman prosedural per arketipe distrik + seed/
+   palet/simbol per dewa, dipra-render SEKALI ke sprite lalu
+   diblit ke chunk PATCH 214 (pipa 220/222); NPC dewa &
+   penjaga sprite pra-render; Mode Lite tanpa partikel.
+   Save hanya bertambah field aditif S.pantheon223. Gerbang
+   global Gila Kamu (221), 66 destinasi & 18 Ujian (220),
+   Event Jelajah 51, ekonomi & save lama tidak berubah.
+   Suite produksi tetap mati (PATCH 52).
+   ============================================================ */
+PATCH_VER=223;
+PATCH_SUBTITLE="Pantheon Bumi Menghuni Realm — 92 Dewa & Penjaganya";
+var PATCH_NOTES_LATEST223=[
+  "🏛️ <b>PANTHEON BUMI MENGHUNI REALM!</b> Kini <b>92 dewa</b> tinggal di Realm Para Dewa: 86 sosok pantheon Bumi — dari Zeus, Odin, Ra, Amaterasu, Siwa, Kaisar Giok, Quetzalcoatl, sampai Dewi Sri &amp; Nyai Roro Kidul — plus 6 dewa orisinal Kebun sebagai tuan rumah wilayah inti. Mereka berkelompok per <b>distrik pantheon</b> (Olympus, Hindu, Mesir, Nordik, Langit Tiongkok, Shinto, Mesopotamia, Amerika Kuno, Nusantara, dan cahaya Abrahamik) di dalam enam wilayah Realm, tampil di <b>Peta Realm</b> dan bisa diteleport 25 🪙 atau didatangi jalan kaki.",
+  "🛡️ <b>Tiap kediaman unik &amp; dijaga penjaga bernama.</b> Istana petir Zeus, sawah surgawi Dewi Sri, gerbang alam baka Anubis — tidak ada dua kediaman yang sama. Di gerbangnya selalu berdiri penjaga khas domain dewanya yang memberi <b>ujian</b> (tempur bertelegraf atau tugas) sebelum kamu boleh masuk. Penjaga yang kalah bangkit lagi sesudah ±12 jam, jadi kediaman tidak pernah tanpa penjaga.",
+  "✨ <b>Dewa bukan bos — dewa adalah pemberi berkah.</b> Sesudah lolos ujian penjaga, temui dewanya langsung sebagai sosok bercahaya: dengar cerita domainnya, terima <b>berkah</b> (buff &amp; pemulihan) dan <b>misi Pantheon</b> berhadiah barang eksklusif distriknya. Yang dilawan selalu penjaganya, bukan dewanya. Semua tetap ringan: kediaman dipanggang ke cache chunk, Mode Lite tetap hemat."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST223; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST223); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🏛️",title:"Pantheon Bumi (PATCH 223)",where:"Di dalam Realm Para Dewa — distrik pantheon di enam wilayah inti; daftar & teleport di Peta Realm dan panel Realm.",how:"92 dewa menghuni kediaman unik berkelompok per distrik (Olympus, Hindu, Mesir, Nordik, Langit Tiongkok, Shinto, Mesopotamia, Amerika Kuno, Nusantara, Abrahamik + 6 tuan rumah orisinal). Teleport 25 koin ke kediaman dewa, lolos ujian penjaga gerbangnya (tempur bertelegraf / tugas bahan; penjaga bangkit lagi sesudah ±12 jam), lalu temui dewanya untuk cerita, berkah, dan misi berhadiah barang eksklusif Pantheon. Dewa tidak bisa dilawan — yang dilawan penjaganya.",req:"Masuk Realm: gerbang global Gila Kamu sedang terbuka.",goto:"peta"}); }catch(e){}
+try{
+  var _label223=labelVersi122;
+  labelVersi122=function(p){
+    var n=(typeof p==="number")?p:PATCH_VER;
+    if(n===223)return "Versi 2 · Patch 223";
+    return _label223(p);
+  };
+  window.__labelVersi122=labelVersi122;
+}catch(e){}
+try{ var bv223=document.getElementById("bootVer122"); if(bv223&&typeof labelVersi122==="function")bv223.textContent=labelVersi122(); }catch(e){}
+
+var EXP223={residenceBakes:0,npcBakes:0,labelBakes:0,trials:0,passes:0,
+  meets:0,blessings:0,missions:0,denied:0,particles:0};
+window.__exp223=EXP223;
+var PANTHEON_COOLDOWN223=12*60*60*1000; /* ±12 jam nyata, pola item 43 */
+
+/* ---------- distrik pantheon di dalam 6 wilayah inti ----------
+   fx/fy = pecahan elips wilayah (pusat distrik), archetype =
+   keluarga arsitektur kediaman, item = barang eksklusif misi. */
+var DISTRICTS223=[
+ {id:"abrahamik",name:"Distrik Cahaya Abrahamik",icon:"🕊️",region:"istanaFajar",fx:-0.52,fy:-0.34,arch:"cahaya",
+  item:"cahayaAbraham223",itemName:"Cahaya Abrahamik",itemIcon:"🕊️✨",price:12000},
+ {id:"hindu",name:"Distrik Hindu",icon:"🪷",region:"tamanDewa",fx:-0.46,fy:-0.30,arch:"hindu",
+  item:"lotusHindu223",itemName:"Lotus Pantheon Hindu",itemIcon:"🪷✨",price:9000},
+ {id:"tiongkok",name:"Distrik Langit Tiongkok",icon:"🐉",region:"puncakDewa",fx:0.44,fy:-0.32,arch:"tiongkok",
+  item:"giokLangit223",itemName:"Giok Langit Tiongkok",itemIcon:"🐉💚",price:9500},
+ {id:"shinto",name:"Distrik Shinto",icon:"⛩️",region:"awanEmas",fx:0.48,fy:-0.30,arch:"shinto",
+  item:"cerminShinto223",itemName:"Cermin Shinto Suci",itemIcon:"⛩️🪞",price:9000},
+ {id:"olympus",name:"Distrik Olympus",icon:"🏛️",region:"istanaFajar",fx:0.50,fy:0.30,arch:"olympus",
+  item:"ambrosiaOlympus223",itemName:"Ambrosia Olympus",itemIcon:"🏛️🍯",price:10000},
+ {id:"nordik",name:"Distrik Nordik",icon:"🌲",region:"awanEmas",fx:-0.50,fy:0.32,arch:"nordik",
+  item:"runeNordik223",itemName:"Rune Nordik Abadi",itemIcon:"🌲🔷",price:9000},
+ {id:"mesir",name:"Distrik Mesir",icon:"🔺",region:"danauCahaya",fx:0.50,fy:0.34,arch:"mesir",
+  item:"mataMesir223",itemName:"Mata Mesir Kuno",itemIcon:"🔺👁️",price:9500},
+ {id:"mesopotamia",name:"Distrik Mesopotamia",icon:"🏺",region:"hutanAkar",fx:-0.50,fy:-0.32,arch:"mesopotamia",
+  item:"tabletMesopotamia223",itemName:"Tablet Mesopotamia",itemIcon:"🏺📜",price:9000},
+ {id:"amerika",name:"Distrik Amerika Kuno",icon:"🪶",region:"hutanAkar",fx:0.50,fy:0.34,arch:"amerika",
+  item:"buluAmerika223",itemName:"Bulu Amerika Kuno",itemIcon:"🪶✨",price:9500},
+ {id:"nusantara",name:"Distrik Nusantara",icon:"🌺",region:"tamanDewa",fx:0.50,fy:0.34,arch:"nusantara",
+  item:"pusakaNusantara223",itemName:"Pusaka Nusantara",itemIcon:"🌺✨",price:10000},
+ {id:"tuanRumah",name:"Tuan Rumah Realm",icon:"🌅",region:null,fx:0,fy:0,arch:"realm",
+  item:"segelTuanRumah223",itemName:"Segel Tuan Rumah Realm",itemIcon:"🌅🏯",price:11000}
+];
+function district223ById(id){
+  for(var i=0;i<DISTRICTS223.length;i++)if(DISTRICTS223[i].id===id)return DISTRICTS223[i];
+  return null;
+}
+
+/* ---------- roster: [nama, domain, kediaman, penjaga, ikon,
+   warna utama, warna aksen, simbol] ---------- */
+var ROSTER223={
+abrahamik:[
+ ["Allah / Yahweh","cahaya & penciptaan","Singgasana Cahaya Pertama","Malaikat Penjaga Gerbang Cahaya","🕊️","#fff6c9","#e3b83c","cahaya"],
+ ["Ahura Mazda","kebijaksanaan & api suci","Kuil Api Bijaksana","Penjaga Api Abadi","🔥","#ffe9a8","#e86a2a","api"],
+ ["Waheguru / Ik Onkar","kesatuan & kebenaran","Balai Ik Onkar","Penjaga Pintu Kebenaran","☀️","#fff3d0","#c9962e","matahari"]
+],
+hindu:[
+ ["Brahma","penciptaan & pengetahuan","Paviliun Empat Wajah Brahma","Penjaga Kitab Penciptaan","📿","#f7c9de","#b3372a","bunga"],
+ ["Wisnu","pemeliharaan & keseimbangan","Istana Samudra Susu Wisnu","Garuda Penjaga Langit","🐚","#aedef2","#2c5a8a","air"],
+ ["Siwa","kehancuran & pembaruan","Puncak Meditasi Siwa","Nandi Penjaga Puncak","🔱","#cfd8ee","#3d4a6b","bulan"],
+ ["Lakshmi","kemakmuran & keberuntungan","Istana Lotus Emas Lakshmi","Penjaga Koin Lotus","🪷","#ffd94d","#c95d8f","bunga"],
+ ["Saraswati","ilmu, musik & kata","Perpustakaan Sungai Saraswati","Angsa Penjaga Aksara","🎶","#ffffff","#7fb8cc","air"],
+ ["Parvati","cinta & kekuatan lembut","Taman Gunung Parvati","Singa Penjaga Taman","🌸","#f28bb4","#2f7a4a","bunga"],
+ ["Durga","perlindungan & keberanian","Benteng Sembilan Durga","Harimau Penjaga Benteng","🦁","#e86a2a","#b3372a","pedang"],
+ ["Kali","waktu & pembebasan","Kuil Tengah Malam Kali","Penjaga Gerbang Waktu","🌑","#4c4662","#b3372a","bulan"],
+ ["Ganesha","kebijaksanaan & awal baik","Gerbang Gajah Bijak Ganesha","Tikus Penjaga Gerbang Kecil","🐘","#f2c9a0","#c96a3a","gerbang"],
+ ["Krishna","cinta, musik & permainan ilahi","Taman Seruling Krishna","Penjaga Seruling Bambu","🪈","#7fb8e8","#2c5a8a","bunga"],
+ ["Rama","kebenaran & kesetiaan","Istana Busur Rama","Penjaga Busur Kebenaran","🏹","#a8e6b8","#2f7a4a","pedang"],
+ ["Hanuman","pengabdian & kekuatan","Pohon Lompatan Hanuman","Penjaga Angin Pengabdian","🐒","#f2a65a","#b3542a","angin"],
+ ["Indra","hujan & petir","Istana Hujan Indra","Airavata Penjaga Awan","🌧️","#aedef2","#3d6b8a","petir"],
+ ["Agni","api kurban & penyucian","Tungku Suci Agni","Penjaga Lidah Api","🔥","#ffb03c","#c93a1e","api"],
+ ["Surya","matahari & kehidupan","Kereta Matahari Surya","Penjaga Roda Fajar","☀️","#ffd94d","#e86a2a","matahari"]
+],
+tiongkok:[
+ ["Shangdi","penguasa langit tertinggi","Takhta Langit Shangdi","Penjaga Takhta Tertinggi","🌌","#cfd8ee","#8a6ac9","bintang"],
+ ["Tian","langit & tatanan alam","Altar Langit Tian","Penjaga Tatanan Langit","☁️","#d8f2f8","#4f9ec4","cahaya"],
+ ["Kaisar Giok","pemerintahan langit","Istana Giok Kaisar","Penjaga Segel Giok","👑","#a8e6b8","#2f7a4a","gerbang"],
+ ["Guanyin","welas asih","Paviliun Welas Asih Guanyin","Penjaga Teratai Welas","🪷","#fde3ef","#5da86b","bunga"],
+ ["Mazu","laut & pelaut","Mercusuar Laut Mazu","Penjaga Ombak Pelaut","🌊","#aedef2","#c93a3a","air"],
+ ["Guan Yu","kesetiaan & keadilan","Balai Pedang Guan Yu","Penjaga Pedang Setia","⚔️","#b3372a","#2f7a4a","pedang"],
+ ["Caishen","kekayaan & rezeki","Gudang Emas Caishen","Penjaga Peti Rezeki","🧧","#ffd94d","#b3372a","bintang"],
+ ["Xiwangmu","keabadian & persik langit","Taman Persik Xiwangmu","Penjaga Persik Abadi","🍑","#f7c9de","#c95d8f","pohon"]
+],
+shinto:[
+ ["Amaterasu","matahari & cahaya","Kuil Matahari Amaterasu","Penjaga Cermin Matahari","☀️","#fff3d0","#e86a2a","matahari"],
+ ["Susanoo","badai & laut","Kuil Badai Susanoo","Penjaga Pedang Badai","🌊","#7fb8cc","#2c4a6b","angin"],
+ ["Tsukuyomi","bulan & malam","Paviliun Bulan Tsukuyomi","Penjaga Bulan Purnama","🌙","#d8e2f8","#5d6a9a","bulan"],
+ ["Inari","padi & kesuburan","Sawah Gerbang Inari","Rubah Penjaga Padi","🦊","#f2a65a","#b3372a","pohon"],
+ ["Hachiman","perang & perlindungan","Benteng Panah Hachiman","Merpati Penjaga Panah","🏹","#e8dcc0","#6e5a44","pedang"],
+ ["Raijin","petir & guntur","Menara Genderang Raijin","Penjaga Genderang Petir","⚡","#ffd94d","#4c4662","petir"],
+ ["Fujin","angin","Kuil Kantong Angin Fujin","Penjaga Kantong Angin","🌪️","#a8e6c8","#3d8a7a","angin"]
+],
+olympus:[
+ ["Zeus","petir & langit","Istana Petir Puncak Awan Zeus","Brontes Penjaga Petir","⚡","#fff6c9","#3d6b8a","petir"],
+ ["Hera","pernikahan & ratu Olympus","Istana Merak Hera","Merak Penjaga Istana","🦚","#b48ae0","#2f7a4a","mata"],
+ ["Poseidon","laut & gempa","Istana Danau Cahaya Poseidon","Penjaga Trisula Laut","🔱","#7fd4dc","#1f5c7a","air"],
+ ["Hades","alam baka & kekayaan bumi","Gerbang Bawah Hades","Cerberus Penjaga Gerbang","🐺","#4c4662","#8a6ac9","gerbang"],
+ ["Athena","kebijaksanaan & strategi","Kuil Burung Hantu Athena","Burung Hantu Penjaga Kuil","🦉","#e8dcc0","#8a6a2a","mata"],
+ ["Apollo","matahari, musik & ramalan","Kuil Lira Apollo","Penjaga Lira Fajar","🎵","#ffd94d","#e86a2a","matahari"],
+ ["Artemis","bulan & perburuan","Hutan Bulan Artemis","Rusa Penjaga Hutan Bulan","🏹","#c8f2dc","#2f6b4a","bulan"],
+ ["Ares","perang","Arena Tombak Ares","Penjaga Perisai Perang","🛡️","#e86a2a","#7a1e1e","perisai"],
+ ["Aphrodite","cinta & keindahan","Taman Mawar Aphrodite","Merpati Penjaga Mawar","🌹","#f7c9de","#c95d8f","bunga"],
+ ["Hephaestus","api & pandai besi","Bengkel Gunung Hephaestus","Penjaga Palu Tempa","🔨","#ffb03c","#6e4423","api"],
+ ["Hermes","perjalanan & pesan","Menara Sayap Hermes","Penjaga Sandal Bersayap","🪽","#aedef2","#c9962e","burung"],
+ ["Demeter","panen & bumi","Ladang Emas Demeter","Penjaga Gandum Emas","🌾","#f3cf72","#8aa64b","pohon"],
+ ["Persephone","musim semi & alam baka","Taman Delima Persephone","Penjaga Delima Musim","🌺","#f28bb4","#5d2a6b","bunga"],
+ ["Dionysus","anggur & perayaan","Kebun Anggur Dionysus","Penjaga Pesta Anggur","🍇","#b48ae0","#4a7a2f","pohon"],
+ ["Hestia","perapian & rumah","Perapian Abadi Hestia","Penjaga Api Rumah","🏠","#ffe9a8","#c96a3a","api"]
+],
+nordik:[
+ ["Odin","kebijaksanaan & perang","Balai Gagak Odin","Gagak Penjaga Balai","🐦‍⬛","#8d9bb8","#2c3a5a","mata"],
+ ["Thor","petir & perlindungan","Benteng Palu Thor","Penjaga Palu Petir","⚡","#aedef2","#b3372a","petir"],
+ ["Loki","tipu muslihat & api","Pondok Berubah Loki","Penjaga Pintu Tipu","🦊","#7ac79a","#c96a3a","api"],
+ ["Freya","cinta & sihir","Padang Bunga Freya","Kucing Penjaga Padang","🌼","#f7c9de","#c9962e","bunga"],
+ ["Frigg","rumah & ramalan","Balai Tenun Frigg","Penjaga Benang Nasib","🧶","#d8e2f8","#8a6ac9","cermin"],
+ ["Balder","cahaya & kebaikan","Padang Cahaya Balder","Penjaga Cahaya Lembut","✨","#fff6c9","#e3b83c","cahaya"],
+ ["Tyr","keadilan & keberanian","Balai Timbangan Tyr","Penjaga Pedang Adil","⚖️","#e8dcc0","#6e5a44","pedang"],
+ ["Heimdall","penjagaan & jembatan pelangi","Jembatan Pelangi Heimdall","Penjaga Terompet Jembatan","🌈","#f2c9de","#3d6b8a","gerbang"]
+],
+mesir:[
+ ["Ra","matahari","Perahu Matahari Ra","Penjaga Perahu Fajar","☀️","#ffd94d","#c93a1e","matahari"],
+ ["Osiris","alam baka & kebangkitan","Istana Hijau Osiris","Penjaga Takhta Hijau","🌿","#a8e6b8","#1f5c3d","pohon"],
+ ["Isis","sihir & keibuan","Kuil Sayap Isis","Penjaga Sayap Sihir","🪽","#aedef2","#8a6ac9","burung"],
+ ["Horus","langit & raja","Menara Elang Horus","Elang Penjaga Menara","🦅","#f3cf72","#2c5a8a","mata"],
+ ["Anubis","kematian & pengawalan jiwa","Gerbang Alam Baka Anubis","Serigala Penjaga Timbangan","🐺","#4c4662","#e3b83c","gerbang"],
+ ["Set","badai & kekacauan","Benteng Pasir Set","Penjaga Badai Pasir","🏜️","#f2a65a","#7a2a1e","angin"],
+ ["Bastet","rumah & kucing","Taman Kucing Bastet","Kucing Penjaga Taman","🐱","#f7c9de","#c9962e","mata"],
+ ["Thoth","ilmu & tulisan","Perpustakaan Ibis Thoth","Ibis Penjaga Gulungan","📜","#e8dcc0","#3d6b8a","cermin"],
+ ["Hathor","cinta, musik & langit","Paviliun Sistrum Hathor","Penjaga Musik Langit","🎶","#f2c9a0","#c95d8f","bintang"]
+],
+mesopotamia:[
+ ["Anu","langit tertinggi","Ziggurat Langit Anu","Penjaga Tangga Langit","🌌","#cfd8ee","#5d6a9a","bintang"],
+ ["Enlil","angin & badai","Ziggurat Badai Enlil","Penjaga Angin Besar","🌪️","#a8e6c8","#3d6b5a","angin"],
+ ["Enki","air tawar & kebijaksanaan","Kuil Air Dalam Enki","Penjaga Air Bijak","💧","#7fd4dc","#1f5c7a","air"],
+ ["Marduk","kota & ketertiban","Gerbang Biru Marduk","Naga Penjaga Gerbang Biru","🐉","#7fb8e8","#2c4a8a","ular"],
+ ["Ishtar","cinta & perang","Kuil Bintang Ishtar","Singa Penjaga Bintang","⭐","#f28bb4","#8a2a5a","bintang"],
+ ["Shamash","matahari & keadilan","Kuil Matahari Shamash","Penjaga Cakram Adil","☀️","#ffd94d","#b3542a","matahari"],
+ ["Sin","bulan","Ziggurat Bulan Sin","Penjaga Sabit Bulan","🌙","#d8e2f8","#4c5a8a","bulan"]
+],
+amerika:[
+ ["Quetzalcoatl","angin & kebijaksanaan","Piramida Ular Berbulu Quetzalcoatl","Ular Berbulu Penjaga Piramida","🪶","#7ac79a","#c93a3a","ular"],
+ ["Huitzilopochtli","matahari & perang","Piramida Matahari Huitzilopochtli","Kolibri Penjaga Matahari","☀️","#ffd94d","#2c7a8a","matahari"],
+ ["Tezcatlipoca","cermin & malam","Kuil Cermin Asap Tezcatlipoca","Jaguar Penjaga Cermin","🪞","#4c4662","#7fb8cc","cermin"],
+ ["Tlaloc","hujan","Kuil Hujan Tlaloc","Penjaga Awan Hujan","🌧️","#7fb8cc","#2f7a4a","air"],
+ ["Itzamna","ilmu & langit","Observatorium Itzamna","Penjaga Bintang Ilmu","🔭","#cfd8ee","#6e5a44","bintang"],
+ ["Kukulkan","ular berbulu & angin","Piramida Kukulkan","Penjaga Bayangan Ular","🐍","#a8e6b8","#8a6a2a","ular"],
+ ["Chaac","hujan & petir","Kuil Kapak Hujan Chaac","Penjaga Kapak Petir","⚡","#aedef2","#3d8a7a","petir"],
+ ["Inti","matahari","Kuil Emas Inti","Penjaga Cakram Emas","☀️","#ffd94d","#c9962e","matahari"],
+ ["Viracocha","penciptaan","Takhta Danau Viracocha","Penjaga Tongkat Pencipta","🌊","#d8f2f8","#8a6ac9","cahaya"]
+],
+nusantara:[
+ ["Sang Hyang Widhi Wasa / Acintya","cahaya tertinggi & keseimbangan","Pelinggih Cahaya Acintya","Penjaga Cahaya Tertinggi","🕊️","#fff6c9","#e3b83c","cahaya"],
+ ["Batara Guru","guru para dewa","Padepokan Batara Guru","Penjaga Padepokan Langit","📿","#e8dcc0","#6e4423","pohon"],
+ ["Dewi Sri","padi & kesuburan","Sawah Surgawi Dewi Sri","Penjaga Lumbung Padi","🌾","#c8f2a8","#3d8a2f","pohon"],
+ ["Batara Kala","waktu & gerhana","Gerbang Gerhana Batara Kala","Penjaga Gerhana Waktu","🌑","#5d4a6b","#c93a3a","bulan"],
+ ["Nyai Roro Kidul","laut selatan","Istana Ombak Selatan Nyai Roro Kidul","Penjaga Ombak Hijau","🌊","#7fd4b8","#1f6b5a","air"]
+]
+};
+/* 6 dewa orisinal Kebun: tuan rumah wilayah inti, kediaman di
+   destinasi kediaman PATCH 220 yang sudah ada. */
+var ORIGINALS223=[
+ ["Mentariwan","fajar & awan emas","Kediaman Dewa Mentariwan","Penjaga Awan Emas Mentariwan","🌅","#ffe9a8","#c9962e","matahari","awanEmas"],
+ ["Amertani","taman kehidupan","Kediaman Dewi Amertani","Penjaga Kelopak Amertani","🪷","#f7c9de","#c95d8f","bunga","tamanDewa"],
+ ["Tirtawan","danau cahaya pertama","Kediaman Dewi Tirtawan","Penjaga Riak Tirtawan","💠","#aedef2","#2c7a9a","air","danauCahaya"],
+ ["Akarwangi","hutan akar langit","Kediaman Dewa Akarwangi","Penjaga Akar Akarwangi","🌳","#a8e6b8","#2f7a4a","pohon","hutanAkar"],
+ ["Langitara","puncak langit tertinggi","Kediaman Dewi Langitara","Penjaga Bintang Langitara","🏔️","#d8e2f8","#5d6a9a","bintang","puncakDewa"],
+ ["Kalandra","fajar abadi","Singgasana Mahadewa Kalandra","Penjaga Fajar Kalandra","🏯","#fff3d0","#b3372a","cahaya","istanaFajar"]
+];
+
+function slug223(s){
+  return String(s).toLowerCase().replace(/[^a-z0-9]+/g,"-")
+    .replace(/^-+|-+$/g,"");
+}
+var GODS223=[],GOD_BY_ID223={},RESIDENCES223=[];
+DISTRICTS223.forEach(function(dist){
+  if(dist.id==="tuanRumah")return;
+  var region=region217ById(dist.region);
+  var cx=Math.round(region.cx+dist.fx*region.rx);
+  var cy=Math.round(region.cy+dist.fy*region.ry);
+  dist.cx=cx; dist.cy=cy;
+  var list=ROSTER223[dist.id]||[];
+  var cols=Math.ceil(Math.sqrt(list.length));
+  var rows=Math.ceil(list.length/cols);
+  list.forEach(function(t,i){
+    var gx=(i%cols)-(cols-1)/2, gy=Math.floor(i/cols)-(rows-1)/2;
+    var seed=Math.floor(hash2(i*37+223,dist.id.length*91+7)*100000);
+    var god={id:slug223(t[0]),name:t[0],domain:t[1],home:t[2],
+      guardian:t[3],icon:t[4],c1:t[5],c2:t[6],symbol:t[7],
+      district:dist.id,region:dist.region,original:false,seed:seed,
+      x:Math.round(cx+gx*64),y:Math.round(cy+gy*64)};
+    GODS223.push(god); GOD_BY_ID223[god.id]=god; RESIDENCES223.push(god);
+  });
+});
+ORIGINALS223.forEach(function(t,i){
+  var dest=null;
+  DEST220.forEach(function(d){
+    if(d.region===t[8]&&(d.name===t[2]))dest=d;
+  });
+  var region=region217ById(t[8]);
+  var god={id:slug223(t[0]),name:t[0],domain:t[1],home:t[2],
+    guardian:t[3],icon:t[4],c1:t[5],c2:t[6],symbol:t[7],
+    district:"tuanRumah",region:t[8],original:true,
+    seed:22300+i*137,
+    x:dest?dest.x:region.cx+40,y:dest?dest.y:region.cy+40};
+  GODS223.push(god); GOD_BY_ID223[god.id]=god; RESIDENCES223.push(god);
+});
+function god223ById(id){ return GOD_BY_ID223[id]||null; }
+function gods223InDistrict(distId){
+  return GODS223.filter(function(g){ return g.district===distId; });
+}
+/* posisi turunan kediaman: dewa di depan kediaman, penjaga di
+   gerbang selatan, titik teleport di selatan gerbang */
+function godTile223(g){ return {x:g.x,y:g.y+1}; }
+function guardianTile223(g){ return {x:g.x,y:g.y+5}; }
+function gateTile223(g){ return {x:g.x,y:g.y+7}; }
+function inPlot223(g,x,y){
+  return x>=g.x-7&&x<=g.x+7&&y>=g.y-4&&y<=g.y+8;
+}
+function inFootprint223(g,x,y){
+  return x>=g.x-3&&x<=g.x+3&&y>=g.y-3&&y<=g.y-1;
+}
+/* indeks ruang kediaman (sel 64 petak) agar lookup per petak
+   murah di pipa chunk */
+var PLOT_GRID223={};
+RESIDENCES223.forEach(function(g){
+  for(var gy=Math.floor((g.y-4)/64);gy<=Math.floor((g.y+8)/64);gy++)
+  for(var gx=Math.floor((g.x-7)/64);gx<=Math.floor((g.x+7)/64);gx++){
+    var k=gx+","+gy;
+    (PLOT_GRID223[k]=PLOT_GRID223[k]||[]).push(g);
+  }
+});
+function residenceAt223(x,y){
+  var list=PLOT_GRID223[Math.floor(x/64)+","+Math.floor(y/64)];
+  if(!list)return null;
+  for(var i=0;i<list.length;i++)if(inPlot223(list[i],x,y))return list[i];
+  return null;
+}
+function nearGod223(x,y,rad){
+  var best=null,bd=rad||1e9;
+  for(var i=0;i<GODS223.length;i++){
+    var g=GODS223[i];
+    if(Math.abs(g.x-x)>bd+8||Math.abs(g.y-y)>bd+8)continue;
+    var gt=godTile223(g),gr=guardianTile223(g);
+    var dGod=Math.hypot(gt.x-x,gt.y-y),dGuard=Math.hypot(gr.x-x,gr.y-y);
+    var d=Math.min(dGod,dGuard);
+    if(d<bd){ bd=d; best={god:g,dist:d,who:dGuard<=dGod?"penjaga":"dewa"}; }
+  }
+  return best;
+}
+
+/* ---------- barang eksklusif Pantheon (origin=realm) ---------- */
+DISTRICTS223.forEach(function(d){ ORIGIN217[d.item]="realm"; });
+try{
+  var _itemName223=itemName;
+  itemName=function(id){
+    for(var i=0;i<DISTRICTS223.length;i++)
+      if(DISTRICTS223[i].item===id)
+        return DISTRICTS223[i].itemIcon+" "+DISTRICTS223[i].itemName;
+    return _itemName223.apply(null,arguments);
+  };
+  var _priceOf223=priceOf;
+  priceOf=function(id){
+    for(var i=0;i<DISTRICTS223.length;i++)
+      if(DISTRICTS223[i].item===id)return DISTRICTS223[i].price;
+    return _priceOf223.apply(null,arguments);
+  };
+}catch(e){}
+
+/* ---------- save aditif S.pantheon223 ---------- */
+function read223(){
+  try{
+    if(typeof S==="undefined"||!S)return null;
+    var st=S.pantheon223;
+    return (st&&typeof st==="object"&&!Array.isArray(st))?st:null;
+  }catch(e){ return null; }
+}
+function ensure223(){
+  if(typeof S==="undefined"||!S)return null;
+  var st=read223();
+  if(!st){ st={gods:{}}; S.pantheon223=st; }
+  if(!st.gods||typeof st.gods!=="object"||Array.isArray(st.gods))st.gods={};
+  return st;
+}
+function godState223(id){
+  var st=read223();
+  var gs=(st&&st.gods)?st.gods[id]:null;
+  return (gs&&typeof gs==="object")?gs:{};
+}
+function setGodState223(id,patch){
+  var st=ensure223(); if(!st)return null;
+  var gs=st.gods[id];
+  if(!gs||typeof gs!=="object"){ gs={}; st.gods[id]=gs; }
+  for(var k in patch)gs[k]=patch[k];
+  return gs;
+}
+/* penjaga SELALU hadir di gerbang; sesudah kalah ia beristirahat
+   di gerbang (ujian lolos berlaku) dan bangkit penuh sesudah
+   cooldown ±12 jam — sesudah itu ujian ditantang lagi. */
+function guardianState223(id,now){
+  var g=god223ById(id); if(!g)return null;
+  now=(typeof now==="number")?now:Date.now();
+  var gs=godState223(id);
+  var downAt=gs.guardianDown||0;
+  var passActive=!!(downAt&&now-downAt<PANTHEON_COOLDOWN223);
+  return {god:g,present:true,passActive:passActive,
+    resting:passActive,revived:!passActive,
+    guardianDown:downAt||null,
+    reviveAt:downAt?downAt+PANTHEON_COOLDOWN223:null,
+    msLeft:passActive?(downAt+PANTHEON_COOLDOWN223-now):0,
+    met:!!gs.met,blessingAt:gs.blessingAt||0,
+    missionsDone:gs.missionsDone||0};
+}
+function fmtMs223(ms){
+  var h=Math.floor(ms/3600000),m=Math.ceil((ms%3600000)/60000);
+  if(h>0)return h+" jam "+m+" mnt";
+  return m+" mnt";
+}
+</script>
+<script>
+"use strict";
+/* PATCH 223 (lanjutan) — ujian penjaga, bertemu dewa, berkah,
+   misi Pantheon, dialog NPC, panel & Peta Realm. */
+var REGION_ITEM223={awanEmas:"debuEmasAwan",tamanDewa:"embunAbadi",
+  danauCahaya:"ikan10",hutanAkar:"getahBintang",
+  puncakDewa:"kristalLangit",istanaFajar:"batuFajar"};
+function trialKind223(g){ return (g.seed%3===0)?"tugas":"tempur"; }
+function guardianStats223(g){
+  var tier=DISTRICTS223.findIndex(function(d){ return d.id===g.district; });
+  return {hp:650+(g.seed%420)+Math.max(0,tier)*55,
+    atk:15+(g.seed%10)+Math.floor(Math.max(0,tier)/3),
+    coins:3200+(g.seed%2400),xp:650+(g.seed%550)};
+}
+function guardianMoves223(g){
+  var d=g.domain.split(" & ")[0];
+  return [
+   {name:"Semburan "+d,icon:g.icon,kind:"hindar",mult:1.35,
+    note:"Semburan "+d+" menyapu gerbang — Menghindar!"},
+   {name:"Perisai "+g.home.split(" ").slice(-1)[0],icon:"🛡️",kind:"tahan",
+    mult:1.05,drain:3,note:"Gelombang gerbang menguras energi — Bertahan."},
+   {name:"Hormat Penjaga",icon:"🙏",kind:"bebas",mult:0,
+    note:"Penjaga memberi hormat & lengah — Serang, kerusakan ×1,5!"}
+  ];
+}
+var BATTLE223=null;
+function passTrial223(g,via){
+  var st=guardianStats223(g);
+  var gs=godState223(g.id);
+  var first=!gs.trial;
+  setGodState223(g.id,{trial:Date.now(),guardianDown:Date.now()});
+  EXP223.passes++;
+  var coins=first?st.coins:Math.round(st.coins*0.5);
+  var xp=first?st.xp:Math.round(st.xp*0.5);
+  S.coins+=coins;
+  if(S.stats)S.stats.earned=(S.stats.earned||0)+coins;
+  try{ if(typeof gainXp==="function")gainXp(xp); }catch(e){}
+  toast("🛡️ Ujian "+g.guardian+" LOLOS ("+via+")! Gerbang "+g.home+
+    " terbuka — "+g.icon+" "+g.name+" menunggumu. Hadiah 🪙 +"+coins+
+    " + "+xp+" EXP. Penjaga beristirahat di gerbang & bangkit lagi ±12 jam.",6400);
+  try{ if(typeof sfx==="function")sfx("levelup");
+       if(typeof queueSave==="function")queueSave();
+       if(typeof refreshHud==="function")refreshHud(); }catch(e){}
+  if(typeof curSheet!=="undefined"&&curSheet==="exp223")render223(g.id);
+  return {ok:true,pass:true,coins:coins,xp:xp,first:first};
+}
+function trial223(id,action){
+  var g=god223ById(id);
+  action=action||"serang";
+  if(!g||typeof S==="undefined"||!S)return {ok:false};
+  if(!inRealm217()){
+    EXP223.denied++;
+    toast("🔒 Ujian penjaga "+g.name+" hanya bisa dijalani di dalam Realm Para Dewa.",4600);
+    return {ok:false,locked:true};
+  }
+  var gs=guardianState223(id);
+  if(gs.passActive){
+    toast("✔ Kamu sudah lolos ujian "+g.guardian+" — gerbang "+g.home+
+      " terbuka. Penjaga bangkit lagi dalam "+fmtMs223(gs.msLeft)+".",4600);
+    return {ok:true,already:true,msLeft:gs.msLeft};
+  }
+  EXP223.trials++;
+  if(trialKind223(g)==="tugas"){
+    var needItem=REGION_ITEM223[g.region],needQty=2;
+    var have=(S.bag&&S.bag[needItem])||0;
+    if(have<needQty){
+      toast("📜 Ujian tugas "+g.guardian+": serahkan "+itemName(needItem)+
+        " ×"+needQty+" (punyamu ×"+have+") sebagai persembahan gerbang "+
+        g.home+". Kumpulkan di wilayah ini.",5600);
+      return {ok:false,need:needItem,have:have,kind:"tugas"};
+    }
+    addBag(needItem,-needQty);
+    return passTrial223(g,"tugas");
+  }
+  var st=guardianStats223(g),moves=guardianMoves223(g);
+  if(action==="makan"&&(!BATTLE223||BATTLE223.id!==id)){
+    var ate=false; try{ ate=(typeof eat203==="function")?eat203():false; }catch(e){}
+    if(typeof curSheet!=="undefined"&&curSheet==="exp223")render223(id);
+    return {ok:ate,action:"makan"};
+  }
+  if((S.energy||0)<2){
+    toast("⚡ Energimu terlalu rendah untuk ujian penjaga — makan atau tidur dulu.");
+    return {ok:false,energy:true};
+  }
+  if(!BATTLE223||BATTLE223.id!==id)
+    BATTLE223={id:id,hp:st.hp,round:0,shield:false,slow:false};
+  var bt=BATTLE223,move=moves[bt.round%moves.length];
+  var cost=(action==="serang"?2:1)+(bt.slow?2:0);
+  bt.slow=false;
+  spendEnergy(cost);
+  var dmg=0;
+  if(action==="serang"){
+    dmg=Math.round((10+level217()*2+realmCult217()*2)*
+      ((typeof buffActive==="function"&&buffActive("kuat"))?1.35:1)*rnd(0.9,1.15));
+    if(move.kind==="bebas")dmg=Math.round(dmg*1.5);
+    if(bt.shield){ dmg=Math.round(dmg*0.5); bt.shield=false; }
+    bt.hp-=dmg;
+    try{ if(typeof actFx==="function")actFx("⚔️");
+         if(typeof sfx==="function")sfx("hit"); }catch(e){}
+  }
+  if(bt.hp<=0){ BATTLE223=null; return passTrial223(g,"tempur"); }
+  var counter=0;
+  if(move.mult>0){
+    counter=Math.max(1,Math.round(st.atk*move.mult*rnd(0.85,1.15)));
+    if(action==="bertahan")counter=Math.max(1,Math.round(counter*0.35));
+    else if(action==="menghindar"&&move.kind==="hindar")counter=0;
+  }
+  if(move.drain&&action!=="bertahan")
+    S.energy=Math.max(0,(S.energy||0)-move.drain);
+  if(move.slow&&counter>0)bt.slow=true;
+  bt.round++;
+  var hpBefore=(typeof ensureHp185==="function")?ensureHp185():(S.hp185||0);
+  if(counter>0&&typeof hurt185==="function")hurt185(counter,g.guardian);
+  if(counter>=hpBefore&&counter>0){
+    BATTLE223=null;
+    if(typeof curSheet!=="undefined"&&curSheet==="exp223"){
+      try{ $("sheet").classList.remove("open"); curSheet=""; }catch(e){}
+    }
+    return {ok:true,pass:false,dmg:dmg,counter:counter,move:move.name,fainted:true};
+  }
+  if(action==="makan"){
+    var ate2=false; try{ ate2=(typeof eat203==="function")?eat203():false; }catch(e){}
+    toast("🍗 Kamu makan bekal di tengah ujian — "+move.icon+" "+move.name+
+      (counter>0?(" tetap mengurangi HP-mu "+counter+"."):" tidak melukaimu."),3400);
+    if(typeof curSheet!=="undefined"&&curSheet==="exp223")render223(id);
+    return {ok:ate2,pass:false,dmg:0,counter:counter,move:move.name,guardianHp:bt.hp};
+  }
+  toast((action==="serang"?("⚔️ Seranganmu kena "+dmg+"! "):
+    (action==="bertahan"?"🛡️ Kamu bertahan. ":"💨 Kamu menghindar. "))+
+    move.icon+" "+move.name+": "+
+    (counter>0?("HP-mu −"+counter+"."):"meleset / tidak melukai!")+
+    " HP "+g.guardian+" "+Math.max(0,Math.ceil(bt.hp))+"/"+st.hp+".",3200);
+  try{ if(typeof queueSave==="function")queueSave(); }catch(e){}
+  if(typeof curSheet!=="undefined"&&curSheet==="exp223")render223(id);
+  return {ok:true,pass:false,dmg:dmg,counter:counter,move:move.name,guardianHp:bt.hp};
+}
+function trialNextMove223(g){
+  var moves=guardianMoves223(g);
+  var round=(BATTLE223&&BATTLE223.id===g.id)?BATTLE223.round:0;
+  return moves[round%moves.length];
+}
+/* dewa BUKAN bos: tidak ada jalan menyerang dewa di Pantheon */
+function attackGod223(id,quiet){
+  var g=god223ById(id);
+  EXP223.denied++;
+  if(!quiet)toast("🙏 "+(g?g.icon+" "+g.name:"Dewa")+
+    " bukan bos dan tidak bisa dilawan — yang diuji adalah penjaga gerbangnya. "+
+    "Temui dia untuk cerita, berkah & misi.",5200);
+  return {ok:false,refused:true,godNotBoss:true};
+}
+function story223(g){
+  var dist=district223ById(g.district);
+  return "Aku "+g.name+", penjaga "+g.domain+" dari "+dist.name+
+    ". Kediamanku, "+g.home+", berdiri di Realm ini agar manusia yang "+
+    "sanggup melewati penjagaku bisa mendengar cerita "+g.domain+
+    " langsung dariku. Hormati gerbangnya, dan berkahku menyertaimu.";
+}
+function meet223(id){
+  var g=god223ById(id);
+  if(!g||typeof S==="undefined"||!S)return {ok:false};
+  if(!inRealm217()){
+    toast("🔒 "+g.name+" berada di dalam Realm Para Dewa.",4600);
+    return {ok:false,locked:true};
+  }
+  var gs=guardianState223(id);
+  if(!gs.passActive){
+    EXP223.denied++;
+    toast("🛡️ "+g.guardian+" menghadang di gerbang "+g.home+
+      ": “Lolos ujianku dulu, baru kau bertemu "+g.name+".”",5200);
+    return {ok:false,guardian:true};
+  }
+  var first=!godState223(id).met;
+  setGodState223(id,{met:Date.now()});
+  EXP223.meets++;
+  toast(g.icon+" Kamu bertemu "+g.name+" di "+g.home+". “"+story223(g)+"”",7200);
+  try{ if(typeof sfx==="function")sfx("levelup");
+       if(typeof queueSave==="function")queueSave(); }catch(e){}
+  if(typeof curSheet!=="undefined"&&curSheet==="exp223")render223(id);
+  return {ok:true,met:true,first:first,story:story223(g)};
+}
+function blessing223(id){
+  var g=god223ById(id);
+  if(!g||typeof S==="undefined"||!S)return {ok:false};
+  var m=meet223(id);
+  if(!m.ok)return m;
+  var gs=godState223(id),now=Date.now();
+  if(gs.blessingAt&&now-gs.blessingAt<PANTHEON_COOLDOWN223){
+    var left=PANTHEON_COOLDOWN223-(now-gs.blessingAt);
+    toast("✨ Berkah "+g.name+" masih menyertaimu — berkah berikutnya dalam "+
+      fmtMs223(left)+".",4600);
+    return {ok:true,already:true,msLeft:left};
+  }
+  setGodState223(id,{blessingAt:now});
+  EXP223.blessings++;
+  var buffType=(g.seed%2===0)?"kuat":"exp";
+  try{ if(typeof addBuff==="function")addBuff(buffType,30); }catch(e){}
+  S.energy=Math.min(9999,(S.energy||0)+20);
+  var coins=800+(g.seed%900);
+  S.coins+=coins;
+  if(S.stats)S.stats.earned=(S.stats.earned||0)+coins;
+  toast("✨ Berkah "+g.icon+" "+g.name+" ("+g.domain+"): buff "+
+    (buffType==="kuat"?"Kuat ⚔️":"EXP ⭐")+" 30 menit, energi +20, 🪙 +"+coins+".",6000);
+  try{ if(typeof sfx==="function")sfx("levelup");
+       if(typeof queueSave==="function")queueSave();
+       if(typeof refreshHud==="function")refreshHud(); }catch(e){}
+  if(typeof curSheet!=="undefined"&&curSheet==="exp223")render223(id);
+  return {ok:true,blessing:true,buff:buffType,coins:coins};
+}
+function mission223(id,action){
+  var g=god223ById(id);
+  if(!g||typeof S==="undefined"||!S)return {ok:false};
+  action=action||"terima";
+  var gs=godState223(id),now=Date.now();
+  var needItem=REGION_ITEM223[g.region],needQty=3;
+  if(action==="terima"){
+    var m=meet223(id);
+    if(!m.ok)return m;
+    if(gs.mission){
+      toast("📜 Misi "+g.name+" sedang berjalan: serahkan "+
+        itemName(gs.mission.item)+" ×"+gs.mission.qty+".",4600);
+      return {ok:true,already:true,mission:gs.mission};
+    }
+    if(gs.missionDoneAt&&now-gs.missionDoneAt<PANTHEON_COOLDOWN223){
+      var left=PANTHEON_COOLDOWN223-(now-gs.missionDoneAt);
+      toast("📜 "+g.name+" belum memberi misi baru — kembali dalam "+
+        fmtMs223(left)+".",4600);
+      return {ok:false,cooldown:true,msLeft:left};
+    }
+    var mission={item:needItem,qty:needQty,acceptedAt:now};
+    setGodState223(id,{mission:mission});
+    toast("📜 Misi Pantheon dari "+g.icon+" "+g.name+": kumpulkan "+
+      itemName(needItem)+" ×"+needQty+" dari wilayah ini dan serahkan di "+
+      g.home+". Hadiah barang eksklusif "+district223ById(g.district).itemName+".",6400);
+    try{ if(typeof queueSave==="function")queueSave(); }catch(e){}
+    if(typeof curSheet!=="undefined"&&curSheet==="exp223")render223(id);
+    return {ok:true,mission:mission};
+  }
+  /* selesai */
+  if(!gs.mission){
+    toast("📜 Kamu belum menerima misi dari "+g.name+" — terima dulu di dialognya.",4600);
+    return {ok:false,noMission:true};
+  }
+  var have=(S.bag&&S.bag[gs.mission.item])||0;
+  if(have<gs.mission.qty){
+    toast("📜 Misi "+g.name+": butuh "+itemName(gs.mission.item)+" ×"+
+      gs.mission.qty+" (punyamu ×"+have+").",5200);
+    return {ok:false,need:gs.mission.item,have:have};
+  }
+  var mm=meet223(id);
+  if(!mm.ok)return mm;
+  addBag(gs.mission.item,-gs.mission.qty);
+  var dist=district223ById(g.district);
+  addBag(dist.item,1);
+  var coins=2500+(g.seed%2000);
+  S.coins+=coins;
+  if(S.stats)S.stats.earned=(S.stats.earned||0)+coins;
+  setGodState223(id,{mission:null,missionDoneAt:now,
+    missionsDone:(gs.missionsDone||0)+1});
+  EXP223.missions++;
+  toast("🏆 Misi "+g.icon+" "+g.name+" TUNTAS! Hadiah eksklusif Pantheon: "+
+    itemName(dist.item)+" + 🪙 "+coins+". (Barang Realm otomatis terjual saat pulang.)",6800);
+  try{ if(typeof sfx==="function")sfx("levelup");
+       if(typeof queueSave==="function")queueSave();
+       if(typeof refreshHud==="function")refreshHud(); }catch(e){}
+  if(typeof curSheet!=="undefined"&&curSheet==="exp223")render223(id);
+  return {ok:true,done:true,reward:dist.item,coins:coins};
+}
+
+/* ---------- dialog NPC dewa & penjaga ---------- */
+function dialogHtml223(g){
+  var dist=district223ById(g.district);
+  var region=region217ById(g.region);
+  var gs=guardianState223(g.id);
+  var state=godState223(g.id);
+  var st=guardianStats223(g);
+  var h="<h2>"+g.icon+" "+esc(g.name)+"</h2>";
+  h+='<p class="mut" style="margin-top:0">'+esc(g.home)+" · "+dist.icon+" "+
+    esc(dist.name)+" · "+region.icon+" "+esc(region.name)+
+    " · domain <b>"+esc(g.domain)+"</b></p>";
+  h+='<div class="row"><div class="grow"><div class="t">🛡️ Penjaga gerbang: '+
+    esc(g.guardian)+'</div><div class="d">'+
+    (gs.passActive
+      ?"✔ Ujian sudah kamu loloskan — penjaga beristirahat di gerbang dan bangkit lagi dalam <b>"+
+        fmtMs223(gs.msLeft)+"</b>. Gerbang "+esc(g.home)+" terbuka untukmu."
+      :"Penjaga selalu hadir di gerbang kediaman. Lolos <b>ujian "+
+        (trialKind223(g)==="tugas"?"tugas":"tempur")+"</b> darinya dulu, baru kamu boleh bertemu "+
+        esc(g.name)+".")+"</div></div></div>";
+  if(!gs.passActive){
+    if(trialKind223(g)==="tugas"){
+      var needItem=REGION_ITEM223[g.region];
+      h+='<div class="row"><div class="grow"><div class="t">📜 Ujian tugas</div>'+
+        '<div class="d">Serahkan '+esc(itemName(needItem))+" ×2 (punyamu ×"+
+        ((S&&S.bag&&S.bag[needItem])||0)+") sebagai persembahan gerbang.</div></div></div>";
+      h+='<div style="margin:2px 0 10px"><button class="btn gold" data-exp223="trial:'+
+        g.id+':serah" style="width:100%">📜 Serahkan &amp; Lolos Ujian</button></div>';
+    }else{
+      var mv=trialNextMove223(g);
+      var bt=(BATTLE223&&BATTLE223.id===g.id)?BATTLE223:null;
+      h+='<div class="row"><div class="grow"><div class="t">'+mv.icon+
+        " Jurus berikutnya: "+esc(mv.name)+'</div><div class="d">'+esc(mv.note)+
+        "<br>HP penjaga <b>"+(bt?Math.max(0,Math.ceil(bt.hp)):st.hp)+"/"+st.hp+
+        "</b> · hadiah lolos 🪙 "+st.coins+" + "+st.xp+" EXP</div></div></div>";
+      h+='<div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 10px">'+
+        '<button class="btn red" data-exp223="trial:'+g.id+':serang" style="flex:1">⚔️ Serang 2⚡</button>'+
+        '<button class="btn" data-exp223="trial:'+g.id+':bertahan" style="flex:1">🛡️ Bertahan</button>'+
+        '<button class="btn" data-exp223="trial:'+g.id+':menghindar" style="flex:1">💨 Menghindar</button>'+
+        '<button class="btn jade" data-exp223="trial:'+g.id+':makan" style="flex:1">🍗 Makan Bekal</button></div>';
+    }
+  }else{
+    h+='<div class="row"><div class="grow"><div class="t">'+g.icon+" "+
+      esc(g.name)+' <span class="mut">· sosok bercahaya, bukan bos</span></div>'+
+      '<div class="d">“'+esc(story223(g))+'”'+
+      (state.met?"<br>✔ Sudah pernah bertemu.":"")+
+      (state.missionsDone?"<br>🏆 Misi tuntas ×"+state.missionsDone+".":"")+
+      "</div></div></div>";
+    h+='<div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 10px">'+
+      '<button class="btn gold" data-exp223="berkah:'+g.id+'" style="flex:1">✨ Terima Berkah</button>'+
+      (state.mission
+        ?'<button class="btn jade" data-exp223="misi:'+g.id+':selesai" style="flex:1">📜 Serahkan Misi ('+
+          esc(itemName(state.mission.item))+" ×"+state.mission.qty+")</button>"
+        :'<button class="btn" data-exp223="misi:'+g.id+':terima" style="flex:1">📜 Terima Misi Pantheon</button>')+
+      "</div>";
+    h+='<p class="mut" style="margin-top:0">Dewa tidak bisa dilawan — yang diuji selalu penjaga gerbangnya. Berkah &amp; misi baru tersedia lagi ±12 jam sesudah diterima/tuntas.</p>';
+  }
+  h+='<div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">'+
+    '<button class="btn" data-exp223="panel" style="flex:1">🌅 Panel Realm &amp; Pantheon</button>'+
+    '<button class="btn jade" data-exp223="map" style="flex:1">🗺️ Peta Realm</button></div>';
+  return h;
+}
+function render223(id){
+  var g=god223ById(id); if(!g)return false;
+  try{
+    var B=$("sheetBody"); if(!B)return false;
+    B.innerHTML=dialogHtml223(g);
+    $("sheet").classList.add("open");
+    curSheet="exp223";
+    return true;
+  }catch(e){ return false; }
+}
+function poi223(g){
+  var gate=gateTile223(g);
+  return {id:"exp223_"+g.id,icon:g.icon,
+    name:g.home+" · "+g.name+" · Realm Para Dewa",
+    x:gate.x,y:gate.y,always:true};
+}
+try{
+  document.addEventListener("click",function(e){
+    try{
+      var t=(e.target&&e.target.closest)?e.target.closest("[data-exp223]"):null;
+      if(!t||t.disabled)return;
+      e.preventDefault();
+      var parts=String(t.getAttribute("data-exp223")||"").split(":");
+      if(parts[0]==="trial")trial223(parts[1],parts[2]||"serang");
+      else if(parts[0]==="berkah")blessing223(parts[1]);
+      else if(parts[0]==="misi")mission223(parts[1],parts[2]||"terima");
+      else if(parts[0]==="dialog")render223(parts[1]);
+      else if(parts[0]==="tp"){
+        var g=god223ById(parts[1]); if(g)doTeleport(poi223(g));
+      }
+      else if(parts[0]==="panel")openSheet("exp217");
+      else if(parts[0]==="map")openSheet("peta");
+    }catch(err){}
+  });
+}catch(e){}
+
+/* ---------- daftar Pantheon di panel Realm ---------- */
+function pantheonHtml223(){
+  var inside=inRealm217();
+  var metCount=GODS223.filter(function(g){ return godState223(g.id).met; }).length;
+  var passCount=GODS223.filter(function(g){
+    return guardianState223(g.id).passActive; }).length;
+  var h='<h3 style="margin:14px 0 6px">🏛️ Pantheon Bumi ('+GODS223.length+
+    " dewa · bertemu "+metCount+" · gerbang terbuka "+passCount+")</h3>";
+  h+='<p class="mut" style="margin-top:0">86 sosok pantheon Bumi + 6 tuan rumah orisinal menghuni kediaman unik per distrik. '+
+    "Teleport 25 🪙 ke kediaman dewa, lolos ujian penjaga gerbangnya, lalu temui dewanya untuk cerita, berkah &amp; misi. Dewa bukan bos.</p>";
+  DISTRICTS223.forEach(function(dist){
+    var list=gods223InDistrict(dist.id);
+    var region=dist.region?region217ById(dist.region):null;
+    h+='<details style="margin:6px 0"><summary style="cursor:pointer;font-weight:800">'+
+      dist.icon+" "+esc(dist.name)+" ("+list.length+" dewa"+
+      (region?" · "+region.icon+" "+esc(region.name):" · enam wilayah inti")+
+      ")</summary>";
+    list.forEach(function(g){
+      var gs=guardianState223(g.id);
+      var state=godState223(g.id);
+      h+='<div class="row"><div class="grow"><div class="t">'+
+        (state.met?"✅":(gs.passActive?"🛡️":"⬜"))+" "+g.icon+" "+esc(g.name)+
+        ' <span class="mut">· '+esc(g.domain)+'</span></div>'+
+        '<div class="d">'+esc(g.home)+" · penjaga: "+esc(g.guardian)+
+        (gs.passActive?" · ✔ gerbang terbuka (bangkit "+fmtMs223(gs.msLeft)+")":"")+
+        "</div></div>"+
+        (inside?'<button class="btn jade" data-exp223="tp:'+g.id+'">🌀 25 🪙</button>'
+               :'<span class="mut">🔒 di dalam Realm</span>')+"</div>";
+    });
+    h+="</details>";
+  });
+  return h;
+}
+try{
+  var _panelHtml217_223=panelHtml217;
+  panelHtml217=function(){
+    return _panelHtml217_223.apply(null,arguments)+pantheonHtml223();
+  };
+}catch(e){}
+
+/* ---------- Peta Realm: distrik & kediaman Pantheon ---------- */
+function pantheonMapHtml223(){
+  var h='<h3 style="margin:14px 0 6px">🏛️ Distrik Pantheon Bumi</h3>';
+  h+='<p class="mut" style="margin-top:0">Titik berwarna di peta = pusat distrik pantheon; daftar kediaman dewa ada di panel Realm (Pantheon Bumi) untuk teleport langsung ke gerbangnya.</p>';
+  DISTRICTS223.forEach(function(dist){
+    if(dist.id==="tuanRumah")return;
+    var region=region217ById(dist.region);
+    var list=gods223InDistrict(dist.id);
+    h+='<div class="row"><div class="grow"><div class="t">'+dist.icon+" "+
+      esc(dist.name)+'</div><div class="d">'+list.length+" kediaman dewa · "+
+      region.icon+" "+esc(region.name)+" · contoh: "+
+      list.slice(0,3).map(function(g){ return esc(g.name); }).join(", ")+
+      '…</div></div><button class="btn jade" data-exp223="tp:'+list[0].id+
+      '">🌀 25 🪙</button></div>';
+  });
+  return h;
+}
+try{
+  var _realmMapHtml220_223=realmMapHtml220;
+  realmMapHtml220=function(){
+    return _realmMapHtml220_223.apply(null,arguments)+pantheonMapHtml223();
+  };
+  var _drawRealmMap220_223=drawRealmMap220;
+  drawRealmMap220=function(){
+    var r=_drawRealmMap220_223.apply(null,arguments);
+    try{
+      var c=document.getElementById("mapRealmCv220");
+      if(c){
+        var g=c.getContext("2d"),W=c.width,H=c.height;
+        function toPx(x,y){
+          return [(x-REALM217.x0)/REALM217.w*W,(y-REALM217.y0)/REALM217.h*H];
+        }
+        DISTRICTS223.forEach(function(dist){
+          if(dist.id==="tuanRumah"||dist.cx===undefined)return;
+          var p=toPx(dist.cx,dist.cy);
+          g.fillStyle="rgba(255,255,255,.92)";
+          g.beginPath(); g.arc(p[0],p[1],13,0,7); g.fill();
+          g.strokeStyle="#b8860b"; g.lineWidth=2.2; g.stroke();
+          g.textAlign="center"; g.font="14px sans-serif";
+          g.fillText(dist.icon,p[0],p[1]+5);
+          g.font="800 9.5px Trebuchet MS";
+          var label=dist.name.replace("Distrik ","");
+          var tw=g.measureText(label).width+8;
+          g.fillStyle="rgba(90,52,4,.85)";
+          g.fillRect(p[0]-tw/2,p[1]+14,tw,13);
+          g.fillStyle="#fff3cf";
+          g.fillText(label,p[0],p[1]+23.5);
+        });
+        /* titik kediaman tuan rumah orisinal */
+        gods223InDistrict("tuanRumah").forEach(function(god){
+          var p=toPx(god.x,god.y);
+          g.fillStyle="#ffd94d";
+          g.beginPath(); g.arc(p[0],p[1],4.5,0,7); g.fill();
+          g.strokeStyle="#8a5a00"; g.lineWidth=1.4; g.stroke();
+        });
+      }
+    }catch(e){}
+    return r;
+  };
+}catch(e){}
+
+/* ---------- teleport & POI Pantheon ---------- */
+try{
+  var _mapPois220_223=mapPois;
+  mapPois=function(){
+    var list=_mapPois220_223.apply(null,arguments);
+    try{
+      if(inRealm217()&&Array.isArray(list))
+        GODS223.forEach(function(g){ list.push(poi223(g)); });
+    }catch(e){}
+    return list;
+  };
+  var _doTeleport220_223=doTeleport;
+  doTeleport=function(p){
+    try{
+      if(p&&typeof p.id==="string"&&p.id.indexOf("exp223_")===0&&!inRealm217()){
+        toast("🔒 Kediaman Pantheon hanya bisa diteleport dari dalam Realm Para Dewa.",5200);
+        if(typeof sfx==="function")sfx("error");
+        return false;
+      }
+    }catch(e){}
+    return _doTeleport220_223.apply(null,arguments);
+  };
+}catch(e){}
+
+/* ---------- nama tempat & aksi konteks NPC ---------- */
+try{
+  var _regionAt220_223=regionAt;
+  regionAt=function(x,y){
+    try{
+      if(inRect217(x,y)){
+        var near=nearGod223(x,y,14);
+        if(near){
+          var dist=district223ById(near.god.district);
+          return near.god.icon+" "+near.god.home+" · "+dist.name+
+            " · Realm Para Dewa";
+        }
+      }
+    }catch(e){}
+    return _regionAt220_223.apply(null,arguments);
+  };
+}catch(e){}
+try{
+  var _currentAction220_223=currentAction;
+  currentAction=function(){
+    var base=null;
+    try{ base=_currentAction220_223.apply(null,arguments); }catch(e){}
+    try{
+      if(inRealm217()){
+        var keep={plant:1,harvest:1,water:1,hoe:1,clearwilt:1,fish:1,mine:1};
+        if(base&&keep[base.id])return base;
+        var pt=playerTile217();
+        if(pt){
+          var near=nearGod223(pt.x,pt.y,3.4);
+          if(near){
+            var g=near.god,gs=guardianState223(g.id);
+            return {id:"exp223",
+              label:g.icon+" "+(near.who==="penjaga"?g.guardian:g.name),
+              hint:g.home+" · "+district223ById(g.district).name+
+                (gs.passActive?" — gerbang terbuka, temui "+g.name
+                              :" — lolos ujian penjaga dulu"),
+              fn:function(){ render223(g.id); }};
+          }
+        }
+      }
+    }catch(e){}
+    return base;
+  };
+}catch(e){}
+</script>
+<script>
+"use strict";
+/* PATCH 223 (lanjutan) — visual kediaman & NPC Pantheon:
+   arketipe distrik + seed/palet/simbol per dewa, semua
+   dipra-render ke sprite & diblit ke chunk 214 (pipa 222);
+   frame loop hanya mem-blit NPC terdekat + label cache. */
+function shade223(hex,f){
+  var n=parseInt(hex.slice(1),16);
+  var r=Math.min(255,Math.max(0,Math.round(((n>>16)&255)*f)));
+  var gg=Math.min(255,Math.max(0,Math.round(((n>>8)&255)*f)));
+  var b=Math.min(255,Math.max(0,Math.round((n&255)*f)));
+  return "rgb("+r+","+gg+","+b+")";
+}
+function drawSymbol223(g,sym,cx,cy,r,col){
+  g.save(); g.strokeStyle=col; g.fillStyle=col; g.lineWidth=Math.max(2,r*0.16);
+  g.lineCap="round"; g.lineJoin="round";
+  if(sym==="petir"){
+    poly220(g,[[cx+r*0.25,cy-r],[cx-r*0.45,cy+r*0.15],[cx-r*0.02,cy+r*0.15],
+      [cx-r*0.25,cy+r],[cx+r*0.5,cy-r*0.2],[cx+r*0.05,cy-r*0.2]],col);
+  }else if(sym==="matahari"||sym==="cahaya"){
+    g.beginPath(); g.arc(cx,cy,r*0.42,0,7); g.fill();
+    for(var i=0;i<8;i++){
+      var a=i*Math.PI/4;
+      line220(g,cx+Math.cos(a)*r*0.58,cy+Math.sin(a)*r*0.58,
+        cx+Math.cos(a)*r*0.95,cy+Math.sin(a)*r*0.95,col,r*0.16);
+    }
+  }else if(sym==="bulan"){
+    g.beginPath(); g.arc(cx,cy,r*0.8,0,7); g.fill();
+    g.globalCompositeOperation="destination-out";
+    g.beginPath(); g.arc(cx+r*0.42,cy-r*0.25,r*0.68,0,7); g.fill();
+    g.globalCompositeOperation="source-over";
+  }else if(sym==="air"){
+    for(var wI=-1;wI<=1;wI++){
+      g.beginPath();
+      for(var pxI=-4;pxI<=4;pxI++){
+        var xx=cx+pxI*r/4,yy=cy+wI*r*0.45+Math.sin(pxI*1.4)*r*0.16;
+        if(pxI===-4)g.moveTo(xx,yy); else g.lineTo(xx,yy);
+      }
+      g.stroke();
+    }
+  }else if(sym==="api"){
+    poly220(g,[[cx,cy-r],[cx+r*0.55,cy+r*0.25],[cx+r*0.3,cy+r],
+      [cx-r*0.3,cy+r],[cx-r*0.55,cy+r*0.25]],col);
+    ell220(g,cx,cy+r*0.45,r*0.26,r*0.36,"rgba(255,246,201,.9)");
+  }else if(sym==="bintang"){
+    g.beginPath();
+    for(var sI=0;sI<10;sI++){
+      var sa=-Math.PI/2+sI*Math.PI/5,sr=(sI%2===0)?r:r*0.45;
+      var sx=cx+Math.cos(sa)*sr,sy=cy+Math.sin(sa)*sr;
+      if(sI===0)g.moveTo(sx,sy); else g.lineTo(sx,sy);
+    }
+    g.closePath(); g.fill();
+  }else if(sym==="bunga"){
+    for(var fI=0;fI<5;fI++){
+      var fa=fI*Math.PI*2/5-Math.PI/2;
+      ell220(g,cx+Math.cos(fa)*r*0.5,cy+Math.sin(fa)*r*0.5,r*0.42,r*0.3,col);
+    }
+    ell220(g,cx,cy,r*0.3,r*0.3,"#fff6c9");
+  }else if(sym==="pohon"){
+    line220(g,cx,cy+r,cx,cy-r*0.1,col,r*0.22);
+    ell220(g,cx,cy-r*0.45,r*0.75,r*0.55,col);
+    ell220(g,cx-r*0.45,cy-r*0.1,r*0.45,r*0.35,col);
+    ell220(g,cx+r*0.45,cy-r*0.1,r*0.45,r*0.35,col);
+  }else if(sym==="pedang"){
+    line220(g,cx,cy-r,cx,cy+r*0.55,col,r*0.2);
+    poly220(g,[[cx-r*0.18,cy-r*0.72],[cx+r*0.18,cy-r*0.72],[cx,cy-r]],col);
+    line220(g,cx-r*0.55,cy+r*0.45,cx+r*0.55,cy+r*0.45,col,r*0.18);
+    line220(g,cx,cy+r*0.55,cx,cy+r,col,r*0.24);
+  }else if(sym==="perisai"){
+    poly220(g,[[cx-r*0.7,cy-r*0.8],[cx+r*0.7,cy-r*0.8],[cx+r*0.7,cy+r*0.1],
+      [cx,cy+r],[cx-r*0.7,cy+r*0.1]],col);
+    ell220(g,cx,cy-r*0.1,r*0.28,r*0.28,"rgba(255,246,201,.9)");
+  }else if(sym==="mata"){
+    g.beginPath(); g.ellipse(cx,cy,r*0.95,r*0.55,0,0,7); g.stroke();
+    g.beginPath(); g.arc(cx,cy,r*0.34,0,7); g.fill();
+  }else if(sym==="ular"){
+    g.beginPath();
+    for(var uI=0;uI<=8;uI++){
+      var ux=cx-r+uI*r/4,uy=cy+Math.sin(uI*1.2)*r*0.45;
+      if(uI===0)g.moveTo(ux,uy); else g.lineTo(ux,uy);
+    }
+    g.stroke();
+    ell220(g,cx+r*0.95,cy-r*0.35,r*0.3,r*0.24,col);
+  }else if(sym==="burung"){
+    ell220(g,cx,cy+r*0.15,r*0.55,r*0.4,col);
+    ell220(g,cx+r*0.5,cy-r*0.3,r*0.32,r*0.3,col);
+    poly220(g,[[cx-r*0.4,cy],[cx-r*1.05,cy-r*0.65],[cx-r*0.15,cy-r*0.55]],col);
+    poly220(g,[[cx+r*0.78,cy-r*0.3],[cx+r*1.1,cy-r*0.12],[cx+r*0.72,cy-r*0.05]],col);
+  }else if(sym==="gerbang"){
+    g.fillRect(cx-r*0.85,cy-r*0.95,r*1.7,r*0.22);
+    g.fillRect(cx-r*0.65,cy-r*0.45,r*1.3,r*0.16);
+    g.fillRect(cx-r*0.72,cy-r*0.95,r*0.2,r*1.95);
+    g.fillRect(cx+r*0.52,cy-r*0.95,r*0.2,r*1.95);
+  }else if(sym==="cermin"){
+    g.beginPath(); g.arc(cx,cy-r*0.15,r*0.72,0,7); g.stroke();
+    line220(g,cx-r*0.35,cy-r*0.55,cx+r*0.3,cy+r*0.3,"rgba(255,255,255,.85)",r*0.14);
+    line220(g,cx,cy+r*0.6,cx,cy+r,col,r*0.2);
+  }else if(sym==="angin"){
+    for(var aI=0;aI<3;aI++){
+      g.beginPath();
+      g.arc(cx-r*0.15,cy+(aI-1)*r*0.5,r*(0.75-aI*0.14),
+        Math.PI*0.9,Math.PI*1.9);
+      g.stroke();
+    }
+  }else{ /* bumi */
+    g.beginPath(); g.arc(cx,cy,r*0.8,0,7); g.stroke();
+    line220(g,cx-r*0.8,cy,cx+r*0.8,cy,col,r*0.14);
+    g.beginPath(); g.ellipse(cx,cy,r*0.38,r*0.8,0,0,7); g.stroke();
+  }
+  g.restore();
+}
+function medallion223(g,god,cx,cy,r){
+  ell220(g,cx,cy,r+5,r+5,shade223(god.c2,0.85));
+  ell220(g,cx,cy,r,r,"#fff8e6");
+  drawSymbol223(g,god.symbol,cx,cy,r*0.72,god.c2);
+}
+function sideProps223(g,god,baseY){
+  var seed=god.seed;
+  [-1,1].forEach(function(side){
+    var x=240+side*(178+(seed%22));
+    var kind=(seed+ (side>0?1:0))%3;
+    if(kind===0){
+      drawTree220(g,god.region,x,baseY+6,0.95+((seed>>3)%30)/100,side,seed%97);
+    }else if(kind===1){
+      drawProp220(g,"lentera",x,baseY+4,1.15,seed%89);
+      drawProp220(g,"altar",x-side*44,baseY+8,0.9,seed%71);
+    }else{
+      drawProp220(g,"patung",x,baseY+4,1.1,seed%83);
+      drawProp220(g,"kristal",x-side*46,baseY+8,0.95,seed%67);
+    }
+    /* panji warna dewa */
+    var bx=240+side*128;
+    line220(g,bx,baseY,bx,baseY-118,"#6e4423",4);
+    poly220(g,[[bx,baseY-118],[bx+side*40,baseY-104],[bx,baseY-88]],god.c2);
+    ell220(g,bx,baseY-122,5,5,"#ffd94d");
+  });
+  if(god.symbol==="air"){
+    ell220(g,240,baseY+26,120,17,"#3fa8d8");
+    ell220(g,240,baseY+22,104,12,"#7fd4dc");
+    ell220(g,196,baseY+24,13,5,"#2f7a4a");
+    ell220(g,292,baseY+28,13,5,"#2f7a4a");
+    ell220(g,292,baseY+20,6,5,"#f7c9de");
+  }else if(god.symbol==="bunga"||god.symbol==="pohon"){
+    [-1,1].forEach(function(side){
+      ell220(g,240+side*104,baseY+24,62,14,shade223(god.c2,1.25));
+      for(var i=0;i<9;i++)
+        ell220(g,240+side*104-48+i*12,baseY+18+((seed+i*13)%12),4.5,3.6,
+          i%2?god.c1:"#ffffff");
+    });
+  }else if(god.symbol==="api"){
+    [-1,1].forEach(function(side){
+      var x=240+side*96;
+      poly220(g,[[x-15,baseY+8],[x+15,baseY+8],[x+9,baseY+30],[x-9,baseY+30]],"#6e4423");
+      poly220(g,[[x,baseY-26],[x+13,baseY+4],[x-13,baseY+4]],"#e86a2a");
+      poly220(g,[[x,baseY-12],[x+7,baseY+4],[x-7,baseY+4]],"#ffd94d");
+    });
+  }
+}
+function paintResidence223(g,god){
+  var dist=district223ById(god.district),arch=dist.arch;
+  var c1=god.c1,c2=god.c2,seed=god.seed;
+  var baseY=336,hVar=(seed%5)*7;
+  /* pelataran kediaman */
+  ell220(g,240,baseY+18,224,34,shade223(c1,0.92));
+  ell220(g,240,baseY+14,204,28,shade223(c1,1.04));
+  ell220(g,240,baseY+16,66,15,shade223(c2,1.3));
+  sideProps223(g,god,baseY);
+  var wall=shade223(c1,1.02),wallD=shade223(c1,0.78),
+      roof=shade223(c2,0.95),roofD=shade223(c2,0.72),trim="#fff3cf";
+  function door(cx,w,h){
+    g.fillStyle=shade223(c2,0.55);
+    g.beginPath();
+    g.moveTo(cx-w/2,baseY); g.lineTo(cx-w/2,baseY-h+w/2);
+    g.arc(cx,baseY-h+w/2,w/2,Math.PI,0);
+    g.lineTo(cx+w/2,baseY); g.closePath(); g.fill();
+    g.fillStyle="rgba(255,217,77,.9)";
+    g.fillRect(cx-2,baseY-h+16,4,h-22);
+  }
+  function steps(cx,w){
+    for(var i=0;i<3;i++){
+      g.fillStyle=i%2?wallD:shade223(c1,0.88);
+      g.fillRect(cx-w/2-i*13,baseY-4+i*5,w+i*26,6);
+    }
+  }
+  if(arch==="olympus"){
+    var topY=150-hVar;
+    g.fillStyle=wall; g.fillRect(112,topY+58,256,baseY-topY-58);
+    g.fillStyle=wallD; g.fillRect(112,topY+58,256,10);
+    var cols=6+(seed%2)*2;
+    for(var ci=0;ci<cols;ci++){
+      var cxp=132+ci*(216/(cols-1));
+      g.fillStyle=trim; g.fillRect(cxp-8,topY+66,16,baseY-topY-76);
+      g.fillStyle=shade223(c1,0.82); g.fillRect(cxp+3,topY+66,5,baseY-topY-76);
+      g.fillRect(cxp-11,topY+60,22,8);
+    }
+    poly220(g,[[92,topY+62],[388,topY+62],[240,topY-6]],roof);
+    poly220(g,[[122,topY+54],[358,topY+54],[240,topY+8]],shade223(c1,1.08));
+    medallion223(g,god,240,topY+36,21);
+    door(240,54,112); steps(240,120);
+  }else if(arch==="mesir"){
+    [-1,1].forEach(function(side){
+      var x0=240+side*118;
+      poly220(g,[[x0-58,baseY],[x0-40,150-hVar],[x0+40,150-hVar],[x0+58,baseY]],wall);
+      poly220(g,[[x0-40,150-hVar],[x0+40,150-hVar],[x0+44,172-hVar],[x0-44,172-hVar]],roof);
+      for(var li=0;li<4;li++)
+        line220(g,x0-46+li*3,210+li*30,x0+46-li*3,210+li*30,wallD,3);
+      drawSymbol223(g,god.symbol,x0,238,20,shade223(c2,0.9));
+      var ox=240+side*196;
+      poly220(g,[[ox-11,baseY],[ox-6,196],[ox+6,196],[ox+11,baseY]],shade223(c1,0.9));
+      poly220(g,[[ox-7,196],[ox+7,196],[ox,168]],roof);
+    });
+    g.fillStyle=wall; g.fillRect(196,214-hVar,88,baseY-214+hVar);
+    poly220(g,[[186,218-hVar],[294,218-hVar],[240,178-hVar]],roof);
+    ell220(g,240,150-hVar,30,30,"#ffd94d");
+    ell220(g,240,150-hVar,20,20,"#fff6c9");
+    door(240,46,96); steps(240,96);
+  }else if(arch==="nordik"){
+    var roofTop=118-hVar;
+    g.fillStyle=shade223(c1,0.82); g.fillRect(118,232,244,baseY-232);
+    for(var pi=0;pi<9;pi++)
+      line220(g,132+pi*27,238,132+pi*27,baseY-4,shade223(c1,0.62),3);
+    poly220(g,[[84,244],[396,244],[318,roofTop],[162,roofTop]],roofD);
+    poly220(g,[[108,236],[372,236],[306,roofTop+16],[174,roofTop+16]],roof);
+    line220(g,162,roofTop,318,roofTop,trim,6);
+    [-1,1].forEach(function(side){
+      var x=240+side*158;
+      line220(g,x,roofTop+34,x+side*34,roofTop-16,"#6e4423",8);
+      line220(g,x+side*34,roofTop-16,x+side*16,roofTop+6,"#6e4423",6);
+      var tx=240+side*206;
+      g.fillStyle="#6e4423"; g.fillRect(tx-10,206,20,baseY-206);
+      ell220(g,tx,196,17,20,shade223(c2,1.05));
+      drawSymbol223(g,god.symbol,tx,262,15,"#fff3cf");
+      ell220(g,tx,306,12,14,shade223(c1,1.05));
+    });
+    medallion223(g,god,240,196-hVar/2,22);
+    door(240,56,104); steps(240,104);
+  }else if(arch==="hindu"){
+    var tiers=4+(seed%3);
+    for(var ti=0;ti<tiers;ti++){
+      var tw=236-ti*34,ty=baseY-24-ti*34;
+      g.fillStyle=ti%2?wallD:wall;
+      g.fillRect(240-tw/2,ty-30,tw,34);
+      g.fillStyle=roof;
+      g.fillRect(240-tw/2-8,ty-36,tw+16,9);
+      for(var ni=0;ni<Math.max(2,6-ti);ni++){
+        var nx=240-tw/2+22+ni*((tw-44)/Math.max(1,5-ti));
+        ell220(g,nx,ty-16,7,10,shade223(c2,0.85));
+      }
+    }
+    var apexY=baseY-24-tiers*34-30;
+    poly220(g,[[216,apexY+8],[264,apexY+8],[240,apexY-34-hVar]],roof);
+    ell220(g,240,apexY-40-hVar,8,10,"#ffd94d");
+    [-1,1].forEach(function(side){
+      var x=240+side*164;
+      g.fillStyle=wall; g.fillRect(x-34,baseY-74,68,74);
+      poly220(g,[[x-44,baseY-72],[x+44,baseY-72],[x,baseY-128]],roof);
+      ell220(g,x,baseY-134,6,8,"#ffd94d");
+    });
+    medallion223(g,god,240,baseY-58,19);
+    door(240,50,92); steps(240,110);
+  }else if(arch==="tiongkok"){
+    var levels=3+(seed%2);
+    for(var li2=0;li2<levels;li2++){
+      var lw=252-li2*46,ly=baseY-li2*62;
+      g.fillStyle=li2%2?wallD:wall;
+      g.fillRect(240-lw/2+18,ly-46,lw-36,46);
+      poly220(g,[[240-lw/2-16,ly-40],[240-lw/2+8,ly-58],[240+lw/2-8,ly-58],
+        [240+lw/2+16,ly-40],[240+lw/2-22,ly-48],[240-lw/2+22,ly-48]],roof);
+      line220(g,240-lw/2+18,ly-46,240+lw/2-18,ly-46,trim,4);
+      for(var wi=-1;wi<=1;wi++)
+        if(!(li2===0&&wi===0)){
+          g.fillStyle="#fff6c9";
+          g.fillRect(240+wi*(lw/4)-11,ly-38,22,26);
+          g.strokeStyle=shade223(c2,0.7); g.lineWidth=2;
+          g.strokeRect(240+wi*(lw/4)-11,ly-38,22,26);
+        }
+    }
+    var topY2=baseY-levels*62;
+    line220(g,240,topY2+6,240,topY2-34-hVar,"#6e4423",5);
+    ell220(g,240,topY2-42-hVar,10,12,"#ffd94d");
+    medallion223(g,god,240,baseY-112,19);
+    door(240,52,88); steps(240,112);
+  }else if(arch==="shinto"){
+    g.fillStyle=wall; g.fillRect(150,226-hVar,180,baseY-226+hVar);
+    poly220(g,[[126,232-hVar],[354,232-hVar],[306,158-hVar],[174,158-hVar]],roofD);
+    poly220(g,[[146,224-hVar],[334,224-hVar],[298,172-hVar],[182,172-hVar]],roof);
+    line220(g,174,158-hVar,306,158-hVar,trim,7);
+    [-1,1].forEach(function(side){
+      line220(g,240+side*66,158-hVar,240+side*92,128-hVar,roofD,9);
+    });
+    /* torii gerbang di depan */
+    g.fillStyle=shade223(c2,0.95);
+    g.fillRect(112,baseY-168,256,17);
+    g.fillRect(138,baseY-122,204,13);
+    g.fillRect(146,baseY-168,19,168);
+    g.fillRect(315,baseY-168,19,168);
+    g.fillRect(231,baseY-168,18,46);
+    medallion223(g,god,240,baseY-196,20);
+    door(240,52,92); steps(240,104);
+  }else if(arch==="mesopotamia"||arch==="amerika"){
+    var stepsN=4+(seed%2);
+    for(var si=0;si<stepsN;si++){
+      var sw=330-si*52,sy=baseY-si*40;
+      g.fillStyle=si%2?wallD:wall;
+      poly220(g,[[240-sw/2,sy],[240-sw/2+22,sy-40],[240+sw/2-22,sy-40],
+        [240+sw/2,sy]],si%2?wallD:wall);
+      line220(g,240-sw/2+22,sy-40,240+sw/2-22,sy-40,roof,5);
+    }
+    var shrineY=baseY-stepsN*40;
+    g.fillStyle=wall; g.fillRect(196,shrineY-58-hVar,88,60);
+    poly220(g,[[184,shrineY-54-hVar],[296,shrineY-54-hVar],
+      [240,shrineY-96-hVar]],roof);
+    medallion223(g,god,240,shrineY-30-hVar,18);
+    /* tangga tengah */
+    for(var stI=0;stI<stepsN*2;stI++){
+      g.fillStyle=stI%2?shade223(c1,0.86):trim;
+      g.fillRect(216,baseY-14-stI*19,48,9);
+    }
+    door(240,44,74);
+  }else if(arch==="nusantara"){
+    var roofs=2+(seed%3);
+    g.fillStyle=wall; g.fillRect(140,baseY-86,200,86);
+    for(var ci2=0;ci2<5;ci2++){
+      g.fillStyle="#6e4423";
+      g.fillRect(154+ci2*42,baseY-86,9,86);
+    }
+    for(var ri=0;ri<roofs;ri++){
+      var rw=300-ri*52,ry=baseY-82-ri*44;
+      poly220(g,[[240-rw/2,ry],[240-rw/2+44,ry-30],[240+rw/2-44,ry-30],
+        [240+rw/2,ry],[240+rw/2-30,ry-10],[240-rw/2+30,ry-10]],
+        ri%2?roofD:roof);
+    }
+    var apexY2=baseY-82-roofs*44-8;
+    poly220(g,[[222,apexY2+16],[258,apexY2+16],[240,apexY2-26-hVar]],roofD);
+    ell220(g,240,apexY2-32-hVar,7,9,"#ffd94d");
+    [-1,1].forEach(function(side){
+      var x=240+side*178;
+      g.fillStyle=wallD; g.fillRect(x-36,baseY-52,72,52);
+      poly220(g,[[x-48,baseY-50],[x+48,baseY-50],[x,baseY-96]],roof);
+    });
+    medallion223(g,god,240,baseY-118,19);
+    door(240,52,84); steps(240,108);
+  }else if(arch==="cahaya"){
+    /* sinar cahaya di belakang kubah */
+    g.save(); g.globalAlpha=0.5;
+    for(var ray=0;ray<9;ray++){
+      var ra=Math.PI*(0.08+ray*0.105);
+      line220(g,240,238,240-Math.cos(ra)*208,238-Math.sin(ra)*208,
+        "#ffe9a0",7);
+    }
+    g.restore();
+    g.fillStyle=wall; g.fillRect(138,232-hVar,204,baseY-232+hVar);
+    g.beginPath(); g.arc(240,236-hVar,104,Math.PI,0); g.closePath();
+    g.fillStyle=roof; g.fill();
+    g.beginPath(); g.arc(240,236-hVar,78,Math.PI,0); g.closePath();
+    g.fillStyle=shade223(c1,1.1); g.fill();
+    line220(g,240,132-hVar,240,92-hVar,"#c9962e",6);
+    ell220(g,240,84-hVar,13,13,"#ffd94d");
+    [-1,1].forEach(function(side){
+      var x=240+side*150;
+      g.fillStyle=wall; g.fillRect(x-24,baseY-128,48,128);
+      g.beginPath(); g.arc(x,baseY-128,30,Math.PI,0); g.closePath();
+      g.fillStyle=roof; g.fill();
+      ell220(g,x,baseY-168,7,7,"#ffd94d");
+    });
+    medallion223(g,god,240,206-hVar,24);
+    door(240,58,116); steps(240,118);
+  }else{ /* realm: paviliun kristal tuan rumah */
+    [-1,1].forEach(function(side){
+      var x=240+side*150;
+      poly220(g,[[x-26,baseY],[x,150-hVar],[x+26,baseY]],shade223(c2,1.15));
+      poly220(g,[[x,150-hVar],[x+26,baseY],[x+4,baseY]],shade223(c1,0.9));
+      ell220(g,x,138-hVar,9,12,"#ffd94d");
+      var fx=240+side*196;
+      poly220(g,[[fx-15,baseY-64],[fx,baseY-118],[fx+15,baseY-64],
+        [fx,baseY-30]],shade223(c1,1.12));
+    });
+    g.fillStyle=wall; g.fillRect(150,228-hVar,180,baseY-228+hVar);
+    poly220(g,[[122,234-hVar],[358,234-hVar],[306,150-hVar],[174,150-hVar]],roof);
+    poly220(g,[[150,226-hVar],[330,226-hVar],[294,168-hVar],[186,168-hVar]],
+      shade223(c1,1.1));
+    line220(g,174,150-hVar,306,150-hVar,"#ffd94d",7);
+    ell220(g,240,132-hVar,16,20,"#fff6c9");
+    medallion223(g,god,240,198-hVar,22);
+    door(240,54,104); steps(240,112);
+  }
+  /* gerbang depan: dua tiang + lentera (penjaga berdiri di sini) */
+  [-1,1].forEach(function(side){
+    var x=240+side*74;
+    g.fillStyle=shade223(c2,0.8); g.fillRect(x-7,baseY+2,14,34);
+    ell220(g,x,baseY-4,11,11,"#ffd94d");
+    ell220(g,x,baseY-4,6,6,"#fff6c9");
+  });
+}
+var RES_SPR223={};
+function residenceSprite223(god){
+  var spr=RES_SPR223[god.id];
+  if(spr)return spr;
+  var cv=document.createElement("canvas");
+  cv.width=480; cv.height=360;
+  paintResidence223(cv.getContext("2d"),god);
+  spr={cv:cv,w:480,h:360,anchorX:240,anchorY:344};
+  RES_SPR223[god.id]=spr;
+  EXP223.residenceBakes++;
+  return spr;
+}
+function residenceRect223(god){
+  var spr=residenceSprite223(god);
+  return {spr:spr,x:god.x*TS+20-spr.anchorX,
+    y:(god.y+1)*TS-spr.anchorY,w:spr.w,h:spr.h};
+}
+
+/* ---------- sprite NPC dewa & penjaga ---------- */
+function paintNpc223(g,god,role){
+  var cx=55,baseY=132,seed=god.seed+(role==="penjaga"?500:0);
+  var robe=role==="dewa"?god.c1:shade223(god.c2,0.75);
+  var trimC=role==="dewa"?god.c2:god.c1;
+  ell220(g,cx,baseY+3,30,7,"rgba(60,36,4,.28)");
+  if(role==="dewa"){
+    /* aura cahaya + lingkaran halo */
+    var gr=g.createRadialGradient(cx,62,6,cx,62,58);
+    gr.addColorStop(0,"rgba(255,246,201,.85)");
+    gr.addColorStop(1,"rgba(255,246,201,0)");
+    g.fillStyle=gr; g.fillRect(0,0,110,140);
+    g.strokeStyle="#ffd94d"; g.lineWidth=4;
+    g.beginPath(); g.ellipse(cx,24,24,8,0,0,7); g.stroke();
+    if(seed%3===0){ /* sayap cahaya */
+      [-1,1].forEach(function(side){
+        poly220(g,[[cx+side*14,58],[cx+side*50,26],[cx+side*44,66],
+          [cx+side*16,84]],"rgba(255,248,230,.92)");
+        poly220(g,[[cx+side*14,72],[cx+side*44,52],[cx+side*38,86],
+          [cx+side*15,94]],"rgba(255,233,168,.9)");
+      });
+    }
+  }
+  /* jubah / zirah */
+  poly220(g,[[cx-24,baseY],[cx-15,58],[cx+15,58],[cx+24,baseY]],robe);
+  poly220(g,[[cx,58],[cx+15,58],[cx+24,baseY],[cx+4,baseY]],shade223(
+    role==="dewa"?god.c1:god.c2,0.82));
+  g.fillStyle=trimC; g.fillRect(cx-16,84,32,7);
+  poly220(g,[[cx-15,58],[cx+15,58],[cx,80]],trimC);
+  /* lengan */
+  line220(g,cx-14,64,cx-27,96,robe,11);
+  line220(g,cx+14,64,cx+27,96,robe,11);
+  ell220(g,cx-28,99,6,6,"#f2c9a0");
+  ell220(g,cx+28,99,6,6,"#f2c9a0");
+  /* kepala */
+  ell220(g,cx,42,16,18,"#f7d7b0");
+  if(role==="dewa"){
+    /* mahkota / hiasan kepala khas seed */
+    if(seed%4===0){
+      poly220(g,[[cx-16,34],[cx-10,14],[cx-3,30],[cx+3,12],[cx+10,30],
+        [cx+16,14],[cx+16,34]],"#ffd94d");
+    }else if(seed%4===1){
+      g.fillStyle=trimC;
+      g.beginPath(); g.arc(cx,36,17,Math.PI,0); g.closePath(); g.fill();
+      ell220(g,cx,18,6,7,"#ffd94d");
+    }else if(seed%4===2){
+      [-1,1].forEach(function(side){
+        poly220(g,[[cx+side*12,32],[cx+side*26,10],[cx+side*20,38]],
+          shade223(god.c2,0.9));
+      });
+      g.fillStyle=trimC; g.fillRect(cx-15,28,30,7);
+    }else{
+      ell220(g,cx-15,44,7,16,shade223(god.c2,0.85));
+      ell220(g,cx+15,44,7,16,shade223(god.c2,0.85));
+      ell220(g,cx,25,9,7,trimC);
+    }
+    drawSymbol223(g,god.symbol,cx,104,11,trimC);
+  }else{
+    /* helm penjaga + jambul */
+    g.fillStyle=shade223(god.c2,0.65);
+    g.beginPath(); g.arc(cx,40,17,Math.PI,0); g.closePath(); g.fill();
+    g.fillRect(cx-17,38,34,6);
+    poly220(g,[[cx-4,24],[cx+4,24],[cx+10,6],[cx-10,6]],god.c1);
+    /* perisai bersimbol + tombak */
+    poly220(g,[[cx-40,72],[cx-14,72],[cx-14,104],[cx-27,120],[cx-40,104]],
+      shade223(god.c2,0.9));
+    drawSymbol223(g,god.symbol,cx-27,94,12,"#fff3cf");
+    line220(g,cx+34,baseY,cx+34,30,"#6e4423",4);
+    poly220(g,[[cx+28,34],[cx+40,34],[cx+34,12]],"#cfd8ee");
+  }
+  /* wajah tenang */
+  ell220(g,cx-6,43,2.2,3,"#3a2a1a");
+  ell220(g,cx+6,43,2.2,3,"#3a2a1a");
+  g.strokeStyle="#8a5a3a"; g.lineWidth=2;
+  g.beginPath(); g.arc(cx,50,5,0.25,Math.PI-0.25); g.stroke();
+}
+var NPC_SPR223={};
+function npcSprite223(god,role){
+  var key=god.id+":"+role;
+  var spr=NPC_SPR223[key];
+  if(spr)return spr;
+  var cv=document.createElement("canvas");
+  cv.width=110; cv.height=140;
+  paintNpc223(cv.getContext("2d"),god,role);
+  spr={cv:cv,w:110,h:140};
+  NPC_SPR223[key]=spr;
+  EXP223.npcBakes++;
+  return spr;
+}
+var LABEL_SPR223={};
+function labelSprite223(god,role,resting){
+  var key=god.id+":"+role+":"+(resting?"rest":"");
+  var spr=LABEL_SPR223[key];
+  if(spr)return spr;
+  var label=role==="dewa"
+    ?(god.icon+" "+god.name)
+    :("🛡️ "+god.guardian+(resting?" · bangkit ±12 jam":""));
+  var cv=document.createElement("canvas");
+  var g=cv.getContext("2d");
+  g.font="800 11px Trebuchet MS";
+  var w=Math.ceil(g.measureText(label).width)+18;
+  cv.width=w; cv.height=20;
+  g=cv.getContext("2d");
+  g.fillStyle=role==="dewa"?"rgba(122,82,4,.82)":"rgba(40,36,60,.78)";
+  g.fillRect(0,1,w,17);
+  g.font="800 11px Trebuchet MS"; g.textAlign="center";
+  g.fillStyle="#fff8e6";
+  g.fillText(label,w/2,14);
+  spr={cv:cv,w:w};
+  LABEL_SPR223[key]=spr;
+  EXP223.labelBakes++;
+  return spr;
+}
+function drawPantheon223(){
+  try{
+    if(typeof S==="undefined"||!S||S.inDun||S.inHome||S.inAula||S.inScene)return;
+    if(!inRealm217())return;
+    if(typeof ctx==="undefined"||typeof lastCam==="undefined")return;
+    var lite=false;
+    try{ lite=(typeof lite212==="function"&&lite212()); }catch(e){}
+    var pt=playerTile217(); if(!pt)return;
+    var t=(typeof nowMs==="function")?nowMs():Date.now();
+    var near=nearGod223(pt.x,pt.y,30);
+    if(!near){ EXP223.particles=0; return; }
+    var god=near.god;
+    var gs=guardianState223(god.id);
+    [["penjaga",guardianTile223(god)],["dewa",godTile223(god)]]
+    .forEach(function(pair){
+      var role=pair[0],tile=pair[1];
+      var sx=tile.x*TS+20-lastCam.x,sy=tile.y*TS+TS-lastCam.y;
+      if(sx<-90||sy<-170||sx>VWv+90||sy>VHv+60)return;
+      var bob=lite?0:Math.sin(t/520+god.seed+(role==="dewa"?2:0))*2.4;
+      var spr=npcSprite223(god,role);
+      ctx.drawImage(spr.cv,sx-spr.w/2,sy-spr.h+bob);
+      var plate=labelSprite223(god,role,role==="penjaga"&&gs.resting);
+      ctx.drawImage(plate.cv,sx-plate.w/2,sy-spr.h-22+bob);
+    });
+    if(lite){ EXP223.particles=0; return; }
+    /* kilau cahaya hemat di sekitar dewa (sprite bersama 220) */
+    try{
+      var glow=(typeof glowSprite220==="function")?glowSprite220():null;
+      var gt=godTile223(god);
+      var gx=gt.x*TS+20-lastCam.x,gy=gt.y*TS-lastCam.y;
+      EXP223.particles=6;
+      for(var i=0;i<6;i++){
+        var a=t/900+i*1.047;
+        var px=gx+Math.cos(a)*44,py=gy-58+Math.sin(a*1.3)*30;
+        ctx.globalAlpha=0.4+0.35*Math.abs(Math.sin(t/700+i));
+        if(glow)ctx.drawImage(glow,px-11,py-11,22,22);
+        else{ ctx.fillStyle="#ffe9a0"; ctx.fillRect(px-2,py-2,4,4); }
+      }
+      ctx.globalAlpha=1;
+    }catch(e){ try{ ctx.globalAlpha=1; }catch(e2){} }
+  }catch(e){ try{ ctx.globalAlpha=1; }catch(e2){} }
+}
+try{
+  var _drawWorld220_223=drawWorld;
+  drawWorld=function(){
+    var r=_drawWorld220_223.apply(null,arguments);
+    drawPantheon223();
+    return r;
+  };
+  Object.keys(_drawWorld220_223).forEach(function(k){
+    drawWorld[k]=_drawWorld220_223[k]; });
+}catch(e){}
+
+/* ---------- tanah pelataran, tabrakan, pipa chunk ---------- */
+try{
+  var _kind220_223=kind220;
+  kind220=function(x,y){
+    try{
+      if(inRect217(x,y)){
+        var g=residenceAt223(x,y);
+        if(g)return baseKind217(region217ById(g.region));
+      }
+    }catch(e){}
+    return _kind220_223.apply(null,arguments);
+  };
+  if(typeof KIND_CACHE220!=="undefined"&&KIND_CACHE220)KIND_CACHE220.clear();
+}catch(e){}
+try{
+  var _solid217_223=solid217;
+  solid217=function(x,y){
+    try{
+      if(inRect217(x,y)){
+        var g=residenceAt223(x,y);
+        if(g&&inFootprint223(g,x,y))return true;
+      }
+    }catch(e){}
+    return _solid217_223.apply(null,arguments);
+  };
+}catch(e){}
+function ground223(g,x,y,sx,sy,god,lite){
+  var pal=GROUND222[god.region];
+  var dx=x-god.x,dy=y-god.y;
+  var checker=((x+y)&1)===0;
+  g.fillStyle=checker?pal.light:pal.mid;
+  g.fillRect(sx,sy,TS,TS);
+  var h=hash2(x*31+223,y*37+11);
+  g.fillStyle=pal.dark;
+  for(var i=0;i<(lite?2:5);i++)
+    g.fillRect(sx+4+hash2(x+i,y+223)*32,sy+4+hash2(x+223,y+i)*32,2.4,2.4);
+  if(Math.abs(dx)<=1&&dy>=-1){
+    /* jalan gerbang ke kediaman */
+    g.fillStyle=pal.path; g.fillRect(sx+3,sy,TS-6,TS);
+    g.fillStyle=pal.pathEdge;
+    g.fillRect(sx+3,sy,3,TS); g.fillRect(sx+TS-6,sy,3,TS);
+    if(dy===5)medallion223(g,god,sx+TS/2,sy+TS/2,13);
+  }else if(Math.abs(dx)>=5){
+    /* taman samping pelataran */
+    g.fillStyle=pal.grass;
+    g.beginPath();
+    g.ellipse(sx+TS/2,sy+TS/2+6,17,10,0,0,7); g.fill();
+    if(h>0.35){
+      g.fillStyle=god.c1;
+      g.beginPath(); g.arc(sx+10+h*20,sy+14+h*14,3.6,0,7); g.fill();
+      g.fillStyle="#fff6c9";
+      g.fillRect(sx+9+h*20,sy+13+h*14,2,2);
+    }
+  }
+  if(dy===8&&Math.abs(dx)<=3){
+    g.fillStyle=shade223(god.c2,1.2);
+    g.fillRect(sx,sy+TS-8,TS,8);
+  }
+  return true;
+}
+try{
+  var _detail220_223=detail220;
+  detail220=function(g,x,y,sx,sy,lite){
+    try{
+      if(inRect217(x,y)){
+        var god=residenceAt223(x,y);
+        if(god)return ground223(g,x,y,sx,sy,god,lite);
+      }
+    }catch(e){}
+    return _detail220_223.apply(null,arguments);
+  };
+}catch(e){}
+try{
+  var _bakeChunk214_223=bakeChunk214;
+  bakeChunk214=function(cx,cy,sig){
+    var ch=_bakeChunk214_223.apply(null,arguments);
+    try{
+      if(ch&&(ch.cv||ch.cvOver)&&cx*8<REALM217.x0+REALM217.w&&
+         (cx+1)*8>REALM217.x0&&cy*8<REALM217.y0+REALM217.h&&
+         (cy+1)*8>REALM217.y0){
+        /* hanya kediaman yang irisan sprite-nya menyentuh chunk */
+        var touching=[];
+        for(var i=0;i<RESIDENCES223.length;i++){
+          var god=RESIDENCES223[i];
+          if(Math.abs(god.x-(cx*8+4))>14||Math.abs(god.y-(cy*8+4))>14)continue;
+          var rr=residenceRect223(god);
+          var ox=rr.x-cx*8*TS,oy=rr.y-cy*8*TS;
+          if(ox+rr.w>0&&oy+rr.h>0&&ox<8*TS&&oy<8*TS)
+            touching.push({rr:rr,ox:ox,oy:oy});
+        }
+        if(touching.length){
+          [ch.cvOver,ch.cv].forEach(function(cv){
+            if(!cv)return;
+            var g=cv.getContext("2d");
+            var sc=cv.width/(8*TS);
+            g.setTransform(sc,0,0,sc,0,0);
+            touching.forEach(function(tch){
+              g.drawImage(tch.rr.spr.cv,tch.ox,tch.oy);
+            });
+            g.setTransform(1,0,0,1,0,0);
+          });
+        }
+      }
+    }catch(e){}
+    return ch;
+  };
+}catch(e){}
+/* chunk lama dibuang agar kediaman terpanggang ulang */
+try{ clearChunks220(); }catch(e){}
+</script>
+<script>
+"use strict";
+/* ---------- bukti __p223Proof ---------- */
+function rosterOk223(){
+  var names={},homes={},pos={},ok=true;
+  GODS223.forEach(function(g){
+    if(names[g.name]||homes[g.home])ok=false;
+    names[g.name]=1; homes[g.home]=1;
+    var pk=g.x+","+g.y;
+    if(pos[pk])ok=false;
+    pos[pk]=1;
+    var r=region217ById(g.region);
+    if(!r||ellipse217(g.x,g.y,r)>=1)ok=false;
+    if(!g.guardian||!g.domain||!g.home||!g.symbol||!g.c1||!g.c2)ok=false;
+  });
+  return ok;
+}
+window.__patch223={gods:GODS223,districts:DISTRICTS223,
+  residences:RESIDENCES223,godById:god223ById,
+  guardianState:guardianState223,trial:trial223,meet:meet223,
+  blessing:blessing223,mission:mission223,attackGod:attackGod223,
+  poi:poi223,near:nearGod223,render:render223,
+  pantheonHtml:pantheonHtml223,residenceSprite:residenceSprite223,
+  npcSprite:npcSprite223,ensure:ensure223,read:read223,state:EXP223,
+  cooldownMs:PANTHEON_COOLDOWN223};
+window.__p223Proof={
+  ver:PATCH_VER,
+  label:typeof labelVersi122==="function"&&
+    labelVersi122()==="Versi 2 · Patch 223",
+  dewaDaftar:GODS223.filter(function(g){ return !g.original; }).length,
+  dewaOriginal:GODS223.filter(function(g){ return g.original; }).length,
+  totalDewa:GODS223.length,
+  distrik:DISTRICTS223.length,
+  arketipe:(function(){ var s={};
+    DISTRICTS223.forEach(function(d){ s[d.arch]=1; });
+    return Object.keys(s).length; })(),
+  kediaman:RESIDENCES223.length,
+  penjaga:GODS223.filter(function(g){ return !!g.guardian; }).length,
+  kediamanUnik:rosterOk223(),
+  rosterPerDistrik:(function(){ var o={};
+    DISTRICTS223.forEach(function(d){
+      o[d.id]=gods223InDistrict(d.id).length; });
+    return o; })(),
+  petaRealm:String(realmMapHtml220).indexOf("pantheonMapHtml223")>=0&&
+    String(drawRealmMap220).indexOf("DISTRICTS223")>=0&&
+    String(mapPois).indexOf("poi223")>=0,
+  teleport:String(doTeleport).indexOf("exp223_")>=0,
+  penjagaSelaluHadir:GODS223.every(function(g){
+    return guardianState223(g.id).present===true; }),
+  cooldownMs:PANTHEON_COOLDOWN223,
+  dewaBukanBos:attackGod223("zeus",true).refused===true&&
+    typeof trial223==="function"&&typeof blessing223==="function"&&
+    typeof mission223==="function",
+  cacheChunk:String(bakeChunk214).indexOf("residenceRect223")>=0&&
+    String(detail220).indexOf("ground223")>=0,
+  liteHemat:String(drawPantheon223).indexOf("lite")>=0,
+  gameplayUtuh:DEST220.length===66&&UJIAN220.length===18&&
+    REGIONS204.length===51&&
+    !!window.__p221Proof&&window.__p221Proof.node==="worldBoss/realmGate221"&&
+    origin217("ambrosiaOlympus223")==="realm"&&origin217("kayu")==="world",
+  notes:PATCH_NOTES_LATEST223.length,
+  harness:"__patch223TestRun",
+  regresi222:!!window.__p222Proof&&window.__p222Proof.ver===222,
+  regresi221:!!window.__p221Proof&&window.__p221Proof.ver===221,
+  regresi220:!!window.__p220Proof&&window.__p220Proof.ver===220,
+  regresi219:!!window.__p219Proof&&window.__p219Proof.ver===219,
+  regresi218:!!window.__p218Proof&&window.__p218Proof.ver===218,
+  regresi217:!!window.__p217Proof&&window.__p217Proof.ver===217,
+  regresi216:!!window.__p216Proof&&window.__p216Proof.ver===216,
+  regresi215:!!window.__p215Proof&&window.__p215Proof.ver===215,
+  regresi214:!!window.__p214Proof&&window.__p214Proof.ver===214,
+  regresi213:!!window.__p213Proof&&window.__p213Proof.ver===213,
+  regresi212:!!window.__p212Proof&&window.__p212Proof.ver===212,
+  regresi211:!!window.__p211Proof&&window.__p211Proof.ver===211,
+  regresi210:!!window.__p210Proof&&window.__p210Proof.ver===210,
+  regresi209:!!window.__p209Proof&&window.__p209Proof.ver===209,
+  regresi208:!!window.__p208Proof&&window.__p208Proof.ver===208,
+  regresi207:!!window.__p207Proof&&window.__p207Proof.ver===207,
+  regresi206:!!window.__p206Proof&&window.__p206Proof.ver===206,
+  regresi205:!!window.__p205Proof&&window.__p205Proof.ver===205,
+  regresi204:window.__p204Proof===true,
+  regresi203:window.__p203Proof===true,
+  regresi202:!!window.__p202Proof&&window.__p202Proof.ver===202,
+  regresi201:!!window.__p201Proof&&window.__p201Proof.ver===201,
+  regresi200:!!window.__p200Proof&&window.__p200Proof.ver===200,
+  guards52:typeof window.__suite52Gate==="function"&&
+    typeof SUITE52!=="undefined"&&
+    (SUITE52.dbGuard===true||typeof db==="undefined"||!db),
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 223 — harness offline (gerbang ganda PATCH 52, fbOk
+   dipaksa mati, state contoh dipulihkan, TIDAK PERNAH menulis
+   ke Firebase produksi): (a) roster lengkap 86+6 & hitungan
+   per distrik; (b) kediaman unik, di dalam wilayah, tampil di
+   Peta Realm & panel, sprite 3 kediaman berbeda; (c) penjaga
+   hadir di semua gerbang; (d) alur end-to-end lolos ujian
+   penjaga → bertemu dewa → berkah → misi; ujian tugas;
+   (e) penjaga bangkit sesudah cooldown 12 jam; (f) dewa
+   tidak bisa dilawan; (g) regresi bukti 200–222 + rantai
+   __REGRESI 56–104. */
+window.__patch223TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch223Test={skipped:true,
+      reason:"PATCH 52: gerbang ganda pengembang tidak aktif",
+      ts:Date.now()};
+    return {skipped:true};
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  var prev={},toastLog=[];
+  function closeSheet223(){
+    try{ var sh=$("sheet"); if(sh)sh.classList.remove("open"); }catch(e){}
+    try{ curSheet=""; }catch(e){}
+  }
+  function finish223(){
+    try{
+      closeSheet223();
+      BATTLE223=null;
+      if(prev.S!==undefined)S=prev.S;
+      if(prev.myPlot!==undefined)myPlot=prev.myPlot;
+      if(prev.myPlotId!==undefined)myPlotId=prev.myPlotId;
+      if(prev.plotsNear!==undefined)plotsNear=prev.plotsNear;
+      if(prev.fbOk!==undefined)fbOk=prev.fbOk;
+      if(prev.started!==undefined)started=prev.started;
+      if(prev.curSheet!==undefined)curSheet=prev.curSheet;
+      if(prev.toast!==undefined)toast=prev.toast;
+      try{ if(typeof C214!=="undefined"){ C214.force=!!prev.c214force;
+        C214.chunks={}; C214.chunkCount=0; C214.suppress=false; } }catch(e){}
+      try{ if(prev.eff88!==undefined&&typeof EFF88!=="undefined")
+        EFF88=prev.eff88; }catch(e){}
+      try{ if(prev.camX!==undefined&&typeof CAM!=="undefined"){
+        CAM.x=prev.camX; CAM.y=prev.camY; } }catch(e){}
+    }catch(e){}
+    window.__patch223Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 223 (Pantheon Bumi): "+
+      (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch223Test;
+  }
+  function alphaHash223(cv){
+    var g=cv.getContext("2d");
+    var img=g.getImageData(0,0,cv.width,cv.height).data;
+    var sum=0,hash=0;
+    for(var i=3;i<img.length;i+=97){ sum+=img[i];
+      hash=(hash*31+img[i])>>>0; }
+    return {sum:sum,hash:hash};
+  }
+  function distinctColors223(cv){
+    var g=cv.getContext("2d");
+    var img=g.getImageData(0,0,cv.width,cv.height).data;
+    var seen={};
+    for(var i=0;i<img.length;i+=4*13)
+      if(img[i+3]>12)
+        seen[(img[i]>>4)+","+ (img[i+1]>>4)+","+(img[i+2]>>4)]=1;
+    return Object.keys(seen).length;
+  }
+  try{
+    prev.S=S; prev.myPlot=myPlot; prev.myPlotId=myPlotId;
+    prev.plotsNear=plotsNear; prev.fbOk=fbOk; prev.started=started;
+    prev.curSheet=curSheet; prev.toast=toast;
+    try{ prev.c214force=(typeof C214!=="undefined")?C214.force:undefined; }catch(e){}
+    try{ prev.eff88=(typeof EFF88!=="undefined")?EFF88:undefined; }catch(e){}
+    try{ if(typeof CAM!=="undefined"){ prev.camX=CAM.x; prev.camY=CAM.y; } }catch(e){}
+    fbOk=false;
+    toast=function(m){ toastLog.push(String(m)); };
+
+    ck("versi-223",PATCH_VER===223);
+    ck("label-versi-223",labelVersi122()==="Versi 2 · Patch 223"&&
+      labelVersi122(222)==="Versi 2 · Patch 222");
+    ck("catatan-3-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST223&&
+      PATCH_NOTES_LATEST223.length===3);
+    ck("bukti-223",!!window.__p223Proof&&window.__p223Proof.ver===223&&
+      window.__p223Proof.label===true&&
+      window.__p223Proof.dewaDaftar===86&&
+      window.__p223Proof.dewaOriginal===6&&
+      window.__p223Proof.totalDewa===92&&
+      window.__p223Proof.kediaman===92&&
+      window.__p223Proof.penjaga===92&&
+      window.__p223Proof.kediamanUnik===true&&
+      window.__p223Proof.petaRealm===true&&
+      window.__p223Proof.penjagaSelaluHadir===true&&
+      window.__p223Proof.cooldownMs===43200000&&
+      window.__p223Proof.dewaBukanBos===true&&
+      window.__p223Proof.cacheChunk===true&&
+      window.__p223Proof.gameplayUtuh===true);
+
+    /* (a) roster lengkap per distrik */
+    var expect223={abrahamik:3,hindu:15,tiongkok:8,shinto:7,olympus:15,
+      nordik:8,mesir:9,mesopotamia:7,amerika:9,nusantara:5,tuanRumah:6};
+    ck("roster-per-distrik",DISTRICTS223.every(function(d){
+      return gods223InDistrict(d.id).length===expect223[d.id]; }));
+    var mustNames=["Allah / Yahweh","Ahura Mazda","Waheguru / Ik Onkar",
+      "Brahma","Siwa","Krishna","Kaisar Giok","Guanyin","Amaterasu",
+      "Zeus","Poseidon","Hades","Odin","Thor","Ra","Anubis","Marduk",
+      "Quetzalcoatl","Inti","Sang Hyang Widhi Wasa / Acintya","Dewi Sri",
+      "Nyai Roro Kidul","Mentariwan","Amertani","Tirtawan","Akarwangi",
+      "Langitara","Kalandra"];
+    ck("roster-nama-kunci",mustNames.every(function(n){
+      return GODS223.some(function(g){ return g.name===n; }); }));
+    ck("kediaman-unik-di-wilayah",rosterOk223());
+    ck("penjaga-semua-gerbang",GODS223.every(function(g){
+      var gs=guardianState223(g.id);
+      var gt=guardianTile223(g);
+      return gs.present===true&&!!g.guardian&&
+        Math.abs(gt.x-g.x)===0&&gt.y===g.y+5;
+    }));
+
+    /* (b) sprite 3 kediaman berbeda + NPC dewa vs penjaga */
+    var samples223=["zeus","dewi-sri","anubis"].map(function(id){
+      return god223ById(id); });
+    var hashes223=samples223.map(function(g){
+      return alphaHash223(residenceSprite223(g).cv).hash; });
+    ck("sprite-3-kediaman-berbeda",
+      hashes223.filter(function(v,i,a){ return a.indexOf(v)===i; }).length===3&&
+      samples223.every(function(g){
+        var spr=residenceSprite223(g);
+        return spr.w===480&&spr.h===360&&
+          alphaHash223(spr.cv).sum>8000&&distinctColors223(spr.cv)>=18;
+      }));
+    ck("sprite-npc-dewa-penjaga",
+      alphaHash223(npcSprite223(samples223[0],"dewa").cv).hash!==
+      alphaHash223(npcSprite223(samples223[0],"penjaga").cv).hash);
+
+    /* state contoh di dalam Realm, di gerbang Zeus */
+    started=true;
+    S=defaultState(); S.name="Uji223"; S.faction="Shu"; S.coins=50000;
+    S.energy=9999; S.level=60; S._loaded=true;
+    S.bag={mantou:60,kayu:5,batuFajar:9,embunAbadi:9};
+    S.cult={qi:0,realm:8,medTotal:0};
+    S.inHome=false; S.inDun=false; S.inAula=false; S.inScene=null;
+    S.sleeping=false; S.hp185=9999; S.buffs=[];
+    ensure217(); S.g100.realm217.access=1;
+    var zeus=god223ById("zeus");
+    var gate=gateTile223(zeus);
+    S.x=gate.x*TS+20; S.y=gate.y*TS+10;
+    ck("di-dalam-realm",inRealm217()===true);
+    ck("aksi-konteks-penjaga",(function(){
+      var a=currentAction();
+      return !!a&&a.id==="exp223";
+    })());
+    ck("poi-teleport-pantheon",mapPois().some(function(p){
+      return p.id==="exp223_zeus"&&p.x===gate.x&&p.y===gate.y; }));
+    ck("peta-realm-distrik",realmMapHtml220().indexOf("Distrik Olympus")>=0&&
+      realmMapHtml220().indexOf("Distrik Nusantara")>=0);
+    ck("panel-pantheon",pantheonHtml223().indexOf("Pantheon Bumi")>=0&&
+      pantheonHtml223().indexOf("Zeus")>=0&&
+      pantheonHtml223().indexOf("Dewi Sri")>=0);
+    ck("tanah-pelataran-solid",
+      solid217(zeus.x,zeus.y-2)===true&&
+      solid217(gate.x,gate.y)===false&&
+      kind220(zeus.x,zeus.y+3)===baseKind217(region217ById(zeus.region)));
+
+    /* (d) end-to-end: belum lolos → ditolak bertemu; lolos
+       ujian tempur → bertemu → berkah → misi tuntas */
+    ck("bertemu-sebelum-ujian-ditolak",meet223("zeus").guardian===true);
+    var passRes=null,rounds=0;
+    while(rounds<220){
+      var mv=trialNextMove223(zeus);
+      passRes=trial223("zeus",mv.kind==="hindar"?"menghindar":"serang");
+      rounds++;
+      if(passRes.pass)break;
+      if(passRes.fainted)break;
+    }
+    ck("ujian-tempur-lolos",!!passRes&&passRes.pass===true&&
+      guardianState223("zeus").passActive===true);
+    ck("ujian-ulang-cooldown",trial223("zeus","serang").already===true);
+    var meetRes=meet223("zeus");
+    ck("bertemu-dewa",meetRes.ok===true&&meetRes.met===true&&
+      godState223("zeus").met>0);
+    var coinsBefore=S.coins;
+    var blessRes=blessing223("zeus");
+    ck("berkah-diterima",blessRes.ok===true&&blessRes.blessing===true&&
+      S.coins>coinsBefore&&
+      (buffActive("kuat")||buffActive("exp")));
+    ck("berkah-cooldown",blessing223("zeus").already===true);
+    var missionRes=mission223("zeus","terima");
+    ck("misi-diterima",missionRes.ok===true&&!!missionRes.mission);
+    var doneRes=mission223("zeus","selesai");
+    ck("misi-tuntas-item-eksklusif",doneRes.ok===true&&doneRes.done===true&&
+      (S.bag.ambrosiaOlympus223||0)>=1&&
+      origin217("ambrosiaOlympus223")==="realm");
+    ck("dialog-dewa-render",render223("zeus")===true&&
+      $("sheetBody").innerHTML.indexOf("bukan bos")>=0);
+    closeSheet223();
+
+    /* ujian tugas: dewa tugas pertama */
+    var taskGod=GODS223.filter(function(g){
+      return trialKind223(g)==="tugas"; })[0];
+    var taskItem=REGION_ITEM223[taskGod.region];
+    S.bag[taskItem]=(S.bag[taskItem]||0)+4;
+    var taskGate=gateTile223(taskGod);
+    S.x=taskGate.x*TS+20; S.y=taskGate.y*TS+10;
+    var taskRes=trial223(taskGod.id,"serah");
+    ck("ujian-tugas-lolos",taskRes.pass===true&&
+      guardianState223(taskGod.id).passActive===true);
+
+    /* (e) penjaga bangkit sesudah cooldown 12 jam */
+    var downAt=godState223("zeus").guardianDown;
+    var future=guardianState223("zeus",downAt+PANTHEON_COOLDOWN223+1000);
+    ck("penjaga-bangkit-12jam",future.present===true&&
+      future.passActive===false&&future.revived===true);
+    setGodState223("zeus",{guardianDown:Date.now()-PANTHEON_COOLDOWN223-1000});
+    ck("ujian-bisa-ditantang-lagi",
+      guardianState223("zeus").passActive===false&&
+      meet223("zeus").guardian===true);
+
+    /* (f) dewa tidak bisa dilawan */
+    ck("dewa-tidak-bisa-dilawan",
+      attackGod223("zeus",true).refused===true&&
+      attackGod223("dewi-sri",true).godNotBoss===true);
+
+    /* teleport Pantheon dari luar Realm ditolak */
+    S.x=(SX)*TS+20; S.y=(SY)*TS+10;
+    ck("teleport-luar-realm-ditolak",
+      doTeleport(poi223(zeus))===false);
+
+    /* chunk kediaman terpanggang lewat pipa 214 */
+    var chunkRes=null;
+    try{
+      chunkRes=bakeChunk214(Math.floor(zeus.x/8),Math.floor(zeus.y/8),
+        (typeof C214!=="undefined")?C214.sig:undefined);
+    }catch(e){}
+    ck("chunk-kediaman-terpanggang",!!chunkRes&&
+      !!(chunkRes.cv||chunkRes.cvOver)&&EXP223.residenceBakes>=3);
+
+    /* (g) regresi */
+    ck("destinasi-66",DEST220.length===66);
+    ck("ujian-18",UJIAN220.length===18);
+    ck("event-51",REGIONS204.length===51);
+    ck("gerbang-221-utuh",!!window.__p221Proof&&
+      window.__p221Proof.ver===221&&
+      window.__p221Proof.gerbangGlobal===true);
+    for(var v=222;v>=200;v--){
+      if(v===204||v===203){
+        ck("regresi-"+v,window["__p"+v+"Proof"]===true);
+      }else{
+        ck("regresi-"+v,!!window["__p"+v+"Proof"]&&
+          window["__p"+v+"Proof"].ver===v);
+      }
+    }
+    ck("regresi-blok-utuh",typeof window.__REGRESI==="object"&&
+      !!window.__REGRESI);
+    ck("gerbang-52-utuh",typeof window.__suite52Gate==="function"&&
+      typeof SUITE52!=="undefined"&&(SUITE52.dbGuard===true||!prev.fbOk));
+    if(typeof window.__regresiChain==="function")window.__regresiChain(ck);
+    return finish223();
+  }catch(err){
+    parts.push("error:"+(err&&err.message)); ok=false;
+    return finish223();
+  }
+};
+try{ if(typeof suite52Wrap==="function")suite52Wrap("__patch223TestRun"); }catch(e){}
+</script>
 </body>
 </html>
