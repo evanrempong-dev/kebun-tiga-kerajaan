@@ -127598,5 +127598,512 @@ window.__patch223TestRun=function(){
 };
 try{ if(typeof suite52Wrap==="function")suite52Wrap("__patch223TestRun"); }catch(e){}
 </script>
+<script>
+"use strict";
+/* ============================================================
+   PATCH 224 — TELEPORT REALM DIPERBAIKI (penjaga tujuan
+   PATCH 99 sadar-Realm). Laporan cek bug 9 Des 08:33 WIB:
+   tpGuard99 menolak teleport:exp217_tamanDewa tujuan
+   (11500000,10750000) "di luar batas dunia / tanpa petak
+   aman" — pemain di Pulau Awan Emas tidak bisa teleport ke
+   Taman Para Dewa.
+   AKAR MASALAH: koordinat tujuannya BENAR (pusat wilayah
+   Taman Dewa, petaknya bisa diinjak). Penjaga teleport
+   PATCH 99 (tpTileOk99/tpResolve99) memvalidasi SEMUA
+   tujuan terhadap batas dunia biasa saja (TW=1000000,
+   TH=2960000), jadi koordinat Realm (10–12 juta) selalu
+   gagal SEBELUM tileWalkable dipanggil — padahal
+   tileWalkable sudah sadar-Realm sejak PATCH 217. Akibatnya
+   SEMUA teleport di dalam Realm ditolak: 6 POI wilayah
+   exp217_, 66 destinasi exp220_, dan 92 kediaman Pantheon
+   exp223_. Masuk Realm & pulang tidak kena karena keduanya
+   menaruh posisi langsung, bukan lewat doTeleport.
+   PERBAIKAN (tanpa mengubah koordinat tujuan mana pun,
+   tanpa mengubah wrapper 217/220/223, aturan akses Realm /
+   bos gerbang "Gila Kamu", save, atau ekonomi; biaya tetap
+   25 koin):
+   (1) tpTileOk99 & tpResolve99 sadar-Realm: tujuan di dalam
+       rect Realm divalidasi terhadap batas Realm (margin
+       aman yang sama) + tileWalkable yang sudah sadar-Realm.
+       Tujuan dunia biasa divalidasi persis seperti semula.
+   (2) Tujuan Realm hanya sah bila pemain memang sedang di
+       dalam Realm — teleport/undangan dunia→Realm tetap
+       ditolak (masuk Realm hanya lewat Gerbang Dewa), jadi
+       perbaikan ini tidak membuka jalan pintas melewati
+       Gila Kamu.
+   (3) Tujuan Realm yang petaknya air/padat digeser ke petak
+       aman terdekat (pencarian cincin radius yang sama);
+       bila tak ada petak aman dalam radius, pemain
+       dialihkan ke titik spawn Realm (pusat Pulau Awan
+       Emas) — TETAP di Realm, bukan Desa Awal, agar barang
+       Realm tidak terbawa keluar tanpa auto-jual PATCH 217.
+       Fallback dunia biasa tetap Desa Awal.
+   Suite produksi tetap mati (gerbang ganda PATCH 52).
+   ============================================================ */
+PATCH_VER=224;
+PATCH_SUBTITLE="Teleport Realm Diperbaiki — Penjaga Tujuan Sadar Realm";
+var PATCH_NOTES_LATEST224=[
+  "🌀 <b>Teleport di dalam Realm Para Dewa DIPERBAIKI!</b> Kemarin penjaga teleport salah menolak tujuan Realm (mis. ke Taman Para Dewa) seolah-olah di luar peta. Sekarang teleport antarwilayah Realm, ke 66 destinasi bernama, dan ke kediaman Pantheon Bumi benar-benar mendarat seperti mestinya — tetap 25 🪙 dari dalam Realm.",
+  "🌅 Tujuan Realm yang petaknya air atau padat kini digeser ke petak aman terdekat; bila tak ada petak aman di dekatnya, kamu dialihkan ke Pulau Awan Emas dan tetap di dalam Realm — tidak dibuang ke Desa Awal, jadi barang Realm-mu tidak ikut terjual paksa.",
+  "🔒 Aturan lain tidak berubah: masuk Realm tetap lewat Gerbang Dewa sesudah gerbang Gila Kamu terbuka, pulang ke dunia biasa barang Realm tetap otomatis terjual, dan teleport dunia biasa tetap dijaga penjaga tujuan seperti sebelumnya."
+];
+try{ PATCH_NOTES_HISTORY=PATCH_NOTES_LATEST.slice(0,3); PATCH_NOTES_LATEST=PATCH_NOTES_LATEST224; PATCH_NOTES=PATCH_NOTES.concat(PATCH_NOTES_LATEST224); }catch(e){}
+try{ SYS_GUIDE.push({icon:"🌀",title:"Teleport Realm (PATCH 224)",where:"Di dalam Realm Para Dewa — panel Realm, Peta Realm & daftar Pantheon.",how:"Dari dalam Realm kamu bisa teleport 25 koin ke enam wilayah, 66 destinasi bernama, dan kediaman dewa Pantheon. Tujuan yang petaknya air/padat digeser ke petak aman terdekat; bila tak ada petak aman di dekatnya kamu dialihkan ke Pulau Awan Emas (tetap di Realm). Teleport ke Realm dari dunia biasa tetap tidak bisa — masuk hanya lewat Gerbang Dewa di plaza Desa Awal.",req:"Sedang berada di dalam Realm Para Dewa.",goto:"peta"}); }catch(e){}
+try{
+  var _label224=labelVersi122;
+  labelVersi122=function(p){
+    var n=(typeof p==="number")?p:PATCH_VER;
+    if(n===224)return "Versi 2 · Patch 224";
+    return _label224(p);
+  };
+  window.__labelVersi122=labelVersi122;
+}catch(e){}
+try{ var bv224=document.getElementById("bootVer122"); if(bv224&&typeof labelVersi122==="function")bv224.textContent=labelVersi122(); }catch(e){}
+
+var EXP224={realmShifts:0,realmFallbacks:0};
+window.__exp224=EXP224;
+
+/* ---------- penjaga tujuan sadar-Realm ---------- */
+function tpRealmRect224(tx,ty){
+  try{
+    return typeof inRect217==="function"&&
+      typeof tx==="number"&&typeof ty==="number"&&
+      isFinite(tx)&&isFinite(ty)&&
+      inRect217(Math.floor(tx),Math.floor(ty));
+  }catch(e){ return false; }
+}
+function tpRealmMargin224(tx,ty){
+  return tx>=REALM217.x0+TP_MARGIN99&&ty>=REALM217.y0+TP_MARGIN99&&
+    tx<REALM217.x0+REALM217.w-TP_MARGIN99&&
+    ty<REALM217.y0+REALM217.h-TP_MARGIN99;
+}
+/* titik spawn Realm: pusat Pulau Awan Emas (petak pusat wilayah
+   selalu kind dasar yang bisa diinjak); bila kavling/rumah Realm
+   pemain kebetulan menutupinya, petak aman terdekat di sekitarnya. */
+function tpRealmSpawn224(){
+  try{
+    var r=region217ById("awanEmas");
+    if(!r)return null;
+    if(tpTileOk99(r.cx,r.cy))return {x:r.cx,y:r.cy};
+    var st=tpSafeNear99(r.cx,r.cy,TP_RADIUS99);
+    if(st&&tpRealmRect224(st.x,st.y))return st;
+  }catch(e){}
+  return null;
+}
+try{
+  var _tpTileOk99_224=tpTileOk99;
+  tpTileOk99=function(tx,ty){
+    if(tpRealmRect224(tx,ty)){
+      var fx=Math.floor(tx),fy=Math.floor(ty);
+      if(!tpRealmMargin224(fx,fy))return false;
+      try{ return tileWalkable(fx,fy); }catch(e){ return false; }
+    }
+    return _tpTileOk99_224.apply(null,arguments);
+  };
+  var _tpResolve99_224=tpResolve99;
+  tpResolve99=function(tx,ty){
+    if(tpRealmRect224(tx,ty)){
+      var fx=Math.floor(tx),fy=Math.floor(ty);
+      /* tujuan Realm hanya untuk pemain yang sedang di dalam
+         Realm — dari dunia biasa tetap ditolak, masuk Realm
+         hanya lewat Gerbang Dewa (aturan PATCH 217/221 utuh) */
+      var inside=false;
+      try{ inside=(typeof inRealm217==="function"&&inRealm217()); }
+      catch(e){ inside=false; }
+      if(!inside)return null;
+      if(!tpRealmMargin224(fx,fy))return null; /* tepi ekstrem Realm */
+      if(tpTileOk99(fx,fy))return {x:fx,y:fy,kind:"langsung",realm:true};
+      var st=tpSafeNear99(fx,fy,TP_RADIUS99);
+      if(st&&tpRealmRect224(st.x,st.y))
+        return {x:st.x,y:st.y,kind:"geser",realm:true};
+      var spawn=tpRealmSpawn224();
+      if(spawn)return {x:spawn.x,y:spawn.y,kind:"fallback",realm:true};
+      return null;
+    }
+    return _tpResolve99_224.apply(null,arguments);
+  };
+}catch(e){}
+
+/* fallback Realm: pesan & catatan yang benar (Pulau Awan Emas,
+   tetap di Realm) — penjaga PATCH 99 di bawah hanya melihat
+   tujuan spawn yang sah, jadi toast Desa Awal-nya tidak terpicu. */
+try{
+  var _doTeleport224=doTeleport;
+  doTeleport=function(p){
+    try{
+      if(p&&tpRealmRect224(p.x,p.y)&&
+         typeof inRealm217==="function"&&inRealm217()){
+        var r=tpResolve99(p.x,p.y);
+        if(r&&r.realm&&r.kind==="geser")EXP224.realmShifts++;
+        if(r&&r.realm&&r.kind==="fallback"){
+          EXP224.realmFallbacks++;
+          try{ TPG99.fallbacks++; }catch(e){}
+          try{
+            tpLog99("teleport"+(p.id?":"+p.id:""),p.x,p.y,
+              "tak-ada-petak-aman-dalam-radius-dialihkan-pulau-awan-emas");
+          }catch(e){}
+          toast("🌀 Tujuan teleport itu tak bisa diinjak & tak ada petak aman di dekatnya — kamu dialihkan ke Pulau Awan Emas (tetap di Realm).",3800);
+          var copy={};
+          for(var k in p)copy[k]=p[k];
+          copy.x=r.x; copy.y=r.y;
+          return _doTeleport224(copy);
+        }
+      }
+    }catch(e){}
+    return _doTeleport224.apply(null,arguments);
+  };
+}catch(e){}
+
+/* ---------- bukti __p224Proof ---------- */
+window.__patch224={realmRect:tpRealmRect224,realmMargin:tpRealmMargin224,
+  realmSpawn:tpRealmSpawn224,state:EXP224};
+window.__p224Proof={
+  ver:PATCH_VER,
+  label:typeof labelVersi122==="function"&&
+    labelVersi122()==="Versi 2 · Patch 224",
+  penjagaSadarRealm:String(tpTileOk99).indexOf("tpRealmRect224")>=0&&
+    String(tpResolve99).indexOf("tpRealmRect224")>=0&&
+    String(tpResolve99).indexOf("inRealm217")>=0,
+  /* repro laporan persis: petak pusat Taman Dewa sah diinjak */
+  tamanDewaPusatSah:tpTileOk99(11500000,10750000)===true&&
+    tpRealmRect224(11500000,10750000)===true,
+  pusatWilayahSah:REGIONS217.every(function(r){
+    return tpTileOk99(r.cx,r.cy); }),
+  semuaTujuanDiRealm:REGIONS217.every(function(r){
+      var p=poi217(r); return tpRealmRect224(p.x,p.y); })&&
+    DEST220.every(function(d){
+      var p=destPoi220(d); return tpRealmRect224(p.x,p.y); })&&
+    GODS223.every(function(g){
+      var p=poi223(g); return tpRealmRect224(p.x,p.y); }),
+  jumlahTujuan:REGIONS217.length+DEST220.length+GODS223.length,
+  spawnRealm:(function(){
+    var s=tpRealmSpawn224();
+    return !!s&&tpRealmRect224(s.x,s.y)&&tpTileOk99(s.x,s.y);
+  })(),
+  fallbackRealm:String(doTeleport).indexOf("Pulau Awan Emas")>=0,
+  gerbangUtuh:!!window.__p221Proof&&window.__p221Proof.ver===221&&
+    String(enterRealm217).indexOf("gateOpen221")>=0,
+  notes:PATCH_NOTES_LATEST224.length,
+  harness:"__patch224TestRun",
+  regresi223:!!window.__p223Proof&&window.__p223Proof.ver===223,
+  regresi222:!!window.__p222Proof&&window.__p222Proof.ver===222,
+  regresi221:!!window.__p221Proof&&window.__p221Proof.ver===221,
+  regresi220:!!window.__p220Proof&&window.__p220Proof.ver===220,
+  regresi219:!!window.__p219Proof&&window.__p219Proof.ver===219,
+  regresi218:!!window.__p218Proof&&window.__p218Proof.ver===218,
+  regresi217:!!window.__p217Proof&&window.__p217Proof.ver===217,
+  regresi216:!!window.__p216Proof&&window.__p216Proof.ver===216,
+  regresi215:!!window.__p215Proof&&window.__p215Proof.ver===215,
+  regresi214:!!window.__p214Proof&&window.__p214Proof.ver===214,
+  regresi213:!!window.__p213Proof&&window.__p213Proof.ver===213,
+  regresi212:!!window.__p212Proof&&window.__p212Proof.ver===212,
+  regresi211:!!window.__p211Proof&&window.__p211Proof.ver===211,
+  regresi210:!!window.__p210Proof&&window.__p210Proof.ver===210,
+  regresi209:!!window.__p209Proof&&window.__p209Proof.ver===209,
+  regresi208:!!window.__p208Proof&&window.__p208Proof.ver===208,
+  regresi207:!!window.__p207Proof&&window.__p207Proof.ver===207,
+  regresi206:!!window.__p206Proof&&window.__p206Proof.ver===206,
+  regresi205:!!window.__p205Proof&&window.__p205Proof.ver===205,
+  regresi204:window.__p204Proof===true,
+  regresi203:window.__p203Proof===true,
+  regresi202:!!window.__p202Proof&&window.__p202Proof.ver===202,
+  regresi201:!!window.__p201Proof&&window.__p201Proof.ver===201,
+  regresi200:!!window.__p200Proof&&window.__p200Proof.ver===200,
+  guards52:typeof window.__suite52Gate==="function"&&
+    typeof SUITE52!=="undefined"&&
+    (SUITE52.dbGuard===true||typeof db==="undefined"||!db),
+  ts:Date.now()
+};
+</script>
+<script>
+"use strict";
+/* PATCH 224 — harness offline (gerbang ganda PATCH 52, fbOk
+   dipaksa mati, state contoh dipulihkan, TIDAK PERNAH menulis
+   ke Firebase produksi):
+   (a) REPRO PERSIS laporan: dari Pulau Awan Emas teleport
+       exp217_tamanDewa (11500000,10750000) → mendarat di
+       Taman Para Dewa, biaya 25, tanpa pembatalan penjaga;
+   (b) keenam POI exp217_ bisa diteleport dari dalam Realm;
+   (c) sampel exp220_ (landmark + subtempat) & exp223_
+       (kediaman dewa) mendarat benar + sapuan resolusi
+       seluruh 6+66+92 tujuan Realm;
+   (d) tujuan Realm di air digeser ke petak aman terdekat;
+   (e) tujuan Realm tanpa petak aman dalam radius → fallback
+       spawn Pulau Awan Emas, tetap di Realm;
+   (f) Realm→dunia auto-jual barang Realm dulu; dunia→Realm
+       (POI wilayah/destinasi/Pantheon/generik/undangan)
+       tetap ditolak; teleport dunia biasa tetap dijaga;
+   (g) regresi bukti 200–223 + rantai __REGRESI 56–104. */
+window.__patch224TestRun=function(){
+  if(typeof suite52Allowed==="function"&&!suite52Allowed()){
+    window.__patch224Test={skipped:true,
+      reason:"PATCH 52: gerbang ganda pengembang tidak aktif",
+      ts:Date.now()};
+    return Promise.resolve({skipped:true});
+  }
+  try{ window.__suiteExecCount52++; }catch(e){}
+  var parts=[],ok=true;
+  function ck(l,c){ parts.push(l+":"+(c?"ok":"GAGAL")); if(!c)ok=false; }
+  function wait(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+  var prev={},toastLog=[];
+  function tileNow(){
+    return {x:Math.floor(S.x/TS),y:Math.floor((S.y+6)/TS)};
+  }
+  function closeSheet224(){
+    try{ var sh=$("sheet"); if(sh)sh.classList.remove("open"); }catch(e){}
+    try{ curSheet=""; }catch(e){}
+  }
+  function finish224(){
+    try{
+      closeSheet224();
+      if(prev.S!==undefined)S=prev.S;
+      if(prev.myPlot!==undefined)myPlot=prev.myPlot;
+      if(prev.fbOk!==undefined)fbOk=prev.fbOk;
+      if(prev.started!==undefined)started=prev.started;
+      if(prev.curSheet!==undefined)curSheet=prev.curSheet;
+      if(prev.curInvite!==undefined)curInvite=prev.curInvite;
+      if(prev.toast!==undefined)toast=prev.toast;
+      if(prev.tpg&&typeof TPG99!=="undefined"){
+        for(var k in prev.tpg)TPG99[k]=prev.tpg[k];
+      }
+      try{ if(prev.camX!==undefined&&typeof CAM!=="undefined"){
+        CAM.x=prev.camX; CAM.y=prev.camY; } }catch(e){}
+    }catch(e){}
+    window.__patch224Test={ok:ok,parts:parts,ts:Date.now()};
+    if(window.console)console.log("[Kebun] Uji PATCH 224 (Teleport Realm): "+
+      (ok?"LULUS":"GAGAL")+" ("+parts.join(", ")+")");
+    return window.__patch224Test;
+  }
+  return (async function(){
+    try{
+      prev.S=S; prev.myPlot=myPlot; prev.fbOk=fbOk; prev.started=started;
+      prev.curSheet=curSheet; prev.curInvite=curInvite; prev.toast=toast;
+      try{ prev.tpg={}; for(var k in TPG99)prev.tpg[k]=TPG99[k]; }catch(e){}
+      try{ if(typeof CAM!=="undefined"){ prev.camX=CAM.x; prev.camY=CAM.y; } }catch(e){}
+      fbOk=false;
+      toast=function(m){ toastLog.push(String(m)); };
+
+      ck("versi-224",PATCH_VER===224);
+      ck("label-versi-224",labelVersi122()==="Versi 2 · Patch 224"&&
+        labelVersi122(223)==="Versi 2 · Patch 223");
+      ck("catatan-3-poin",PATCH_NOTES_LATEST===PATCH_NOTES_LATEST224&&
+        PATCH_NOTES_LATEST224.length===3);
+      ck("bukti-224",!!window.__p224Proof&&window.__p224Proof.ver===224&&
+        window.__p224Proof.label===true&&
+        window.__p224Proof.penjagaSadarRealm===true&&
+        window.__p224Proof.tamanDewaPusatSah===true&&
+        window.__p224Proof.pusatWilayahSah===true&&
+        window.__p224Proof.semuaTujuanDiRealm===true&&
+        window.__p224Proof.jumlahTujuan===164&&
+        window.__p224Proof.spawnRealm===true&&
+        window.__p224Proof.fallbackRealm===true&&
+        window.__p224Proof.gerbangUtuh===true);
+
+      /* state contoh: pemain di Pulau Awan Emas (posisi Fan Fan
+         saat laporan), akses Realm sah, koin cukup */
+      started=true;
+      S=defaultState(); S.name="Uji224"; S.faction="Shu";
+      S.coins=100000; S.energy=9999; S.level=60; S._loaded=true;
+      S.bag={mantou:10,kayu:5}; S.seeds={};
+      S.cult={qi:0,realm:8,medTotal:0};
+      S.inHome=false; S.inDun=false; S.inAula=false; S.inScene=null;
+      S.sleeping=false; S.flying=false; S.hp185=9999; S.buffs=[];
+      myPlot=null;
+      ensure217(); S.g100.realm217.access=1; S.g100.realm217.inRealm=1;
+      var awan=region217ById("awanEmas"),taman=region217ById("tamanDewa");
+      S.x=awan.cx*TS+20; S.y=awan.cy*TS+10; S.dir="down";
+      try{ if(CAM){ CAM.x=S.x; CAM.y=S.y; } }catch(e){}
+      ck("mulai-di-pulau-awan-emas",inRealm217()===true&&
+        playerRegion217()&&playerRegion217().id==="awanEmas");
+
+      /* (a) REPRO PERSIS laporan 9 Des 08:33 */
+      var poiTaman=poi217(taman);
+      ck("tujuan-laporan-persis",poiTaman.id==="exp217_tamanDewa"&&
+        poiTaman.x===11500000&&poiTaman.y===10750000);
+      var rTaman=tpResolve99(poiTaman.x,poiTaman.y);
+      ck("resolusi-taman-dewa-langsung",!!rTaman&&rTaman.realm===true&&
+        rTaman.kind==="langsung"&&rTaman.x===11500000&&rTaman.y===10750000);
+      var coinsA=S.coins,cancelsA=TPG99.cancels;
+      doTeleport(poiTaman);
+      await wait(520);
+      var tA=tileNow();
+      ck("repro-mendarat-taman-dewa",tA.x===11500000&&tA.y===10750000&&
+        inRealm217()===true&&playerRegion217()&&
+        playerRegion217().id==="tamanDewa"&&S.coins===coinsA-25&&
+        TPG99.cancels===cancelsA);
+
+      /* (b) keenam POI wilayah exp217_ dari dalam Realm */
+      var poiOk=true;
+      for(var i=0;i<REGIONS217.length;i++){
+        var poi=poi217(REGIONS217[i]);
+        doTeleport(poi);
+        await wait(520);
+        var tB=tileNow();
+        if(tB.x!==poi.x||tB.y!==poi.y||!inRealm217())poiOk=false;
+      }
+      /* biaya 25 dibuktikan persis di repro (a); saldo total di
+         sini bisa berubah oleh penghasilan pasif selama menunggu */
+      ck("enam-poi-wilayah-mendarat",poiOk);
+
+      /* (c) sapuan resolusi seluruh tujuan Realm + sampel mendarat */
+      var sweepOk=true,sweepN=0;
+      REGIONS217.forEach(function(r){
+        var p=poi217(r),rr=tpResolve99(p.x,p.y); sweepN++;
+        if(!rr||!rr.realm||!tpTileOk99(rr.x,rr.y))sweepOk=false;
+      });
+      DEST220.forEach(function(d){
+        var p=destPoi220(d),rr=tpResolve99(p.x,p.y); sweepN++;
+        if(!rr||!rr.realm||!tpTileOk99(rr.x,rr.y))sweepOk=false;
+      });
+      GODS223.forEach(function(g){
+        var p=poi223(g),rr=tpResolve99(p.x,p.y); sweepN++;
+        if(!rr||!rr.realm||!tpTileOk99(rr.x,rr.y))sweepOk=false;
+      });
+      ck("sapuan-resolusi-164-tujuan-realm("+sweepN+")",
+        sweepOk&&sweepN===164);
+      var samples=[
+        destPoi220(dest220ById("lm_tamanDewa")),
+        destPoi220(dest220ById("sub_tamanDewa_0")),
+        poi223(god223ById("zeus")),
+        poi223(god223ById("dewi-sri"))
+      ];
+      var sampOk=true;
+      for(var si=0;si<samples.length;si++){
+        var sp=samples[si],sr=tpResolve99(sp.x,sp.y);
+        if(!sr){ sampOk=false; break; }
+        doTeleport(sp);
+        await wait(520);
+        var tC=tileNow();
+        if(tC.x!==sr.x||tC.y!==sr.y||!inRealm217())sampOk=false;
+      }
+      ck("sampel-220-223-mendarat",sampOk);
+
+      /* (d) tujuan Realm di air → digeser ke petak aman terdekat */
+      var danau=region217ById("danauCahaya");
+      var airX=danau.cx+18,airY=danau.cy-11;
+      ck("petak-air-realm",kind217(airX,airY)==="water"&&
+        !tpTileOk99(airX,airY));
+      var rAir=tpResolve99(airX,airY);
+      ck("resolusi-air-digeser",!!rAir&&rAir.realm===true&&
+        rAir.kind==="geser"&&tpTileOk99(rAir.x,rAir.y)&&
+        Math.max(Math.abs(rAir.x-airX),Math.abs(rAir.y-airY))<=TP_RADIUS99);
+      var toastD=toastLog.length;
+      doTeleport({id:"uji224air",icon:"🌊",name:"Tengah Danau Uji",
+        x:airX,y:airY,always:true});
+      await wait(520);
+      var tD=tileNow();
+      ck("teleport-air-mendarat-aman",!!rAir&&tD.x===rAir.x&&
+        tD.y===rAir.y&&inRealm217()===true&&
+        toastLog.slice(toastD).some(function(m){
+          return m.indexOf("(−25")>=0; }));
+
+      /* (e) tanpa petak aman dalam radius → fallback spawn Realm */
+      var fbDest=null;
+      for(var fx=danau.cx+150000;fx<=danau.cx+300000&&!fbDest;fx+=9973){
+        for(var fy=danau.cy-200000;fy<=danau.cy+200000;fy+=9913){
+          if(tpSafeNear99(fx,fy,TP_RADIUS99)===null){
+            fbDest={x:fx,y:fy}; break;
+          }
+        }
+      }
+      ck("petak-tanpa-aman-ketemu",!!fbDest);
+      if(fbDest){
+        var rFb=tpResolve99(fbDest.x,fbDest.y);
+        var spawn=tpRealmSpawn224();
+        ck("resolusi-fallback-spawn-realm",!!rFb&&rFb.realm===true&&
+          rFb.kind==="fallback"&&!!spawn&&rFb.x===spawn.x&&
+          rFb.y===spawn.y&&tpRealmRect224(rFb.x,rFb.y));
+        var toastE=toastLog.length;
+        doTeleport({id:"uji224jauh",icon:"🌊",name:"Air Luas Uji",
+          x:fbDest.x,y:fbDest.y,always:true});
+        await wait(520);
+        var tE=tileNow();
+        ck("fallback-mendarat-pulau-awan-emas",!!spawn&&
+          tE.x===spawn.x&&tE.y===spawn.y&&inRealm217()===true&&
+          toastLog.slice(toastE).some(function(m){
+            return m.indexOf("Pulau Awan Emas")>=0; }));
+      }
+
+      /* (f1) Realm→dunia: barang Realm auto-jual DULU, dunia utuh */
+      S.bag.embunAbadi=3; S.bag.kayu=5;
+      var salePrev=realmBag217();
+      var coinsF=S.coins;
+      doTeleport(homePoi());
+      ck("pulang-auto-jual-dulu",salePrev.total>0&&
+        !(S.bag.embunAbadi>0)&&S.bag.kayu===5&&
+        S.coins===coinsF+salePrev.total);
+      await wait(520);
+      var tF=tileNow();
+      ck("pulang-mendarat-dunia",!inRealm217()&&
+        tF.x===SX-15&&tF.y===SY-10);
+
+      /* (f2) dunia→Realm tetap ditolak di semua jalur */
+      var posG={x:S.x,y:S.y},coinsG=S.coins;
+      ck("dunia-ke-poi217-ditolak",
+        doTeleport(poi217(taman))===false&&
+        S.x===posG.x&&S.y===posG.y&&S.coins===coinsG);
+      ck("dunia-ke-destinasi220-ditolak",
+        doTeleport(destPoi220(dest220ById("lm_tamanDewa")))===false&&
+        S.x===posG.x&&S.y===posG.y&&S.coins===coinsG);
+      ck("dunia-ke-pantheon223-ditolak",
+        doTeleport(poi223(god223ById("zeus")))===false&&
+        S.x===posG.x&&S.y===posG.y&&S.coins===coinsG);
+      doTeleport({id:"uji224generik",icon:"🌀",name:"Titik Realm Uji",
+        x:11500000,y:10750000,always:true});
+      await wait(520);
+      ck("dunia-ke-titik-realm-generik-ditolak",
+        S.x===posG.x&&S.y===posG.y&&S.coins===coinsG&&
+        tpResolve99(11500000,10750000)===null);
+      curInvite={from:"pUji224",fromName:"Pengundang Uji",
+        x:11500000,y:10750000,ts:Date.now()};
+      openSheet("undangan");
+      ck("undangan-ke-realm-dibatalkan",curInvite===null);
+      closeSheet224();
+
+      /* (f3) teleport dunia biasa tetap dijaga seperti semula */
+      ck("resolusi-dunia-tepi-batal",tpResolve99(0,0)===null&&
+        tpResolve99(TW-1,TH-1)===null&&tpResolve99(NaN,100)===null);
+      var poiTambang={id:"uji224tambang",icon:"⛏️",name:"Tambang Uji",
+        x:2400,y:17000,always:true};
+      var rTambang=tpResolve99(poiTambang.x,poiTambang.y);
+      var toastH=toastLog.length;
+      doTeleport(poiTambang);
+      await wait(520);
+      var tH=tileNow();
+      ck("teleport-dunia-berbayar-tetap",!!rTambang&&
+        tH.x===rTambang.x&&tH.y===rTambang.y&&
+        toastLog.slice(toastH).some(function(m){
+          return m.indexOf("(−25")>=0; }));
+
+      /* (g) regresi */
+      ck("gerbang-221-utuh",!!window.__p221Proof&&
+        window.__p221Proof.ver===221&&
+        window.__p221Proof.gerbangGlobal===true);
+      ck("destinasi-66-ujian-18-event-51",DEST220.length===66&&
+        UJIAN220.length===18&&REGIONS204.length===51);
+      for(var v=223;v>=200;v--){
+        if(v===204||v===203){
+          ck("regresi-"+v,window["__p"+v+"Proof"]===true);
+        }else{
+          ck("regresi-"+v,!!window["__p"+v+"Proof"]&&
+            window["__p"+v+"Proof"].ver===v);
+        }
+      }
+      ck("regresi-blok-utuh",typeof window.__REGRESI==="object"&&
+        !!window.__REGRESI);
+      ck("gerbang-52-utuh",typeof window.__suite52Gate==="function"&&
+        typeof SUITE52!=="undefined"&&
+        (SUITE52.dbGuard===true||!prev.fbOk));
+      if(typeof window.__regresiChain==="function")
+        window.__regresiChain(ck);
+      return finish224();
+    }catch(err){
+      parts.push("error:"+((err&&err.message)||err)); ok=false;
+      return finish224();
+    }
+  })();
+};
+try{ if(typeof suite52Wrap==="function")suite52Wrap("__patch224TestRun"); }catch(e){}
+</script>
 </body>
 </html>
